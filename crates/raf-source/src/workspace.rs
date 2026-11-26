@@ -260,7 +260,8 @@ impl Workspace {
         }
         let resources = crate::parse::parallel::Resources::new(parallel)?;
         std::thread::scope(|scope| {
-            let parser = crate::parse::parallel::Executor::new(scope, &resources, parallel, None)?;
+            let parser =
+                crate::parse::parallel::Executor::new(scope, &resources, parallel, options, None)?;
             let meter = Meter::new(options);
             let result = Self::load_meter_with_syntax(
                 tree,
@@ -1157,10 +1158,21 @@ impl Workspace {
     /// that lexes it cannot start, and [`ReachError::Budget`] when what the
     /// walk holds passes the item-bytes budget.
     pub fn reachable(&self, roots: &[Node]) -> Result<Reachability, ReachError> {
+        self.reachable_under(roots, &self.options)
+    }
+
+    /// The walk of [`Workspace::reachable`] under `options`, charged on top of
+    /// the item bytes this load already holds. The walk's limit is separate
+    /// from the load's, so a caller can measure the walk alone.
+    pub(crate) fn reachable_under(
+        &self,
+        roots: &[Node],
+        options: &LoadOptions,
+    ) -> Result<Reachability, ReachError> {
         reach::reachable(
             &self.index,
             &self.files,
-            (&self.options, self.usage.item_bytes),
+            (options, self.usage.item_bytes),
             roots,
         )
     }
@@ -1868,7 +1880,8 @@ fn walk_source_syntax(
                 scope,
                 &resources,
                 parallel,
-                Some((meter.options(), configurations)),
+                meter.options(),
+                Some(configurations),
             )?;
             let walked = walk_sources(
                 tree,

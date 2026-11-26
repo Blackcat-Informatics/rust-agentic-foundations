@@ -382,6 +382,9 @@ impl<'source> Analysis<'source> {
         let bytes = measured.storage()?.checked_add(tree).ok_or(overflow)?;
         let combined = reserved.checked_add(bytes).ok_or(overflow)?;
         self.meter.work(measured.conversion_work()?)?;
+        // The parser's pass over the same stream is charged here, on the
+        // original analysis meter, before any parser callback can run.
+        self.meter.work(measured.parser_work()?)?;
         self.meter.prepay_native(bytes)?;
         // Change the caller-owned receipt immediately after admission, before
         // parsing or another fallible operation can begin.
@@ -1320,6 +1323,91 @@ mod tests {
     /// INVARIANT: an excess that memory admits but the work grant cannot record
     /// refuses as the excess, with its shape, not as a bare work refusal; the
     /// exact work grant succeeds.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            clippy::panic,
+            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        )
+    )]
+    fn the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream() {
+        // Entries are counted by hand from the token trees, not by the helper:
+        // a leaf is one entry, a group is two (its `Group` and `End`), and the
+        // root `End` is one. Each case below is `N + G + 1` with N nodes and G
+        // groups, charged 20 units per entry: 16 for construction and 4 for one cursor pass.
+        let cases = [
+            ("", 1),        // no nodes, no groups: the root End alone
+            ("a ;", 3),     // N = 2, G = 0
+            ("(a)", 4),     // N = 2, G = 1
+            ("(a (b))", 7), // N = 4, G = 2
+        ];
+        for (text, entries) in cases {
+            let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture parses");
+            let analysis = Analysis::new(AMPLE_WORK, AMPLE_BYTES);
+            let before = analysis.meter().usage().0;
+            let mut reserved = 0;
+            analysis
+                .admit_literals(
+                    &tokens,
+                    usize::MAX,
+                    (0, SyntaxBound::MEASURED),
+                    &mut reserved,
+                )
+                .expect("an ample grant admits the stream");
+            assert_eq!(
+                analysis.meter().usage().0 - before,
+                entries * 20,
+                "debit for {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            clippy::panic,
+            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        )
+    )]
+    fn a_native_parser_pass_exhausting_the_work_grant_is_refused_before_parsing_and_a_smaller_input_still_fits()
+     {
+        // The parser's pass is charged on the original meter before the visitor
+        // runs, so a grant one unit short refuses at the file and an input that
+        // fits under the same grant is still admitted.
+        let large_workspace = statements_workspace(4096);
+        let large = library(&large_workspace);
+        let (charged, ()) = Analysis::new(AMPLE_WORK, AMPLE_BYTES)
+            .inspect_source(large, |_, _| Ok(()))
+            .expect("an ample grant admits the large input");
+        let (large_work, large_peak) = charged.meter().usage();
+        let refused = Analysis::new(large_work - 1, large_peak).inspect_source(
+            large,
+            |_, _| -> Result<(), Failure> {
+                panic!("the parser-work refusal must precede the visitor")
+            },
+        );
+        assert!(matches!(
+            refused,
+            Err(SourceFailure::Located {
+                file,
+                cause: Failure {
+                    cause: Refusal::Work { .. },
+                    byte: 0,
+                },
+            }) if file.as_str() == large.path.as_str()
+        ));
+        let small_workspace = statements_workspace(8);
+        let small = library(&small_workspace);
+        let (admitted, ()) = Analysis::new(large_work - 1, large_peak)
+            .inspect_source(small, |_, _| Ok(()))
+            .expect("an input that fits under the same grant is admitted");
+        assert!(admitted.meter().usage().0 < large_work - 1);
+    }
+
     #[test]
     #[cfg_attr(
         test,

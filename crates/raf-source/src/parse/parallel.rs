@@ -4,9 +4,10 @@
 //! Coordinator-owned speculation; native syntax never leaves its fresh worker.
 
 use super::{
-    Candidate, ConfigurationKey, Extracted as Parsed, ExtractionGrant, PARSE_STACK_BYTES, Parser,
-    PreparedSource, extract_head, parse_syntax, storage,
+    Candidate, ConfigurationKey, Extracted as Parsed, ExtractionGrant, LexedSource,
+    PARSE_STACK_BYTES, Parser, PreparedSource, admit_tree, extract_head, storage,
 };
+use crate::syntax_storage::syntax_held;
 use crate::{
     ActiveConfiguration, DiskTree, FileId, LoadError, LoadErrorKind, LoadOptions, LockedBinding,
     MemoryTree, Opened, RelPath, SourceAuthorityId, Tree, TreeError,
@@ -168,10 +169,50 @@ struct HeadGrant {
     extraction: ExtractionGrant,
 }
 
+/// What a worker reports once its syntax tree is built, before it parks for
+/// a grant. The canonical decision reads these reports to know every live
+/// sibling's reservation.
+#[derive(Default, Clone, Copy)]
+enum Built {
+    /// The worker has not finished building its tree for this start.
+    #[default]
+    Pending,
+    /// The tree is built and held by the worker with this many bytes.
+    Tree(usize),
+    /// The worker produced no tree: a lexing or syntax error, a registry
+    /// refusal, a cancelled start or a panic.
+    NoTree,
+}
+
 #[derive(Default)]
 struct Control {
     grant: Mutex<Grant>,
     changed: Condvar,
+    built: Mutex<Built>,
+    reported: Condvar,
+}
+
+/// Reports a worker's build outcome exactly once. Dropping it unreported,
+/// including during a panic, records that the worker holds no tree, so that
+/// the canonical decision never waits on a worker that has ended.
+struct BuildReport<'a> {
+    control: &'a Control,
+    reported: bool,
+}
+
+impl BuildReport<'_> {
+    fn finish(mut self, built: Built) {
+        self.reported = true;
+        self.control.report(built);
+    }
+}
+
+impl Drop for BuildReport<'_> {
+    fn drop(&mut self) {
+        if !self.reported {
+            self.control.report(Built::NoTree);
+        }
+    }
 }
 
 /// The worker closure captures this one value by ownership. Its layout is
@@ -181,7 +222,8 @@ struct WorkerInput<'a> {
     text: String,
     scan: crate::prescan::Scan,
     control: &'a Control,
-    configurations: Option<(&'a LoadOptions, ExtractionConfigurations<'a>)>,
+    options: &'a LoadOptions,
+    configurations: Option<ExtractionConfigurations<'a>>,
     #[cfg(test)]
     probe: Option<Shared<tests::Probe>>,
 }
@@ -209,14 +251,28 @@ impl WorkerInput<'_> {
     fn run(self) -> Result<Option<Parsed>, LoadError> {
         #[cfg(test)]
         let _probe = tests::install(self.probe.clone());
+        let report = BuildReport {
+            control: self.control,
+            reported: false,
+        };
         super::entry::claim_registry(&self.file)?;
-        let syntax = parse_syntax(&self.file, &self.text);
+        // Lexing and `syn` parsing run speculatively and overlap across siblings;
+        // neither is charged here. The built tree is charged at this file's grant,
+        // in canonical order, before any extraction. The tree's held size is
+        // reported first, so the canonical decision reserves exactly what the
+        // parked siblings hold.
+        let syntax = LexedSource::new(&self.file, &self.text).and_then(LexedSource::into_syntax);
+        report.finish(match &syntax {
+            Ok(tree) => Built::Tree(syntax_held(tree).bytes()),
+            Err(_) => Built::NoTree,
+        });
         #[cfg(test)]
         tests::parsed(&self.file);
         let Some(grant) = self.control.wait() else {
             return syntax.map(|_| None);
         };
         let mut tree = syntax?;
+        admit_tree(&self.file, self.options, grant.extraction.usage, &tree)?;
         #[cfg(test)]
         tests::extracting(&grant.path);
         let context = grant
@@ -224,11 +280,8 @@ impl WorkerInput<'_> {
             .configuration
             .map(|key| {
                 self.configurations
-                    .and_then(|(options, configurations)| {
-                        configurations
-                            .get(key)
-                            .map(|active| (active, options, grant.extraction.usage))
-                    })
+                    .and_then(|configurations| configurations.get(key))
+                    .map(|active| (active, self.options, grant.extraction.usage))
                     .ok_or_else(|| {
                         LoadError::new(
                             &grant.path,
@@ -304,6 +357,55 @@ impl Control {
         };
         *grant = Grant::Cancel;
         self.changed.notify_one();
+    }
+
+    /// Clears the previous start's report before a new worker is spawned on
+    /// this slot. Only the scheduler, which owns the slot, calls it.
+    #[expect(
+        clippy::expect_used,
+        reason = "the build-report mutex guards fixed state and runs no caller code"
+    )]
+    fn restart(&self) {
+        *self
+            .built
+            .lock()
+            .expect("INVARIANT: fixed build-report operations do not panic") = Built::Pending;
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "the build-report mutex guards fixed state and runs no caller code"
+    )]
+    fn report(&self, built: Built) {
+        *self
+            .built
+            .lock()
+            .expect("INVARIANT: fixed build-report operations do not panic") = built;
+        self.reported.notify_all();
+    }
+
+    /// Blocks until this slot's current worker has reported its build outcome.
+    /// Every worker reports on every path, so the wait ends.
+    #[expect(
+        clippy::expect_used,
+        reason = "the build-report mutex guards fixed state and runs no caller code"
+    )]
+    fn wait_built(&self) -> Built {
+        let mut built = self
+            .built
+            .lock()
+            .expect("INVARIANT: fixed build-report operations do not panic");
+        loop {
+            match *built {
+                Built::Pending => {
+                    built = self
+                        .reported
+                        .wait(built)
+                        .expect("INVARIANT: fixed build-report operations do not panic");
+                }
+                reported => return reported,
+            }
+        }
     }
 }
 
@@ -422,18 +524,24 @@ pub(crate) struct Executor<'scope, 'env> {
     scope: &'scope Scope<'scope, 'env>,
     controls: &'scope [Control],
     account: &'scope RefCell<Account>,
-    configurations: Option<(&'scope LoadOptions, ExtractionConfigurations<'scope>)>,
+    load: &'scope LoadOptions,
+    speculative_bytes: usize,
+    configurations: Option<ExtractionConfigurations<'scope>>,
     state: RefCell<State<'scope>>,
     #[cfg(test)]
     probe: Option<Shared<tests::Probe>>,
 }
 
 impl<'scope, 'env> Executor<'scope, 'env> {
+    /// Creates the executor of one load. `load` is the budget every worker's
+    /// syntax-tree grant is charged against; `configurations` selects the
+    /// target configurations that extraction reads, when the load has them.
     pub(crate) fn new(
         scope: &'scope Scope<'scope, 'env>,
         resources: &'scope Resources,
         options: &ParallelOptions,
-        configurations: Option<(&'scope LoadOptions, ExtractionConfigurations<'scope>)>,
+        load: &'scope LoadOptions,
+        configurations: Option<ExtractionConfigurations<'scope>>,
     ) -> Result<Self, LoadError> {
         let mut tasks = Vec::new();
         resources
@@ -446,6 +554,8 @@ impl<'scope, 'env> Executor<'scope, 'env> {
             scope,
             controls: &resources.controls,
             account: &resources.account,
+            load,
+            speculative_bytes: options.max_speculative_bytes,
             configurations,
             state: RefCell::new(State {
                 tasks,
@@ -653,11 +763,13 @@ impl<'scope, 'env> Executor<'scope, 'env> {
                 let scan = prepared.scan;
                 let control = &self.controls[slot];
                 control.set(Grant::Pending);
+                control.restart();
                 let input = WorkerInput {
                     file: path.clone(),
                     text,
                     scan,
                     control,
+                    options: self.load,
                     configurations: self.configurations,
                     #[cfg(test)]
                     probe: self.probe.clone(),
@@ -678,6 +790,78 @@ impl<'scope, 'env> Executor<'scope, 'env> {
                     }
                 }
             }
+        }
+    }
+    /// Makes the canonical tree's grant fit beside the speculative siblings
+    /// that are parked holding trees, without changing what sequential loading
+    /// would admit. Every live worker reports its build first, so each sibling's
+    /// reservation is exact. Parked siblings are drained only when the canonical
+    /// tree fits alone but not beside their reservations: then they are dropped
+    /// and re-parsed when their turn comes. A canonical tree that does not fit
+    /// alone is left to the canonical charge, which refuses it as sequential
+    /// loading would.
+    fn settle_siblings(&self, canonical: usize) {
+        let Built::Tree(held) = self.controls[canonical].wait_built() else {
+            return;
+        };
+        let mut state = self.state.borrow_mut();
+        let mut reserved = 0_usize;
+        for slot in (0..state.tasks.len()).filter(|slot| *slot != canonical) {
+            if !Self::is_worker(&state, slot) {
+                continue;
+            }
+            if let Built::Tree(bytes) = self.controls[slot].wait_built() {
+                // A saturated sum exceeds every limit, so it drains the siblings.
+                reserved = reserved.saturating_add(bytes);
+            }
+        }
+        if reserved.saturating_add(held) > self.speculative_bytes {
+            self.drain(&mut state, canonical);
+        }
+    }
+
+    fn is_worker(state: &State<'_>, slot: usize) -> bool {
+        state.tasks[slot]
+            .as_ref()
+            .is_some_and(|task| matches!(task.running, Running::Worker(_)))
+    }
+
+    /// Cancels and joins every parked worker except `canonical`, releasing
+    /// each one's live-job count, stack charge and speculative bytes.
+    #[expect(
+        clippy::expect_used,
+        reason = "a drained task retains the original admitted layout of its scheduler slot"
+    )]
+    fn drain(&self, state: &mut State<'scope>, canonical: usize) {
+        for slot in (0..state.tasks.len()).filter(|slot| *slot != canonical) {
+            if !Self::is_worker(state, slot) {
+                continue;
+            }
+            let Some(mut task) = state.tasks[slot].take() else {
+                continue;
+            };
+            self.controls[slot].cancel();
+            let Running::Worker(worker) = std::mem::replace(&mut task.running, Running::Empty)
+            else {
+                unreachable!("the selected running task is a worker");
+            };
+            match worker.join() {
+                Ok(outcome) => drop(outcome),
+                Err(payload) => panic::resume_unwind(payload),
+            }
+            #[cfg(test)]
+            if let Some(probe) = &self.probe {
+                probe.drained();
+                probe.joined();
+            }
+            Self::joined(state);
+            drop(task.path);
+            drop(task.id);
+            Self::released(state);
+            self.account
+                .borrow_mut()
+                .with_memory(|memory| memory.release_bytes(task.bytes))
+                .expect("INVARIANT: a drained parser task retains its original admitted layout");
         }
     }
 }
@@ -714,7 +898,7 @@ impl Parser for Executor<'_, '_> {
         };
         if matches!(
             self.configurations,
-            Some((_, ExtractionConfigurations::Locked(_)))
+            Some(ExtractionConfigurations::Locked(_))
         ) && path.authority() != SourceAuthorityId::FIRST_PARTY
         {
             // Sealed backends charge the canonical budget during their reads.
@@ -820,6 +1004,9 @@ impl Parser for Executor<'_, '_> {
                 (0, task, None)
             }
         };
+        if matches!(task.running, Running::Worker(_)) {
+            self.settle_siblings(slot);
+        }
         self.controls[slot].set(Grant::Extract(HeadGrant {
             path: path.clone(),
             extraction,

@@ -43,7 +43,7 @@ use crate::intern::Interner;
 use crate::item::{ItemId, SharedStr};
 use crate::meter::{Meter, over_budget};
 use crate::parse::{
-    Candidate, Extracted, ExtractionError, Parser, extract_head, parse_counted_mut, storage,
+    Candidate, Extracted, ExtractionError, Parser, extract_head, parse_counted_admitted, storage,
 };
 #[cfg(target_os = "linux")]
 use crate::parse::{ConfigurationKey, ExtractionGrant};
@@ -958,9 +958,14 @@ impl<'a> Walker<'a> {
         let configuration = self
             .configuration
             .map(|configuration| (configuration.active, options, before));
-        let (head, scan) = parse_counted_mut(path, &text, options.max_file_tokens, |tree| {
-            extract_head(tree, path, &text, allowance, configuration)
-        })?;
+        let (head, scan) = parse_counted_admitted(
+            path,
+            &text,
+            options.max_file_tokens,
+            options,
+            before,
+            |tree| extract_head(tree, path, &text, allowance, configuration),
+        )?;
         Ok(Extracted { text, head, scan })
     }
 

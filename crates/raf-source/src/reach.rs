@@ -2240,18 +2240,19 @@ mod tests {
         )
     )]
     fn walk_charge(text: &str) -> usize {
+        // The load runs at default budgets, so only the walk meets the limit
+        // searched below; the parser peak of the load never binds.
         let ws = load(text);
         let held = ws.usage().item_bytes;
+        let f = ws.resolve_in("demo::f", Namespace::Value).expect("f").sites[0];
         let walk = |limit: usize| {
-            let ws = load_with(
-                text,
+            ws.reachable_under(
+                &[Node::Item(f)],
                 &LoadOptions {
                     max_item_bytes: limit,
                     ..LoadOptions::default()
                 },
-            );
-            let f = ws.resolve_in("demo::f", Namespace::Value).expect("f").sites[0];
-            ws.reachable(&[Node::Item(f)])
+            )
         };
         let (mut low, mut high) = (held, held + (1 << 24));
         assert!(walk(high).is_ok());

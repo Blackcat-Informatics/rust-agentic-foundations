@@ -2156,4 +2156,156 @@ mod tests {
             );
         }
     }
+
+    /// The facts of a memory tree of package `demo`, as the index takes them
+    /// after the module walk, with the files visited in the given order.
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn record_facts(
+        files: &[(&str, &str)],
+    ) -> (Vec<Target>, BTreeMap<RelPath, SourceFile>, Vec<Visit>) {
+        let mut entries = vec![("Cargo.toml", "[package]\nname = \"demo\"\n")];
+        entries.extend_from_slice(files);
+        let tree: MemoryTree = entries.into_iter().collect();
+        let ws = Workspace::load(&tree, &["."]).expect("loads");
+        let (targets, facts) = parts(&ws);
+        let visits = files.iter().map(|(path, _)| visit(path)).collect();
+        (targets, facts, visits)
+    }
+
+    /// The item bytes that building the index charges, with a fresh meter
+    /// whose item budget is `options`. The meter holds no caller usage, so the
+    /// charge is the index's own record accounting, not the parser's peak.
+    fn charged(
+        facts: &(Vec<Target>, BTreeMap<RelPath, SourceFile>, Vec<Visit>),
+        options: &crate::options::LoadOptions,
+    ) -> Result<crate::meter::Usage, LoadError> {
+        let (targets, files, visits) = facts;
+        let meter = Meter::new(options);
+        Index::build(
+            targets,
+            files,
+            visits,
+            &demo_infos(),
+            Interner::default(),
+            &meter,
+        )?;
+        Ok(meter.usage())
+    }
+
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn nested_inline_modules_spill_and_are_charged_the_item_budget_exactly() {
+        // Each entered inline module leaves its parent's Rest and Mods frames
+        // pending. Twelve levels exceed the native eight-frame inline stack, so
+        // the index build spills the frames; the record charge must still be exact.
+        let source = format!(
+            "{}pub fn leaf() {{}}{}",
+            "pub mod a {".repeat(12),
+            "}".repeat(12)
+        );
+        let facts = record_facts(&[("src/lib.rs", source.as_str())]);
+        let spent = charged(&facts, &crate::options::LoadOptions::default())
+            .expect("definition-only stack spill")
+            .item_bytes;
+        assert!(spent > 0);
+        let mut options = crate::options::LoadOptions::default();
+        options.max_item_bytes = spent;
+        charged(&facts, &options).expect("exact item grant");
+        options.max_item_bytes = spent - 1;
+        let error = charged(&facts, &options).expect_err("one byte short");
+        assert!(
+            matches!(
+                error.kind,
+                LoadErrorKind::Budget { budget: crate::budget::Budget::ItemBytes, limit }
+                    if limit == spent - 1
+            ),
+            "{error}"
+        );
+        assert_eq!(error.file.as_str(), "src/lib.rs", "{error}");
+    }
+
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn index_records_charge_the_item_budget_and_the_impl_members_name_the_failing_line() {
+        let facts = record_facts(&[
+            (
+                "src/lib.rs",
+                "pub mod a;\npub use a::f as g;\npub fn top() {}\n",
+            ),
+            (
+                "src/a.rs",
+                "pub fn f() {}\npub struct S;\nimpl S { pub fn m() {} }\n",
+            ),
+        ]);
+        let spent = charged(&facts, &crate::options::LoadOptions::default())
+            .expect("builds")
+            .item_bytes;
+        let mut options = crate::options::LoadOptions::default();
+        options.max_item_bytes = spent;
+        charged(&facts, &options).expect("at the limit");
+        options.max_item_bytes = spent - 1;
+        let error = charged(&facts, &options).expect_err("one byte over");
+        assert!(
+            matches!(
+                error.kind,
+                LoadErrorKind::Budget { budget: crate::budget::Budget::ItemBytes, limit }
+                    if limit == spent - 1
+            ),
+            "{error}"
+        );
+        // The last records charged are the members of the impl block in `a.rs`.
+        assert_eq!(error.file.as_str(), "src/a.rs", "{error}");
+        assert_eq!(error.line, Some(3), "{error}");
+    }
+
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn an_impl_block_record_and_what_it_holds_are_charged_at_the_index_boundary() {
+        let mut source = String::from("pub struct S;\n");
+        for name in ["a", "b", "c", "d", "e", "f", "g", "h", "i"] {
+            source.push_str(&format!("impl S {{ pub fn {name}() {{}} }}\n"));
+        }
+        let facts = record_facts(&[("src/lib.rs", source.as_str())]);
+        let exact = charged(&facts, &crate::options::LoadOptions::default())
+            .expect("builds")
+            .item_bytes;
+        let mut options = crate::options::LoadOptions::default();
+        options.max_item_bytes = exact;
+        charged(&facts, &options).expect("all retained arrays admitted at the exact grant");
+        options.max_item_bytes = exact - 1;
+        let error = charged(&facts, &options).expect_err("one byte short");
+        assert!(
+            matches!(
+                error.kind,
+                LoadErrorKind::Budget { budget: crate::budget::Budget::ItemBytes, limit }
+                    if limit == exact - 1
+            ),
+            "{error}"
+        );
+        assert_eq!(error.line, Some(10), "{error}");
+    }
 }
