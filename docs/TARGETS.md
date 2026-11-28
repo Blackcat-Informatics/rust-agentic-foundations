@@ -6,8 +6,9 @@
 Through the 0.9 release, RAF supports and qualifies the primary native Linux
 target used by its standard repository gates.
 
-Other operating systems, secondary Linux architectures and ABIs, foreign
-execution runtimes and cross-compilation are outside this release scope.
+Other operating systems, secondary Linux architectures and ABIs, and foreign
+execution runtimes are outside this release scope. The one cross-target check
+is the Apple compile described below.
 Additional targets will be reassessed after the 0.9 release. That reassessment
 determines any additional support.
 
