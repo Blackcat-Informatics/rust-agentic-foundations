@@ -6986,3 +6986,56 @@ fn a_tokens_pattern_reports_every_hit_as_its_admitted_tree_grows() {
     expected.sort();
     assert_eq!(symbols, expected);
 }
+
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn reference_witness_spend_never_shrinks_the_grant_a_tokens_file_is_normalized_with() {
+    use std::fmt::Write as _;
+    // INVARIANT: every admitted tokens file is normalized within a copy of the
+    // configured matching grant, not of what reference-witness collection left.
+    // The 100-line padded file fits a 4000-step grant alone, and four consumer
+    // copies of the reference body spend enough of the same grant on witnesses that
+    // the remainder no longer covers the file. The hit is still reported.
+    let mut graph = lexical_pattern_graph("tokens", "check!($_)");
+    put(&mut graph, "", "reference", Term::simple_literal("helper"));
+    let body = "let a=1; let b=a+2; let c=b*3; let d=(a,b,c); let e=d.0+d.1+d.2; e";
+    let mut entries: Vec<(String, String)> = vec![
+        ("Cargo.toml".into(), "[workspace]\nmembers=['app']\nexclude=['helper']\nresolver='2'\n".into()),
+        ("app/Cargo.toml".into(), "[package]\nname='demo'\nversion='1.0.0'\nedition='2021'\n[dependencies]\nhelper={path='../helper',version='1'}\n".into()),
+        ("helper/Cargo.toml".into(), "[package]\nname='helper'\nversion='1.0.0'\nedition='2021'\n".into()),
+        ("helper/src/lib.rs".into(), format!("pub fn provided()->i32{{{body}}}")),
+        ("Cargo.lock".into(), "version=4\n[[package]]\nname='demo'\nversion='1.0.0'\ndependencies=['helper']\n[[package]]\nname='helper'\nversion='1.0.0'\n".into()),
+        ("helpers-ledger.ttl".into(), graph.finish().unwrap().to_text(Format::Turtle).unwrap()),
+    ];
+    let mut lib = String::from("pub fn home(){} pub use home as alias; pub mod big;\n");
+    for index in 0..4 {
+        writeln!(lib, "pub mod m{index};").unwrap();
+        entries.push((
+            format!("app/src/m{index}.rs"),
+            format!("pub fn f{index}()->i32{{{body}}}\n"),
+        ));
+    }
+    entries.push(("app/src/lib.rs".into(), lib));
+    let padding = "pub fn pad(){let _=(1,2,3,4,5,6,7,8);}\n".repeat(100);
+    entries.push((
+        "app/src/big.rs".into(),
+        format!("pub fn b(){{check!(1);}}\n{padding}"),
+    ));
+    let tree: MemoryTree = entries.into_iter().collect();
+    let report = fixture_gate(".")
+        .matching_limits(purrdf_jsonschema::ecma::MatchLimits {
+            steps: 4_000,
+            states: 1_000_000,
+        })
+        .check_tree(&tree)
+        .unwrap();
+    let symbols: Vec<&str> = report.jobs()[0]
+        .matches
+        .iter()
+        .map(|found| found.symbol.as_str())
+        .collect();
+    assert_eq!(symbols, ["demo::big::b"], "{:?}", report.findings());
+}
