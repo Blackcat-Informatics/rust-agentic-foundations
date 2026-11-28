@@ -463,6 +463,8 @@ bindings:
     - raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs
     - raf_source::test_crate::git_tree::native_git_reads_do_not_require_an_installed_git
     - raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion
+    - raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix
+    - raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count
     - raf_source::test_crate::root::manifest_size_bound_is_enforced_beside_the_exact_limit
     - raf_source::test_crate::root::member_and_virtual_workspace_directories_resolve_without_sources
     - raf_source::test_crate::root::standalone_excluded_and_nested_packages_have_their_own_roots
@@ -1318,6 +1320,13 @@ the payload ceiling. Disk reads share the byte primitive that verifies
 first-party authority, regular-file handles, containment and byte limits.
 Text reads validate UTF-8 before returning the text.
 <!-- raf:tested-by raf_source::test_crate::disk_tree_containment::a_file_that_is_not_utf8_is_refused_beside_one_that_is,raf_source::test_crate::disk_tree_containment::one_open_gives_the_identity_and_the_text_unless_the_identity_is_seen,raf_source::tree::disk::tests::source_dispatch_preserves_backend_aliases_and_rejects_foreign_direct_paths,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
+
+`PinnedGitTree::list` returns the children of one directory in name order. The
+sorted entry list holds each directory's children as one contiguous range, and
+listing reads only that range, so its work follows the directory's own children
+and not the size of the whole tree. A sibling whose name shares the directory's
+prefix is not a child and is not listed.
+<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix,raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count -->
 
 `MemoryTree` supports checked `create_new` and `replace` publication as well as
 reading. Creation infers missing directories, refuses an occupied file or directory
