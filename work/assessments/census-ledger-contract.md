@@ -31,7 +31,7 @@ inputs:
     digest: 7c34fed66afb06aab1a3b11cf3481ce6bd5b6809ec9addd1b005164d404ea8a5
   - kind: symbol
     name: raf_census::gate::Gate::evaluate_locked
-    digest: 3863d52464d8a048031a09a1ad8d8964af5139a92c1f8f647238791853e42085
+    digest: 57d01d7e08b846bf21bfcd3317c3faf83a548b77aeb8175bc4846a87e74aac97
 verdict: accepted
 by: agent
 ---
