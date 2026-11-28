@@ -436,7 +436,31 @@ impl Tree for PinnedGitTree<'_> {
         let mut memory = Memory::new(&mut admission);
         let result = (|| {
             let mut output = Vec::new();
-            for record in &self.entries {
+            // INVARIANT: entries are sorted by full path, so every path under
+            // `prefix` is one contiguous range; the root prefix is empty and
+            // spans every entry.
+            let prefix = if canonical.is_empty() {
+                String::new()
+            } else {
+                format!("{canonical}/")
+            };
+            let range = try_equal_range_by(&self.entries, |record| {
+                self.meter.work(
+                    record
+                        .path
+                        .len()
+                        .saturating_add(prefix.len())
+                        .saturating_add(1),
+                    path,
+                    None,
+                )?;
+                Ok::<_, LoadError>(if record.path.starts_with(&prefix) {
+                    std::cmp::Ordering::Equal
+                } else {
+                    record.path.as_str().cmp(prefix.as_str())
+                })
+            })?;
+            for record in &self.entries[range] {
                 self.meter.work(
                     record
                         .path
