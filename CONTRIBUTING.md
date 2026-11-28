@@ -148,9 +148,11 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   no sanitizer execution receipts. Ordinary Source tests replay parsing and
   workspace seeds; they do not replace complete fuzz runtime coverage.
 - **Native validation.** `make test-release` runs the `raf-source` tests in release
-  mode. Standard checks and CI use Linux only, including only its native disk
-  strategy. Cross-platform testing and cross-compilation are forbidden. Other
-  platform adapters remain in source without standard validation claims.
+  mode. Standard checks and CI run the tests on Linux only, including only its
+  native disk strategy. The gate also compiles `raf-source` for
+  `x86_64-apple-darwin` (`make cross-check`), a build check with no execution or
+  qualification claim. Other platform adapters remain in source without
+  standard validation claims.
 - **REUSE.** `make reuse` runs `uvx reuse@6.2.0 lint`, so it needs `uv` (or set
   `REUSE=reuse` with `reuse` installed). A missing tool is a failure, not a skip.
 - **Supply chain.** `make deny` and CI check both locked graphs online.
