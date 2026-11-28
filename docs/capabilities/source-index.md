@@ -5861,6 +5861,8 @@ one-byte-short refusal.
 | `raf_source::test_crate::git_tree::native_git_reads_do_not_require_an_installed_git` | test | [Verification](#verification) |
 | `raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact` | test | [Constraints](#constraints) |
 | `raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix` | test | [Contract](#contract) |
+| `raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count` | test | [Contract](#contract) |
 | `raf_source::test_crate::glob_causality::a_cycle_with_an_independent_carrier_route_keeps_its_ambiguity` | test | [Verification](#verification) |
 | `raf_source::test_crate::glob_causality::a_final_glob_fallback_waits_for_an_outside_named_cycle` | test | [Verification](#verification) |
 | `raf_source::test_crate::glob_causality::a_forwarded_private_import_preserves_public_peer_namespace_exports` | test | [Verification](#verification) |
