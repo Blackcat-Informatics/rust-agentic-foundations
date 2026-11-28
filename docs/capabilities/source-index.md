@@ -1322,10 +1322,10 @@ Text reads validate UTF-8 before returning the text.
 <!-- raf:tested-by raf_source::test_crate::disk_tree_containment::a_file_that_is_not_utf8_is_refused_beside_one_that_is,raf_source::test_crate::disk_tree_containment::one_open_gives_the_identity_and_the_text_unless_the_identity_is_seen,raf_source::tree::disk::tests::source_dispatch_preserves_backend_aliases_and_rejects_foreign_direct_paths,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
 
 `PinnedGitTree::list` returns the children of one directory in name order. The
-sorted entry list holds each directory's children as one contiguous range, and
-listing reads only that range, so its work follows the directory's own children
-and not the size of the whole tree. A sibling whose name shares the directory's
-prefix is not a child and is not listed.
+sorted entry list holds every path under the directory as one contiguous range,
+and listing reads only that range, so its work follows the size of the
+directory's subtree and not the size of the whole tree. A sibling whose name
+shares the directory's prefix is not a child and is not listed.
 <!-- raf:tested-by raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix,raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count -->
 
 `MemoryTree` supports checked `create_new` and `replace` publication as well as
