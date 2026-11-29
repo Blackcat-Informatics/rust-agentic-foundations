@@ -8,12 +8,17 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-29
+
 ### Added
 
 - `cargo raf-census reseal` re-seals a form 6 ledger after its rows were edited, to stdout, `--out` or `--in-place`.
 
 ### Fixed
 
+- `raf-source` compiles for Apple targets. A device number is converted with a checked conversion, and the speculative walk is compiled only where a parallel parser exists. `make cross-check` gates the Apple compile.
+- `PinnedGitTree::list` visits only each directory's contiguous child range. Listing a real pinned tree no longer exceeds the work bound through repeated scans of every entry.
+- A `tokens` pattern has its own matching allowance. Each admitted file is normalized within a fresh copy of the configured matching grant, and a file larger than the grant is refused with the rules that admitted it.
 - `cargo raf-workplan assess` against an existing record keeps every line it does
   not own, including the SPDX header, comments, tags and line endings. Version 0.9.0
   dropped the SPDX lines.
