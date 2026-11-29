@@ -34,6 +34,7 @@ bindings:
     - raf_census::capnp_history::persistence::migration::check
     - raf_census::capnp_history::reader_evidence::verify
   tests:
+    - cargo_raf_census::lints::tests::lint_capture_refuses_outside_linux_and_names_the_command_and_platform
     - cargo_raf_census::test_crate::delivery::visibility_demand_distinguishes_shipping_test_and_incomplete_evidence
     - cargo_raf_census::test_crate::delivery::init_creates_a_clean_structural_policy_and_preserves_existing_records
     - cargo_raf_census::test_crate::delivery::init_refuses_source_and_git_administration_destinations
@@ -170,6 +171,11 @@ inputs, oversized diagnostics and execution failures refuse publication.
 On oversized diagnostics the command closes the stream and lets the
 Clippy invocation finish before returning the refusal.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts -->
+
+In this version the command runs on Linux only. On any other target it refuses
+before reading inputs or launching a process, and the error names the command
+and the platform.
+<!-- raf:tested-by cargo_raf_census::lints::tests::lint_capture_refuses_outside_linux_and_names_the_command_and_platform -->
 
 **Cap'n Proto history.** `capnp-history` compares unpacked compiler
 descriptors read from explicit base and current Git commits. The caller
@@ -968,6 +974,7 @@ to a generic owner with changed implicit method parameters.
 | Item | Kind | Section |
 | --- | --- | --- |
 | `cargo_raf_census::command::tests::self_test_exits_one_with_the_failing_case_and_zero_when_every_case_holds` | test | [Contract](#contract) |
+| `cargo_raf_census::lints::tests::lint_capture_refuses_outside_linux_and_names_the_command_and_platform` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::capnp_capture::capnp_capture_authenticates_the_exact_pinned_inputs` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::capnp_capture::capnp_capture_compares_layouts_with_ordered_import_directories` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::capnp_capture::capnp_capture_reads_literal_dependencies_missing_from_the_request` | test | [Contract](#contract), [Constraints](#constraints) |

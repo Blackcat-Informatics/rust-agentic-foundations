@@ -15,6 +15,13 @@ pub(crate) enum Error {
     Census(raf_census::Error),
     Embedded(raf_census::embedded::Error),
     Source(raf_source::LoadError),
+    /// A command whose implementation is available only on Linux in this version.
+    /// Constructed only where the platform condition of the lint module is false.
+    #[cfg(not(target_os = "linux"))]
+    UnsupportedPlatform {
+        command: &'static str,
+        platform: &'static str,
+    },
 }
 
 impl From<raf_census::capnp_history::Error> for Error {
@@ -89,6 +96,11 @@ impl fmt::Display for Error {
             Self::Census(error) => error.fmt(f),
             Self::Embedded(error) => error.fmt(f),
             Self::Source(error) => error.fmt(f),
+            #[cfg(not(target_os = "linux"))]
+            Self::UnsupportedPlatform { command, platform } => write!(
+                f,
+                "{command} is available only on Linux in this version, and this build targets {platform}; run it on a Linux host"
+            ),
         }
     }
 }
@@ -104,6 +116,8 @@ impl StdError for Error {
             Self::Census(error) => Some(error),
             Self::Embedded(error) => Some(error),
             Self::Source(error) => Some(error),
+            #[cfg(not(target_os = "linux"))]
+            Self::UnsupportedPlatform { .. } => None,
         }
     }
 }

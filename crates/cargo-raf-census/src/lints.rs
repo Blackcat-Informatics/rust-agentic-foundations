@@ -8,8 +8,57 @@ use raf_census::{Error, Gate, MAX_LEDGER_BYTES, ProductionInputs, ProductionLint
 use raf_source::DiskTree;
 use std::path::Path;
 
+// The platform condition is stated here once. Lint capture is implemented for
+// Linux only in this version, and its process observer and directory handle
+// exist only in the capture module. Elsewhere the command remains and refuses
+// at the point of use with the command and the platform named.
+#[cfg(target_os = "linux")]
 mod capture;
-pub(crate) use capture::capture;
+
+/// Runs lint capture on Linux. Its process observer and directory handle are
+/// reached only through this platform condition.
+#[cfg(target_os = "linux")]
+pub(crate) fn lint_capture(
+    workspace: &Path,
+    out: &Path,
+    diagnostics: &mut dyn std::io::Write,
+) -> Result<u8, crate::error::Error> {
+    capture::capture(workspace, out, diagnostics).map_err(crate::error::Error::from)
+}
+
+/// Refuses lint capture outside Linux before reading any input.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn lint_capture(
+    workspace: &Path,
+    out: &Path,
+    diagnostics: &mut dyn std::io::Write,
+) -> Result<u8, crate::error::Error> {
+    let _ = (workspace, out, diagnostics);
+    Err(crate::error::Error::UnsupportedPlatform {
+        command: "lint-capture",
+        platform: std::env::consts::OS,
+    })
+}
+
+#[cfg(all(test, not(target_os = "linux")))]
+mod tests {
+    use crate::error::Error;
+    use std::path::Path;
+
+    #[test]
+    fn lint_capture_refuses_outside_linux_and_names_the_command_and_platform() {
+        let mut diagnostics = Vec::new();
+        let error =
+            super::lint_capture(Path::new("."), Path::new("receipt.toml"), &mut diagnostics)
+                .expect_err("lint capture must refuse outside Linux");
+        assert!(matches!(
+            error,
+            Error::UnsupportedPlatform { command: "lint-capture", platform } if platform == std::env::consts::OS
+        ));
+        assert!(error.to_string().contains("lint-capture"));
+        assert!(error.to_string().contains(std::env::consts::OS));
+    }
+}
 
 pub(crate) fn inputs(gate: &Gate) -> Result<ProductionInputs, Error> {
     inputs_at(&gate.root()?)
