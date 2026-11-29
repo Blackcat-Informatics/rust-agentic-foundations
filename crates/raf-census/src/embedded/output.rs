@@ -79,6 +79,7 @@ impl<'a> OutputFailure<'a> {
         self.debt
     }
 
+    #[cfg(target_os = "linux")]
     pub(super) fn publication(error: &'a crate::Error) -> Self {
         Self {
             diagnostic: error,
