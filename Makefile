@@ -60,7 +60,7 @@ clippy-production: ## Check the shipping library and binary targets and record t
 	.githooks/production-clippy '$(ROOT)' '$(CURDIR)/Cargo.toml'
 
 registry-archives: ## Fetch locked archives into the build directory and print their cache path.
-	@build=$$(realpath -m -- "$${CARGO_TARGET_DIR:-$(CURDIR)/target}") && \
+	@build=$$(d="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; case "$$d" in /*) printf '%s' "$$d";; *) printf '%s' "$(CURDIR)/$$d";; esac) && \
 	  CARGO_TARGET_DIR="$$build" cargo run --quiet --locked -p rust-agentic-foundations --example prepare_census_archives -- '$(ROOT)' "$$build/census-archives" && \
 	  printf '%s\n' "$$build/census-archives"
 
@@ -156,7 +156,7 @@ check: ## Run the static, compiler, policy and audit gates.
 
 merge-gate: ## Run the full checks and workspace tests on the exact merge candidate.
 	+@common=$$(git rev-parse --path-format=absolute --git-common-dir) && \
-	  target=$$(realpath -m -- "$${CARGO_TARGET_DIR:-$(CURDIR)/target}") && \
+	  target=$$(d="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; case "$$d" in /*) printf '%s' "$$d";; *) printf '%s' "$(CURDIR)/$$d";; esac) && \
 	  case "$$target" in \
 	    "$${common%/*}"|"$${common%/*}/"*) \
 	      echo 'make merge-gate: set CARGO_TARGET_DIR to an absolute directory outside the repository' >&2; exit 1;; \
