@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use raf_workplan::lifecycle::Lifecycle;
-use raf_workplan::{Finding, Gate, SyncOptions, Workplan};
+use raf_workplan::{Finding, Gate, SyncOptions};
 
 use super::checkout::{git, git_exact};
 use super::disk::{Scratch, put, read, snapshot};
@@ -135,7 +135,7 @@ impl Project {
             .workplan()
             .sync(&SyncOptions::new(COPYRIGHT, LICENCE))
             .unwrap_or_else(|error| panic!("the project syncs: {error}"));
-        Workplan::write(&report, self.root()).expect("the sync is written");
+        raf_fixtures::files::write_sync(self.root(), &report);
     }
 
     /// Every finding of `check`, judged against the files git tracks.

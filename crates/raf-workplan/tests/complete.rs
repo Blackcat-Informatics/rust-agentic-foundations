@@ -48,6 +48,10 @@ fn complete(checkout: &Checkout) -> Completion {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn prospective_completion_refuses_missing_bindings_or_an_undone_item() {
     let _lock = serial();
     for (bindings, items, condition) in [
@@ -95,6 +99,10 @@ fn requiring(records: &[&Evidence]) -> Checkout {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn completion_waits_for_the_measured_evidence_a_capability_requires() {
     let _lock = serial();
     let bare = Evidence::passing("bare", "[cap:omega]").values(&[("peak", "41")]);
@@ -122,6 +130,10 @@ fn completion_waits_for_the_measured_evidence_a_capability_requires() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -165,6 +177,10 @@ fn completion_rewrites_owned_documents_and_leaves_source_and_git_untouched() {
 /// An implementing capability becomes delivered only when its last owning
 /// record is completed.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -253,6 +269,10 @@ fn assert_stale(checkout: &Checkout, report: &SyncReport) {
 /// Split publication cannot write across a native close or reopen, even when
 /// the old report is limited to the catalogue or copied into a manual edit.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -299,6 +319,10 @@ fn split_sync_refuses_stale_publication_after_completion_or_reopening() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -338,6 +362,10 @@ fn forged_sync_reports_cannot_overwrite_source_or_manifests() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"

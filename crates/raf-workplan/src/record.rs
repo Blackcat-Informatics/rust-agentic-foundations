@@ -442,6 +442,10 @@ mod tests {
 
     #[test]
     #[cfg_attr(
+        not(target_os = "linux"),
+        ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+    )]
+    #[cfg_attr(
         test,
         expect(
             clippy::expect_used,

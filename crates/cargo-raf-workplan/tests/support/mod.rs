@@ -311,17 +311,7 @@ impl Repo {
         let report = plan
             .sync(&SyncOptions::new(COPYRIGHT, LICENCE))
             .expect("a sync");
-        assert!(
-            report.diagram_assets.is_none(),
-            "the fixture sync writes no diagram assets"
-        );
-        for (path, text) in &report.edits {
-            let target = self.root().join(path.as_str());
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).expect("a fixture directory");
-            }
-            fs::write(&target, text).expect("the synced fixture file");
-        }
+        raf_fixtures::files::write_sync(self.root(), &report);
     }
 
     /// Every file below the root.

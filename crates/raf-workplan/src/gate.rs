@@ -118,9 +118,12 @@ impl Error for GateError {
 /// A repository of one package and one delivered capability, written to a
 /// scratch directory, loads with complete bindings and prose. After synchronizing
 /// the capability, its one finding is the unwritten catalogue; writing that
-/// catalogue supplies the passing neighbor:
+/// catalogue supplies the passing neighbor. The example writes through
+/// descriptor-relative publication, which only the Linux target provides, so
+/// it runs only there:
 ///
-/// ```rust
+#[cfg_attr(target_os = "linux", doc = "```rust")]
+#[cfg_attr(not(target_os = "linux"), doc = "```ignore")]
 /// use std::fs;
 ///
 /// use raf_source::RelPath;

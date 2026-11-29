@@ -225,6 +225,10 @@ fn a_shallow_clone_is_exit_two_and_its_full_clone_answers() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn stored_reviews_report_item_changes_after_the_reviewed_commit_is_gone() {
     let repo = Repo::bare("review-currency");
     repo.put(

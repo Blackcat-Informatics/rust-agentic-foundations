@@ -13,6 +13,10 @@ use raf_rdf::{Builder, Format, Graph, TermValue, vocab};
 use raf_source::{DiskTree, EntryKind, MemoryTree, RelPath, Tree};
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the locked gate requires the production Clippy receipt, and lint capture runs only on Linux"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"

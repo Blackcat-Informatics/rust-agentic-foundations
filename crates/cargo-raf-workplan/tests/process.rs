@@ -46,6 +46,10 @@ fn discovery_starts_no_cargo_on_path_when_the_variable_is_unset() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn root_starts_no_cargo_at_all() {
     let _lock = serial();
     let repo = Repo::synced("process-root", false);
@@ -321,6 +325,10 @@ fn slug_commands() -> Vec<(Vec<&'static str>, Vec<&'static str>, &'static str)> 
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_slug_that_starts_with_a_dash_is_refused_by_every_command_before_any_process_starts() {
     let _lock = serial();
     let repo = Repo::synced("process-dash-all", false);
@@ -413,6 +421,10 @@ fn a_usage_error_of_the_change_commands_starts_no_process() {
 /// A `git` that answers `--version` with `version`, records every call, and
 /// fails any other.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"

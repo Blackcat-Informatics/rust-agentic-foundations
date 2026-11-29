@@ -268,6 +268,7 @@ jobs:
     env:
       RAF_CI_PACKAGE: ${{ matrix.package }}
       RAF_CI_ARGS: ${{ join(matrix.args, ' ') }}
+      RAF_CI_DOCS: ${{ matrix.docs }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -278,12 +279,21 @@ jobs:
         with:
           toolchain: nightly # keep in sync with rust-toolchain.toml
       - name: Prepare exact registry archives for Census
-        if: matrix.package == 'raf-census'
+        if: matrix.package == 'raf-census' || (matrix.package == 'rust-agentic-foundations' && contains(matrix.args, 'self_census'))
         run: |
           archives=$(make --no-print-directory registry-archives)
           echo "RAF_GATE_REGISTRY_CACHE=$archives" >> "$GITHUB_ENV"
       - name: Test ${{ matrix.label }} on macOS
-        run: cargo test --locked --no-fail-fast --package "$RAF_CI_PACKAGE" $RAF_CI_ARGS
+        run: |
+          # Trusted documentation fixtures use Cargo's test target directory.
+          # The documentation target must sit outside the Git worktree.
+          if [[ "$RAF_CI_PACKAGE" == cargo-raf-workplan ]]; then
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-raf-workplan-target"
+          fi
+          cargo test --locked --no-fail-fast --package "$RAF_CI_PACKAGE" $RAF_CI_ARGS
+          if test "$RAF_CI_DOCS" = true; then
+            cargo test --locked --no-fail-fast --package "$RAF_CI_PACKAGE" --doc
+          fi
       - name: Compile example targets on macOS
         if: matrix.build_examples
         run: cargo build --locked --package "$RAF_CI_PACKAGE" --examples
