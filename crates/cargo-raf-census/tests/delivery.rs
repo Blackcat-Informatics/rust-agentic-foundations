@@ -4180,6 +4180,8 @@ fn debt_publication_preserves_unowned_entries_and_busy_records() {
     }
 }
 
+// Debt publication and ledger initialization take native Linux retained-directory locking.
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -4239,6 +4241,7 @@ fn debt_command_adopts_refuses_growth_and_records_shrink_through_the_real_gate()
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
+#[cfg(target_os = "linux")]
 fn ratcheted_hits_adopt_refuse_growth_and_lower(builtin: bool) {
     let ratcheted = fixture();
     let root = ratcheted.path();
@@ -4294,6 +4297,7 @@ fn ratcheted_hits_adopt_refuse_growth_and_lower(builtin: bool) {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
+#[cfg(target_os = "linux")]
 fn ratcheted_ledger(builtin: bool) -> String {
     let mut graph = Builder::from_graph(Ledger::from_turtle(&ledger(1)).unwrap().graph());
     let enforced = |value| Triple {
@@ -4347,6 +4351,7 @@ fn ratcheted_ledger(builtin: bool) -> String {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
+#[cfg(target_os = "linux")]
 fn ratcheted_source(root: &Path, names: &[&str], builtin: bool) {
     let hit = if builtin {
         "serde_json::to_string(&0)"
@@ -4801,6 +4806,8 @@ fn baseline_refusals(root: &Path, caller: &Path) {
     assert!(run(root, &["baseline"]).status.success());
 }
 
+// Debt publication and ledger initialization take native Linux retained-directory locking.
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -5297,6 +5304,7 @@ fn write_ledger_with(root: &Path, selectors: &[&str], job: bool) {
 /// A workspace `ws` depending on the path package `acme-a` beside it, whose
 /// `provided` body is `scaled(2, 7)`, and a ledger referencing the family
 /// `acme-*`. The consumer source is written by the caller.
+#[cfg(target_os = "linux")]
 fn ban_workspace(scratch: &Path) -> std::path::PathBuf {
     let root = scratch.join("ws");
     files::write(
@@ -5343,6 +5351,8 @@ fn write_consumer(root: &Path, copy: &str, extra: &str) {
 /// unusable declaration or a missing source refuses every evaluating command
 /// with no verdict on stdout, and a ledger reference composes with a pinned
 /// external commit.
+// Debt publication and ledger initialization take native Linux retained-directory locking.
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -5393,6 +5403,7 @@ fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partia
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
+#[cfg(target_os = "linux")]
 fn ledger_reference_composes_with_a_pinned_commit(scratch: &Path, root: &Path) {
     let upstream = scratch.join("upstream");
     git_repo::init(&upstream);
@@ -5444,6 +5455,7 @@ fn ledger_reference_composes_with_a_pinned_commit(scratch: &Path, root: &Path) {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
+#[cfg(target_os = "linux")]
 fn unusable_reference_inputs_refuse_without_a_verdict(scratch: &Path, root: &Path) {
     write_reference_ledger(root, "zz-*");
     for words in [
@@ -5539,6 +5551,8 @@ fn sealed_words<'a>(command: &[&'a str], cache: &'a Path) -> Vec<&'a str> {
 /// and records nothing, and `index` and `fingerprint` carry the same witness;
 /// a changed body is clean. The consumer's build script, tests and examples
 /// never run, and the cache is only read.
+// Debt publication and ledger initialization take native Linux retained-directory locking.
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -5770,6 +5784,7 @@ fn a_sealed_registry_selector_is_a_reference_without_a_ledger_entry() {
 /// homed at `app::home`. The consumer copy has a body no provider holds, so the
 /// only refusal a command can meet is the one the ledger's `reference` values
 /// cause. Returns the consumer root and the cache directory.
+#[cfg(target_os = "linux")]
 fn git_and_registry_workspace(scratch: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     let archive = acme_core_archive(ACME_CORE);
@@ -5798,6 +5813,7 @@ fn git_and_registry_workspace(scratch: &Path) -> (std::path::PathBuf, std::path:
 
 /// The commands that share the registry evaluation with `check` and `index`
 /// and the registry debt writer, each with the selector it needs.
+#[cfg(target_os = "linux")]
 const REGISTRY_COMMANDS: [&[&str]; 4] = [
     &["job", "number"],
     &["count", "number"],
@@ -5810,6 +5826,8 @@ const REGISTRY_COMMANDS: [&[&str]; 4] = [
 /// and `index` do, with exit 1, the refusal on stderr, an empty stdout and no
 /// debt record. The same commands over the same lock file succeed when the
 /// ledger's references name only the sealed registry package.
+// Debt publication and ledger initialization take native Linux retained-directory locking.
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -5901,6 +5919,8 @@ fn a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_ne
 /// and `debt --write` refuse a module whose `path` attribute leaves its package
 /// only when asked, the same workspace is clean without the option, and the
 /// debt record keeps its exact bytes either way.
+// Debt publication and ledger initialization take native Linux retained-directory locking.
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,

@@ -273,7 +273,7 @@ jobs:
       - name: Build the workspace on macOS
         run: cargo build --workspace --locked
       - name: Test the workspace on macOS
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
   fuzz_checks:
     needs: packages
