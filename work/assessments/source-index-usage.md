@@ -7,7 +7,7 @@ subject: cap:source-index#usage
 inputs:
   - kind: section
     name: cap:source-index#usage
-    digest: fcc631e0d93d08f40f2208363fd13fc20dfb6691fb20434e2b044e82637c1a83
+    digest: 4b80f01a7b35c9eee84832d23b888fd700d3fa411e58428a62fb3d880fdf3d2f
   - kind: symbol
     name: raf_source::CfgAtom
     digest: d36cd070e76abf89aa638ebe1dc5acff34ddaae19f6d22e8410100a04eaa0ea6
@@ -199,7 +199,7 @@ inputs:
     digest: 539dd6c8112a1642b4b9e249b8920571ad932212e467f9b3862caaeeb58d6181
   - kind: symbol
     name: raf_source::tree
-    digest: f2db43e93ed74b47b419f2656c9ffe4db07c41064ff8f385318207cfd0c2b343
+    digest: af31d4eb6ae97268945f07a8c09c6cf0786ee1fcc50e5984434d1fcbc2093eeb
   - kind: symbol
     name: raf_source::tree::disk
     digest: 50cdf9bd6f676501070fe8d294776df124415a13e8c44da23ebf016e5d980cd5

@@ -536,3 +536,80 @@ fn pinned_tree_never_reads_or_size_checks_a_file_the_caller_already_holds() {
         Ok(Opened::Seen(_))
     ));
 }
+
+/// A repository whose root holds `count` directories of two files each, plus
+/// a directory `a` beside the siblings `a-b` and `ab`, whose names share its
+/// prefix and sort on both sides of its children.
+fn wide_fixture(count: usize) -> (Objects, GitObjectId) {
+    let mut objects = Objects::default();
+    let blob = objects.insert(GitObjectKind::Blob, b"x".to_vec());
+    let pair = objects.insert(
+        GitObjectKind::Tree,
+        [entry("100644", "m.rs", blob), entry("100644", "n.rs", blob)].concat(),
+    );
+    let mut rows: Vec<(String, GitObjectId)> =
+        (0..count).map(|i| (format!("d{i:05}"), pair)).collect();
+    rows.extend(["a-b", "a", "ab"].map(|name| (name.to_owned(), pair)));
+    rows.sort_by(|left, right| format!("{}/", left.0).cmp(&format!("{}/", right.0)));
+    let root = objects.insert(
+        GitObjectKind::Tree,
+        rows.iter()
+            .flat_map(|(name, id)| entry("40000", name, *id))
+            .collect(),
+    );
+    let commit = objects.commit(root);
+    (objects, commit)
+}
+
+/// A directory lists exactly its own children, never those of a sibling whose
+/// name extends its own (`a` beside `a-b` and `ab`).
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix() {
+    let (objects, commit) = wide_fixture(3);
+    let tree = PinnedGitTree::open(objects.path(), &commit.to_string(), &LoadOptions::default())
+        .expect("pinned commit");
+    let names = |path: &str| {
+        tree.list(&RelPath::new(path).expect("path"))
+            .expect("directory listing")
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names("a"), ["m.rs", "n.rs"]);
+    assert_eq!(names("a-b"), ["m.rs", "n.rs"]);
+    assert_eq!(names("ab"), ["m.rs", "n.rs"]);
+    assert_eq!(names("d00001"), ["m.rs", "n.rs"]);
+}
+
+/// Listing every directory of a tree charges work that grows with the number
+/// of entries, not with directories times entries: doubling the tree must not
+/// quadruple the listing work.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn pinned_listing_work_grows_linearly_with_the_entry_count() {
+    let listing_work = |count: usize| {
+        let (objects, commit) = wide_fixture(count);
+        let tree =
+            PinnedGitTree::open(objects.path(), &commit.to_string(), &LoadOptions::default())
+                .expect("pinned commit");
+        let before = tree.usage().work;
+        for entry in tree.list(&RelPath::root()).expect("root listing") {
+            tree.list(&RelPath::new(&entry.name).expect("path"))
+                .expect("directory listing");
+        }
+        tree.usage().work - before
+    };
+    let (small, large) = (listing_work(200), listing_work(400));
+    // Linear with a logarithmic search is about 2.1x; the full scan is 4x.
+    assert!(
+        large < small * 3,
+        "listing work for 2N entries ({large}) must stay under three times that for N ({small})"
+    );
+}
