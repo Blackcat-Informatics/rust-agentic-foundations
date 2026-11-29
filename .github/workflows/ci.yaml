@@ -272,10 +272,8 @@ jobs:
           toolchain: nightly # keep in sync with rust-toolchain.toml
       - name: Build the workspace on macOS
         run: cargo build --workspace --locked
-      # Examples are excluded: the raf-source parallel_cost example measures
-      # Linux instruction counts and uses the Linux-only parallel loader.
       - name: Test the workspace on macOS
-        run: cargo test --workspace --lib --bins --tests --locked
+        run: cargo test --workspace --locked
 
   fuzz_checks:
     needs: packages
