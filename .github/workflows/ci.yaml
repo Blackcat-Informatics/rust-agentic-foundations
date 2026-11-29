@@ -277,8 +277,13 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-12
         with:
           toolchain: nightly # keep in sync with rust-toolchain.toml
+      - name: Prepare exact registry archives for Census
+        if: matrix.package == 'raf-census'
+        run: |
+          archives=$(make --no-print-directory registry-archives)
+          echo "RAF_GATE_REGISTRY_CACHE=$archives" >> "$GITHUB_ENV"
       - name: Test ${{ matrix.label }} on macOS
-        run: cargo test --locked --package "$RAF_CI_PACKAGE" $RAF_CI_ARGS
+        run: cargo test --locked --no-fail-fast --package "$RAF_CI_PACKAGE" $RAF_CI_ARGS
       - name: Compile example targets on macOS
         if: matrix.build_examples
         run: cargo build --locked --package "$RAF_CI_PACKAGE" --examples

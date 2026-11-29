@@ -4,6 +4,7 @@
 //! `change new` and `change impact`: the record of a new change, the template
 //! and the state guidance it prints, and what a change reaches.
 
+#![cfg(target_os = "linux")]
 mod support;
 
 use std::path::Path;

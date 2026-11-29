@@ -7,6 +7,7 @@
 //! then stale naming it; `-q`; the JSON objects; and the exit 2 of a section
 //! that cannot be assessed.
 
+#![cfg(target_os = "linux")]
 mod support;
 
 use raf_workplan::Gate;
