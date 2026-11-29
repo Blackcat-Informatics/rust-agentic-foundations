@@ -5304,7 +5304,6 @@ fn write_ledger_with(root: &Path, selectors: &[&str], job: bool) {
 /// A workspace `ws` depending on the path package `acme-a` beside it, whose
 /// `provided` body is `scaled(2, 7)`, and a ledger referencing the family
 /// `acme-*`. The consumer source is written by the caller.
-#[cfg(target_os = "linux")]
 fn ban_workspace(scratch: &Path) -> std::path::PathBuf {
     let root = scratch.join("ws");
     files::write(
@@ -5351,8 +5350,6 @@ fn write_consumer(root: &Path, copy: &str, extra: &str) {
 /// unusable declaration or a missing source refuses every evaluating command
 /// with no verdict on stdout, and a ledger reference composes with a pinned
 /// external commit.
-// Debt publication and ledger initialization take native Linux retained-directory locking.
-#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -5373,8 +5370,17 @@ fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partia
     assert_eq!(checked.stderr, Vec::<u8>::new());
     let debt = run(&root, &["debt", "--write"]);
     assert_eq!(debt.status.code(), Some(1), "{debt:?}");
-    assert!(String::from_utf8_lossy(&debt.stderr).contains("REFERENCE-COPY"));
     assert!(!root.join(raf_census::DEBT_FILE).exists());
+    // Debt publication is Linux-only: elsewhere it refuses before it evaluates
+    // the references, so the refusal names the platform instead.
+    #[cfg(target_os = "linux")]
+    assert!(String::from_utf8_lossy(&debt.stderr).contains("REFERENCE-COPY"));
+    #[cfg(not(target_os = "linux"))]
+    assert!(
+        String::from_utf8_lossy(&debt.stderr)
+            .contains("debt publication requires native Linux retained-directory locking"),
+        "{debt:?}"
+    );
     let index = run(&root, &["index"]);
     assert!(index.status.success(), "{index:?}");
     assert!(String::from_utf8_lossy(&index.stdout).contains("ReferenceWitness"));
@@ -5393,7 +5399,10 @@ fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partia
     let index = run(&root, &["index"]);
     assert!(!String::from_utf8_lossy(&index.stdout).contains("ReferenceWitness"));
 
+    // These two compare ledger publication, which is Linux-only.
+    #[cfg(target_os = "linux")]
     ledger_reference_composes_with_a_pinned_commit(scratch.path(), &root);
+    #[cfg(target_os = "linux")]
     unusable_reference_inputs_refuse_without_a_verdict(scratch.path(), &root);
 }
 
@@ -5551,8 +5560,6 @@ fn sealed_words<'a>(command: &[&'a str], cache: &'a Path) -> Vec<&'a str> {
 /// and records nothing, and `index` and `fingerprint` carry the same witness;
 /// a changed body is clean. The consumer's build script, tests and examples
 /// never run, and the cache is only read.
-// Debt publication and ledger initialization take native Linux retained-directory locking.
-#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -5591,7 +5598,16 @@ fn registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_se
     assert_eq!(checked.stderr, Vec::<u8>::new());
     let debt = run(&root, &sealed_words(&["debt", "--write"], &cache));
     assert_eq!(debt.status.code(), Some(1), "{debt:?}");
+    // Debt publication is Linux-only: elsewhere it refuses before it evaluates
+    // the references, so the refusal names the platform instead.
+    #[cfg(target_os = "linux")]
     assert!(String::from_utf8_lossy(&debt.stderr).contains("REFERENCE-COPY"));
+    #[cfg(not(target_os = "linux"))]
+    assert!(
+        String::from_utf8_lossy(&debt.stderr)
+            .contains("debt publication requires native Linux retained-directory locking"),
+        "{debt:?}"
+    );
     assert!(!root.join(raf_census::DEBT_FILE).exists());
     let index = run(&root, &sealed_words(&["index"], &cache));
     assert!(index.status.success(), "{index:?}");
