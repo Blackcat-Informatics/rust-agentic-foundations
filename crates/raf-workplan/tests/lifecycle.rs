@@ -4,18 +4,28 @@
 //! `change new` and `change impact`: the record of a new change, the template
 //! and the state guidance it prints, and what a change reaches.
 
-#![cfg(target_os = "linux")]
 mod support;
 
 use std::path::Path;
 
-use raf_okf::{CapabilitySection as S, Document, State};
-use raf_workplan::lifecycle::{
-    AffectsProblem, NewChange, NewChangeError, NewChangeRequest, StateAdvice,
-};
-use raf_workplan::{ChangeLookupError, Finding, SectionId, SyncOptions, Workplan};
-use support::disk::{Scratch, changed, on_disk, put, read, snapshot, write_repo};
-use support::synced::{self, ALPHA, BETA, DELTA, GAMMA, GROW};
+use raf_okf::CapabilitySection as S;
+use raf_workplan::lifecycle::{NewChange, NewChangeError, NewChangeRequest};
+use raf_workplan::{ChangeLookupError, SectionId};
+use support::disk::{Scratch, on_disk, put, read, snapshot, write_repo};
+use support::synced::{self, ALPHA, BETA, GAMMA};
+
+// The names below are used only by the publication-backed tests, which run on
+// Linux alone.
+#[cfg(target_os = "linux")]
+use raf_okf::{Document, State};
+#[cfg(target_os = "linux")]
+use raf_workplan::lifecycle::{AffectsProblem, StateAdvice};
+#[cfg(target_os = "linux")]
+use raf_workplan::{Finding, SyncOptions, Workplan};
+#[cfg(target_os = "linux")]
+use support::disk::changed;
+#[cfg(target_os = "linux")]
+use support::synced::{DELTA, GROW};
 
 /// The repository of the generated-block fixtures, written to a disk.
 fn repo(tag: &str) -> Scratch {
@@ -32,11 +42,13 @@ fn create(root: &Path, request: &NewChangeRequest) -> Result<NewChange, NewChang
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
 )]
+#[cfg(target_os = "linux")]
 fn created(root: &Path, request: &NewChangeRequest) -> NewChange {
     create(root, request).unwrap_or_else(|e| panic!("`change new` should succeed: {e}"))
 }
 
 /// The findings of `check` that are about `file`.
+#[cfg(target_os = "linux")]
 fn findings_about(root: &Path, file: &str) -> Vec<Finding> {
     on_disk(root, |plan| {
         plan.check()
@@ -46,15 +58,18 @@ fn findings_about(root: &Path, file: &str) -> Vec<Finding> {
     })
 }
 
+#[cfg(target_os = "linux")]
 fn kinds(findings: &[Finding]) -> Vec<&'static str> {
     findings.iter().map(|finding| finding.kind).collect()
 }
 
 // --- the record --------------------------------------------------------------
 
+#[cfg(target_os = "linux")]
 const FRESH: &str = "work/changes/fresh-change.md";
 
 /// The record `change new fresh-change --capability cap:beta` writes.
+#[cfg(target_os = "linux")]
 const FRESH_BETA: &str = "\
 ---
 type: Change
@@ -73,6 +88,7 @@ items: []
 Describe what this change does and why, in a short paragraph.
 ";
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -146,6 +162,7 @@ fn new_writes_one_file_with_the_keys_the_id_and_a_summary_and_it_loads_clean() {
     });
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -205,6 +222,7 @@ fn the_bad_slug_message_says_what_a_slug_is() {
     assert!(text.contains("lowercase"), "{text}");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -276,6 +294,7 @@ fn a_link_at_the_path_is_an_existing_file_and_is_not_followed() {
     assert!(!outside.path().join("nothing").exists());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -339,6 +358,7 @@ fn a_capability_that_does_not_exist_is_refused() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -372,6 +392,7 @@ fn a_capability_whose_document_did_not_load_is_named_and_never_skipped() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -435,6 +456,7 @@ fn an_affects_entry_must_name_a_listed_capability_and_one_of_the_seven_sections(
     assert_eq!(result.affects.len(), 7);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -468,6 +490,7 @@ fn several_capabilities_are_listed_in_the_order_given_without_repeats() {
     support::assert_clean(&findings_about(root, FRESH));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -500,6 +523,7 @@ fn the_default_affects_is_the_contract_of_each_listed_capability() {
     });
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -546,6 +570,7 @@ fn explicit_affects_are_written_as_given_and_impact_reports_them_sorted() {
     });
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -576,6 +601,7 @@ fn a_slug_that_reads_as_a_tracker_reference_leaves_no_file() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn work_changes_is_created_when_the_repository_has_none() {
     let scratch = Scratch::new("new-mkdir");
@@ -593,6 +619,7 @@ fn work_changes_is_created_when_the_repository_has_none() {
     assert_eq!(read(root, FRESH), FRESH_BETA);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -636,6 +663,7 @@ fn a_file_or_a_link_where_work_changes_belongs_is_refused() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_guidance_follows_the_state_of_each_listed_capability() {
     assert_eq!(
@@ -685,6 +713,7 @@ fn the_guidance_follows_the_state_of_each_listed_capability() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_printed_text_holds_the_template_and_the_guidance() {
     let scratch = repo("new-print");
@@ -730,6 +759,7 @@ The record makes generated blocks stale. Stage the record first, since a link to
     clippy::string_slice,
     reason = "the test requires a valid UTF-8 span from the fixture or checked operation"
 )]
+#[cfg(target_os = "linux")]
 fn with_template_placed(
     tag: &str,
     capability: &str,
@@ -759,6 +789,7 @@ fn with_template_placed(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
+#[cfg(target_os = "linux")]
 fn sync_to_disk(root: &Path) {
     let report = on_disk(root, |plan| {
         plan.sync(&SyncOptions::new("2026 Example", "CC-BY-4.0"))
@@ -767,6 +798,7 @@ fn sync_to_disk(root: &Path) {
     Workplan::write(&report, root).expect("writes");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_template_in_a_capability_of_each_state_gives_one_block_and_a_clean_check() {
     for (capability, path, state) in [
@@ -817,6 +849,7 @@ fn the_template_in_a_capability_of_each_state_gives_one_block_and_a_clean_check(
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn check_refuses_a_proposal_in_a_delivered_or_designed_capability() {
     // Designed: a PROPOSED block is a finding until the state is implementing.
@@ -852,6 +885,7 @@ fn check_refuses_a_proposal_in_a_delivered_or_designed_capability() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn reopening_delivered_or_designed_capabilities_publishes_implementing() {
     let scratch = repo("new-delivered");
@@ -1060,6 +1094,7 @@ linking sections:
     assert_eq!(again.to_string(), text);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -1156,6 +1191,7 @@ fn impact_tells_an_unknown_slug_from_a_record_that_did_not_load() {
     assert_eq!(snapshot(root), before, "no lookup wrote anything");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -1186,7 +1222,9 @@ fn impact_of_a_change_that_just_was_created_reads_the_record_from_the_disk() {
 // --- the SPDX lines ----------------------------------------------------------
 
 /// The tags of an SPDX header, in two pieces so this file does not carry them.
+#[cfg(target_os = "linux")]
 const COPYRIGHT_TAG: &str = concat!("SPDX-", "FileCopyrightText: ");
+#[cfg(target_os = "linux")]
 const LICENCE_TAG: &str = concat!("SPDX-", "License-Identifier: ");
 
 const COPYRIGHT_TEXT: &str = "2026 Example Org <dev@example.org>";
@@ -1197,6 +1235,7 @@ const LICENCE_ID: &str = "CC-BY-4.0";
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
+#[cfg(target_os = "linux")]
 fn leading_comments(text: &str) -> Vec<String> {
     let document = Document::parse(text).expect("reads");
     document.frontmatter().map().entries()[0]
@@ -1205,6 +1244,7 @@ fn leading_comments(text: &str) -> Vec<String> {
         .to_vec()
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
@@ -1260,6 +1300,7 @@ fn both_spdx_fields_open_the_record_with_the_two_comment_lines_of_the_records_of
     });
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn neither_spdx_field_writes_no_comment_line() {
     let scratch = repo("new-no-spdx");
@@ -1308,6 +1349,7 @@ fn one_spdx_field_without_the_other_is_an_error_that_names_the_missing_one() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::panic,
@@ -1361,6 +1403,7 @@ fn an_spdx_field_that_is_not_one_line_of_text_is_refused_and_nothing_is_written(
 
 /// The text inside the first relationships block of the file, replaced by
 /// `text`: a block that is stale before any record exists.
+#[cfg(target_os = "linux")]
 fn stale_relationships(root: &Path, path: &str) {
     let marker = "<!-- raf:generated:relationships -->\n";
     let text = read(root, path);
@@ -1372,6 +1415,7 @@ fn stale_relationships(root: &Path, path: &str) {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_sync_note_is_there_when_the_target_file_was_already_stale() {
     // The record lists `alpha`, whose table is stale before the record exists.
@@ -1418,6 +1462,7 @@ fn the_sync_note_is_there_when_the_target_file_was_already_stale() {
     assert!(!result.to_string().contains("docs sync"));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[expect(
     clippy::expect_used,
