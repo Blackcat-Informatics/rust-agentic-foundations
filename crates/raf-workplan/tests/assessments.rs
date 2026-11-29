@@ -115,7 +115,6 @@ impl Fixture {
     }
 
     #[expect(
-        clippy::expect_used,
         clippy::panic,
         reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
     )]
