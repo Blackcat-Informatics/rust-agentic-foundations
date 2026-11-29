@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 set -euo pipefail
+
+# Resolve a path without GNU realpath: an existing directory is canonical, and
+# any other path is made absolute from the working directory.
+absolute_path() {
+    local path=$1
+    if [[ -d $path ]]; then
+        (cd -- "$path" && pwd -P)
+    else
+        case $path in
+            /*) printf '%s\n' "$path" ;;
+            *) printf '%s/%s\n' "$PWD" "$path" ;;
+        esac
+    fi
+}
 root=$1
 audit=$2
 shift 2
@@ -17,7 +31,7 @@ case "$version" in
 esac
 export RUSTC
 audit_dir=$(dirname -- "$audit")
-target=$(realpath -m -- "${CARGO_TARGET_DIR:-$audit_dir/../..}")
+target=$(absolute_path "${CARGO_TARGET_DIR:-$audit_dir/../..}")
 identity=$("$audit" --identity)
 wrapper="$audit_dir/msrv-compiler-$identity"
 if [[ ! -f $wrapper ]]; then
