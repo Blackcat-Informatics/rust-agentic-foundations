@@ -6,8 +6,9 @@
 Through the 0.9 release, RAF supports and qualifies the primary native Linux
 target used by its standard repository gates.
 
-Other operating systems, secondary Linux architectures and ABIs, foreign
-execution runtimes and cross-compilation are outside this release scope.
+Other operating systems, secondary Linux architectures and ABIs, and foreign
+execution runtimes are outside this release scope. The one cross-target check
+is the Apple compile described below.
 Additional targets will be reassessed after the 0.9 release. That reassessment
 determines any additional support.
 
@@ -20,6 +21,12 @@ Source analysis may read target-conditional Rust declarations on Linux. Those
 declarations describe input syntax and configuration; they do not establish
 execution support or qualification for another target. Existing platform
 adapters may remain in source without additional support claims.
+
+The `cross-check` gate compiles `raf-source` for `x86_64-apple-darwin`. That
+compilation is a build check only and establishes no execution or qualification
+claim. The speculative module walk runs only on Linux, where a parallel parser
+exists. Every other target walks the same modules, in the same order and with
+the same results, without it.
 
 Published workspace members configure docs.rs with
 `default-target = "x86_64-unknown-linux-gnu"` and `targets = []`. The empty list

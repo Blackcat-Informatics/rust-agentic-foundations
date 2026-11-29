@@ -1322,9 +1322,10 @@ Text reads validate UTF-8 before returning the text.
 <!-- raf:tested-by raf_source::test_crate::disk_tree_containment::a_file_that_is_not_utf8_is_refused_beside_one_that_is,raf_source::test_crate::disk_tree_containment::one_open_gives_the_identity_and_the_text_unless_the_identity_is_seen,raf_source::tree::disk::tests::source_dispatch_preserves_backend_aliases_and_rejects_foreign_direct_paths,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
 
 `PinnedGitTree::list` returns the children of one directory in name order. The
-sorted entry list holds every path under the directory as one contiguous range,
-and listing reads only that range, so its work follows the size of the
-directory's subtree and not the size of the whole tree. A sibling whose name
+sorted entry list holds every path under the directory as one contiguous range.
+Listing finds that range by binary search and scans only it, so its work follows
+the size of the directory's subtree plus a logarithmic search, not the size of the
+whole tree. A sibling whose name
 shares the directory's prefix is not a child and is not listed.
 <!-- raf:tested-by raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix,raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count -->
 
@@ -1768,8 +1769,10 @@ these two strategies keep these answers.
 
 Standard validation runs the Linux strategy on Linux. Each backend is compiled
 only for its own operating system, including in test builds; a Linux test cannot
-select an alternate backend. Other platform adapters remain in source without
-standard compilation or execution claims.
+select an alternate backend. The `cross-check` gate compiles the library for
+`x86_64-apple-darwin`, which builds the other-Unix adapter; that is a build check
+only. No other platform adapter is compiled by standard validation, and none is
+executed.
 <!-- raf:tested-by raf_source::tree::disk::tests::the_native_strategy_is_the_platforms_own,raf_source::tree::disk::tests::source_dispatch_preserves_backend_aliases_and_rejects_foreign_direct_paths -->
 
 ### File admission and parser refusals
@@ -3714,8 +3717,9 @@ Use `create_new` on a mutable `MemoryTree` for exclusive publication and
 The same tree can then be read or loaded without reconstructing a reader.
 
 Run the source checks on native Linux through `make check`. The disk fixtures use
-the native Linux containment strategy; standard checks neither build another OS
-target nor execute its backend on Linux.
+the native Linux containment strategy. `make check` also compiles `raf-source` for
+`x86_64-apple-darwin` (`make cross-check`, which needs that rustup target); it runs
+nothing there, and no other backend is executed on Linux.
 
 A custom `Tree` supplies `FileId::from_key` with a string or opaque byte slice.
 The `tree` implementation retains the bytes without interpreting them as a
@@ -5345,7 +5349,8 @@ one-byte-short refusal.
     reads. Windows-only device-name and final-handle-path checks and other-Unix
     step-race checks are excluded from standard execution;
   - every target of the crate, its unit tests included, is checked for native
-    Linux with warnings denied; standard validation builds no other OS target;
+    Linux with warnings denied; the library alone is also compiled for
+    `x86_64-apple-darwin`, and no test is built or run for that target;
   - a symlink to a file inside the root, and a chain of such symlinks, is accepted;
   - a chain that ends outside the root, a symlinked `Cargo.toml` and a symlinked
     target file that lead outside, and every discovery classification of a symlink
