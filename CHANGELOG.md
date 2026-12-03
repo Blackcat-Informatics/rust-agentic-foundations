@@ -13,6 +13,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Added
 
 - `cargo raf-census reseal` re-seals a form 6 ledger after its rows were edited, to stdout, `--out` or `--in-place`.
+- `raf_census::Ledger::reseal_turtle` re-seals the Turtle text of an edited form 6 ledger.
+- `raf_rdf::Graph::reseal_text` re-seals an edited report: it checks the closed profile without
+  comparing the snapshot BASE and returns canonical text whose BASE names the digest of its content.
+- `raf_rdf::Node::name` returns the local name of a node's subject.
 
 ### Fixed
 
@@ -42,7 +46,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A renewal no longer keeps a `timestamp` line; the writer sets none.
 - An embedded-clone parse charges the syn token buffer construction and one cursor
   pass to the analysis work grant before the parser runs, so a file whose parse
-  exceeds the grant is refused at that file. Other native parser work is not yet
+  exceeds the grant is refused at that file. Other native parser work is not
   charged.
 
 ## [0.9.0] - 2026-11-27
