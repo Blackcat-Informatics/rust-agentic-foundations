@@ -8,7 +8,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-11-29
+## [0.10.0] - 2026-12-02
 
 ### Added
 
@@ -29,9 +29,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A header line is recognised with any run of spaces around its comment marker, key
   and value, in a renewal and in the debt record.
 
+- The workspace builds and tests on macOS. `cargo raf-census lint-capture` refuses
+  there with an error that names the command and the platform, and the
+  `parallel_cost` example refuses off Linux. Publication writes refuse on macOS with
+  a named error, as before; the tests whose subject is such a write are reported as
+  ignored there.
+- `make merge-gate` resolves `..` components and symbolic links in the Cargo target
+  directory before refusing one inside the checkout, without GNU `realpath`.
+
 ### Changed
 
 - A renewal no longer keeps a `timestamp` line; the writer sets none.
+- An embedded-clone parse charges the syn token buffer construction and one cursor
+  pass to the analysis work grant before the parser runs, so a file whose parse
+  exceeds the grant is refused at that file. Other native parser work is not yet
+  charged.
 
 ## [0.9.0] - 2026-11-27
 
