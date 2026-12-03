@@ -35,10 +35,11 @@ not replace the rules below.
   functionality possible.
 - **Maximal performance.** Aim for the optimal Rust solution, and use the advanced
   features of the language where they pay.
-- **Primary target first.** Through the 0.9 release, only the native Linux target is
+- **Primary target first.** Through the 0.10 release, only the native Linux target is
   implemented and qualified. Other operating systems, architectures, WebAssembly and
-  cross-compilation are reassessed after it: a platform-specific failure elsewhere
-  does not block a change. See [`docs/TARGETS.md`](docs/TARGETS.md).
+  cross-compilation are reassessed after it. The hosted macOS build and test is a CI
+  check: its failures are fixed before merge like any other hosted check, but they
+  do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
 
 ---
 
@@ -142,8 +143,9 @@ controlled RAF fixtures as data.
   root before and after use, and reads contents only through a verified handle. Only
   the Linux strategy is validated. The other platform adapters stay in the source
   without validation claims. The gate compiles `raf-source` for
-  `x86_64-apple-darwin` (`make cross-check`), a build check only: no test runs
-  there. The source-index capability states the per-platform contract.
+  `x86_64-apple-darwin` (`make cross-check`), a build check only. The hosted
+  macOS CI job builds and tests the workspace on macOS without qualifying it. The
+  source-index capability states the per-platform contract.
 
 ---
 

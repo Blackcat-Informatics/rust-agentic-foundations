@@ -126,10 +126,10 @@ guarantees are these, and no wider:
     directory and climbs back into the root reads the in-root file when the
     directory exists and is `NotFound` when it does not.
 
-  Through the 0.9 release, standard repository gates support and qualify the
+  Through the 0.10 release, standard repository gates support and qualify the
   primary native Linux target and exercise its native containment strategy.
-  Other platform adapters remain in source without qualification claims;
-  cross-platform testing and cross-compilation are outside that release scope.
+  Other platform adapters remain in source without qualification claims. A hosted
+  macOS job builds and tests the workspace without qualifying its containment.
   See [Supported targets](docs/TARGETS.md).
 - **Bounds.** Input size and nesting depth are bounded. For Rust source the source
   index reads each file under a byte cap, runs a pre-scan that refuses a file over a

@@ -8,12 +8,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
 ### Added
 
 - `cargo raf-census reseal` re-seals a form 6 ledger after its rows were edited, to stdout, `--out` or `--in-place`.
+- `raf_census::Ledger::reseal_turtle` re-seals the Turtle text of an edited form 6 ledger.
+- `raf_rdf::Graph::reseal_text` re-seals an edited report: it checks the closed profile without
+  comparing the snapshot BASE and returns canonical text whose BASE names the digest of its content.
+- `raf_rdf::Node::name` returns the local name of a node's subject.
 
 ### Fixed
 
+- `raf-source` compiles for Apple targets. A device number is converted with a checked conversion, and the speculative walk is compiled only where a parallel parser exists. `make cross-check` gates the Apple compile.
+- `PinnedGitTree::list` visits only each directory's contiguous child range. Listing a real pinned tree no longer exceeds the work bound through repeated scans of every entry.
+- A `tokens` pattern has its own matching allowance. Each admitted file is normalized within a fresh copy of the configured matching grant, and a file larger than the grant is refused with the rules that admitted it.
 - `cargo raf-workplan assess` against an existing record keeps every line it does
   not own, including the SPDX header, comments, tags and line endings. Version 0.9.0
   dropped the SPDX lines.
@@ -24,9 +33,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A header line is recognised with any run of spaces around its comment marker, key
   and value, in a renewal and in the debt record.
 
+- The workspace builds and tests on macOS. `cargo raf-census lint-capture` refuses
+  there with an error that names the command and the platform, and the
+  `parallel_cost` example refuses off Linux. Publication writes refuse on macOS with
+  a named error, as before; the tests whose subject is such a write are reported as
+  ignored there.
+- `make merge-gate` resolves `..` components and symbolic links in the Cargo target
+  directory before refusing one inside the checkout, without GNU `realpath`.
+
 ### Changed
 
 - A renewal no longer keeps a `timestamp` line; the writer sets none.
+- An embedded-clone parse charges the syn token buffer construction and one cursor
+  pass to the analysis work grant before the parser runs, so a file whose parse
+  exceeds the grant is refused at that file. Other native parser work is not
+  charged.
 
 ## [0.9.0] - 2026-11-27
 
