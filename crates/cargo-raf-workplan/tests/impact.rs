@@ -253,6 +253,10 @@ fn source_impact_fixture() -> (Repo, String) {
 /// An impact trace starts at the edited definition, even when several
 /// documented and undocumented definitions share its file and Git revision.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"

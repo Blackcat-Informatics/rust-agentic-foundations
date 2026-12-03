@@ -36,7 +36,18 @@ RAF runs Workplan against its own documents and Census against its workspace and
 
 The supported target through the 0.9 release is the primary native Linux target.
 Additional targets are subject to reassessment after that release; see
-[supported targets](docs/TARGETS.md).
+[supported targets](docs/TARGETS.md). In this version, lint capture
+(`cargo raf-census lint-capture`) runs on Linux only. Other targets refuse it
+with an error that names the command and the platform. The `parallel_cost`
+example also refuses off Linux.
+
+The workspace builds on macOS. Its library, binary, test and documentation
+test targets run there, and its examples compile there but are not run.
+Publication writes
+(descriptor-relative metadata publication, the Census debt and ledger writes,
+the Workplan `sync`, `assess` and `new` writes) refuse there with a named error.
+A test whose subject is such a write is marked `ignore` with that reason on
+macOS, and so is each doctest that performs one; the Linux run executes them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Run `make check` before sending a change
 and `make hooks` once to install the pre-commit hook. Agents should also read

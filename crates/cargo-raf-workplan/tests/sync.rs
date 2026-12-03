@@ -94,6 +94,10 @@ fn each_field_that_is_not_given_is_named() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_missing_index_with_the_text_is_created_with_that_header() {
     let repo = without_index("sync-create");
     let run = repo
@@ -135,6 +139,10 @@ fn a_missing_index_with_the_text_is_created_with_that_header() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_second_sync_writes_nothing_and_prints_nothing() {
     let repo = Repo::roadmap("sync-idempotent", false);
     let args = [
@@ -153,6 +161,10 @@ fn a_second_sync_writes_nothing_and_prints_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_text_is_not_read_when_the_index_exists() {
     let repo = Repo::synced("sync-existing-index", false);
     let before = repo.snapshot();
@@ -165,6 +177,10 @@ fn the_text_is_not_read_when_the_index_exists() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_value_that_cannot_be_written_into_the_header_is_refused_when_the_index_is_created() {
     let repo = Repo::roadmap("sync-invalid", false);
     let before = repo.snapshot();
@@ -199,6 +215,10 @@ fn a_value_that_cannot_be_written_into_the_header_is_refused_when_the_index_is_c
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -233,6 +253,10 @@ fn only_the_generated_blocks_are_rewritten() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn quiet_hides_the_files_rewritten_and_keeps_the_exit_code() {
     let repo = Repo::roadmap("sync-quiet", false);
     let run = repo
@@ -251,6 +275,10 @@ fn quiet_hides_the_files_rewritten_and_keeps_the_exit_code() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_refused_file_is_exit_two_and_nothing_is_written() {
     let repo = Repo::synced("sync-refused", false);
     // Text outside the generated blocks is not a generated index.
@@ -284,6 +312,10 @@ fn a_document_that_does_not_load_is_exit_two_and_nothing_is_written() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_index_is_created_by_root_from_another_directory() {
     let repo = without_index("sync-rooted");
     let root = repo.root().to_string_lossy().into_owned();

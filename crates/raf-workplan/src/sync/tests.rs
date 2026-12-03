@@ -94,6 +94,10 @@ fn staged_original(root: &Path) -> std::path::PathBuf {
 
 #[test]
 #[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+#[cfg_attr(
     test,
     expect(
         clippy::expect_used,
@@ -203,6 +207,10 @@ fn a_late_rename_failure_preserves_published_files_and_discards_the_tail() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[cfg_attr(
     test,
     expect(

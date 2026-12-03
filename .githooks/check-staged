@@ -4,10 +4,24 @@
 
 set -euo pipefail
 
+# Resolve a path without GNU realpath: an existing directory is canonical, and
+# any other path is made absolute from the working directory.
+absolute_path() {
+    local path=$1
+    if [[ -d $path ]]; then
+        (CDPATH= cd -- "$path" && pwd -P)
+    else
+        case $path in
+            /*) printf '%s\n' "$path" ;;
+            *) printf '%s/%s\n' "$PWD" "$path" ;;
+        esac
+    fi
+}
+
 top=$(git rev-parse --show-toplevel)
 cd "$top"
 hooks=$(git config --path --get core.hooksPath || true)
-if [[ -z $hooks || $(realpath -m -- "$hooks") != "$top/.githooks" ||
+if [[ -z $hooks || $(absolute_path "$hooks") != "$top/.githooks" ||
     ! -x .githooks/pre-commit || ! -x .githooks/pre-merge-commit ]]; then
     echo 'make precommit: install the repository hooks with make hooks' >&2
     exit 1
@@ -37,7 +51,7 @@ git_context=$(git rev-parse --local-env-vars)
 while IFS= read -r variable; do
     unset "$variable"
 done <<< "$git_context"
-target=$(realpath -m -- "${CARGO_TARGET_DIR:-$top/target}")
+target=$(absolute_path "${CARGO_TARGET_DIR:-$top/target}")
 CARGO_TARGET_DIR="$target" CARGO_ENCODED_RUSTFLAGS=-Dwarnings \
     cargo run --quiet --locked -p raf-docs-contract \
     --example repository_static_documents -- "$snapshot" "$scratch/tracked"

@@ -90,7 +90,7 @@ fn fixture_gate(root: &Path) -> Gate {
 fn sync(root: &Path) {
     let opened = fixture_gate(root).open().expect("a repository");
     let report = opened.workplan().sync(&options()).expect("a sync");
-    Workplan::write(&report, root).expect("the sync is written");
+    raf_fixtures::files::write_sync(root, &report);
 }
 
 /// Replace the capability document and sync its generated blocks.
@@ -159,6 +159,10 @@ fn two_thin() -> Scratch {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -223,6 +227,10 @@ fn broken() -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -295,6 +303,10 @@ fn every_kind_a_row_can_hold_is_written_with_a_subject_of_its_form_and_then_hold
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -319,6 +331,10 @@ fn a_repository_that_passes_has_no_finding_to_hold_and_the_write_records_nothing
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -361,6 +377,10 @@ fn a_new_strict_finding_fails_and_the_write_refuses_and_writes_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -435,6 +455,10 @@ fn rewording_a_recorded_constraint_is_growth_beside_its_resolved_old_key() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -488,6 +512,10 @@ fn a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_d
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -526,6 +554,10 @@ fn two_writes_are_byte_identical_and_the_second_leaves_the_file_untouched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -570,6 +602,10 @@ fn a_finding_of_the_default_rules_stops_the_write() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -735,6 +771,10 @@ fn an_invalid_debt_row_is_refused_without_a_policy_selector() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -839,6 +879,10 @@ fn lines_of(root: &Path) -> Vec<(String, usize)> {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -873,6 +917,10 @@ fn orphan_lines_over_a_ceiling_are_held_per_item_as_a_count() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -905,6 +953,10 @@ fn an_item_that_holds_more_lines_than_its_row_fails_naming_the_row_and_the_write
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -935,6 +987,10 @@ fn an_orphan_item_with_no_row_is_growth_in_a_package_judged_by_its_rows() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -956,6 +1012,10 @@ fn a_package_over_a_ceiling_that_the_record_does_not_name_is_growth_not_adoption
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -988,6 +1048,10 @@ fn a_falling_count_fails_until_the_write_lowers_the_row() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1011,6 +1075,10 @@ fn an_item_that_is_gone_is_resolved_and_the_write_drops_its_row() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1052,6 +1120,10 @@ fn a_count_back_under_the_ceiling_is_resolved_and_a_package_within_it_holds_no_d
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -1153,6 +1225,10 @@ fn the_debt_kinds_are_kinds_of_strict_mode_and_the_ten_rules_that_a_row_can_hold
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1171,6 +1247,10 @@ fn the_record_is_read_back_as_the_typed_value_the_write_built() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1184,6 +1264,10 @@ fn the_default_debt_writer_judges_all_present_findings() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"

@@ -10,6 +10,10 @@ use support::{
 };
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn completion_prints_the_owned_changes_and_leaves_a_clean_static_check() {
     let repo = shaped("static-cli-completion", "implementing", PASSES, GOOD, DONE);
     let before = repo.worktree();
@@ -33,6 +37,10 @@ fn completion_prints_the_owned_changes_and_leaves_a_clean_static_check() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn failing_consumer_bodies_do_not_prevent_structurally_valid_completion() {
     let repo = shaped(
         "static-failing-consumer",
@@ -54,6 +62,10 @@ fn failing_consumer_bodies_do_not_prevent_structurally_valid_completion() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn prospective_refusal_retains_the_record_and_every_input_byte() {
     let repo = shaped(
         "static-cli-refusal",

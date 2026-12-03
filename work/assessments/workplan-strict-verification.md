@@ -37,7 +37,7 @@ inputs:
     digest: 793e2f3e0f00b0de8fd87eb763542d5440be88895b9f501a79820295e1785925
   - kind: symbol
     name: raf_workplan::debt
-    digest: bffe7dfe36dc62a85a2a4f399bb70fe8c979cf4f43f00b9f3e81d2f76f375b02
+    digest: 1162fbd03e8b570e112663732a7218f04621d00e45b5978b701481f61e8e87b7
   - kind: symbol
     name: raf_workplan::obligation::Touch
     digest: ca407531ac5b02455378a18b4a8188e2007434ae9f0c34e07bd4b5fc23d8c499
@@ -46,7 +46,7 @@ inputs:
     digest: ae57f2bd96ea153dc8b2936b97d47898ab8e26bd5cb8cd730d2823f4a3bf860d
   - kind: symbol
     name: raf_workplan::record
-    digest: f89ca56144a88ae87e5eb0d95172db3d52ff49085cb74c0fddc6682b79cdf591
+    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
   - kind: symbol
     name: raf_workplan::strict
     digest: 7e6838c29c2d7ae408d19671a79abfc1ec72440d873a34b1d4553ae7d3e43e0c

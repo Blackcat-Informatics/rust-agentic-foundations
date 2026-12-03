@@ -61,9 +61,12 @@
 //!   bytes, and the second leaves the file untouched.
 //!
 //! Only `work/debt/default.md` is written. A record with SPDX comment lines
-//! keeps them when the write is given none.
+//! keeps them when the write is given none. The example writes through
+//! descriptor-relative publication, which only the Linux target provides, so
+//! it runs only there:
 //!
-//! ```rust
+#![cfg_attr(target_os = "linux", doc = "```rust")]
+#![cfg_attr(not(target_os = "linux"), doc = "```ignore")]
 //! use std::fs;
 //!
 //! use raf_workplan::debt::DebtChange;

@@ -804,6 +804,10 @@ fn repository_without_coverage(tag: &str) -> Scratch {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -886,6 +890,10 @@ fn a_written_record_reloads_with_no_finding_as_the_same_value() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -921,6 +929,10 @@ fn create_never_replaces_a_file() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -998,6 +1010,10 @@ fn replace_puts_new_text_in_place_of_an_existing_record_only() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -1058,6 +1074,10 @@ fn a_record_that_would_not_load_clean_is_not_written() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -1233,6 +1253,10 @@ fn a_hundred_thousand_claims_load_with_one_finding_each() {
 /// that refuses a new file leaves the target as it was, with no temporary file.
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1319,6 +1343,10 @@ fn unlink_in_root(root: &std::path::Path, link: &str, moved: &str) {
 /// once the directory is a real one again, the same writes go through.
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1372,6 +1400,10 @@ fn a_directory_link_inside_the_root_on_the_way_to_a_record_is_refused_and_a_real
 /// the coverage record is refused and `docs/default.md` keeps its text.
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
