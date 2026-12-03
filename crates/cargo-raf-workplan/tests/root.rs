@@ -35,6 +35,10 @@ fn the_root_is_found_from_the_root_and_from_any_directory_below_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn every_command_finds_the_root_from_a_subdirectory() {
     let repo = Repo::synced("root-commands", false);
     for shape in [Shape::Direct, Shape::Cargo] {
@@ -56,6 +60,10 @@ fn every_command_finds_the_root_from_a_subdirectory() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn sync_from_a_subdirectory_writes_at_the_root_and_nowhere_else() {
     let repo = Repo::roadmap("root-sync", false);
     let before = repo.snapshot();

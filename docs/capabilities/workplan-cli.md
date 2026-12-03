@@ -106,6 +106,7 @@ bindings:
     - cargo_raf_workplan::test_crate::process::discovery_starts_no_cargo_on_path_when_the_variable_is_unset
     - cargo_raf_workplan::test_crate::process::discovery_does_not_run_the_build_rustc_program_of_the_workspace
     - cargo_raf_workplan::test_crate::process::a_slug_that_starts_with_a_dash_is_refused_by_every_command_before_any_process_starts
+    - cargo_raf_workplan::test_crate::process::valid_neighboring_slugs_reach_static_behavior_without_starting_tools
     - cargo_raf_workplan::test_crate::process::cargo_dispatches_workplan_to_the_binary_on_path_and_passes_the_exit_code_back
     - cargo_raf_workplan::test_crate::root::the_root_is_found_from_the_root_and_from_any_directory_below_it
     - cargo_raf_workplan::test_crate::root::every_command_finds_the_root_from_a_subdirectory
@@ -186,6 +187,7 @@ bindings:
     - cargo_raf_workplan::test_crate::assess::a_verdict_writes_exactly_one_record_and_a_rejection_still_exits_zero
     - cargo_raf_workplan::test_crate::assess::the_context_is_the_same_whoever_asks_and_writes_nothing
     - cargo_raf_workplan::test_crate::assess::the_list_shows_each_assessment_current_until_an_input_moves
+    - cargo_raf_workplan::test_crate::assess::the_list_without_records_is_empty_and_says_so
     - cargo_raf_workplan::test_crate::coverage::an_exclusion_takes_a_gap_out_and_a_report_without_gaps_exits_zero
     - cargo_raf_workplan::test_crate::coverage::crate_selects_a_package_by_either_name_and_refuses_one_that_is_not_there
     - cargo_raf_workplan::test_crate::coverage::gaps_in_either_direction_are_printed_and_exit_one
@@ -492,6 +494,7 @@ CLI fixtures compare static verification with the library, exercise prospective 
 | `cargo_raf_workplan::test_crate::assess::moved_inputs_preserve_raw_unresolved_reasons_only_for_unresolved_changes` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::assess::the_context_is_the_same_whoever_asks_and_writes_nothing` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::assess::the_list_shows_each_assessment_current_until_an_input_moves` | test | [Verification](#verification) |
+| `cargo_raf_workplan::test_crate::assess::the_list_without_records_is_empty_and_says_so` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::assess::the_text_of_a_section_reaches_the_terminal_escaped_and_rdf_escapes_it_as_rdf` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::check::a_clean_repository_exits_zero_and_prints_nothing` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::check::a_directory_that_is_not_a_repository_exits_two_and_says_why_on_standard_error` | test | [Verification](#verification) |
@@ -592,6 +595,7 @@ CLI fixtures compare static verification with the library, exercise prospective 
 | `cargo_raf_workplan::test_crate::process::discovery_succeeds_when_cargo_cannot_be_started` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::process::help_and_version_output_failures_exit_two_beside_successful_output` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::process::root_starts_no_cargo_at_all` | test | [Verification](#verification) |
+| `cargo_raf_workplan::test_crate::process::valid_neighboring_slugs_reach_static_behavior_without_starting_tools` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::rdf::check_preserves_every_finding_location_in_both_equivalent_formats` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::rdf::failures_have_no_machine_output_and_json_is_rejected_before_root_loading` | test | [Contract](#contract) |
 | `cargo_raf_workplan::test_crate::rdf::preview_preserves_reconciled_text_and_sync_reports_only_actual_rewrites` | test | [Contract](#contract), [Constraints](#constraints) |

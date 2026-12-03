@@ -19,3 +19,30 @@ pub fn write<'a>(dir: &Path, files: impl IntoIterator<Item = &'a (&'a str, &'a s
         std::fs::write(&path, text).expect("the fixture file is written");
     }
 }
+
+/// Writes the edits of a computed `docs sync` below `root` as plain files.
+///
+/// Descriptor-relative publication is a Linux-only contract with tests of its
+/// own. The fixtures that sync read the synced state on every host, so they
+/// write the computed text directly.
+///
+/// # Panics
+/// When the report carries diagram assets, which only publication writes, or
+/// a file cannot be written.
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+pub fn write_sync(root: &Path, report: &raf_workplan::SyncReport) {
+    assert!(
+        report.diagram_assets.is_none(),
+        "the fixture sync writes no diagram assets"
+    );
+    for (path, text) in &report.edits {
+        let target = root.join(path.as_str());
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).expect("a fixture directory");
+        }
+        std::fs::write(&target, text).expect("the synced fixture file");
+    }
+}

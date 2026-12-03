@@ -115,7 +115,6 @@ impl Fixture {
     }
 
     #[expect(
-        clippy::expect_used,
         clippy::panic,
         reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
     )]
@@ -127,7 +126,7 @@ impl Fixture {
             ))
         })
         .unwrap_or_else(|error| panic!("the fixture syncs: {error}"));
-        Workplan::write(&report, self.root()).expect("the sync is written");
+        raf_fixtures::files::write_sync(self.root(), &report);
     }
 
     fn edit(&self, path: &str, from: &str, to: &str) {
@@ -223,6 +222,10 @@ fn digest_of(root: &Path, path: &str) -> String {
 // --- the record and its currency ---------------------------------------------
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_crate_root_assessment_is_published_reloaded_and_invalidated_by_its_source() {
     let fixture = Fixture::with_support(&[("src/lib.rs", LIB)], "[demo]", "", "[]");
     fixture.accept(CONTRACT);
@@ -243,6 +246,10 @@ fn a_crate_root_assessment_is_published_reloaded_and_invalidated_by_its_source()
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -344,6 +351,10 @@ fn an_unchanged_section_is_current_and_a_second_record_is_byte_identical_and_rep
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn an_edit_of_the_section_makes_it_stale_naming_the_section_and_an_edit_of_another_does_not() {
     declaration_currency_neighbors();
     let fixture = Fixture::new("[demo::run]", "");
@@ -573,6 +584,10 @@ fn capability_anchor_currency_neighbors(fixture: &Fixture) {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_symbol_the_section_names_is_an_input_and_a_bound_symbol_it_does_not_name_is_not() {
     let fixture = Fixture::new(
         "[demo::run, demo::other]",
@@ -610,6 +625,10 @@ fn a_symbol_the_section_names_is_an_input_and_a_bound_symbol_it_does_not_name_is
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn an_edit_inside_a_bound_module_moves_the_assessment_and_a_sibling_edit_does_not() {
     let fixture = Fixture::with_files(
         &[
@@ -682,6 +701,10 @@ fn symbol_inputs(fixture: &Fixture) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_bound_symbol_named_by_its_last_segment_is_an_input_beside_one_named_in_full() {
     // A section that names one bound symbol by its whole path, which is a
     // strong name, and another by its last segment, a weak one: both are
@@ -713,6 +736,10 @@ fn a_bound_symbol_named_by_its_last_segment_is_an_input_beside_one_named_in_full
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_common_word_that_is_the_last_segment_of_a_binding_does_not_narrow_the_inputs() {
     // `complete` and `demo` in a command line name nothing strongly, so every
     // bound symbol stays an input, and an edit of `run` makes it stale.
@@ -735,6 +762,10 @@ fn a_common_word_that_is_the_last_segment_of_a_binding_does_not_narrow_the_input
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn prose_fenced_names_and_alternate_reexports_do_not_select_an_unnamed_bound_input() {
     let lib = format!("{LIB}\npub use other as alias;\n");
     for mention in [
@@ -769,6 +800,10 @@ fn prose_fenced_names_and_alternate_reexports_do_not_select_an_unnamed_bound_inp
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_method_named_by_its_type_and_name_is_an_input_and_its_sibling_is_not() {
     // `Window::record` is a strong name of two segments: the inputs narrow to
     // what the section names.
@@ -793,6 +828,10 @@ fn a_method_named_by_its_type_and_name_is_an_input_and_its_sibling_is_not() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_suffix_two_bindings_end_in_names_both() {
     let code = "[demo::left::side::go, demo::right::side::go, demo::spare]";
     // `side::go` is a strong name that both bindings end in: both are inputs,
@@ -827,6 +866,10 @@ fn a_suffix_two_bindings_end_in_names_both() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn crlf_line_endings_in_the_document_and_the_source_leave_an_assessment_current() {
     let fixture = Fixture::new(
         "[demo::run]",
@@ -859,6 +902,10 @@ fn crlf_line_endings_in_the_document_and_the_source_leave_an_assessment_current(
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn with_no_bound_symbol_named_every_bound_symbol_is_an_input() {
     let fixture = Fixture::new("[demo::run, demo::other]", "");
     fixture.accept(CONTRACT);
@@ -898,6 +945,10 @@ fn with_no_bound_symbol_named_every_bound_symbol_is_an_input() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -945,6 +996,10 @@ fn an_evidence_record_a_claim_of_the_section_names_is_an_input() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_regenerated_block_leaves_the_assessment_of_its_section_current() {
     let fixture = Fixture::new("[demo::run]", "");
     let verification = "cap:omega#verification";
@@ -962,6 +1017,10 @@ fn a_regenerated_block_leaves_the_assessment_of_its_section_current() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1022,6 +1081,10 @@ fn the_context_is_the_same_for_a_human_and_an_agent_and_holds_what_the_assessor_
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1051,6 +1114,10 @@ fn a_rejected_assessment_is_current_and_owes_an_acceptance_whoever_gave_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1078,6 +1145,10 @@ fn a_record_named_otherwise_than_its_subject_is_a_finding_and_not_the_assessment
 // --- refusals and their neighbours ---------------------------------------------
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1202,6 +1273,10 @@ fn a_capability_that_does_not_load_is_refused_and_a_section_of_generated_blocks_
 // --- hostile sizes ---------------------------------------------------------------
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1276,6 +1351,10 @@ fn a_huge_section_and_ten_thousand_named_symbols_are_recorded_and_judged() {
 /// file of the section.
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::string_slice,
@@ -1380,6 +1459,10 @@ fn renew_edited_record(
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_keeps_the_comments_in_every_position_of_the_record() {
     // The format admits comments inside the inputs block, between its rows,
     // between verdict and by, after by and in the body; a renewal of a current
@@ -1409,6 +1492,10 @@ fn a_renewal_keeps_the_comments_in_every_position_of_the_record() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_of_a_crlf_record_keeps_every_line_ending() {
     // A CRLF record is valid; the renewal writes its owned lines with the
     // ending each line already has, so the renewed file is the edited file
@@ -1421,6 +1508,10 @@ fn a_renewal_of_a_crlf_record_keeps_every_line_ending() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_of_a_record_with_verdict_before_inputs_keeps_one_verdict() {
     // The format admits the keys in any order. The renewal replaces the
     // verdict line where it stands, so the record keeps one verdict key.
@@ -1440,6 +1531,10 @@ fn a_renewal_of_a_record_with_verdict_before_inputs_keeps_one_verdict() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_drops_the_timestamp_and_keeps_the_tags() {
     // The writer sets no timestamp, so the renewal owns the timestamp line and
     // removes it. The tags are not owned and are kept.
@@ -1466,6 +1561,10 @@ fn a_renewal_drops_the_timestamp_and_keeps_the_tags() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_with_spdx_options_replaces_only_the_spdx_lines() {
     // The request's copyright and licence lines replace the first line of
     // their kind. The second copyright line and the hand-written comment are
@@ -1510,6 +1609,10 @@ fn a_renewal_with_spdx_options_replaces_only_the_spdx_lines() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "a failed prerequisite must fail this test at the point of use"
@@ -1546,6 +1649,10 @@ fn a_renewal_refuses_a_record_that_the_reference_scan_rejects() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_replaces_a_licence_line_with_extra_spaces_and_adds_no_second_line() {
     // A licence line written with extra spaces is the header line the option
     // names, so the renewal replaces it and the file keeps exactly one licence line.
@@ -1572,6 +1679,10 @@ fn a_renewal_replaces_a_licence_line_with_extra_spaces_and_adds_no_second_line()
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "a missing SPDX line fails the test at the point of use"
@@ -1595,6 +1706,10 @@ fn a_licence_line_a_renewal_adds_follows_the_copyright_line() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_without_spdx_options_keeps_both_licence_lines_of_a_header() {
     // A header that carries two licence lines is kept as written when the request
     // gives no SPDX option: a renewal owns neither line, so both stay byte for byte.
@@ -1623,6 +1738,10 @@ fn a_renewal_without_spdx_options_keeps_both_licence_lines_of_a_header() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_renewal_without_spdx_options_keeps_a_copyright_only_header() {
     // A header with its copyright line and no licence line is kept as written.
     let (fixture, before, after) = renew_edited_record(

@@ -122,6 +122,10 @@ fn batch_publication_reserves_inode_capacity_before_staging() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -456,6 +460,10 @@ fn coverage_currency_preserves_query_refusals() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -735,6 +743,10 @@ fn rel(path: &str) -> RelPath {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -785,6 +797,10 @@ fn write_puts_every_edit_on_disk_and_a_second_run_writes_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -829,6 +845,10 @@ fn write_publishes_the_computed_snapshot_without_comparing_later_authored_edits(
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -885,6 +905,10 @@ fn write_refuses_a_target_that_is_not_an_existing_regular_file_or_the_new_index(
 /// writes the same report.
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -922,6 +946,10 @@ fn write_refuses_a_target_behind_a_directory_link_inside_the_root() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -939,6 +967,10 @@ fn write_keeps_the_permissions_of_the_file_it_replaces() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -998,6 +1030,10 @@ fn text(bytes: &[u8]) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1064,6 +1100,10 @@ fn the_docs_sync_example_writes_the_expected_files_once_and_nothing_on_a_second_
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -1389,6 +1429,10 @@ fn the_docs_sync_example_opens_the_repository_as_the_gate_does() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -1440,6 +1484,10 @@ fn write_changes_no_target_when_a_later_file_cannot_be_written() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"

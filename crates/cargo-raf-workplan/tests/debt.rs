@@ -19,6 +19,10 @@ fn thin(tag: &str) -> Repo {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_write_creates_the_record_exits_zero_and_the_repository_then_passes() {
     let repo = thin("debt-create");
     let failing = repo.both(&["check"]).expect(1);
@@ -44,6 +48,10 @@ fn the_write_creates_the_record_exits_zero_and_the_repository_then_passes() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_second_write_is_unchanged_and_the_bytes_are_the_same() {
     let repo = thin("debt-twice");
     repo.both_writing(&["debt", "--write"]).expect(0);
@@ -57,6 +65,10 @@ fn a_second_write_is_unchanged_and_the_bytes_are_the_same() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_written_record_in_rdf_is_one_object_with_its_members_in_order() {
     let repo = thin("debt-json");
     let run = repo
@@ -75,6 +87,10 @@ fn the_written_record_in_rdf_is_one_object_with_its_members_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn debt_that_grew_is_exit_one_with_its_findings_and_nothing_is_written() {
     let repo = thin("debt-growth");
     repo.both_writing(&["debt", "--write"]).expect(0);
@@ -113,6 +129,10 @@ fn debt_that_grew_is_exit_one_with_its_findings_and_nothing_is_written() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn paid_debt_fails_the_check_with_debt_resolved_until_the_write_lowers_the_record() {
     let repo = thin("debt-paid");
     repo.both_writing(&["debt", "--write"]).expect(0);
@@ -153,6 +173,10 @@ fn a_finding_of_the_default_rules_stops_the_write_with_exit_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_default_policy_can_record_a_current_structural_finding() {
     let repo = Repo::strict("debt-default-policy", &strict::thin("Examples"), "");
     let finding = repo.both(&["check"]).expect(1);
@@ -166,6 +190,10 @@ fn the_default_policy_can_record_a_current_structural_finding() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn orphan_lines_over_the_ceiling_are_recorded_per_item() {
     let repo = Repo::strict("debt-lines", &strict::capability(), "");
     repo.edit(
@@ -203,6 +231,10 @@ fn orphan_lines_over_the_ceiling_are_recorded_per_item() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_spdx_lines_are_given_together_and_kept_when_the_record_is_lowered() {
     let repo = thin("debt-spdx");
     let run = repo

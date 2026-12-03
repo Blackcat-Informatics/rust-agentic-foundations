@@ -12,21 +12,33 @@
 //! validation and index destruction follow both windows. Counts are observations,
 //! without a ratio gate or a speed claim.
 
+//! The measurement needs Linux instruction counters and the Linux-only parallel
+//! loader. Elsewhere the example builds and refuses to run.
+
+#[cfg(target_os = "linux")]
 #[path = "support/workspace_report.rs"]
 mod workspace_report;
 
+#[cfg(target_os = "linux")]
 use std::ffi::OsString;
+#[cfg(target_os = "linux")]
 use std::fmt::Write as _;
+#[cfg(target_os = "linux")]
 use std::path::Path;
 use std::process::ExitCode;
 
+#[cfg(target_os = "linux")]
 use purrdf_alloc_probe::{CountingAllocator, WholeProcessWindow};
+#[cfg(target_os = "linux")]
 use purrdf_testkit::bench::counter::{CounterCommand, CounterControl, collect_instructions};
+#[cfg(target_os = "linux")]
 use raf_source::{LoadOptions, MemoryTree, ParallelOptions, Workspace};
 
+#[cfg(target_os = "linux")]
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
+#[cfg(target_os = "linux")]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -49,6 +61,7 @@ fn fixture() -> MemoryTree {
     files.into_iter().collect()
 }
 
+#[cfg(target_os = "linux")]
 #[expect(
     clippy::print_stdout,
     reason = "this executable writes its results to the caller's standard output"
@@ -90,6 +103,7 @@ fn measure(mode: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn answer(output: &str) -> Result<&str, String> {
     let mut answers = output.lines().filter(|line| line.starts_with("answer "));
     let answer = answers
@@ -101,6 +115,7 @@ fn answer(output: &str) -> Result<&str, String> {
     Ok(answer)
 }
 
+#[cfg(target_os = "linux")]
 #[expect(
     clippy::print_stdout,
     reason = "this executable writes its results to the caller's standard output"
@@ -132,6 +147,7 @@ fn collect(directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 #[expect(
     clippy::print_stderr,
     reason = "this executable reports diagnostics on the caller's standard error"
@@ -150,4 +166,16 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+#[expect(
+    clippy::print_stderr,
+    reason = "this executable reports its refusal on the caller's standard error"
+)]
+fn main() -> ExitCode {
+    eprintln!(
+        "parallel_cost measures Linux instruction counters and the Linux-only parallel loader; run it on a Linux host"
+    );
+    ExitCode::FAILURE
 }

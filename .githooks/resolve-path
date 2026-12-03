@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+# Print the effective absolute location of a path without GNU realpath. Each
+# "." and ".." component is applied and each existing directory prefix is
+# resolved through its symbolic links. Components that do not exist yet are kept
+# as written, so a directory that has not been created resolves too.
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    echo 'usage: resolve-path PATH' >&2
+    exit 2
+fi
+
+case $1 in
+    /*) path=$1 ;;
+    *) path=$PWD/$1 ;;
+esac
+
+current=/
+IFS=/
+set -f
+for part in $path; do
+    case $part in
+        '' | .) ;;
+        ..) current=$(dirname -- "$current") ;;
+        *)
+            next=${current%/}/$part
+            if [ -d "$next" ]; then
+                current=$(CDPATH= cd -P -- "$next" && pwd -P)
+            else
+                current=$next
+            fi
+            ;;
+    esac
+done
+printf '%s\n' "$current"

@@ -8,13 +8,19 @@ mod support;
 
 use std::path::Path;
 
-use raf_okf::{CapabilitySection as S, Document, State};
-use raf_workplan::lifecycle::{
-    AffectsProblem, NewChange, NewChangeError, NewChangeRequest, StateAdvice,
-};
-use raf_workplan::{ChangeLookupError, Finding, SectionId, SyncOptions, Workplan};
-use support::disk::{Scratch, changed, on_disk, put, read, snapshot, write_repo};
-use support::synced::{self, ALPHA, BETA, DELTA, GAMMA, GROW};
+use raf_okf::CapabilitySection as S;
+use raf_workplan::lifecycle::{NewChange, NewChangeError, NewChangeRequest};
+use raf_workplan::{ChangeLookupError, SectionId};
+use support::disk::{Scratch, on_disk, put, read, snapshot, write_repo};
+use support::synced::{self, ALPHA, BETA, GAMMA};
+
+// The names below are used only by the publication-backed tests, which run on
+// Linux alone.
+use raf_okf::{Document, State};
+use raf_workplan::lifecycle::{AffectsProblem, StateAdvice};
+use raf_workplan::{Finding, SyncOptions, Workplan};
+use support::disk::changed;
+use support::synced::{DELTA, GROW};
 
 /// The repository of the generated-block fixtures, written to a disk.
 fn repo(tag: &str) -> Scratch {
@@ -73,6 +79,10 @@ Describe what this change does and why, in a short paragraph.
 ";
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::string_slice,
@@ -146,6 +156,10 @@ fn new_writes_one_file_with_the_keys_the_id_and_a_summary_and_it_loads_clean() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -205,6 +219,10 @@ fn the_bad_slug_message_says_what_a_slug_is() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -276,6 +294,10 @@ fn a_link_at_the_path_is_an_existing_file_and_is_not_followed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -339,6 +361,10 @@ fn a_capability_that_does_not_exist_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -372,6 +398,10 @@ fn a_capability_whose_document_did_not_load_is_named_and_never_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -435,6 +465,10 @@ fn an_affects_entry_must_name_a_listed_capability_and_one_of_the_seven_sections(
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -468,6 +502,10 @@ fn several_capabilities_are_listed_in_the_order_given_without_repeats() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -500,6 +538,10 @@ fn the_default_affects_is_the_contract_of_each_listed_capability() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -546,6 +588,10 @@ fn explicit_affects_are_written_as_given_and_impact_reports_them_sorted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -576,6 +622,10 @@ fn a_slug_that_reads_as_a_tracker_reference_leaves_no_file() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn work_changes_is_created_when_the_repository_has_none() {
     let scratch = Scratch::new("new-mkdir");
     let root = scratch.path();
@@ -593,6 +643,10 @@ fn work_changes_is_created_when_the_repository_has_none() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     clippy::panic,
@@ -636,6 +690,10 @@ fn a_file_or_a_link_where_work_changes_belongs_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_guidance_follows_the_state_of_each_listed_capability() {
     assert_eq!(
         StateAdvice::for_state(State::Delivered),
@@ -685,6 +743,10 @@ fn the_guidance_follows_the_state_of_each_listed_capability() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_printed_text_holds_the_template_and_the_guidance() {
     let scratch = repo("new-print");
     let result = created(
@@ -767,6 +829,10 @@ fn sync_to_disk(root: &Path) {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_template_in_a_capability_of_each_state_gives_one_block_and_a_clean_check() {
     for (capability, path, state) in [
         ("cap:delta", DELTA, State::Considered),
@@ -817,6 +883,10 @@ fn the_template_in_a_capability_of_each_state_gives_one_block_and_a_clean_check(
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn check_refuses_a_proposal_in_a_delivered_or_designed_capability() {
     // Designed: a PROPOSED block is a finding until the state is implementing.
     let (scratch, _) = with_template_placed("wrong-designed", "cap:alpha", ALPHA, false);
@@ -852,6 +922,10 @@ fn check_refuses_a_proposal_in_a_delivered_or_designed_capability() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn reopening_delivered_or_designed_capabilities_publishes_implementing() {
     let scratch = repo("new-delivered");
     let root = scratch.path();
@@ -1060,6 +1134,10 @@ linking sections:
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1156,6 +1234,10 @@ fn impact_tells_an_unknown_slug_from_a_record_that_did_not_load() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1205,6 +1287,10 @@ fn leading_comments(text: &str) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1260,6 +1346,10 @@ fn both_spdx_fields_open_the_record_with_the_two_comment_lines_of_the_records_of
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn neither_spdx_field_writes_no_comment_line() {
     let scratch = repo("new-no-spdx");
     created(
@@ -1308,6 +1398,10 @@ fn one_spdx_field_without_the_other_is_an_error_that_names_the_missing_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::panic,
     reason = "the assertion reports the unexpected outcome and terminates the test"
@@ -1372,6 +1466,10 @@ fn stale_relationships(root: &Path, path: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_sync_note_is_there_when_the_target_file_was_already_stale() {
     // The record lists `alpha`, whose table is stale before the record exists.
     // A sync is owed, and the note says so.
@@ -1418,6 +1516,10 @@ fn the_sync_note_is_there_when_the_target_file_was_already_stale() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"

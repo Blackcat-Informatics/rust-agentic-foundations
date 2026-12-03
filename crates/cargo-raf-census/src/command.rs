@@ -38,7 +38,7 @@ pub(crate) fn run(
         return result;
     }
     if let Command::LintCapture { out, .. } = &args.command {
-        return Ok(crate::lints::capture(&args.workspace, out, diagnostics)?);
+        return crate::lints::lint_capture(&args.workspace, out, diagnostics);
     }
     if let Some(directory) = &args.reference.unpinned {
         warn_unpinned_reference(directory, diagnostics)?;
