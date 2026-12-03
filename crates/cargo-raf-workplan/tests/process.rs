@@ -325,10 +325,6 @@ fn slug_commands() -> Vec<(Vec<&'static str>, Vec<&'static str>, &'static str)> 
 }
 
 #[test]
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
-)]
 fn a_slug_that_starts_with_a_dash_is_refused_by_every_command_before_any_process_starts() {
     let _lock = serial();
     let repo = Repo::synced("process-dash-all", false);
@@ -363,8 +359,22 @@ fn a_slug_that_starts_with_a_dash_is_refused_by_every_command_before_any_process
     assert_eq!(stubs.cargo_calls(), Vec::<Vec<String>>::new());
     assert_eq!(stubs.git_calls(), Vec::<Vec<String>>::new());
     assert_eq!(repo.snapshot(), before);
+}
 
-    // Valid neighboring slugs reach static command behavior without starting tools.
+/// The valid neighbors of the refused slugs reach their command behavior
+/// without starting a tool. The neighbor `change new` writes its change record
+/// through descriptor-relative publication, which only the Linux target provides.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+fn valid_neighboring_slugs_reach_static_behavior_without_starting_tools() {
+    let _lock = serial();
+    let repo = Repo::synced("process-dash-neighbors", false);
+    repo.checkout();
+    let stubs = Stubs::new("process-dash-neighbors-stubs");
+    let target = repo.root().to_string_lossy().into_owned();
     for (head, tail, slug) in slug_commands() {
         let mut args = vec!["--root", &target];
         args.extend(&head);

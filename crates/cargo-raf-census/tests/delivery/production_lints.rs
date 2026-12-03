@@ -5,7 +5,6 @@ use raf_census::{Gate, PRODUCTION_CLIPPY_ARGS, ProductionInputs, ProductionLintR
 use raf_source::DiskTree;
 use std::{fs, path::Path, process::Command};
 
-#[cfg(target_os = "linux")]
 use std::path::PathBuf;
 const MANIFEST: &str = r#"
 [workspace]
@@ -82,8 +81,11 @@ fn assert_verdict(root: &Path, destination: &Path, run: &ProductionLintRun, find
 /// Trust and destination admission precede process launch. A completed build
 /// supplies a usable receipt, while overflow and changed inputs publish none.
 // Installed lint capture is implemented for Linux only in this version.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "lint capture is available only on Linux in this version and refuses on other targets"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "fixture inputs and observations must hold at the point of use"
@@ -185,7 +187,6 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
     }
 }
 
-#[cfg(target_os = "linux")]
 const FIXTURE_CLIPPY: &str = r#"#!/bin/sh
 set -eu
 if [ "$2" = --version ]; then

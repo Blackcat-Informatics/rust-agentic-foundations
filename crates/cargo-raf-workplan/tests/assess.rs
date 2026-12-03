@@ -12,7 +12,6 @@ mod support;
 use raf_workplan::Gate;
 use support::{LICENCE, Repo, rdf::Rdf};
 // Used only by the verdict-writing tests, which run on Linux alone.
-#[cfg(target_os = "linux")]
 use support::{COPYRIGHT, changed};
 
 const SUBJECT: &str = "cap:alpha#contract";
@@ -73,8 +72,11 @@ fn the_context_is_the_same_whoever_asks_and_writes_nothing() {
 }
 
 // Records a verdict, which publishes through the Linux-only path.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_verdict_writes_exactly_one_record_and_a_rejection_still_exits_zero() {
     let repo = Repo::synced("assess-verdict", false);
     let before = repo.snapshot();
@@ -167,8 +169,11 @@ fn the_list_without_records_is_empty_and_says_so() {
 }
 
 // The record is written by a verdict, which publishes through the Linux-only path.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_list_shows_each_assessment_current_until_an_input_moves() {
     let repo = Repo::synced("assess-list", false);
     repo.both_writing(&["assess", SUBJECT, "--verdict", "accepted", "--by", "agent"])
@@ -225,8 +230,11 @@ fn the_list_shows_each_assessment_current_until_an_input_moves() {
 }
 
 // Records a verdict, which publishes through the Linux-only path.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"

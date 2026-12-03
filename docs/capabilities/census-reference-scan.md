@@ -80,6 +80,8 @@ bindings:
     - raf_source::test_crate::git_tree::pinned_tree_never_reads_or_size_checks_a_file_the_caller_already_holds
     - cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory
     - cargo_raf_census::test_crate::delivery::ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partial_verdict
+    - cargo_raf_census::test_crate::delivery::a_ledger_reference_composes_with_a_pinned_commit_in_one_run
+    - cargo_raf_census::test_crate::delivery::a_reference_that_selects_nothing_refuses_every_command_without_a_verdict
 
     - raf_source::test_crate::locked_sources::reference_observations_verify_manifests_without_admitting_provider_routes
     - raf_source::test_crate::locked_sources::registry_reference_observations_match_selected_manifest_identity
@@ -545,6 +547,8 @@ refusal with a valid commit or pin key.
 | --- | --- | --- |
 | `cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_job_count_fingerprint_and_debt_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::a_ledger_reference_composes_with_a_pinned_commit_in_one_run` | test | [Verification](#verification) |
+| `cargo_raf_census::test_crate::delivery::a_reference_that_selects_nothing_refuses_every_command_without_a_verdict` | test | [Verification](#verification) |
 | `cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partial_verdict` | test | [Contract](#contract), [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::native_index_never_builds_or_executes_consumer_targets` | test | [Usage](#usage), [Examples](#examples) |

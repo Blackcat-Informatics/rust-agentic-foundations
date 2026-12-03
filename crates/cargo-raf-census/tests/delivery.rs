@@ -165,8 +165,11 @@ fn run(root: &Path, words: &[&str]) -> Output {
 }
 
 /// The starter enables the structural gate without granting any debt or replacing policy.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -237,8 +240,11 @@ fn init_creates_a_clean_structural_policy_and_preserves_existing_records() {
 }
 
 /// A destination or temporary named as a missing source file stays absent on refusal.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -3874,8 +3880,11 @@ fn native_index_never_builds_or_executes_consumer_targets() {
     assert_eq!(refused.status.code(), Some(2));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -3951,8 +3960,11 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -3987,8 +3999,11 @@ fn embedded_debt_publication_never_creates_a_declared_missing_rust_target() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -4043,7 +4058,6 @@ fn embedded_debt_publication_preserves_unowned_entries_and_busy_records() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -4104,8 +4118,11 @@ fn report_exports_refuse_source_existing_files_and_git_administration() {
     assert_eq!(fs::read(root.join("src/lib.rs")).unwrap(), original);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -4131,8 +4148,11 @@ fn debt_publication_never_creates_a_declared_missing_rust_target() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -4181,8 +4201,11 @@ fn debt_publication_preserves_unowned_entries_and_busy_records() {
 }
 
 // Debt publication and ledger initialization take native Linux retained-directory locking.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -4241,7 +4264,6 @@ fn debt_command_adopts_refuses_growth_and_records_shrink_through_the_real_gate()
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-#[cfg(target_os = "linux")]
 fn ratcheted_hits_adopt_refuse_growth_and_lower(builtin: bool) {
     let ratcheted = fixture();
     let root = ratcheted.path();
@@ -4297,7 +4319,6 @@ fn ratcheted_hits_adopt_refuse_growth_and_lower(builtin: bool) {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-#[cfg(target_os = "linux")]
 fn ratcheted_ledger(builtin: bool) -> String {
     let mut graph = Builder::from_graph(Ledger::from_turtle(&ledger(1)).unwrap().graph());
     let enforced = |value| Triple {
@@ -4351,7 +4372,6 @@ fn ratcheted_ledger(builtin: bool) -> String {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-#[cfg(target_os = "linux")]
 fn ratcheted_source(root: &Path, names: &[&str], builtin: bool) {
     let hit = if builtin {
         "serde_json::to_string(&0)"
@@ -4807,8 +4827,11 @@ fn baseline_refusals(root: &Path, caller: &Path) {
 }
 
 // Debt publication and ledger initialization take native Linux retained-directory locking.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -5398,11 +5421,33 @@ fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partia
     assert_eq!(clean.stdout, Vec::<u8>::new());
     let index = run(&root, &["index"]);
     assert!(!String::from_utf8_lossy(&index.stdout).contains("ReferenceWitness"));
+}
 
-    // These two compare ledger publication, which is Linux-only.
-    #[cfg(target_os = "linux")]
+/// The ledger's reference composes with a pinned commit in one run. The check
+/// only reads, so it runs on every target.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_ledger_reference_composes_with_a_pinned_commit_in_one_run() {
+    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let root = ban_workspace(scratch.path());
+    write_consumer(&root, &scaled(2, 7), "");
     ledger_reference_composes_with_a_pinned_commit(scratch.path(), &root);
-    #[cfg(target_os = "linux")]
+}
+
+/// A ledger reference that selects nothing refuses each command without a
+/// verdict. The commands only read, so the test runs on every target.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_reference_that_selects_nothing_refuses_every_command_without_a_verdict() {
+    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let root = ban_workspace(scratch.path());
+    write_consumer(&root, &scaled(2, 7), "");
     unusable_reference_inputs_refuse_without_a_verdict(scratch.path(), &root);
 }
 
@@ -5412,7 +5457,6 @@ fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partia
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-#[cfg(target_os = "linux")]
 fn ledger_reference_composes_with_a_pinned_commit(scratch: &Path, root: &Path) {
     let upstream = scratch.join("upstream");
     git_repo::init(&upstream);
@@ -5464,7 +5508,6 @@ fn ledger_reference_composes_with_a_pinned_commit(scratch: &Path, root: &Path) {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-#[cfg(target_os = "linux")]
 fn unusable_reference_inputs_refuse_without_a_verdict(scratch: &Path, root: &Path) {
     write_reference_ledger(root, "zz-*");
     for words in [
@@ -5800,7 +5843,6 @@ fn a_sealed_registry_selector_is_a_reference_without_a_ledger_entry() {
 /// homed at `app::home`. The consumer copy has a body no provider holds, so the
 /// only refusal a command can meet is the one the ledger's `reference` values
 /// cause. Returns the consumer root and the cache directory.
-#[cfg(target_os = "linux")]
 fn git_and_registry_workspace(scratch: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     let archive = acme_core_archive(ACME_CORE);
@@ -5829,7 +5871,6 @@ fn git_and_registry_workspace(scratch: &Path) -> (std::path::PathBuf, std::path:
 
 /// The commands that share the registry evaluation with `check` and `index`
 /// and the registry debt writer, each with the selector it needs.
-#[cfg(target_os = "linux")]
 const REGISTRY_COMMANDS: [&[&str]; 4] = [
     &["job", "number"],
     &["count", "number"],
@@ -5843,8 +5884,11 @@ const REGISTRY_COMMANDS: [&[&str]; 4] = [
 /// debt record. The same commands over the same lock file succeed when the
 /// ledger's references name only the sealed registry package.
 // Debt publication and ledger initialization take native Linux retained-directory locking.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -5936,8 +5980,11 @@ fn a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_ne
 /// only when asked, the same workspace is clean without the option, and the
 /// debt record keeps its exact bytes either way.
 // Debt publication and ledger initialization take native Linux retained-directory locking.
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"

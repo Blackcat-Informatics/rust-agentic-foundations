@@ -106,6 +106,7 @@ bindings:
     - cargo_raf_workplan::test_crate::process::discovery_starts_no_cargo_on_path_when_the_variable_is_unset
     - cargo_raf_workplan::test_crate::process::discovery_does_not_run_the_build_rustc_program_of_the_workspace
     - cargo_raf_workplan::test_crate::process::a_slug_that_starts_with_a_dash_is_refused_by_every_command_before_any_process_starts
+    - cargo_raf_workplan::test_crate::process::valid_neighboring_slugs_reach_static_behavior_without_starting_tools
     - cargo_raf_workplan::test_crate::process::cargo_dispatches_workplan_to_the_binary_on_path_and_passes_the_exit_code_back
     - cargo_raf_workplan::test_crate::root::the_root_is_found_from_the_root_and_from_any_directory_below_it
     - cargo_raf_workplan::test_crate::root::every_command_finds_the_root_from_a_subdirectory
@@ -594,6 +595,7 @@ CLI fixtures compare static verification with the library, exercise prospective 
 | `cargo_raf_workplan::test_crate::process::discovery_succeeds_when_cargo_cannot_be_started` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::process::help_and_version_output_failures_exit_two_beside_successful_output` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::process::root_starts_no_cargo_at_all` | test | [Verification](#verification) |
+| `cargo_raf_workplan::test_crate::process::valid_neighboring_slugs_reach_static_behavior_without_starting_tools` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::rdf::check_preserves_every_finding_location_in_both_equivalent_formats` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::rdf::failures_have_no_machine_output_and_json_is_rejected_before_root_loading` | test | [Contract](#contract) |
 | `cargo_raf_workplan::test_crate::rdf::preview_preserves_reconciled_text_and_sync_reports_only_actual_rewrites` | test | [Contract](#contract), [Constraints](#constraints) |
