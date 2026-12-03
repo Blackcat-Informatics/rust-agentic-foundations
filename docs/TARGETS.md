@@ -3,13 +3,13 @@
 
 # Supported targets
 
-Through the 0.9 release, RAF supports and qualifies the primary native Linux
+Through the 0.10 release, RAF supports and qualifies the primary native Linux
 target used by its standard repository gates.
 
 Other operating systems, secondary Linux architectures and ABIs, and foreign
-execution runtimes are outside this release scope. The one cross-target check
-is the Apple compile described below.
-Additional targets will be reassessed after the 0.9 release. That reassessment
+execution runtimes are outside this release scope. The cross-target checks are
+the Apple compile and the hosted macOS build and test described below.
+Additional targets will be reassessed after the 0.10 release. That reassessment
 determines any additional support.
 
 Native libraries, binaries, tests, benchmarks, examples and build scripts remain
@@ -27,6 +27,13 @@ compilation is a build check only and establishes no execution or qualification
 claim. The speculative module walk runs only on Linux, where a parallel parser
 exists. Every other target walks the same modules, in the same order and with
 the same results, without it.
+
+A hosted CI job builds the workspace on macOS for every pull request and runs its
+library, binary, test and documentation test targets there; examples compile but
+do not run. The job finds platform failures; it does not qualify macOS. Lint
+capture, descriptor-relative publication and the `parallel_cost` example refuse
+on macOS with a named error, and tests whose subject is such a refused operation
+are reported as ignored there.
 
 Published workspace members configure docs.rs with
 `default-target = "x86_64-unknown-linux-gnu"` and `targets = []`. The empty list

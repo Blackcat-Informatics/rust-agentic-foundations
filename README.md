@@ -34,7 +34,7 @@ RAF runs Workplan against its own documents and Census against its workspace and
 
 ## Development
 
-The supported target through the 0.9 release is the primary native Linux target.
+The supported target through the 0.10 release is the primary native Linux target.
 Additional targets are subject to reassessment after that release; see
 [supported targets](docs/TARGETS.md). In this version, lint capture
 (`cargo raf-census lint-capture`) runs on Linux only. Other targets refuse it
