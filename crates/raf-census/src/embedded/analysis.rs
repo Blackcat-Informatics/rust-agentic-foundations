@@ -382,6 +382,9 @@ impl<'source> Analysis<'source> {
         let bytes = measured.storage()?.checked_add(tree).ok_or(overflow)?;
         let combined = reserved.checked_add(bytes).ok_or(overflow)?;
         self.meter.work(measured.conversion_work()?)?;
+        // The parser's pass over the same stream is charged here, on the
+        // original analysis meter, before any parser callback can run.
+        self.meter.work(measured.parser_work()?)?;
         self.meter.prepay_native(bytes)?;
         // Change the caller-owned receipt immediately after admission, before
         // parsing or another fallible operation can begin.
@@ -1183,11 +1186,12 @@ mod tests {
             })
             .expect("string digits fund linear failed probes without numeric square work");
         let (work, peak) = measured.meter().usage();
-        // The visitor charges no work: conversion admission is the last charge,
-        // so this boundary refuses on the worker after lexing and before parsing.
+        // The visitor charges no work: the parser-pass debit, admitted after
+        // conversion, is the last charge, so this boundary refuses on the worker
+        // after lexing and before parsing.
         assert!(matches!(
             Analysis::new(work - 1, peak).inspect_source(file, |_, _| -> Result<(), Failure> {
-                panic!("conversion work must be admitted before the syntax visitor")
+                panic!("parser-pass work must be admitted before the syntax visitor")
             }),
             Err(SourceFailure::Located {
                 cause: Failure {
@@ -1315,6 +1319,48 @@ mod tests {
             .expect("half the statements fit the limit of the whole");
         assert!(neighbour.meter().usage().1 < peak);
         assert_eq!(neighbour.excesses.len(), 0);
+    }
+
+    /// INVARIANT: the parser debit of a stream is exactly 20 work units per
+    /// `syn` token-buffer entry, `N + G + 1` entries for `N` nodes and `G` groups.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream() {
+        // Entries are counted by hand from the token trees, not by the helper:
+        // a leaf is one entry, a group is two (its `Group` and `End`), and the
+        // root `End` is one. Each case below is `N + G + 1` with N nodes and G
+        // groups, charged 20 units per entry: 16 for construction and 4 for one cursor pass.
+        let cases = [
+            ("", 1),        // no nodes, no groups: the root End alone
+            ("a ;", 3),     // N = 2, G = 0
+            ("(a)", 4),     // N = 2, G = 1
+            ("(a (b))", 7), // N = 4, G = 2
+        ];
+        for (text, entries) in cases {
+            let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture parses");
+            let analysis = Analysis::new(AMPLE_WORK, AMPLE_BYTES);
+            let before = analysis.meter().usage().0;
+            let mut reserved = 0;
+            analysis
+                .admit_literals(
+                    &tokens,
+                    usize::MAX,
+                    (0, SyntaxBound::MEASURED),
+                    &mut reserved,
+                )
+                .expect("an ample grant admits the stream");
+            assert_eq!(
+                analysis.meter().usage().0 - before,
+                entries * 20,
+                "debit for {text:?}"
+            );
+        }
     }
 
     /// INVARIANT: an excess that memory admits but the work grant cannot record

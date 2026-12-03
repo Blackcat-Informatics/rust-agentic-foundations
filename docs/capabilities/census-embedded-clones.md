@@ -51,6 +51,7 @@ bindings:
     - raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers
     - raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins
     - raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs
+    - raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream
     - raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess
     - raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported
     - raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message
@@ -359,7 +360,8 @@ leaf spelling bytes. Conversion owns that stream uniquely and makes no further
 token-vector or spelling clone. Numeric registration storage retains its
 separate allowance above. These parser-input reservations remain live through
 the worker join. AST, errors, other parser storage and native work still need
-their separate admission; this is not a complete native parser bound.
+their separate admission, stated under Constraints; this is not a complete
+native parser bound.
 
 The same reservation includes the possible retained shebang and padded
 lexical-input buffers from that same account. Five work units prepay at most
@@ -760,8 +762,9 @@ the directory lock. Advisory locking provides neither an immutable source
 snapshot nor authentication of arbitrary concurrent directory mutation.
 Imported text has a sixteen MiB input limit and RDF work and storage admission
 under the original account. This does not establish a total native resource
-guarantee: native parser work and the heap behind the syntax types that the
-reconciliation does not list remain outside it.
+guarantee: native parser work beyond the token-buffer construction and one
+cursor pass, and the heap behind the syntax types that the reconciliation does
+not list, remain outside it.
 Source collection refuses
 const closures, yield expressions, unmodeled syntax and simultaneous async and
 const function signatures. Declared prelude profiles require
@@ -841,9 +844,24 @@ the allocator or a size overflow is reported as the storage failure it is. The w
 growth slack, transient parse storage and the heap behind types it does not
 list; it counts a node held inline in another twice, which errs toward
 detection. The excess is reported after its allocation happened, so only the
-bound computed before the parse refuses in advance. Native parser work remains
-unmetered.
+bound computed before the parse refuses in advance.
 <!-- raf:tested-by raf_source::test_crate::syntax_storage::syntax_tree_peak_storage_stays_within_the_per_node_and_per_byte_bound,raf_source::test_crate::syntax_storage::syntax_node_bound_is_at_least_two_vec_elements_of_every_counted_enum,raf_source::test_crate::syntax_storage::syntax_tree_storage_bound_covers_every_source_of_this_repository,raf_source::test_crate::syntax_storage::a_byte_dense_shape_just_above_the_floor_holds_its_bound,raf_source::test_crate::syntax_storage::the_byte_ratio_rounds_up_and_an_overflow_refuses,raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs,raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess,raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported,raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message,raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none,raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers,raf_source::parse::entry::tests::a_worker_with_a_fresh_registry_parses_and_registers_its_source_first,raf_source::parse::entry::tests::claiming_a_populated_thread_refuses_and_a_fresh_thread_is_claimed,raf_source::parse::parallel::tests::a_parallel_worker_whose_registry_a_host_callback_populated_is_refused_before_it_parses,raf_source::parse::parallel::tests::a_parallel_worker_with_a_fresh_registry_parses -->
+
+The token-buffer construction and one cursor pass of each native parse in the
+embedded analysis are debited to the original work grant before the parser
+runs, in the same admission that prepays the syntax-tree bound. Syn builds
+`N + G + 1` buffer entries for `N` token-tree nodes and `G` groups, one per
+leaf, two per group and one root end entry. Each entry costs 20 work units:
+16 for its construction and 4 for one cursor pass that peeks at it and
+advances past it. Both factors are declared cost constants of the Census work
+scale, not measured or proven parser step counts. The debit is cumulative
+with the other work charges of the run and is its last charge before the
+parser runs. When it does not fit, the file refuses with a located work
+refusal before any parser callback. All other native parser work remains
+unmetered: repeated lookahead peeks at one position, fork re-scans described
+under Explanation, the buffers of nested parser entries, syntax-tree and error
+construction, and the drop of the buffer.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 Similarity never authorizes a preferred provider, validates delegation or
 exempts debt. Embedded findings have explicit versioned adoption and exact
 shrink-only debt handling. Discovery cannot create an allowance or rewrite an
@@ -1643,8 +1661,11 @@ callbacks and refuses an exhausted shared grant. No fixture program is executed.
 The preparation fixture keeps a negated string containing 256 digits within a
 work grant below the mistaken quadratic charge for those string digits alone.
 This intentionally compiler-invalid syntax is only data. A grant one unit below
-the measured work refuses the final conversion admission after lexing, before
-the syntax visitor can run. Ordinary negative numeric syntax remains an
+the measured work refuses the parser-pass debit, the final work admission after
+lexing and literal conversion, before the syntax visitor can run.
+Token-stream fixtures with no group, one group and nested groups pin the
+parser-pass debit at twenty work units for each of the `N + G + 1` token-buffer
+entries. Ordinary negative numeric syntax remains an
 admitted neighbouring case.
 Cooked and raw C strings, a Unicode C-string escape and a raw byte string in
 that same fixture exercise the terminal and moved-buffer paths without running

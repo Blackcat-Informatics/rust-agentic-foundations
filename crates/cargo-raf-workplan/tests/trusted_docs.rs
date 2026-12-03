@@ -168,6 +168,10 @@ fn run(root: &Path, target: &Path, tools: &Path, args: &[&str]) -> std::process:
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -211,6 +215,10 @@ fn documentation_trust_is_explicit_and_configuration_cannot_select_a_test_driver
 
 /// The trusted path publishes only after admitting all actual reported entries.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"

@@ -19,7 +19,7 @@ inputs:
     digest: 121369f0e3dc185003952b3ad941b6850b5f9cc25f86f6e471841569825b06e8
   - kind: symbol
     name: raf_workplan::Gate
-    digest: 359b6d8c5cc1dae4b53eb4e7e11a1206d2caa2386e729f655d6f2a05f06afa73
+    digest: eda243d966562deb0d923e9458dd3e9344acb23463eafaef60240537d2a6e44d
   - kind: symbol
     name: raf_workplan::Gate::assert_clean
     digest: 16ca22b64d06956c48d1f8df708840f0d406ee752c06890b5e3dc5d27a8d5517
@@ -172,7 +172,7 @@ inputs:
     digest: ca174b83e9a7a962d3264d1ab6102abeddfd5da57d9a5f94fd11a035ac32fcaf
   - kind: symbol
     name: raf_workplan::record
-    digest: f89ca56144a88ae87e5eb0d95172db3d52ff49085cb74c0fddc6682b79cdf591
+    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
   - kind: symbol
     name: raf_workplan::record::Record
     digest: 66651d1b990c023d6764b0f345ca2567d6e2859b1f7830e1cb2307fa6d83ac85

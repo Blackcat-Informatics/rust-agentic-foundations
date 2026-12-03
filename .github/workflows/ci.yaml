@@ -256,6 +256,48 @@ jobs:
       - name: Compile raf-source for an Apple target
         run: make cross-check
 
+  macos:
+    name: macos (${{ matrix.label }})
+    needs: packages
+    if: needs.packages.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.packages.outputs.matrix) }}
+    env:
+      RAF_CI_PACKAGE: ${{ matrix.package }}
+      RAF_CI_ARGS: ${{ join(matrix.args, ' ') }}
+      RAF_CI_DOCS: ${{ matrix.docs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-12
+        with:
+          toolchain: nightly # keep in sync with rust-toolchain.toml
+      - name: Prepare exact registry archives for Census
+        if: matrix.package == 'raf-census' || (matrix.package == 'rust-agentic-foundations' && contains(matrix.args, 'self_census'))
+        run: |
+          archives=$(make --no-print-directory registry-archives)
+          echo "RAF_GATE_REGISTRY_CACHE=$archives" >> "$GITHUB_ENV"
+      - name: Test ${{ matrix.label }} on macOS
+        run: |
+          # Trusted documentation fixtures use Cargo's test target directory.
+          # The documentation target must sit outside the Git worktree.
+          if [[ "$RAF_CI_PACKAGE" == cargo-raf-workplan ]]; then
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-raf-workplan-target"
+          fi
+          cargo test --locked --no-fail-fast --package "$RAF_CI_PACKAGE" $RAF_CI_ARGS
+          if test "$RAF_CI_DOCS" = true; then
+            cargo test --locked --no-fail-fast --package "$RAF_CI_PACKAGE" --doc
+          fi
+      - name: Compile example targets on macOS
+        if: matrix.build_examples
+        run: cargo build --locked --package "$RAF_CI_PACKAGE" --examples
+
   fuzz_checks:
     needs: packages
     if: needs.packages.outputs.code == 'true'

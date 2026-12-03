@@ -80,6 +80,10 @@ fn run_new(repo: &Repo, extra: &[&str]) -> Run {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn new_prints_and_writes_the_record_and_capability_transition_in_both_shapes() {
     let repo = Repo::synced("new-one", false);
     repo.edit(
@@ -110,6 +114,10 @@ fn new_prints_and_writes_the_record_and_capability_transition_in_both_shapes() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_second_run_for_the_same_slug_is_exit_two_and_leaves_the_record_as_it_is() {
     let repo = Repo::synced("new-twice", false);
     run_new(&repo, &[]).expect(0);
@@ -125,6 +133,10 @@ fn a_second_run_for_the_same_slug_is_exit_two_and_leaves_the_record_as_it_is() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn every_refusal_of_the_library_is_exit_two_with_the_tree_untouched() {
     let repo = Repo::synced("new-refused", false);
     let before = repo.snapshot();
@@ -240,6 +252,10 @@ fn a_capability_that_is_missing_or_a_bad_option_is_a_usage_error_before_anything
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn affects_is_repeatable_and_the_record_holds_the_entries_given_in_order() {
     let repo = Repo::synced("new-affects", false);
     let run = run_new(
@@ -276,6 +292,10 @@ fn affects_is_repeatable_and_the_record_holds_the_entries_given_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_capability_given_twice_is_listed_once() {
     let repo = Repo::synced("new-twice-listed", false);
     repo.run(&[
@@ -324,6 +344,10 @@ fn repository_header() -> (String, String, [String; 2]) {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_spdx_lines_are_the_two_comment_lines_of_the_records_of_this_repository() {
     let (copyright, licence, header) = repository_header();
     let repo = Repo::synced("new-spdx", false);
@@ -369,6 +393,10 @@ fn spdx_text_that_is_not_one_line_is_exit_two_and_writes_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn quiet_writes_the_record_and_prints_nothing() {
     let repo = Repo::synced("new-quiet", false);
     let run = repo
@@ -399,6 +427,10 @@ fn quiet_writes_the_record_and_prints_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn rdf_preserves_created_change_fields_and_ordered_guidance() {
     let repo = Repo::synced("new-rdf", false);
     let args = with(&["--affects", "cap:beta#usage"]);
@@ -449,6 +481,10 @@ fn rdf_preserves_created_change_fields_and_ordered_guidance() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_note_about_the_generated_blocks_is_there_when_the_record_makes_them_stale() {
     // A capability with the generated relationship table lists its open
     // changes, so a record that lists it makes the table stale.
@@ -503,6 +539,10 @@ fn printed_template(run: &Run) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_printed_template_in_a_capability_of_each_state_gives_a_clean_check_and_one_unresolved_proposal()
  {
     for (capability, state) in [
@@ -569,6 +609,10 @@ fn the_printed_template_in_a_capability_of_each_state_gives_a_clean_check_and_on
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_delivered_state_with_an_open_proposal_is_refused() {
     // A delivered capability and a proposed change cannot coexist.
     let repo = Repo::synced("new-template-wrong", false);
@@ -593,6 +637,10 @@ fn a_delivered_state_with_an_open_proposal_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn new_works_from_a_subdirectory_and_by_root() {
     let repo = Repo::synced("new-root", false);
     let run = support::run_in(
@@ -629,6 +677,10 @@ fn new_works_from_a_subdirectory_and_by_root() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn the_printed_steps_end_in_a_clean_check_and_skipping_the_stage_step_does_not() {
     let make = |tag: &str| {
         let repo = Repo::synced(tag, false);

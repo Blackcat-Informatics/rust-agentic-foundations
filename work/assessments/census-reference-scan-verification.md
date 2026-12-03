@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#verification
 inputs:
   - kind: section
     name: cap:census-reference-scan#verification
-    digest: c43f120c31295910134cb3985ae6587e602072eb73436dbf37426e1713512515
+    digest: 73d7ecb8aba43d907e2ddbdd22ecc8f8ad5a49adbbebcc199e99a4f28a63a986
   - kind: symbol
     name: raf_census::ArchiveCache
     digest: e5c3e45db9221f00ace57803096fe0f3a9ecc8a8489cb60eec94c90a2319b937

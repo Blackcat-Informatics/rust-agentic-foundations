@@ -866,6 +866,10 @@ fn assert_changes_recoverable(project: &Project, commits: &[Commits]) {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1528,6 +1532,10 @@ fn assert_delivered_account(project: &Project, settled: &str, finished: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn planning_produces_the_documentation() {
     let (project, template) = candidate();
     let before = project.text(window::DOCUMENT);
@@ -1595,6 +1603,10 @@ fn planning_produces_the_documentation() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::expect_used,
     reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -1703,6 +1715,10 @@ fn a_document_that_merely_exists_does_not_satisfy_the_scenario() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_thin_document_is_not_the_account_the_scenario_builds() {
     let (project, template) = candidate();
     implement(&project);
@@ -1908,6 +1924,10 @@ fn binding_breaks() -> Vec<Break> {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn each_fault_of_the_account_has_a_document_that_breaks_only_it() {
     let project = finished_window();
     assert_eq!(Account::of(&project).faults(), Vec::<&str>::new());

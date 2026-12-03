@@ -10,7 +10,9 @@
 mod support;
 
 use raf_workplan::Gate;
-use support::{COPYRIGHT, LICENCE, Repo, changed, rdf::Rdf};
+use support::{LICENCE, Repo, rdf::Rdf};
+// Used only by the verdict-writing tests, which run on Linux alone.
+use support::{COPYRIGHT, changed};
 
 const SUBJECT: &str = "cap:alpha#contract";
 const RECORD: &str = "work/assessments/alpha-contract.md";
@@ -69,7 +71,12 @@ fn the_context_is_the_same_whoever_asks_and_writes_nothing() {
     assert_eq!(repo.snapshot(), before, "the context wrote");
 }
 
+// Records a verdict, which publishes through the Linux-only path.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 fn a_verdict_writes_exactly_one_record_and_a_rejection_still_exits_zero() {
     let repo = Repo::synced("assess-verdict", false);
     let before = repo.snapshot();
@@ -151,14 +158,24 @@ fn a_verdict_writes_exactly_one_record_and_a_rejection_still_exits_zero() {
 }
 
 #[test]
-fn the_list_shows_each_assessment_current_until_an_input_moves() {
-    let repo = Repo::synced("assess-list", false);
+fn the_list_without_records_is_empty_and_says_so() {
+    let repo = Repo::synced("assess-list-empty", false);
     let empty = repo.both(&["assess", "--list"]).expect(0);
     assert_eq!(empty.stdout, "");
     assert!(
         empty.stderr.contains("no assessment record loaded"),
         "{empty:#?}"
     );
+}
+
+// The record is written by a verdict, which publishes through the Linux-only path.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+fn the_list_shows_each_assessment_current_until_an_input_moves() {
+    let repo = Repo::synced("assess-list", false);
     repo.both_writing(&["assess", SUBJECT, "--verdict", "accepted", "--by", "agent"])
         .expect(0);
     let before = repo.snapshot();
@@ -212,7 +229,12 @@ fn the_list_shows_each_assessment_current_until_an_input_moves() {
     assert_ne!(edited, before);
 }
 
+// Records a verdict, which publishes through the Linux-only path.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"

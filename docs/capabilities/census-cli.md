@@ -34,6 +34,7 @@ bindings:
     - raf_census::capnp_history::persistence::migration::check
     - raf_census::capnp_history::reader_evidence::verify
   tests:
+    - cargo_raf_census::lints::tests::lint_capture_refuses_outside_linux_and_names_the_command_and_platform
     - cargo_raf_census::test_crate::delivery::visibility_demand_distinguishes_shipping_test_and_incomplete_evidence
     - cargo_raf_census::test_crate::delivery::init_creates_a_clean_structural_policy_and_preserves_existing_records
     - cargo_raf_census::test_crate::delivery::init_refuses_source_and_git_administration_destinations
@@ -114,6 +115,8 @@ bindings:
     - cargo_raf_census::test_crate::delivery::registered_queries_share_cli_bytes_and_refuse_before_output
     - cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory
     - cargo_raf_census::test_crate::delivery::ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partial_verdict
+    - cargo_raf_census::test_crate::delivery::a_ledger_reference_composes_with_a_pinned_commit_in_one_run
+    - cargo_raf_census::test_crate::delivery::a_reference_that_selects_nothing_refuses_every_command_without_a_verdict
     - cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set
     - cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict
     - cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry
@@ -170,6 +173,11 @@ inputs, oversized diagnostics and execution failures refuse publication.
 On oversized diagnostics the command closes the stream and lets the
 Clippy invocation finish before returning the refusal.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts -->
+
+In this version the command runs on Linux only. On any other target it refuses
+before reading inputs or launching a process, and the error names the command
+and the platform.
+<!-- raf:tested-by cargo_raf_census::lints::tests::lint_capture_refuses_outside_linux_and_names_the_command_and_platform -->
 
 **Cap'n Proto history.** `capnp-history` compares unpacked compiler
 descriptors read from explicit base and current Git commits. The caller
@@ -968,6 +976,7 @@ to a generic owner with changed implicit method parameters.
 | Item | Kind | Section |
 | --- | --- | --- |
 | `cargo_raf_census::command::tests::self_test_exits_one_with_the_failing_case_and_zero_when_every_case_holds` | test | [Contract](#contract) |
+| `cargo_raf_census::lints::tests::lint_capture_refuses_outside_linux_and_names_the_command_and_platform` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::capnp_capture::capnp_capture_authenticates_the_exact_pinned_inputs` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::capnp_capture::capnp_capture_compares_layouts_with_ordered_import_directories` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::capnp_capture::capnp_capture_reads_literal_dependencies_missing_from_the_request` | test | [Contract](#contract), [Constraints](#constraints) |
@@ -991,6 +1000,8 @@ to a generic owner with changed implicit method parameters.
 | `cargo_raf_census::test_crate::capnp_capture::reader_evidence::capnp_reader_evidence_authenticates_exact_scope_without_configuring_gate` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::capnp_capture::reader_evidence::capnp_reader_evidence_refuses_changed_payloads_and_noncanonical_framing` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::a_ledger_reference_composes_with_a_pinned_commit_in_one_run` | test | [Verification](#verification) |
+| `cargo_raf_census::test_crate::delivery::a_reference_that_selects_nothing_refuses_every_command_without_a_verdict` | test | [Verification](#verification) |
 | `cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::capnp_history_bounds_file_declaration_nesting` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::capnp_history_checks_committed_compiler_layouts` | test | [Contract](#contract) |

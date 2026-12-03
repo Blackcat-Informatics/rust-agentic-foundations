@@ -10,6 +10,7 @@ use super::resource::Refusal;
 #[derive(Default)]
 pub(super) struct Literals {
     nodes: usize,
+    groups: usize,
     count: usize,
     bytes: usize,
     numbers: usize,
@@ -17,6 +18,18 @@ pub(super) struct Literals {
     numeric_squares: usize,
     minuses: usize,
 }
+
+/// Work units charged per token-buffer entry that the pinned `syn` parser builds.
+/// This is a declared cost constant of the Census work scale, not a value
+/// derived from a measured or proven parser step count.
+const BUFFER_UNITS_PER_ENTRY: usize = 16;
+
+/// Work units charged per token-buffer entry for the cursor steps of one parse
+/// pass over that buffer: each entry is reached by a cursor advance, and the
+/// parser peeks at it before advancing. A declared cost constant, not a measured
+/// step count. The parser work that neither constant charges is listed in the
+/// Constraints section of the embedded-clones capability.
+const CURSOR_UNITS_PER_ENTRY: usize = 4;
 
 fn overflow() -> Refusal {
     Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow)
@@ -42,6 +55,38 @@ impl Literals {
             .checked_mul(per_node)
             .and_then(|n| bytes.checked_mul(24).and_then(|b| n.checked_add(b)))
             .and_then(|n| n.checked_add(128))
+            .ok_or_else(overflow)
+    }
+
+    /// Buffer entries that `syn` 3.0.8 builds for this stream.
+    ///
+    /// `TokenBuffer::new2` pushes one entry per leaf token (ident, punct,
+    /// literal), two entries per group (its `Group` entry and the `End` entry
+    /// after its contents), and one root `End`. With `N` token-tree nodes
+    /// including groups and `G` groups, that is `(N - G) + 2G + 1 = N + G + 1`
+    /// entries; an empty stream has one.
+    pub(super) fn buffer_entries(&self) -> Result<usize, Refusal> {
+        self.nodes
+            .checked_add(self.groups)
+            .and_then(|n| n.checked_add(1))
+            .ok_or_else(overflow)
+    }
+
+    /// Work units for the native `syn` buffer construction and one cursor pass
+    /// over this stream.
+    ///
+    /// Each buffer entry is charged [`BUFFER_UNITS_PER_ENTRY`] units for its
+    /// construction and [`CURSOR_UNITS_PER_ENTRY`] units for the cursor steps of
+    /// one pass. Both are declared cost constants of this crate's work scale, not
+    /// derived from a measured or proven parser step count. The charge is
+    /// cumulative like every other work charge of the load.
+    ///
+    /// # Errors
+    /// Returns a size-overflow storage refusal when the entry count or the
+    /// product does not fit `usize`.
+    pub(super) fn parser_work(&self) -> Result<usize, Refusal> {
+        self.buffer_entries()?
+            .checked_mul(BUFFER_UNITS_PER_ENTRY + CURSOR_UNITS_PER_ENTRY)
             .ok_or_else(overflow)
     }
 
@@ -78,6 +123,7 @@ impl Literals {
             }
             match token {
                 proc_macro2::TokenTree::Group(group) => {
+                    self.groups = self.groups.checked_add(1).ok_or_else(overflow)?;
                     let depth = depth.checked_add(1).ok_or_else(overflow)?;
                     self.walk(group.stream(), max_nodes, depth)?;
                 }

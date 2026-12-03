@@ -16,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use raf_workplan::{Gate, SyncOptions, Workplan};
+use raf_workplan::{Gate, SyncOptions};
 
 pub(crate) mod completion;
 pub(crate) mod history;
@@ -297,6 +297,10 @@ impl Repo {
     }
 
     /// Sync the generated blocks with the library, creating the index.
+    ///
+    /// The computed edits are written as plain files. Descriptor-relative
+    /// publication is Linux-only, and the tests that use this fixture read the
+    /// synced state rather than the publication path.
     #[expect(
         clippy::expect_used,
         reason = "fixture prerequisites and required observations carry their assertion messages"
@@ -307,7 +311,7 @@ impl Repo {
         let report = plan
             .sync(&SyncOptions::new(COPYRIGHT, LICENCE))
             .expect("a sync");
-        Workplan::write(&report, self.root()).expect("the sync is written");
+        raf_fixtures::files::write_sync(self.root(), &report);
     }
 
     /// Every file below the root.

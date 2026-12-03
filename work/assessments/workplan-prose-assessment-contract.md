@@ -28,7 +28,7 @@ inputs:
     digest: d0134b7e76051d3a7ef13ab4e6e4be502688eda9f95b365418e6d83b204cbc6b
   - kind: symbol
     name: raf_workplan::record
-    digest: f89ca56144a88ae87e5eb0d95172db3d52ff49085cb74c0fddc6682b79cdf591
+    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
 verdict: accepted
 by: agent
 ---
