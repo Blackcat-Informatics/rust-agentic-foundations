@@ -28,7 +28,8 @@ claim. The speculative module walk runs only on Linux, where a parallel parser
 exists. Every other target walks the same modules, in the same order and with
 the same results, without it.
 
-A hosted CI job builds the workspace on macOS for every pull request and runs its
+A hosted CI job builds the workspace on macOS for each pull request that changes
+the code, manifests, Makefile or workflow paths, and runs its
 library, binary, test and documentation test targets there; examples compile but
 do not run. The job finds platform failures; it does not qualify macOS. Lint
 capture, descriptor-relative publication and the `parallel_cost` example refuse

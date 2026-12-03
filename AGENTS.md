@@ -37,8 +37,9 @@ not replace the rules below.
   features of the language where they pay.
 - **Primary target first.** Through the 0.10 release, only the native Linux target is
   implemented and qualified. Other operating systems, architectures, WebAssembly and
-  cross-compilation are reassessed after it: a platform-specific failure elsewhere
-  does not block a change. See [`docs/TARGETS.md`](docs/TARGETS.md).
+  cross-compilation are reassessed after it. The hosted macOS build and test is a CI
+  check: its failures are fixed before merge like any other hosted check, but they
+  do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
 
 ---
 
