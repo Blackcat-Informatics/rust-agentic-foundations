@@ -777,7 +777,39 @@ fn unhomed_reference_copy_is_a_hard_finding() {
     );
     assert!(report.debt().groups().is_empty());
     assert!(report.debt().job_copies().is_empty());
-    // Debt writing refuses the finding and records nothing.
+    let neighbor = family_fixture(
+        &["acme-*"],
+        &vendors,
+        "pub fn copy(input:u32)->u32 { let result=input*2; result+8 }",
+    );
+    assert!(
+        fixture_gate(neighbor.path().join("ws"))
+            .check()
+            .unwrap()
+            .is_clean()
+    );
+}
+
+/// Debt writing refuses a `REFERENCE-COPY` finding and records nothing, while
+/// a workspace whose copy changed records its debt. The test is separate
+/// because debt publication is available only on Linux.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "debt publication requires native Linux retained-directory locking"
+)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn debt_writing_refuses_an_unhomed_reference_copy_and_records_a_changed_neighbour() {
+    let vendors = ["acme-a", "acme-b", "acme-c"];
+    let banned = family_fixture(
+        &["acme-*"],
+        &vendors,
+        "pub fn copy(input:u32)->u32 { let result=input*2; result+7 }",
+    );
+    let report = fixture_gate(banned.path().join("ws")).check().unwrap();
     let refused = fixture_gate(banned.path().join("ws"))
         .write_debt()
         .unwrap_err();
@@ -797,12 +829,6 @@ fn unhomed_reference_copy_is_a_hard_finding() {
         &vendors,
         "pub fn copy(input:u32)->u32 { let result=input*2; result+8 }",
     );
-    assert!(
-        fixture_gate(neighbor.path().join("ws"))
-            .check()
-            .unwrap()
-            .is_clean()
-    );
     fixture_gate(neighbor.path().join("ws"))
         .write_debt()
         .unwrap();
@@ -812,6 +838,10 @@ fn unhomed_reference_copy_is_a_hard_finding() {
 /// record, written while it was clean, still fails when a copy is introduced,
 /// and the refused write leaves the record byte for byte as it was.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "debt publication requires native Linux retained-directory locking"
+)]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -1617,6 +1647,36 @@ fn unpinned_directory_finds_the_same_copies_and_labels_every_receipt() {
             ("unpinned-tree", "path", "", "0.0.0")
         );
     }
+}
+
+/// An unpinned reference comparison refuses to record debt, where a pinned one
+/// reaches the ordinary findings refusal and records nothing. The test is
+/// separate because debt publication is available only on Linux.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "debt publication requires native Linux retained-directory locking"
+)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_unpinned_reference_refuses_to_record_debt_beside_a_pinned_findings_refusal() {
+    let fixture = workspace_fixture(&[], "acme-member", &[], EXTERNAL_CONSUMER);
+    let repository = fixture.path().join("upstream");
+    let (first, _) = upstream_repository(&repository);
+    let plain = fixture.path().join("plain");
+    files::write(
+        &plain,
+        &[
+            ("Cargo.toml", "[package]\nname='upstream'\nedition='2024'\n"),
+            (
+                "src/lib.rs",
+                "pub fn provided(value:u32)->u32 { let scaled=value*1; scaled+7 }",
+            ),
+        ],
+    );
+    let ws = fixture.path().join("ws");
     let refused = fixture_gate(&ws)
         .external_references([ExternalReference::unpinned(&plain)])
         .write_debt()
