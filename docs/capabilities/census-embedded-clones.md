@@ -857,9 +857,10 @@ advances past it. Both factors are declared cost constants of the Census work
 scale, not measured or proven parser step counts. The debit is cumulative
 with the other work charges of the run and is its last charge before the
 parser runs. When it does not fit, the file refuses with a located work
-refusal before any parser callback. Parser work beyond that pass, the
-fork-based backtracking of the pinned parser described under Explanation,
-remains unmetered.
+refusal before any parser callback. All other native parser work remains
+unmetered: repeated lookahead peeks at one position, fork re-scans described
+under Explanation, the buffers of nested parser entries, syntax-tree and error
+construction, and the drop of the buffer.
 <!-- raf:tested-by raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 Similarity never authorizes a preferred provider, validates delegation or
 exempts debt. Embedded findings have explicit versioned adoption and exact

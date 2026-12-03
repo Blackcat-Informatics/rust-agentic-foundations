@@ -27,8 +27,8 @@ const BUFFER_UNITS_PER_ENTRY: usize = 16;
 /// Work units charged per token-buffer entry for the cursor steps of one parse
 /// pass over that buffer: each entry is reached by a cursor advance, and the
 /// parser peeks at it before advancing. A declared cost constant, not a measured
-/// step count. Fork-based backtracking is not charged by either constant; the
-/// change record lists it as open.
+/// step count. The parser work that neither constant charges is listed in the
+/// Constraints section of the embedded-clones capability.
 const CURSOR_UNITS_PER_ENTRY: usize = 4;
 
 fn overflow() -> Refusal {
@@ -72,14 +72,18 @@ impl Literals {
             .ok_or_else(overflow)
     }
 
-    /// Work units for the native `syn` buffer construction of this stream.
+    /// Work units for the native `syn` buffer construction and one cursor pass
+    /// over this stream.
     ///
     /// Each buffer entry is charged [`BUFFER_UNITS_PER_ENTRY`] units for its
     /// construction and [`CURSOR_UNITS_PER_ENTRY`] units for the cursor steps of
     /// one pass. Both are declared cost constants of this crate's work scale, not
-    /// derived from a measured or proven parser step count. The change record
-    /// states that limit. The charge is cumulative like every other work charge
-    /// of the load.
+    /// derived from a measured or proven parser step count. The charge is
+    /// cumulative like every other work charge of the load.
+    ///
+    /// # Errors
+    /// Returns a size-overflow storage refusal when the entry count or the
+    /// product does not fit `usize`.
     pub(super) fn parser_work(&self) -> Result<usize, Refusal> {
         self.buffer_entries()?
             .checked_mul(BUFFER_UNITS_PER_ENTRY + CURSOR_UNITS_PER_ENTRY)
