@@ -82,7 +82,7 @@ index.
 | `work/assessments/` | Recorded prose assessments of capability sections |
 | `work/debt/` | The strict debt record, written only by `cargo raf-workplan debt --write` |
 | `fuzz/` | The fuzz harness, a workspace of its own |
-| `.githooks/`, `.github/` | The commit and merge hooks, the CI workflow and the templates |
+| `.githooks/`, `.github/` | The commit, merge-commit and pre-push hooks, the CI workflow and the templates |
 
 ---
 
@@ -141,8 +141,9 @@ controlled RAF fixtures as data.
 - **Path containment** in `raf-source` verifies every handle against the workspace
   root before and after use, and reads contents only through a verified handle. Only
   the Linux strategy is validated. The other platform adapters stay in the source
-  without validation claims, and cross-platform testing and cross-compilation are
-  not done. The source-index capability states the per-platform contract.
+  without validation claims. The gate compiles `raf-source` for
+  `x86_64-apple-darwin` (`make cross-check`), a build check only: no test runs
+  there. The source-index capability states the per-platform contract.
 
 ---
 
@@ -158,8 +159,14 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
 
 - **The required gates are the hooks, local merge qualification and CI.**
   Both commit hooks run `make precommit` on the effective staged tree. It checks
-  formatting, production Clippy, dependency bans and sources, tracked text and
-  Markdown links. Keep warm-cache commits under 60 seconds.
+  formatting, production Clippy, dependency bans and sources, licence headers,
+  tracked text and Markdown links. Keep warm-cache commits under 60 seconds.
+  The `pre-push` hook runs the static Workplan gate and all-target Clippy with
+  warnings denied on the tip of each pushed branch or tag. Pushes to
+  `refs/notes/*`, `refs/ghprsq/*` and `refs/tags/ghprsq/artifacts/*` hold notes,
+  audit records and review evidence, not a source tree, so they are not checked;
+  every other tag is checked. The hook decides this from the remote ref of each
+  line, and it refuses an object name that is not hexadecimal.
   The merge tool runs `make merge-gate` from the declaration on the base commit.
   That target runs `make check` and `make test` in order on the signed candidate.
   CI runs on every pull request, and every hosted check is green before a merge.
@@ -173,8 +180,9 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   the hook is about to run.
 - **A missing tool is a hard failure, not a skip.** `make fmt` needs `jq` and
   Rustfmt. `make reuse` needs `uvx` or
-  `reuse`, `make msrv` needs `rust-validate`, and `make fuzz` needs `cargo-fuzz`
-  (`cargo install --locked cargo-fuzz@0.13.2`).
+  `reuse`, `make msrv` needs `rust-validate`, `make fuzz` needs `cargo-fuzz`
+  (`cargo install --locked cargo-fuzz@0.13.2`), and `make cross-check` (also run
+  by `make check`) needs the `x86_64-apple-darwin` rustup target.
 - **What the root gates check.** `tests/repo_gates.rs` checks licence digests,
   tracker references and process wording, version agreement, the clock rule, the
   Python ban and the first-party manifest policy. `crates/raf-docs-contract/tests/docs_contract.rs` runs the
@@ -315,8 +323,7 @@ RAF plans its own work in the workplan format, and
   it will produce.
 - **Assessments** in `work/assessments/` record that a section was read against its
   inputs. One goes stale when its section or a bound symbol changes. Renew it with
-  `cargo raf-workplan assess` only after reading the section against the change, and
-  restore the two licence comment lines that the renewal drops.
+  `cargo raf-workplan assess` only after reading the section against the change.
 - **Completion is a gate.** `cargo raf-workplan change complete` succeeds only when no
   obligation remains, every item has an outcome, no proposed block is left, the
   generated sections are in sync, and the bindings and affected assessments are

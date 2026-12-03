@@ -20,7 +20,7 @@ pub(super) fn evaluate(
     census: Census,
     selected: rules::Selected<'_>,
     extensions: &[Box<dyn LedgerExtension>],
-    mut limits: MatchLimits,
+    (mut limits, grant): (MatchLimits, MatchLimits),
     references: &super::reference::References<'_>,
 ) -> Result<GateReport, Error> {
     let owners = owners::index(&census);
@@ -41,7 +41,7 @@ pub(super) fn evaluate(
         &code,
         &owners,
         &mut collected,
-        &mut limits,
+        (&mut limits, grant),
     )?;
     let hits = &collected.hits;
     let mut sink = ratchet::Sink::new(ledger, &collected.offsets);
@@ -273,7 +273,7 @@ fn collect_patterns(
     code: &raf_source::CodeResolver<'_>,
     owners: &owners::Owners<'_>,
     collected: &mut rules::Collected,
-    limits: &mut MatchLimits,
+    (limits, grant): (&mut MatchLimits, MatchLimits),
 ) -> Result<(), Error> {
     register_pattern_ids(ledger, |id| {
         collected
@@ -288,7 +288,7 @@ fn collect_patterns(
         code,
         owners,
         references,
-        limits,
+        (&mut *limits, grant),
     )? {
         if !in_scope(
             found.pattern,

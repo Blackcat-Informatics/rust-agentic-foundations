@@ -9,7 +9,7 @@ mod tokens;
 
 use purrdf_jsonschema::ecma::MatchLimits;
 use purrdf_lex::walk::WorkList;
-use raf_source::{RelPath, Workspace};
+use raf_source::{RelPath, SourceFile, Workspace};
 
 use crate::normalize::{Kind, Node, leading_forms, literal_kind};
 use crate::{Census, Error, Form, LedgerPattern, PatternMatcher, Slice, StringKind};
@@ -30,7 +30,7 @@ pub(super) fn collect<'p, 'w>(
     code: &raf_source::CodeResolver<'_>,
     owners: &super::owners::Owners<'_>,
     references: &[String],
-    limits: &mut MatchLimits,
+    (limits, grant): (&mut MatchLimits, MatchLimits),
 ) -> Result<Vec<Found<'p, 'w>>, Error> {
     if patterns.is_empty() {
         return Ok(Vec::new());
@@ -39,7 +39,13 @@ pub(super) fn collect<'p, 'w>(
     // A caller's proc-macro spans never enter it or get invalidated by it.
     crate::units::on_thread(|| {
         run(
-            patterns, workspace, census, code, owners, references, limits,
+            patterns,
+            workspace,
+            census,
+            code,
+            owners,
+            references,
+            (limits, grant),
         )
     })?
 }
@@ -51,7 +57,7 @@ fn run<'p, 'w>(
     code: &raf_source::CodeResolver<'_>,
     owners: &super::owners::Owners<'_>,
     references: &[String],
-    limits: &mut MatchLimits,
+    (limits, grant): (&mut MatchLimits, MatchLimits),
 ) -> Result<Vec<Found<'p, 'w>>, Error> {
     let mut compiled = Vec::new();
     let mut regular = Vec::new();
@@ -72,17 +78,14 @@ fn run<'p, 'w>(
     }
     let mut found = paths::collect(&path_patterns, workspace, census, code, references, limits)?;
     if !compiled.is_empty() {
-        for file in workspace.files() {
-            if census.source_context(&file.path).is_none() {
-                continue;
-            }
-            let normalized = source::normalized(workspace, file, owners, limits)?;
-            for (pattern, form) in &compiled {
-                for (byte, line) in tokens::find(&pattern.id, form, &normalized, limits)? {
-                    retain(&mut found, pattern, &file.path, byte, line, None, limits)?;
-                }
-            }
-        }
+        match_tokens(
+            &compiled,
+            workspace,
+            census,
+            owners,
+            &mut found,
+            (&*limits, grant),
+        )?;
     }
     if regular.is_empty() {
         return Ok(found);
@@ -112,6 +115,102 @@ fn run<'p, 'w>(
         }
     }
     Ok(found)
+}
+
+/// Matches each compiled tokens pattern in the files its scope admits. Normalization
+/// is the shared `tokens` scope: each admitted file is normalized within a fresh copy of
+/// the matching grant. Each pattern has its own allowance, which grows by the work the
+/// admitted file can cost that pattern, so one rule never spends another's steps.
+fn match_tokens<'p, 'w>(
+    compiled: &[(&'p LedgerPattern, Form)],
+    workspace: &'w Workspace,
+    census: &Census,
+    owners: &super::owners::Owners<'_>,
+    found: &mut Vec<Found<'p, 'w>>,
+    (limits, grant): (&MatchLimits, MatchLimits),
+) -> Result<(), Error> {
+    let files: Vec<&SourceFile> = workspace.files().collect();
+    let patterns: Vec<&LedgerPattern> = compiled.iter().map(|(pattern, _)| *pattern).collect();
+    let mut allowances: Vec<Allowance> = compiled
+        .iter()
+        .map(|_| Allowance::new(grant.states))
+        .collect();
+    for (index, file) in files.iter().copied().enumerate() {
+        let Some(context) = census.source_context(&file.path) else {
+            continue;
+        };
+        // A pattern whose scope excludes this file can never report a hit in
+        // it (the same file context decides every hit), so its matching is
+        // not run. A file no pattern admits is never normalized.
+        let admitted: Vec<usize> = compiled
+            .iter()
+            .enumerate()
+            .filter(|(_, (pattern, _))| {
+                pattern.scope.is_unscoped() || pattern.scope.admits_file(context, &file.path)
+            })
+            .map(|(position, _)| position)
+            .collect();
+        if admitted.is_empty() {
+            continue;
+        }
+        let mut normalization = MatchLimits {
+            steps: grant.steps,
+            states: grant.states,
+        };
+        let normalized =
+            source::normalized(workspace, file, owners, &mut normalization).map_err(|error| {
+                let rules = admitted
+                    .iter()
+                    .map(|&position| compiled[position].0.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                stopped_at(error, &file.path, Stop::Shared(&rules), || {
+                    unfinished(&files[index..], census, &patterns)
+                })
+            })?;
+        let file_weight = tokens::weight(&normalized.nodes);
+        for position in admitted {
+            let (pattern, form) = &compiled[position];
+            let allowance = &mut allowances[position];
+            allowance.grow(
+                tokens::weight(&form.nodes)
+                    .saturating_mul(file_weight)
+                    .saturating_mul(2),
+            );
+            let granted = allowance.granted;
+            let hits = tokens::find(&pattern.id, form, &normalized, &mut allowance.limits)
+                .map_err(|error| {
+                    stopped_at(error, &file.path, Stop::Rule(granted), || {
+                        unfinished(&files[index..], census, &patterns)
+                    })
+                })?;
+            for (byte, line) in hits {
+                retain(found, pattern, &file.path, byte, line, None, limits)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The matching steps granted to one tokens pattern. Each admitted file adds its
+/// share before that file is matched, so the grant follows the admitted tree.
+struct Allowance {
+    granted: u64,
+    limits: MatchLimits,
+}
+
+impl Allowance {
+    fn new(states: usize) -> Self {
+        Self {
+            granted: 0,
+            limits: MatchLimits { steps: 0, states },
+        }
+    }
+
+    fn grow(&mut self, steps: u64) {
+        self.granted = self.granted.saturating_add(steps);
+        self.limits.steps = self.limits.steps.saturating_add(steps);
+    }
 }
 
 /// One written ordinary or raw string literal of a source file.
@@ -204,6 +303,73 @@ fn retain<'p, 'w>(
         owners,
     });
     Ok(())
+}
+
+/// Who spent the steps of a refused tokens match.
+#[derive(Clone, Copy)]
+enum Stop<'a> {
+    /// Normalization of a file, charged to the shared `tokens` scope; the refusal
+    /// names the patterns that admitted the file.
+    Shared(&'a str),
+    /// Matching by one pattern, which the refusal names with its allowance.
+    Rule(u64),
+}
+
+/// Names the file where a step-limit refusal stopped matching and every admitted
+/// file that it left unfinished, in workspace order. Other errors pass through
+/// unchanged.
+fn stopped_at(
+    error: Error,
+    file: &RelPath,
+    stop: Stop<'_>,
+    unfinished: impl FnOnce() -> String,
+) -> Error {
+    match error {
+        Error::Source {
+            file: scope,
+            line,
+            reason,
+        } if scope.starts_with("rule:") && reason.contains("step limit exhausted") => {
+            let (scope, reason) = match stop {
+                Stop::Shared(rules) if scope == "rule:tokens" => (format!("rule:{rules}"), reason),
+                Stop::Shared(_) => (scope, reason),
+                Stop::Rule(granted) => (
+                    scope,
+                    format!(
+                        "matching allowance of {granted} steps exhausted; the allowance is \
+                         2 x the admitted tree's weight x the pattern's weight, so narrow the \
+                         pattern's scope or the file roots"
+                    ),
+                ),
+            };
+            Error::Source {
+                file: scope,
+                line,
+                reason: format!(
+                    "{reason}; matching stopped at {file}; unfinished admitted files: {}",
+                    unfinished()
+                ),
+            }
+        }
+        other => other,
+    }
+}
+
+/// Lists, in workspace order, the files of `files` that some compiled token
+/// pattern admits. The refusal names them, so the caller knows what was not matched.
+fn unfinished(files: &[&SourceFile], census: &Census, patterns: &[&LedgerPattern]) -> String {
+    files
+        .iter()
+        .filter(|file| {
+            census.source_context(&file.path).is_some_and(|context| {
+                patterns.iter().any(|pattern| {
+                    pattern.scope.is_unscoped() || pattern.scope.admits_file(context, &file.path)
+                })
+            })
+        })
+        .map(|file| file.path.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 pub(in crate::gate) fn charge(id: &str, limits: &mut MatchLimits, work: u64) -> Result<(), Error> {

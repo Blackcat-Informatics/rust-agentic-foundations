@@ -217,7 +217,7 @@ inputs:
     digest: 867f248bb0be451cc449e9f20d34ab159228a8516798ac4f8ed893ee7c107015
   - kind: symbol
     name: raf_census::JobMatch
-    digest: 708dbaabe78efaf4a5e9c7c0bd24b75374673e1ad3b188fe99c2f320fe51e3a3
+    digest: 6a15e7aa073bf31091209e3bec7f18954e46340853aa4f6a2e1bf5aefef8a4be
   - kind: symbol
     name: raf_census::JobReport
     digest: e302ee1a65face3346fc7117755ebbec2b9d053aba29cc87fcc2729a06f6cb50
@@ -397,7 +397,7 @@ inputs:
     digest: 024665fb57e1d0347781572f35b5b8c7bdc9d60cf9080a46f41d5551ec771327
   - kind: symbol
     name: raf_census::report
-    digest: 8d360574f8ad2c2c3435b2ec1b1413d510d19f2b0a3bfd3348ab13a5a6e59851
+    digest: 74e50cf6d6254737269321145c2acace154d8d64a2fdeb9d952c04725ea2ad8d
   - kind: symbol
     name: raf_census::report::vocab
     digest: 75c2750b4cd0b4466aad114a4c2837ab18e063568b8363983d608622a83b47ee

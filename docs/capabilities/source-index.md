@@ -463,6 +463,8 @@ bindings:
     - raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs
     - raf_source::test_crate::git_tree::native_git_reads_do_not_require_an_installed_git
     - raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion
+    - raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix
+    - raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count
     - raf_source::test_crate::root::manifest_size_bound_is_enforced_beside_the_exact_limit
     - raf_source::test_crate::root::member_and_virtual_workspace_directories_resolve_without_sources
     - raf_source::test_crate::root::standalone_excluded_and_nested_packages_have_their_own_roots
@@ -717,6 +719,7 @@ bindings:
     - raf_source::test_crate::workspace_containment::a_file_reached_through_a_directory_symlink_is_one_file_under_the_spelling_that_sorts_first
     - raf_source::test_crate::workspace_containment::a_module_that_reaches_its_own_file_through_a_directory_symlink_is_a_cycle
     - raf_source::test_crate::module_tree::a_file_reached_under_two_spellings_is_read_once_and_keeps_the_spelling_that_sorts_first
+    - raf_source::test_crate::declared_alias::a_child_of_a_parent_reached_under_two_spellings_is_owned_by_both_declarations
     - raf_source::test_crate::memory_tree::the_identity_of_a_file_is_its_normalised_key_and_refuses_what_read_refuses
     - raf_source::test_crate::disk_tree_containment::the_identity_of_a_file_is_the_device_and_inode_of_its_verified_handle
     - raf_source::test_crate::symbol_index::items_on_one_long_line_of_wide_characters_get_exact_byte_offsets
@@ -1318,6 +1321,14 @@ first-party authority, regular-file handles, containment and byte limits.
 Text reads validate UTF-8 before returning the text.
 <!-- raf:tested-by raf_source::test_crate::disk_tree_containment::a_file_that_is_not_utf8_is_refused_beside_one_that_is,raf_source::test_crate::disk_tree_containment::one_open_gives_the_identity_and_the_text_unless_the_identity_is_seen,raf_source::tree::disk::tests::source_dispatch_preserves_backend_aliases_and_rejects_foreign_direct_paths,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
 
+`PinnedGitTree::list` returns the children of one directory in name order. The
+sorted entry list holds every path under the directory as one contiguous range.
+Listing finds that range by binary search and scans only it, so its work follows
+the size of the directory's subtree plus a logarithmic search, not the size of the
+whole tree. A sibling whose name
+shares the directory's prefix is not a child and is not listed.
+<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix,raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count -->
+
 `MemoryTree` supports checked `create_new` and `replace` publication as well as
 reading. Creation infers missing directories, refuses an occupied file or directory
 and rejects a file used as an ancestor. Replacement requires an existing regular
@@ -1758,8 +1769,10 @@ these two strategies keep these answers.
 
 Standard validation runs the Linux strategy on Linux. Each backend is compiled
 only for its own operating system, including in test builds; a Linux test cannot
-select an alternate backend. Other platform adapters remain in source without
-standard compilation or execution claims.
+select an alternate backend. The `cross-check` gate compiles the library for
+`x86_64-apple-darwin`, which builds the other-Unix adapter; that is a build check
+only. No other platform adapter is compiled by standard validation, and none is
+executed.
 <!-- raf:tested-by raf_source::tree::disk::tests::the_native_strategy_is_the_platforms_own,raf_source::tree::disk::tests::source_dispatch_preserves_backend_aliases_and_rejects_foreign_direct_paths -->
 
 ### File admission and parser refusals
@@ -2412,7 +2425,10 @@ together. A file reached by several module paths, by two targets such as a share
 `z` links to `src`), is read and parsed once, listed once under the spelling that
 sorts first, and recorded under every path it was reached by; a `dir/..` pair is
 collapsed only when `dir` is a real directory, so a spelling is one the disk can
-follow, and one file has one spelling in the index. The walk stops at the first
+follow, and one file has one spelling in the index. Each `mod` declaration in such a
+file owns the children it declares, whichever spelling the file arrived under: the
+declaration is recorded under the canonical spelling, so `declaring_modules` of a
+child lists every declaration of its parent that names it. The walk stops at the first
 error. `Workspace::targets` yields the targets, and `Workspace::files` yields each
 source file once with its text and the module paths it was reached by.
 
@@ -3701,8 +3717,9 @@ Use `create_new` on a mutable `MemoryTree` for exclusive publication and
 The same tree can then be read or loaded without reconstructing a reader.
 
 Run the source checks on native Linux through `make check`. The disk fixtures use
-the native Linux containment strategy; standard checks neither build another OS
-target nor execute its backend on Linux.
+the native Linux containment strategy. `make check` also compiles `raf-source` for
+`x86_64-apple-darwin` (`make cross-check`, which needs that rustup target); it runs
+nothing there, and no other backend is executed on Linux.
 
 A custom `Tree` supplies `FileId::from_key` with a string or opaque byte slice.
 The `tree` implementation retains the bytes without interpreting them as a
@@ -5332,7 +5349,8 @@ one-byte-short refusal.
     reads. Windows-only device-name and final-handle-path checks and other-Unix
     step-race checks are excluded from standard execution;
   - every target of the crate, its unit tests included, is checked for native
-    Linux with warnings denied; standard validation builds no other OS target;
+    Linux with warnings denied; the library alone is also compiled for
+    `x86_64-apple-darwin`, and no test is built or run for that target;
   - a symlink to a file inside the root, and a chain of such symlinks, is accepted;
   - a chain that ends outside the root, a symlinked `Cargo.toml` and a symlinked
     target file that lead outside, and every discovery classification of a symlink
@@ -5716,6 +5734,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::corpus_replay::files_at_a_budget_exit_zero_and_files_over_it_are_refused_naming_file_and_budget` | test | [Verification](#verification) |
 | `raf_source::test_crate::corpus_replay::the_shape_table_matches_the_expected_names` | test | [Verification](#verification) |
 | `raf_source::test_crate::corpus_replay::write_corpus` | test | [Verification](#verification) |
+| `raf_source::test_crate::declared_alias::a_child_of_a_parent_reached_under_two_spellings_is_owned_by_both_declarations` | test | [Verification](#verification) |
 | `raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors` | test | [Contract](#contract), [Explanation](#explanation) |
@@ -5847,6 +5866,8 @@ one-byte-short refusal.
 | `raf_source::test_crate::git_tree::native_git_reads_do_not_require_an_installed_git` | test | [Verification](#verification) |
 | `raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact` | test | [Constraints](#constraints) |
 | `raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix` | test | [Contract](#contract) |
+| `raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count` | test | [Contract](#contract) |
 | `raf_source::test_crate::glob_causality::a_cycle_with_an_independent_carrier_route_keeps_its_ambiguity` | test | [Verification](#verification) |
 | `raf_source::test_crate::glob_causality::a_final_glob_fallback_waits_for_an_outside_named_cycle` | test | [Verification](#verification) |
 | `raf_source::test_crate::glob_causality::a_forwarded_private_import_preserves_public_peer_namespace_exports` | test | [Verification](#verification) |

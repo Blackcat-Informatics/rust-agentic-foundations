@@ -260,8 +260,7 @@ impl Workspace {
         }
         let resources = crate::parse::parallel::Resources::new(parallel)?;
         std::thread::scope(|scope| {
-            let parser =
-                crate::parse::parallel::Executor::new(scope, &resources, parallel, options, None)?;
+            let parser = crate::parse::parallel::Executor::new(scope, &resources, parallel, None)?;
             let meter = Meter::new(options);
             let result = Self::load_meter_with_syntax(
                 tree,
@@ -767,6 +766,24 @@ impl Workspace {
             .collect()
     }
 
+    /// The `mod name;` items whose declaration led the module walk to `file`.
+    /// The top-level code of an out-of-line module file lies in no item of its
+    /// own, so these items own it. A declaration reaches only the files it
+    /// names: of two `mod` items for one module path under different
+    /// configurations, each owns its own `path` file. Empty for a file that no
+    /// `mod` item declares; a crate root that no other target declares has only
+    /// its own whole-file item.
+    #[must_use]
+    pub fn declaring_modules(&self, file: &RelPath) -> Vec<&Item> {
+        self.index
+            .module_file_items
+            .get(file)
+            .into_iter()
+            .flatten()
+            .map(|id| &self.index.items[id.index()])
+            .collect()
+    }
+
     /// True when the item is in a shipping target and is not test code.
     #[must_use]
     pub fn is_shipping(&self, item: &Item) -> bool {
@@ -1158,21 +1175,10 @@ impl Workspace {
     /// that lexes it cannot start, and [`ReachError::Budget`] when what the
     /// walk holds passes the item-bytes budget.
     pub fn reachable(&self, roots: &[Node]) -> Result<Reachability, ReachError> {
-        self.reachable_under(roots, &self.options)
-    }
-
-    /// The walk of [`Workspace::reachable`] under `options`, charged on top of
-    /// the item bytes this load already holds. The walk's limit is separate
-    /// from the load's, so a caller can measure the walk alone.
-    pub(crate) fn reachable_under(
-        &self,
-        roots: &[Node],
-        options: &LoadOptions,
-    ) -> Result<Reachability, ReachError> {
         reach::reachable(
             &self.index,
             &self.files,
-            (options, self.usage.item_bytes),
+            (&self.options, self.usage.item_bytes),
             roots,
         )
     }
@@ -1880,8 +1886,7 @@ fn walk_source_syntax(
                 scope,
                 &resources,
                 parallel,
-                meter.options(),
-                Some(configurations),
+                Some((meter.options(), configurations)),
             )?;
             let walked = walk_sources(
                 tree,
@@ -1924,6 +1929,7 @@ fn walk_sources(
     let mut frontier = 1;
     for (index, (target, origin)) in targets.iter().zip(origins).enumerate() {
         frontier = frontier.max(index + 1);
+        #[cfg(target_os = "linux")]
         if let Some(parser) = parser {
             while parser.has_capacity() && frontier < targets.len() {
                 if !walker.speculate(&targets[frontier].root) {

@@ -13,7 +13,6 @@ use crate::error::{LoadError, LoadErrorKind};
 use crate::meter::{ConfigurationUsage, FactAllowance, Meter, NativeAdmission, Usage};
 use crate::path::RelPath;
 use crate::prescan::{Scan, prescan_file, prescan_file_with_memory, shebang};
-use crate::syntax_storage::syntax_held;
 use crate::{ActiveConfiguration, LoadOptions, TreeError};
 
 mod entry;
@@ -70,6 +69,7 @@ pub(crate) fn storage(file: &RelPath, source: purrdf_lex::allocation::StorageErr
 }
 
 /// Borrowed candidate spelling; materialization belongs to the admitted executor.
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 pub(crate) enum Candidate<'a> {
     Existing(&'a RelPath),
@@ -104,6 +104,7 @@ pub(crate) struct ExtractionGrant {
 /// A coordinator-only parse executor, with no shared Tree or meter.
 pub(crate) trait Parser {
     /// Whether another speculative candidate can be inspected now.
+    #[cfg(target_os = "linux")]
     fn has_capacity(&self) -> bool;
     fn resize_frontier(
         &self,
@@ -111,6 +112,7 @@ pub(crate) trait Parser {
         next: usize,
     ) -> Result<(), purrdf_lex::allocation::StorageError>;
     /// False leaves this candidate for a future frontier advance.
+    #[cfg(target_os = "linux")]
     fn speculate(
         &self,
         tree: &dyn crate::Tree,
@@ -163,7 +165,7 @@ pub struct LexedSource<'source> {
 }
 
 impl<'source> LexedSource<'source> {
-    pub(crate) fn new(file: &'source RelPath, text: &str) -> Result<Self, LoadError> {
+    fn new(file: &'source RelPath, text: &str) -> Result<Self, LoadError> {
         let (original, header) = lex_source(file, text)?;
         Ok(Self {
             file,
@@ -525,50 +527,6 @@ pub(crate) fn parse_counted<R: Send>(
     visit: impl FnOnce(&syn::File) -> R + Send,
 ) -> Result<(R, Scan), LoadError> {
     parse_counted_mut(file, text, max_tokens, |tree| visit(tree))
-}
-
-/// Charges the built syntax tree to the caller's item budget.
-///
-/// The charge is [`syntax_held`] of `tree`, the bytes the tree holds, measured
-/// after `syn` built it. It is charged to a worker-local meter resumed from
-/// `usage`, so it is transient: the caller's cumulative item total is unchanged on
-/// success and on error. A refused tree produces no extraction and no result.
-///
-/// # Errors
-/// Returns the located item-budget refusal when the tree's held bytes do not fit
-/// the remaining item budget at `usage`.
-pub(crate) fn admit_tree(
-    file: &RelPath,
-    options: &LoadOptions,
-    usage: Usage,
-    tree: &syn::File,
-) -> Result<(), LoadError> {
-    let held = syntax_held(tree).bytes();
-    Meter::resume(options, usage).items(held, file, None)
-}
-
-/// Parse on one worker and admit the built tree before fact extraction.
-///
-/// The tree is charged through [`admit_tree`] against `usage`.
-///
-/// # Errors
-/// Returns the located lexing, syntax or budget error.
-pub(crate) fn parse_counted_admitted<R: Send>(
-    file: &RelPath,
-    text: &str,
-    max_tokens: usize,
-    options: &LoadOptions,
-    usage: Usage,
-    visit: impl FnOnce(&mut syn::File) -> R + Send,
-) -> Result<(R, Scan), LoadError> {
-    let prepared = PreparedSource::new(file, text, max_tokens)?;
-    let scan = prepared.scan;
-    let value = prepared.with_lexed(|lexed| -> Result<R, LoadError> {
-        let mut tree = lexed.into_syntax()?;
-        admit_tree(file, options, usage, &tree)?;
-        Ok(visit(&mut tree))
-    })??;
-    Ok((value, scan))
 }
 
 /// The same bounded worker, allowing declaration selection before fact extraction.

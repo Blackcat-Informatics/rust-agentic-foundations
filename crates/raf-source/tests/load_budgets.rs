@@ -421,6 +421,53 @@ fn nested_definition_emission_spills_with_only_the_item_budget() {
     assert_eq!(spent.glob_bytes, 0);
     assert_eq!(spent.work, 0);
     assert!(spent.item_bytes > 0);
+    options.max_item_bytes = spent.item_bytes;
+    load_with(&files, &options).expect("exact item grant");
+    options.max_item_bytes -= 1;
+    let (budget, limit, _) = refused(load_with(&files, &options), "src/lib.rs");
+    assert_eq!(budget, Budget::ItemBytes);
+    assert_eq!(limit, spent.item_bytes - 1);
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn index_records_at_the_item_budget_load_and_one_byte_less_is_refused() {
+    let files = [
+        (
+            "src/lib.rs",
+            "pub mod a;\npub use a::f as g;\npub fn top() {}\n",
+        ),
+        (
+            "src/a.rs",
+            "pub fn f() {}\npub struct S;\nimpl S { pub fn m() {} }\n",
+        ),
+    ];
+    let spent = usage(&files).item_bytes;
+    let mut options = LoadOptions::default();
+    options.max_item_bytes = spent;
+    load_with(&files, &options).expect("at the limit");
+    options.max_item_bytes = spent - 1;
+    let error = load_with(&files, &options).expect_err("one byte over");
+    assert!(
+        matches!(
+            error.kind,
+            LoadErrorKind::Budget {
+                budget: Budget::ItemBytes,
+                limit
+            } if limit == spent - 1
+        ),
+        "{error}"
+    );
+    assert!(
+        error.to_string().contains(Budget::ItemBytes.name()),
+        "{error}"
+    );
+    // The last records charged are the members of the impl block in `a.rs`.
+    assert_eq!(error.file.as_str(), "src/a.rs", "{error}");
+    assert_eq!(error.line, Some(3), "{error}");
 }
 
 #[test]
@@ -1103,33 +1150,19 @@ fn an_impl_block_is_charged_its_record_and_what_it_holds() {
         impl S { pub fn h() {} }\n\
         impl S { pub fn i() {} }\n";
     let files = [("src/lib.rs", source)];
+    let exact = usage(&files).item_bytes;
+    let mut options = LoadOptions::default();
+    options.max_item_bytes = exact;
     assert_eq!(
-        load_with(&files, &LoadOptions::default())
-            .expect("loads with default budgets")
+        load_with(&files, &options)
+            .expect("all retained arrays admitted at the exact grant")
             .impls()
             .count(),
         9
     );
-}
-
-#[test]
-#[expect(
-    clippy::expect_used,
-    reason = "fixture prerequisites and required observations carry their assertion messages"
-)]
-fn a_syntax_tree_is_admitted_by_its_held_size_and_refused_over_the_item_budget() {
-    // The exhausting input holds a tree larger than one mebibyte of item grant;
-    // its neighbour is a single item that fits the same grant.
-    let big = format!("fn main() {{\n{}}}\n", "let x = a + b;\n".repeat(20_000));
-    let big_files = [("src/lib.rs", big.as_str())];
-    let small_files = [("src/lib.rs", "pub fn a() {}\n")];
-    let mut tight = LoadOptions::default();
-    tight.max_item_bytes = 1 << 20;
-    let (budget, limit, _) = refused(load_with(&big_files, &tight), "src/lib.rs");
-    assert_eq!(budget, Budget::ItemBytes);
-    assert_eq!(limit, 1 << 20);
-    load_with(&small_files, &tight).expect("the neighbouring input fits the same grant");
-    let mut roomy = LoadOptions::default();
-    roomy.max_item_bytes = 1 << 30;
-    load_with(&big_files, &roomy).expect("the exhausting input loads with a grant for its tree");
+    options.max_item_bytes = exact - 1;
+    assert_eq!(
+        refused(load_with(&files, &options), "src/lib.rs"),
+        (Budget::ItemBytes, exact - 1, Some(10))
+    );
 }

@@ -56,7 +56,7 @@ reassessment after that release. Native Cargo target kinds and the
 stable MSRV and nightly toolchains remain covered.
 
 ```bash
-make hooks   # install the pre-commit and pre-merge-commit hooks (core.hooksPath = .githooks)
+make hooks   # install the commit, merge-commit and pre-push hooks (core.hooksPath = .githooks)
 make check   # static checks, all-target lints, compiler, policy and fuzz gates
 make test    # run the workspace behavioral suites with fresh Census evidence
 make help    # list every target
@@ -75,9 +75,19 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
 
 - **Staged static gate.** Run `make precommit` to check the effective staged
   tree. It requires the installed hooks and checks formatting,
-  shipping lints, dependency bans and sources, tracked text, and Markdown links.
+  shipping lints, dependency bans and sources, licence headers (`make reuse`),
+  tracked text, and Markdown links.
   Both commit hooks run this target. Repository policy, Workplan and Census
   tests run in the merge and CI gates.
+- **Push gate.** The `pre-push` hook exports the tip commit of each pushed branch
+  or tag, except pushes to notes, ghprsq audit refs and `refs/tags/ghprsq/artifacts/*`
+  evidence tags, with `git archive` and runs the static Workplan check (source bindings,
+  coverage and assessments) and all-target Clippy with warnings denied, with the
+  flags of the hosted lint job. It checks the pushed tree, not the worktree, and
+  refuses the push on any finding. A cold Clippy cache takes about two minutes;
+  a warm one takes about 100 seconds.
+  The commit hook stays under its 60-second budget
+  because these checks run here.
 - **Merge gate.** `make merge-gate` runs `make check` and `make test` in
   order on the exact signed candidate. Supply an absolute `CARGO_TARGET_DIR`
   outside the repository. The [gate declaration](.ghprsq.toml) takes effect
@@ -138,9 +148,11 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   no sanitizer execution receipts. Ordinary Source tests replay parsing and
   workspace seeds; they do not replace complete fuzz runtime coverage.
 - **Native validation.** `make test-release` runs the `raf-source` tests in release
-  mode. Standard checks and CI use Linux only, including only its native disk
-  strategy. Cross-platform testing and cross-compilation are forbidden. Other
-  platform adapters remain in source without standard validation claims.
+  mode. Standard checks and CI run the tests on Linux only, including only its
+  native disk strategy. The gate also compiles `raf-source` for
+  `x86_64-apple-darwin` (`make cross-check`), a build check with no execution or
+  qualification claim. Other platform adapters remain in source without
+  standard validation claims.
 - **REUSE.** `make reuse` runs `uvx reuse@6.2.0 lint`, so it needs `uv` (or set
   `REUSE=reuse` with `reuse` installed). A missing tool is a failure, not a skip.
 - **Supply chain.** `make deny` and CI check both locked graphs online.
@@ -198,7 +210,7 @@ each release's notes. Read the released manifests for the version requirements.
 Explain parser and wire-reader pins alongside the first release that changes
 them.
 
-RAF 0.8.1 carries the following exact requirements into the consumer's lock
+RAF 0.9.0 carries the following exact requirements into the consumer's lock
 graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |

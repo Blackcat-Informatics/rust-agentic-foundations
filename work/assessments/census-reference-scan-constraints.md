@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#constraints
 inputs:
   - kind: section
     name: cap:census-reference-scan#constraints
-    digest: 07b82f751d08b73f8c4a4032e491fbe9e5eb21d8526112413cc3801259014c5e
+    digest: 309971b9cc797ba34fe9e77ca2c0cec66f379085e207bb223e879428471db503
   - kind: symbol
     name: raf_census::ArchiveCache
     digest: e5c3e45db9221f00ace57803096fe0f3a9ecc8a8489cb60eec94c90a2319b937
@@ -61,7 +61,7 @@ inputs:
     digest: b2c06ca3ba1b22ec1504d2ff6838f1b7052f833014f4fb8932dd2d1068bc8e10
   - kind: symbol
     name: raf_census::gate::Gate::evaluate_reference_tree
-    digest: 63ad92d5b5f419e685fef93127d8d550e818b53744ee20f65f6529191b17c03c
+    digest: 08f6426a006e2dfaa63b9f13b04e5b3664d470513ddf8399c5d65cd4931d3226
   - kind: symbol
     name: raf_census::gate::reference
     digest: 478d6fd7426eb8e7c275229a73a2c648e8f91963fc214cf9b110fefce727734d

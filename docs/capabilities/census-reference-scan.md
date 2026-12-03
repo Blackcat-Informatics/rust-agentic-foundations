@@ -398,7 +398,7 @@ Use the registry edition of RAF beside the dependency it compares against.
 hex = "=0.4.3"
 
 [dev-dependencies]
-raf-census = "=0.8.1"
+raf-census = "=0.9.0"
 ```
 
 The consumer holds a `Cargo.lock` that lists `hex` with its checksum, the
@@ -499,9 +499,11 @@ The command never builds a repository target to obtain a reference index.
   <!-- raf:tested-by raf_source::test_crate::locked_sources::reference_observations_verify_manifests_without_admitting_provider_routes,raf_source::test_crate::locked_sources::local_reference_owner_selection_spends_its_original_work_allowance -->
 - Source roots retain workspace manifests needed for inherited package metadata.
   <!-- raf:tested-by raf_census::test_crate::reference_scan::explicit_path_roots_require_the_actual_owning_manifest_locator,raf_source::test_crate::locked_sources::reference_observations_verify_manifests_without_admitting_provider_routes -->
-- Witness pair work, retained states and native storage growth consume the same
-  explicit matching grant as subsequent policy matching. Exhaustion refuses the
-  entire scan; witness evidence is never truncated.
+- Witness pair work, retained states and native storage growth spend the explicit
+  matching grant, and its remainder bounds subsequent non-token policy matching and
+  retained pattern hits. Tokens normalization and matching use the grants that the
+  [patterns capability](./census-patterns.md) states, which witness spending never
+  reduces. Exhaustion refuses the entire scan; witness evidence is never truncated.
   <!-- raf:tested-by raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count -->
 - Parent traversal through a directory symlink requires an explicit manifest
   locator; matching manifest file identity does not admit a different directory.

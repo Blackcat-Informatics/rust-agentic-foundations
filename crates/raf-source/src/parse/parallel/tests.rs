@@ -33,7 +33,6 @@ struct Observed {
     extraction: Vec<String>,
     started: usize,
     joined: usize,
-    drained: usize,
     disposed: usize,
     disposed_after_join: usize,
     observe_preparation: bool,
@@ -92,10 +91,6 @@ impl Probe {
     )]
     pub(super) fn joined(&self) {
         self.observed.lock().expect("probe lock").joined += 1;
-    }
-
-    pub(super) fn drained(&self) {
-        self.observed.lock().expect("probe lock").drained += 1;
     }
 }
 
@@ -361,14 +356,12 @@ fn run_worker(file: &RelPath) -> Result<bool, crate::LoadError> {
     let text = "pub fn f() {}\n".to_owned();
     let scan = crate::prescan::prescan_file(file, &text, usize::MAX).expect("prescan");
     let control = super::Control::default();
-    let options = LoadOptions::default();
     control.set(super::Grant::Cancel);
     let input = super::WorkerInput {
         file: file.clone(),
         text,
         scan,
         control: &control,
-        options: &options,
         configurations: None,
         probe: None,
     };
@@ -665,56 +658,4 @@ fn candidate_preparation_is_bounded_before_materializing_a_long_borrowed_path() 
             assert!(state.read_ahead > 0);
         }
     }
-}
-
-#[test]
-#[cfg_attr(
-    test,
-    expect(
-        clippy::expect_used,
-        reason = "fixture prerequisites and required observations carry their assertion messages"
-    )
-)]
-fn a_parked_sibling_is_drained_only_when_it_cannot_fit_beside_the_canonical_tree() {
-    // The head declares two siblings of equal size, so both are speculated
-    // while the head is pending. One tree fits the speculative ceiling alone;
-    // the three trees together fit only the full sum. Output must equal serial
-    // loading in both runs, and a drain must happen exactly when the head and
-    // its parked siblings do not fit the ceiling together.
-    let body = "pub fn f() {}\n".repeat(200);
-    let head = format!("mod a;\nmod b;\n{body}");
-    let tree = MemoryTree::from([
-        ("Cargo.toml", MANIFEST),
-        ("src/lib.rs", head.as_str()),
-        ("src/a.rs", body.as_str()),
-        ("src/b.rs", body.as_str()),
-    ]);
-    let held_head =
-        crate::syntax_storage::syntax_held(&syn::parse_file(&head).expect("parses")).bytes();
-    let held_sibling =
-        crate::syntax_storage::syntax_held(&syn::parse_file(&body).expect("parses")).bytes();
-    let alone = held_head.max(held_sibling);
-    let together = held_head + held_sibling * 2;
-    let serial = Workspace::load(&tree, &["."]).expect("serial loads");
-    let worker = std::num::NonZeroUsize::new(2).expect("nonzero");
-    let mut drained = Vec::new();
-    for ceiling in [alone, together] {
-        let probe = Probe::new(false, false);
-        let _installed = install(Some(probe.clone()));
-        let options = ParallelOptions::new(worker, ceiling).expect("ceiling holds the scheduler");
-        let parallel = Workspace::par_load(&tree, &["."], &LoadOptions::default(), &options)
-            .expect("parallel loads");
-        assert_eq!(serial, parallel, "ceiling {ceiling}");
-        let state = probe.observed.lock().expect("probe lock");
-        assert_eq!(state.started, state.joined);
-        drained.push(state.drained);
-    }
-    assert!(
-        drained[0] > 0,
-        "parked siblings beside the head must drain: {drained:?}"
-    );
-    assert_eq!(
-        drained[1], 0,
-        "siblings that fit beside the head are not drained"
-    );
 }

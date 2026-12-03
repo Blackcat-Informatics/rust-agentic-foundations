@@ -1186,11 +1186,12 @@ mod tests {
             })
             .expect("string digits fund linear failed probes without numeric square work");
         let (work, peak) = measured.meter().usage();
-        // The visitor charges no work: conversion admission is the last charge,
-        // so this boundary refuses on the worker after lexing and before parsing.
+        // The visitor charges no work: the parser-pass debit, admitted after
+        // conversion, is the last charge, so this boundary refuses on the worker
+        // after lexing and before parsing.
         assert!(matches!(
             Analysis::new(work - 1, peak).inspect_source(file, |_, _| -> Result<(), Failure> {
-                panic!("conversion work must be admitted before the syntax visitor")
+                panic!("parser-pass work must be admitted before the syntax visitor")
             }),
             Err(SourceFailure::Located {
                 cause: Failure {
@@ -1320,16 +1321,14 @@ mod tests {
         assert_eq!(neighbour.excesses.len(), 0);
     }
 
-    /// INVARIANT: an excess that memory admits but the work grant cannot record
-    /// refuses as the excess, with its shape, not as a bare work refusal; the
-    /// exact work grant succeeds.
+    /// INVARIANT: the parser debit of a stream is exactly 20 work units per
+    /// `syn` token-buffer entry, `N + G + 1` entries for `N` nodes and `G` groups.
     #[test]
     #[cfg_attr(
         test,
         expect(
             clippy::expect_used,
-            clippy::panic,
-            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+            reason = "fixture prerequisites and required observations carry their assertion messages"
         )
     )]
     fn the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream() {
@@ -1364,50 +1363,9 @@ mod tests {
         }
     }
 
-    #[test]
-    #[cfg_attr(
-        test,
-        expect(
-            clippy::expect_used,
-            clippy::panic,
-            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
-        )
-    )]
-    fn a_native_parser_pass_exhausting_the_work_grant_is_refused_before_parsing_and_a_smaller_input_still_fits()
-     {
-        // The parser's pass is charged on the original meter before the visitor
-        // runs, so a grant one unit short refuses at the file and an input that
-        // fits under the same grant is still admitted.
-        let large_workspace = statements_workspace(4096);
-        let large = library(&large_workspace);
-        let (charged, ()) = Analysis::new(AMPLE_WORK, AMPLE_BYTES)
-            .inspect_source(large, |_, _| Ok(()))
-            .expect("an ample grant admits the large input");
-        let (large_work, large_peak) = charged.meter().usage();
-        let refused = Analysis::new(large_work - 1, large_peak).inspect_source(
-            large,
-            |_, _| -> Result<(), Failure> {
-                panic!("the parser-work refusal must precede the visitor")
-            },
-        );
-        assert!(matches!(
-            refused,
-            Err(SourceFailure::Located {
-                file,
-                cause: Failure {
-                    cause: Refusal::Work { .. },
-                    byte: 0,
-                },
-            }) if file.as_str() == large.path.as_str()
-        ));
-        let small_workspace = statements_workspace(8);
-        let small = library(&small_workspace);
-        let (admitted, ()) = Analysis::new(large_work - 1, large_peak)
-            .inspect_source(small, |_, _| Ok(()))
-            .expect("an input that fits under the same grant is admitted");
-        assert!(admitted.meter().usage().0 < large_work - 1);
-    }
-
+    /// INVARIANT: an excess that memory admits but the work grant cannot record
+    /// refuses as the excess, with its shape, not as a bare work refusal; the
+    /// exact work grant succeeds.
     #[test]
     #[cfg_attr(
         test,

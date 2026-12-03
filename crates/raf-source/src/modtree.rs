@@ -42,11 +42,9 @@ use crate::facts::{ExtractError, FileFacts, ModBody, ModFact, TestRole};
 use crate::intern::Interner;
 use crate::item::{ItemId, SharedStr};
 use crate::meter::{Meter, over_budget};
-use crate::parse::{
-    Candidate, Extracted, ExtractionError, Parser, extract_head, parse_counted_admitted, storage,
-};
 #[cfg(target_os = "linux")]
-use crate::parse::{ConfigurationKey, ExtractionGrant};
+use crate::parse::{Candidate, ConfigurationKey, ExtractionGrant};
+use crate::parse::{Extracted, ExtractionError, Parser, extract_head, parse_counted_mut, storage};
 use crate::path::RelPath;
 use crate::tree::{EntryKind, FileId, Opened, Tree};
 use crate::workspace::SourceFile;
@@ -88,6 +86,9 @@ pub struct Reach {
     pub predicate: Option<String>,
     /// The `path` attribute that led the walk to this file, if one did.
     pub path_attribute: Option<PathSite>,
+    /// The file and name offset of the `mod name;` declaration that led the
+    /// walk to this file; `None` for a target root.
+    pub(crate) declaration: Option<(RelPath, usize)>,
 }
 
 /// The `path` attribute through which the walk reached a file.
@@ -228,6 +229,9 @@ fn join(
 struct Site<'a> {
     file: &'a RelPath,
     line: usize,
+    /// The byte at which the declared name starts, which identifies the
+    /// declaration within its file.
+    name_start: usize,
     module: &'a str,
 }
 
@@ -587,10 +591,12 @@ impl<'a> Walker<'a> {
     }
 
     /// Advance a target frontier once; committed physical files are not reread.
+    #[cfg(target_os = "linux")]
     pub(crate) fn speculate(&self, path: &RelPath) -> bool {
         self.speculate_candidate(Candidate::Existing(path))
     }
 
+    #[cfg(target_os = "linux")]
     fn speculate_candidate(&self, candidate: Candidate<'_>) -> bool {
         self.parser.is_none_or(|parser| {
             parser.speculate(self.tree, candidate, self.meter.options(), &|id| {
@@ -599,11 +605,32 @@ impl<'a> Walker<'a> {
         })
     }
 
+    #[cfg(target_os = "linux")]
     fn speculative_capacity(&self) -> bool {
         self.parser.is_some_and(Parser::has_capacity)
     }
 
+    /// Speculation exists only where a parallel parser exists. Elsewhere the
+    /// parser is always `None`, so no candidate is ever inspected: this leaves
+    /// the cursor exactly where the Linux walk without a parser leaves it.
+    #[cfg(not(target_os = "linux"))]
+    fn prefetch_body(
+        &self,
+        at: &BodyAt<'a>,
+        file: &RelPath,
+        _ctx: &DirCtx<'a>,
+        next: usize,
+        mut frontier: (usize, usize),
+    ) -> Result<(usize, usize), LoadError> {
+        if frontier.0 <= next {
+            frontier = (next + 1, 0);
+        }
+        at.body(file)?;
+        Ok(frontier)
+    }
+
     /// Each frame keeps its own monotonically advancing candidate cursor.
+    #[cfg(target_os = "linux")]
     fn prefetch_body(
         &self,
         at: &BodyAt<'a>,
@@ -677,6 +704,21 @@ impl<'a> Walker<'a> {
         Ok(frontier)
     }
 
+    /// Without a parallel parser nothing is speculated, as in `prefetch_body`.
+    #[cfg(not(target_os = "linux"))]
+    fn prefetch_alternatives(
+        &self,
+        declared: &Declared<'a>,
+        frontier: usize,
+    ) -> Result<usize, LoadError> {
+        let module = declared.module()?;
+        if module.inline.is_some() {
+            return Ok(module.paths.conditional.len());
+        }
+        Ok(frontier)
+    }
+
+    #[cfg(target_os = "linux")]
     fn prefetch_alternatives(
         &self,
         declared: &Declared<'a>,
@@ -704,10 +746,34 @@ impl<'a> Walker<'a> {
         Ok(frontier)
     }
 
+    /// The canonical path of the file that `spelling` identifies: the spelling
+    /// that sorts first among the spellings the walk reached it by.
+    fn canonical_path(&self, spelling: &RelPath) -> Result<RelPath, LoadError> {
+        let internal = |what: &str| {
+            LoadError::new(
+                spelling,
+                None,
+                LoadErrorKind::Internal {
+                    what: what.to_owned(),
+                },
+            )
+        };
+        let id = self
+            .spellings
+            .get(spelling)
+            .ok_or_else(|| internal("a declaration names a file the walk never identified"))?;
+        let position = self
+            .by_id
+            .get(id)
+            .copied()
+            .ok_or_else(|| internal("a spelling of the walk names no parsed file"))?;
+        Ok(self.files[position].path.clone())
+    }
+
     /// The parsed files, keyed by the spelling each keeps (the one that sorts
     /// first of those it was reached by), and every arrival
     /// in the order of the walk, with the table of module paths.
-    pub(crate) fn finish(self) -> Result<Walked, LoadError> {
+    pub(crate) fn finish(mut self) -> Result<Walked, LoadError> {
         let visits = self
             .visits
             .iter()
@@ -716,6 +782,21 @@ impl<'a> Walker<'a> {
                 reach,
             })
             .collect();
+        // A declaration names its parent file by the spelling it arrived under.
+        // Each spelling identifies one file, whose canonical path is its own
+        // entry in `files`, so the path is read in place and no second table of
+        // spellings is built beside the walk's own.
+        for index in 0..self.files.len() {
+            for reach_index in 0..self.files[index].reached.len() {
+                let Some((declaring, start)) =
+                    self.files[index].reached[reach_index].declaration.clone()
+                else {
+                    continue;
+                };
+                let canonical = self.canonical_path(&declaring)?;
+                self.files[index].reached[reach_index].declaration = Some((canonical, start));
+            }
+        }
         let mut files = BTreeMap::new();
         for known in self.files {
             let path = known.path;
@@ -958,14 +1039,9 @@ impl<'a> Walker<'a> {
         let configuration = self
             .configuration
             .map(|configuration| (configuration.active, options, before));
-        let (head, scan) = parse_counted_admitted(
-            path,
-            &text,
-            options.max_file_tokens,
-            options,
-            before,
-            |tree| extract_head(tree, path, &text, allowance, configuration),
-        )?;
+        let (head, scan) = parse_counted_mut(path, &text, options.max_file_tokens, |tree| {
+            extract_head(tree, path, &text, allowance, configuration)
+        })?;
         Ok(Extracted { text, head, scan })
     }
 
@@ -1022,6 +1098,7 @@ impl<'a> Walker<'a> {
             test: scope.test,
             predicate: arrival.predicate.map(str::to_owned),
             path_attribute: arrival.path_attribute,
+            declaration: site.map(|s| (s.file.clone(), s.name_start)),
         };
         let (charged, line) = site.map_or((path, None), |s| (s.file, Some(s.line)));
         self.meter
@@ -1104,6 +1181,7 @@ impl<'a> Walker<'a> {
         let site = Site {
             file,
             line: module.name_line,
+            name_start: module.name_start,
             module: &module.name,
         };
         let has_alternatives = !module.paths.conditional.is_empty();
@@ -1223,6 +1301,7 @@ impl<'a> Walker<'a> {
         };
         let name = module.name.clone();
         let line = module.name_line;
+        let name_start = module.name_start;
         let inline = module.inline.is_some();
         let alternative = alternative.clone();
         let origin = Origin::PathAttr {
@@ -1237,6 +1316,7 @@ impl<'a> Walker<'a> {
         let site = Site {
             file: &file,
             line,
+            name_start,
             module: &name,
         };
         let dir = join(&declared.ctx.dir, &alternative.path, &file, line, &origin)?;
