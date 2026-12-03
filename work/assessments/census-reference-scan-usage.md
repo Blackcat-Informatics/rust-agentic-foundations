@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#usage
 inputs:
   - kind: section
     name: cap:census-reference-scan#usage
-    digest: 7970458b8e474bc6e00c4ab3ec2bdfc6daa0d4ac5c5259c72ef04fd485f3c6a4
+    digest: d500eee992e6464756dc380c194e1f07b44e57c6768261cc455a549424025e30
   - kind: symbol
     name: raf_census::Gate::check_registry
     digest: 46da59733d1abf966d99234e719b3b7d230a411e31c1fbfa3d4e658608ad8d88
