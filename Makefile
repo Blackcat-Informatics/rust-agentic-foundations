@@ -21,6 +21,10 @@ DOCS_COPYRIGHT ?= 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.
 DOCS_LICENCE ?= CC-BY-4.0
 # Tree selected by the gate. The staged formatter and lints read a snapshot.
 ROOT ?= .
+# The Cargo target directory as an absolute path. Make computes it, so no recipe
+# parses a `case` inside a command substitution, which macOS /bin/sh rejects.
+RAW_TARGET := $(or $(CARGO_TARGET_DIR),$(CURDIR)/target)
+ABS_TARGET := $(if $(filter /%,$(RAW_TARGET)),$(RAW_TARGET),$(CURDIR)/$(RAW_TARGET))
 # The pinned cargo-fuzz used by the local instrumented gate.
 CARGO_FUZZ_VERSION ?= 0.13.2
 FUZZ_RUNS ?= 5000
@@ -60,7 +64,7 @@ clippy-production: ## Check the shipping library and binary targets and record t
 	.githooks/production-clippy '$(ROOT)' '$(CURDIR)/Cargo.toml'
 
 registry-archives: ## Fetch locked archives into the build directory and print their cache path.
-	@build=$$(d="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; case "$$d" in /*) printf '%s' "$$d";; *) printf '%s' "$(CURDIR)/$$d";; esac) && \
+	@build='$(ABS_TARGET)' && \
 	  CARGO_TARGET_DIR="$$build" cargo run --quiet --locked -p rust-agentic-foundations --example prepare_census_archives -- '$(ROOT)' "$$build/census-archives" && \
 	  printf '%s\n' "$$build/census-archives"
 
@@ -155,8 +159,8 @@ check: ## Run the static, compiler, policy and audit gates.
 	$(MAKE) licenses
 
 merge-gate: ## Run the full checks and workspace tests on the exact merge candidate.
-	+@common=$$(git rev-parse --path-format=absolute --git-common-dir) && \
-	  target=$$(d="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; case "$$d" in /*) printf '%s' "$$d";; *) printf '%s' "$(CURDIR)/$$d";; esac) && \
+	+@common=$$(.githooks/resolve-path "$$(git rev-parse --path-format=absolute --git-common-dir)") && \
+	  target=$$(.githooks/resolve-path '$(ABS_TARGET)') && \
 	  case "$$target" in \
 	    "$${common%/*}"|"$${common%/*}/"*) \
 	      echo 'make merge-gate: set CARGO_TARGET_DIR to an absolute directory outside the repository' >&2; exit 1;; \

@@ -15,7 +15,7 @@ set -euo pipefail
 absolute_path() {
     local path=$1
     if [[ -d $path ]]; then
-        (cd -- "$path" && pwd -P)
+        (CDPATH= cd -- "$path" && pwd -P)
     else
         case $path in
             /*) printf '%s\n' "$path" ;;
