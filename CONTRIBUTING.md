@@ -94,7 +94,7 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   from the base commit. The merge tool records the gate's exit status and
   can reuse a pass for the same tree and command.
   Hosted CI checks compilation, policy and the workspace tests. The local
-  gate also builds benchmarks and runs instrumented fuzzing.
+  gate also runs instrumented fuzzing.
 - **Production lint coverage.** `make clippy` checks the locked workspace
   libraries and binaries. A private helper whose only caller is a test can
   fail this check. `make clippy-all` includes test, example, benchmark and fuzz
