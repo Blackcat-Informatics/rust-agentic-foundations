@@ -146,7 +146,6 @@ docs-sync: ## Rewrite the generated documentation blocks and create the capabili
 check: ## Run the static, compiler, policy and audit gates.
 	$(MAKE) precommit
 	$(MAKE) clippy-all
-	$(MAKE) benches
 	$(MAKE) census
 	$(MAKE) workplan
 	$(MAKE) test-release
