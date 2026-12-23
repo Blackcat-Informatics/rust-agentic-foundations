@@ -252,7 +252,7 @@ impl Lifecycle {
     ) -> Result<(BaseTree<'r>, Workspace), LifecycleError> {
         let listing = git::tree_at(&self.repository, base, &self.prefix)?;
         let tree = BaseTree::at_revision(&self.repository, base, &self.prefix, listing);
-        let source = Workspace::load(&tree, &self.gate.roots())
+        let source = Workspace::load_with(&tree, &self.gate.roots(), self.gate.load_options())
             .map_err(|error| tree.take_failure().unwrap_or(LifecycleError::Index(error)))?;
         Ok((tree, source))
     }
