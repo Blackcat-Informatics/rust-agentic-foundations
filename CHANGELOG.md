@@ -8,6 +8,17 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-23
+
+### Fixed
+
+- Embedded Census accepts unshadowed built-in derives and inert attributes
+  such as `#[unsafe(no_mangle)]`. A single unconditional module import keeps
+  its name in value expressions. Ambiguous patterns and unknown expansions
+  still refuse, and an unsupported item attribute reports its byte position.
+- The repository dispatch test isolates its fixtures and the gate omits the
+  benchmark build.
+
 ## [0.10.0] - 2026-12-02
 
 ### Added

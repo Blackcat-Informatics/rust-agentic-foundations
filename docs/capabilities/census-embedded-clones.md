@@ -75,6 +75,7 @@ bindings:
     - raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags
     - raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation
     - raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions
+    - raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion
     - raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies
     - raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners
     - raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets
@@ -146,6 +147,24 @@ control destinations. Names use canonical Unicode equivalence through the
 native Unicode 17 decomposition API while retaining original source spelling.
 A declared standard-prelude profile uses actual target-edition metadata;
 unmodeled prelude, import and expansion context cannot prove binding absence.
+
+An unconditional explicit import preserves its written name in a value
+expression when lookup through the enclosing module finds no conflicting
+declaration. A block import may leave an outer local visible, so the collector
+checks every enclosing frame up to that boundary. A bare pattern with an
+imported name still refuses because the import might supply a constant.
+Conditional and conflicting imports cannot establish a fixed value.
+Unresolved globs cannot establish binding absence.
+
+The collector admits inert documentation, lint, code generation and layout
+attributes, including `#[unsafe(no_mangle)]`. A module struct, enum or union
+can derive `Clone`, `Copy`, `Debug`, `Default`, `Eq`, `Hash`, `Ord`, `PartialEq`
+and `PartialOrd` under the declared standard prelude. The parenthesized
+list contains bare names, commas and optional ASCII whitespace. All imports
+and macro definitions in the module participate in the shadow check,
+including those below the declaration. An unknown or potentially shadowed
+derive refuses at the attribute's original byte position.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
 File context joins actual indexed module declarations, their exact original
 syntax spans and the unique body files reached by the actual target. Inline
@@ -1614,6 +1633,10 @@ work and storage exhaustion.
 Workspace fixtures exercise actual Source owners and matching regions, every
 reach of a shared function, enclosing const parameters, receiver captures,
 empty-body attributes, all generic-parameter kinds and configured pruning.
+They pair explicit import expressions with ambiguous patterns and test
+unshadowed derives beside aliases, globs and disabled preludes. The command
+fixture checks the refusal location and exercises reporting, debt publication
+and exact comparison on declarations with inert attributes.
 Exact and short collection grants cover retained owner records as well as
 facts and lexical output.
 

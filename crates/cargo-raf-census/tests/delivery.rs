@@ -3893,7 +3893,11 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     let scratch = fixture();
     let root = scratch.path();
     embedded_source(root, 2);
-    let dangerous = "fn main() { std::fs::write(\"consumer-executed\", b\"bad\").unwrap(); }\n";
+    let dangerous = "mod provider { pub const BINDINGS: usize = 2; }
+        use provider::BINDINGS;
+        #[derive(Debug, Default)] pub struct Handle { pub value: u32 }
+        #[unsafe(no_mangle)] pub extern \"C\" fn api() -> usize { BINDINGS }
+        fn main() { std::fs::write(\"consumer-executed\", b\"bad\").unwrap(); }\n";
     fs::create_dir(root.join("examples")).unwrap();
     fs::create_dir(root.join("tests")).unwrap();
     for path in [
@@ -3958,6 +3962,19 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     ] {
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), dangerous);
     }
+    let shadow = "// café\nmod nested { use foreign::Debug;\n";
+    fs::write(
+        root.join("build.rs"),
+        format!("{shadow}#[derive(Debug)] struct S; }}"),
+    )
+    .unwrap();
+    let unknown = run(root, &["embedded", "report"]);
+    assert_eq!(unknown.status.code(), Some(1));
+    assert_eq!(unknown.stdout, [] as [u8; 0]);
+    assert!(
+        String::from_utf8_lossy(&unknown.stderr)
+            .contains(&format!("build.rs: byte {}:", shadow.len()))
+    );
 }
 
 #[test]
