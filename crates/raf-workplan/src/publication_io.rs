@@ -106,6 +106,20 @@ impl std::error::Error for RestorationError {
     }
 }
 
+/// The repository directory lock, held until this value is dropped.
+///
+/// The lock belongs to the open directory, not to one descriptor. A process that
+/// another thread starts holds a copy of the descriptor until it runs its own
+/// program, so closing this one alone can leave the lock held for a moment.
+pub(crate) struct PublicationLock(fs::File);
+
+impl Drop for PublicationLock {
+    fn drop(&mut self) {
+        // A failed unlock leaves the release to the close of the last descriptor.
+        let _unlocked = self.0.unlock();
+    }
+}
+
 /// One reader authority, retained from admission through publication.
 pub(crate) struct Root {
     path: PathBuf,
@@ -142,7 +156,7 @@ impl Root {
     }
 
     /// Hold the repository directory lock across sync or a change lifecycle publication.
-    pub(crate) fn lock_lifecycle(&self) -> io::Result<fs::File> {
+    pub(crate) fn lock_lifecycle(&self) -> io::Result<PublicationLock> {
         let directory = native::read(&self.directory)?;
         directory.try_lock().map_err(|error| match error {
             fs::TryLockError::WouldBlock => io::Error::new(
@@ -151,7 +165,7 @@ impl Root {
             ),
             fs::TryLockError::Error(error) => error,
         })?;
-        Ok(directory)
+        Ok(PublicationLock(directory))
     }
 
     fn verify(&self, path: &RelPath) -> io::Result<()> {
@@ -785,5 +799,28 @@ impl fmt::Display for CleanupError {
 impl std::error::Error for CleanupError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(&self.primary)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Root;
+
+    /// A second publication in one process must not be refused because a child
+    /// that another thread started still holds a copy of the directory descriptor.
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed prerequisite or unexpected refusal fails this test at the point of use"
+    )]
+    fn a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open() {
+        let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+        let root = Root::open(scratch.path()).unwrap();
+        let held = root.lock_lifecycle().unwrap();
+        let copy = held.0.try_clone().unwrap();
+        assert!(root.lock_lifecycle().is_err(), "one publication at a time");
+        drop(held);
+        let _next = root.lock_lifecycle().unwrap();
+        drop(copy);
     }
 }

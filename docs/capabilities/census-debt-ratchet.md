@@ -28,6 +28,7 @@ bindings:
   tests:
     - raf_census::test_crate::census_gate::ratchet::a_ratcheted_top_level_hit_in_an_out_of_line_module_records_one_debt_site
     - raf_census::publication::tests::published_records_and_unowned_temporaries_survive_typed_finalization_failures
+    - raf_census::publication::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open
     - cargo_raf_census::test_crate::delivery::debt_publication_never_creates_a_declared_missing_rust_target
     - cargo_raf_census::test_crate::delivery::debt_publication_preserves_unowned_entries_and_busy_records
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
@@ -189,7 +190,9 @@ source; a reserved lock filename cannot authorize creating inspected source.
 The directory lock remains held through comparison, serialization and publication,
 including error cleanup. A competing writer refuses with an actionable busy
 error; retry after the active writer finishes. Locking failures are hard errors.
-Closing the owned directory description releases the lock. This prevents cooperating writers from comparing against
+The end of a publication releases the lock explicitly, so a copy of the directory
+descriptor in a process that is just starting does not keep it held.
+This prevents cooperating writers from comparing against
 the same old allowance and publishing stale debt after a smaller record.
 The filesystem must support exclusive directory locking and directory
 synchronization; unavailable operations refuse without a weaker fallback.
@@ -197,6 +200,7 @@ Older writers using `.census-debt.ttl.lock` do not coordinate with this protocol
 Other platform adapters refuse publication without the native directory
 capability. Advisory locking does not authenticate arbitrary concurrent directory
 mutation or make source contents an immutable snapshot.
+<!-- raf:tested-by raf_census::publication::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open -->
 
 ### Adoption and version replacement
 <!-- raf:tested-by raf_census::test_crate::debt::other_versions_can_be_read_but_cannot_be_compared,cargo_raf_census::test_crate::delivery::debt_command_adopts_refuses_growth_and_records_shrink_through_the_real_gate,raf_census::example_crate::debt -->

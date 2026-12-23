@@ -52,6 +52,16 @@ pub(crate) struct Publication<'tree> {
     synchronization_error: Option<rustix::io::Errno>,
 }
 
+impl Drop for Publication<'_> {
+    /// Release the directory lock itself, which belongs to the open directory. A
+    /// process that another thread starts holds a copy of the descriptor until it runs
+    /// its own program, so closing this one alone can leave the lock held for a moment.
+    fn drop(&mut self) {
+        // A failed unlock leaves the release to the close of the last descriptor.
+        let _unlocked = self.directory.unlock();
+    }
+}
+
 impl<'tree> Publication<'tree> {
     pub(crate) fn acquire(tree: &'tree DiskTree, kind: Kind) -> Result<Self, Error> {
         let root = tree.directory_handle().map_err(tree_error)?;
@@ -323,6 +333,30 @@ mod tests {
             .unwrap(),
         );
         (&replacement).write_all(b"unowned replacement").unwrap();
+    }
+
+    /// A second publication in one process must not be refused because a child
+    /// that another thread started still holds a copy of the directory descriptor.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::unwrap_used,
+            reason = "a failed prerequisite or unexpected refusal fails this test at the point of use"
+        )
+    )]
+    fn a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open() {
+        let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+        let tree = DiskTree::new(scratch.path()).unwrap();
+        let held = Publication::acquire(&tree, Kind::Ledger).unwrap();
+        let copy = held.directory.try_clone().unwrap();
+        assert!(
+            Publication::acquire(&tree, Kind::Ledger).is_err(),
+            "one publication at a time"
+        );
+        drop(held);
+        let _next = Publication::acquire(&tree, Kind::Ledger).unwrap();
+        drop(copy);
     }
 
     #[test]
