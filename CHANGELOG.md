@@ -8,6 +8,12 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
+  rename. When a refused replacement cannot remove its staged file, the error states both
+  the refusal and the file that stays behind.
+
 ## [0.10.1] - 2026-12-23
 
 ### Fixed

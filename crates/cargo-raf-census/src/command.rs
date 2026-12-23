@@ -776,8 +776,10 @@ fn reseal(
 /// ledger that is a symbolic link is refused, so the link is never replaced by a
 /// file. A failure before the rename leaves the original ledger intact. An error
 /// from writing or syncing the sibling names the sibling file it left behind; a
-/// ledger that cannot be re-read or has changed since the read removes its sibling
-/// file and is refused.
+/// ledger that cannot be re-read within [`MAX_LEDGER_BYTES`], or has changed since
+/// the read, is refused and its sibling file is removed. When that removal fails
+/// too, the [`Error::Compound`] keeps the refusal as its primary failure and names
+/// the sibling file left behind in its secondary one.
 fn replace_ledger(ledger: &Path, read: &str, sealed: &str) -> Result<(), Error> {
     let io_error = |file: &Path, source: std::io::Error| Error::Io {
         file: file.display().to_string(),
@@ -830,23 +832,18 @@ fn replace_ledger(ledger: &Path, read: &str, sealed: &str) -> Result<(), Error> 
     // A ledger that differs from the text this reseal read was changed by another
     // writer, so it is left as it is. This comparison is not a lock: an edit made
     // between it and the rename is still replaced.
-    let current = match std::fs::read_to_string(ledger) {
-        Ok(current) => current,
-        Err(source) => {
-            std::fs::remove_file(&temp).map_err(|remove| io_error(&temp, remove))?;
-            return Err(io_error(ledger, source));
-        }
-    };
+    let current =
+        self::read(ledger, MAX_LEDGER_BYTES).map_err(|refusal| discard_staged(&temp, refusal))?;
     if current != read {
-        std::fs::remove_file(&temp).map_err(|source| io_error(&temp, source))?;
-        return Err(io_error(
+        let refusal = io_error(
             ledger,
             std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "the ledger changed after reseal read it, so nothing was replaced; \
                  run reseal --in-place again on the current ledger",
             ),
-        ));
+        );
+        return Err(discard_staged(&temp, refusal));
     }
     std::fs::rename(&temp, ledger).map_err(|source| io_error(&temp, source))?;
     // The rename has already replaced the ledger. A failed directory sync leaves
@@ -867,6 +864,21 @@ fn replace_ledger(ledger: &Path, read: &str, sealed: &str) -> Result<(), Error> 
                 ),
             )
         })
+}
+
+/// Remove the staged sibling file of a refused replacement and return the error to
+/// report: the refusal, joined by the failed removal when the file stays behind.
+fn discard_staged(staged: &Path, refusal: Error) -> Error {
+    match std::fs::remove_file(staged) {
+        Ok(()) => refusal,
+        Err(source) => Error::Compound {
+            primary: Box::new(refusal),
+            secondary: Box::new(Error::Io {
+                file: staged.display().to_string(),
+                source,
+            }),
+        },
+    }
 }
 
 fn baseline(
@@ -1099,6 +1111,90 @@ mod tests {
         );
     }
 
+    /// A scratch directory under the target directory. CARGO_TARGET_TMPDIR is set only
+    /// for integration tests; a library unit test's binary lives under the target
+    /// directory, which holds its scratch tree.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )]
+    fn scratch() -> purrdf_testkit::TempDir {
+        let binary = std::env::current_exe().unwrap();
+        purrdf_testkit::TempDir::new_in(binary.ancestors().nth(3).unwrap()).unwrap()
+    }
+
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )]
+    fn replace_ledger_refuses_a_ledger_it_cannot_read_again_and_removes_its_staged_file() {
+        // INVARIANT: a ledger that the second read refuses, because it is not UTF-8 or is
+        // over the limit of the first read, is never replaced, the refusal names it, and
+        // the staged sibling file is removed.
+        let dir = scratch();
+        let ledger = dir.path().join(raf_census::LEDGER_FILE);
+        let staged = dir
+            .path()
+            .join(format!("{}.reseal-tmp", raf_census::LEDGER_FILE));
+        let limit = u64::try_from(raf_census::MAX_LEDGER_BYTES).unwrap();
+        for oversized in [false, true] {
+            std::fs::write(&ledger, [0xff]).unwrap();
+            if oversized {
+                std::fs::File::options()
+                    .write(true)
+                    .open(&ledger)
+                    .unwrap()
+                    .set_len(limit + 1)
+                    .unwrap();
+            }
+            let length = std::fs::metadata(&ledger).unwrap().len();
+            let error =
+                super::replace_ledger(&ledger, "the text reseal read\n", "sealed\n").unwrap_err();
+            let super::Error::Tree { file, source } = &error else {
+                panic!("the second read refuses the ledger: {error}");
+            };
+            assert_eq!(*file, ledger.display().to_string());
+            assert_eq!(
+                matches!(source, raf_source::TreeError::TooLarge { limit: at, .. } if *at == limit),
+                oversized,
+                "{error}"
+            );
+            assert_eq!(
+                matches!(source, raf_source::TreeError::NotUtf8 { .. }),
+                !oversized,
+                "{error}"
+            );
+            assert_eq!(std::fs::metadata(&ledger).unwrap().len(), length);
+            assert!(!staged.exists(), "the staged file is removed: {error}");
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )]
+    fn a_refusal_whose_staged_file_stays_behind_reports_both() {
+        // INVARIANT: a failed removal never hides why the replacement was refused, and the
+        // error names the file that a person has to remove. A directory stands in for a
+        // staged file that cannot be removed.
+        let dir = scratch();
+        let staged = dir.path().join("staged");
+        std::fs::create_dir(&staged).unwrap();
+        let error =
+            super::discard_staged(&staged, super::Error::Options("the ledger changed".into()));
+        let super::Error::Compound { primary, secondary } = &error else {
+            panic!("both failures are kept: {error}");
+        };
+        assert!(
+            matches!(&**primary, super::Error::Options(reason) if reason == "the ledger changed")
+        );
+        assert!(
+            matches!(&**secondary, super::Error::Io { file, .. } if *file == staged.display().to_string())
+        );
+    }
+
     #[test]
     #[expect(
         clippy::unwrap_used,
@@ -1107,15 +1203,7 @@ mod tests {
     fn replace_ledger_refuses_a_ledger_changed_after_reseal_read_it_and_removes_its_staged_file() {
         // INVARIANT: a ledger whose text differs from the text reseal read is never replaced,
         // and the staged sibling file this call created is removed.
-        // CARGO_TARGET_TMPDIR is set only for integration tests. A library unit test's
-        // binary lives under the target directory, which holds its scratch tree.
-        let target = std::env::current_exe()
-            .unwrap()
-            .ancestors()
-            .nth(3)
-            .unwrap()
-            .to_path_buf();
-        let dir = purrdf_testkit::TempDir::new_in(&target).unwrap();
+        let dir = scratch();
         let ledger = dir.path().join(raf_census::LEDGER_FILE);
         std::fs::write(&ledger, "edited by another writer\n").unwrap();
         let error =
