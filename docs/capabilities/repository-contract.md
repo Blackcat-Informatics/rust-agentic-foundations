@@ -12,12 +12,17 @@ bindings:
     - rust_agentic_foundations::gate_files
     - rust_agentic_foundations::gate_root
   tests:
+    - rust_agentic_foundations::test_crate::gate_steps::only_a_change_confined_to_workflow_files_leaves_out_the_long_steps
+    - rust_agentic_foundations::test_crate::gate_steps::the_rule_allows_one_directory
+    - rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate
     - rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped
     - rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate
     - rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked
     - rust_agentic_foundations::test_crate::pre_push::a_mixed_push_checks_only_the_branch_in_either_order
     - rust_agentic_foundations::test_crate::pre_push::an_object_name_that_is_not_hexadecimal_is_refused_before_any_check
     - rust_agentic_foundations::test_crate::pre_push::an_empty_push_checks_nothing
+    - rust_agentic_foundations::test_crate::pre_push::a_tree_that_passed_the_merge_gate_is_not_checked_again
+    - rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place
     - rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_analysis_libraries_have_no_process_authority
     - rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_refuses_launches_aliases_and_hidden_macro_paths
     - rust_agentic_foundations::test_crate::repo_gates::runtime::no_shipped_crate_depends_on_the_fixture_crate_outside_its_dev_dependencies
@@ -257,8 +262,22 @@ with warnings denied. The remote ref decides what is checked. A push to a
 notes, `ghprsq` or `ghprsq` artifact-tag destination carries metadata and is
 skipped, as is a deletion; every other destination is checked whatever its
 local name, and look-alike names match only at their own separators. An object
-name that is not a full hexadecimal name is refused before any check.
-<!-- raf:tested-by rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped,rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate,rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked,rust_agentic_foundations::test_crate::pre_push::a_mixed_push_checks_only_the_branch_in_either_order,rust_agentic_foundations::test_crate::pre_push::an_object_name_that_is_not_hexadecimal_is_refused_before_any_check,rust_agentic_foundations::test_crate::pre_push::an_empty_push_checks_nothing -->
+name that is not a full hexadecimal name is refused before any check. A tip
+is not checked again when a record of the merge tool names its exact tree, the
+command `make merge-gate` and exit status 0. With any other record, or none,
+the check runs.
+<!-- raf:tested-by rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped,rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate,rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked,rust_agentic_foundations::test_crate::pre_push::a_mixed_push_checks_only_the_branch_in_either_order,rust_agentic_foundations::test_crate::pre_push::an_object_name_that_is_not_hexadecimal_is_refused_before_any_check,rust_agentic_foundations::test_crate::pre_push::an_empty_push_checks_nothing,rust_agentic_foundations::test_crate::pre_push::a_tree_that_passed_the_merge_gate_is_not_checked_again,rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place -->
+
+**Merge gate.** `make merge-gate` runs the steps of `make check` and then
+`make test` on the merge candidate. It leaves out the release tests and the fuzz
+run when every path that the candidate changes is below `.github/workflows/`.
+The changes are counted from the commit that the candidate shares with
+`origin/main`, so the changes of a candidate it is built on count too, and a
+moved file counts under both names. Any other path, or no change at all, runs
+both steps. The gate log names the steps left out and the paths. A base that is
+missing, or that shares no commit with the candidate, stops the gate. `make check`
+always runs both steps.
+<!-- raf:tested-by rust_agentic_foundations::test_crate::gate_steps::only_a_change_confined_to_workflow_files_leaves_out_the_long_steps,rust_agentic_foundations::test_crate::gate_steps::the_rule_allows_one_directory,rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate -->
 
 **Licence and version integrity.** Pinned licence text must retain its digest,
 and the citation version must equal the workspace version. Altered text, missing
@@ -461,8 +480,13 @@ no separate interpretation of the documents or source index.
 | `rust_agentic_foundations::example_crate::msrv_dependency_audit` | example target | [Contract](#contract) |
 | `rust_agentic_foundations::example_crate::prepare_census_archives` | example target | [Verification](#verification) |
 | `rust_agentic_foundations::example_crate::repository_gate` | example target | [Usage](#usage) |
+| `rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::only_a_change_confined_to_workflow_files_leaves_out_the_long_steps` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::the_rule_allows_one_directory` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::a_mixed_push_checks_only_the_branch_in_either_order` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::pre_push::a_tree_that_passed_the_merge_gate_is_not_checked_again` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::an_empty_push_checks_nothing` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::an_object_name_that_is_not_hexadecimal_is_refused_before_any_check` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate` | test | [Contract](#contract) |
