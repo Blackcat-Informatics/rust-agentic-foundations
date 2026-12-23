@@ -43,6 +43,54 @@ fn region<'a>(function: &'a Function<'a>, snippet: &str, meter: &Meter) -> proof
     }
 }
 
+/// An imported expression has no dynamic binding at the module boundary.
+/// Derives must remain unshadowed even by imports written after the item.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion() {
+    let accepted = "mod provider { pub const BINDINGS: usize = 2; }
+        use provider::{BINDINGS as chosen};
+        #[derive(Debug, Default,)] #[repr(C)] pub struct Handle { pub value: u32 }
+        #[unsafe(no_mangle)] pub extern \"C\" fn api() -> usize { chosen }
+        #[must_use] #[inline] fn other() -> usize { use provider::BINDINGS; let n = BINDINGS; n + 1 }";
+    let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", accepted)]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+    assert_eq!(analysis.functions().len(), 2);
+    for source in [
+        "use a::n; fn f() { let n = 1; }",
+        "use a::n; use b::n; fn f() { sink(n) }",
+        "use a::n; const n: u8 = 3; fn f() { sink(n) }",
+        "#[cfg(feature = \"x\")] use a::n; fn f() { sink(n) }",
+        "fn f(n: u8) { use a::n; sink(n) }",
+        "fn f(n: u8) { let _ = const { use a::n; n }; }",
+        "#[derive(Debug)] struct S; use custom::{MyDebug as Debug};",
+        "#[derive(Debug)] struct S; use custom::*;",
+        "#[derive(custom::Debug)] struct S;",
+        "#![no_implicit_prelude]\n#[derive(Debug)] struct S;",
+        "#[unsafe(custom)] fn f() {}",
+    ] {
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        assert!(
+            matches!(
+                collect(&workspace, 100_000_000, 10_000_000),
+                Err(SourceFailure::Located {
+                    cause: Failure {
+                        cause: Refusal::Unsupported(_),
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "{source}"
+        );
+    }
+}
+
 #[test]
 #[cfg_attr(
     test,

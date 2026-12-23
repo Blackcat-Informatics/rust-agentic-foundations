@@ -15,6 +15,7 @@ use syn::punctuated::Pair;
 
 use crate::syntax::item_attributes;
 
+use super::attributes;
 use super::coordinates::Coordinates;
 use super::names;
 use super::prelude::Prelude;
@@ -33,10 +34,14 @@ enum Kind {
     Fixed,
     Other,
     Forbidden,
+    Import,
+    Macro,
+    Derive(usize),
     Uncertain,
     Open {
         reason: &'static str,
         inherited: bool,
+        byte: Option<usize>,
     },
 }
 
@@ -50,6 +55,14 @@ struct Entry<'source> {
 enum ScopeKind {
     Module,
     Lexical,
+}
+
+#[derive(Clone, Copy)]
+enum Position {
+    File,
+    Module,
+    Derivable,
+    Other,
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +81,7 @@ enum Meaning {
     Fixed,
     Other,
     Forbidden,
+    Import,
     Absent,
     Unsupported(&'static str),
 }
@@ -80,6 +94,7 @@ pub(super) struct Scopes<'source, 'meter> {
     entries: Scratch<'meter, Entry<'source>>,
     frames: Scratch<'meter, Frame>,
     standard: Option<Prelude>,
+    refusal_byte: std::cell::Cell<Option<usize>>,
 }
 
 impl<'source, 'meter> Scopes<'source, 'meter> {
@@ -95,6 +110,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             entries: Scratch::new(meter),
             frames: Scratch::new(meter),
             standard: None,
+            refusal_byte: std::cell::Cell::new(None),
         }
     }
 
@@ -204,7 +220,12 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             no_std,
             local_fence: false,
         })?;
-        if self.attributes(attrs, true, declaration)? {
+        let position = if declaration {
+            Position::Module
+        } else {
+            Position::File
+        };
+        if self.attributes(attrs, position)? {
             self.open(
                 "a conditional module requires admitted active selection",
                 true,
@@ -213,7 +234,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         for item in items {
             self.item(item)?;
         }
-        Ok(())
+        self.check_derives()
     }
 
     pub(super) fn enter_block(&mut self, block: &syn::Block) -> Result<(), Refusal> {
@@ -229,7 +250,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     )?;
                 }
                 syn::Stmt::Local(local) => {
-                    if self.attributes(&local.attrs, false, false)? {
+                    if self.attributes(&local.attrs, Position::Other)? {
                         self.open(
                             "a conditional local needs an admitted active context",
                             false,
@@ -302,6 +323,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 PatternMeaning::Binding
             }
             Meaning::Fixed => PatternMeaning::Fixed,
+            Meaning::Import => PatternMeaning::Unsupported(
+                "an explicit import cannot establish whether this pattern binds a local",
+            ),
             Meaning::Forbidden => PatternMeaning::Unsupported(
                 "a static or non-unit constructor cannot be a bare pattern binding",
             ),
@@ -316,7 +340,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             Meaning::BlockedLocal => Err(Refusal::Unsupported(
                 "a const context cannot capture an outer dynamic local",
             )),
-            Meaning::Fixed | Meaning::Other | Meaning::Forbidden | Meaning::Absent => Ok(None),
+            Meaning::Fixed
+            | Meaning::Other
+            | Meaning::Forbidden
+            | Meaning::Absent
+            | Meaning::Import => Ok(None),
             Meaning::Unsupported(reason) => Err(Refusal::Unsupported(reason)),
         }
     }
@@ -347,6 +375,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         self.coordinates
     }
 
+    pub(super) fn refusal_byte(&self) -> Option<usize> {
+        self.refusal_byte.get()
+    }
+
     fn inherited_prelude(&self) -> Result<(bool, bool), Refusal> {
         for frame in self.frames.iter().rev() {
             self.meter.work(1)?;
@@ -374,8 +406,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             if let Kind::Open {
                 reason,
                 inherited: true,
+                byte,
             } = entry.kind
             {
+                self.refusal_byte.set(byte);
                 return Err(Refusal::Unsupported(reason));
             }
         }
@@ -391,7 +425,14 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     fn open(&mut self, reason: &'static str, inherited: bool) -> Result<(), Refusal> {
-        self.entry("", Kind::Open { reason, inherited })
+        self.entry(
+            "",
+            Kind::Open {
+                reason,
+                inherited,
+                byte: None,
+            },
+        )
     }
 
     pub(super) fn same_name(&self, a: &str, b: &str) -> Result<bool, Refusal> {
@@ -405,6 +446,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         self.meter.work(name.len())?;
         let mut end = self.entries.len();
         let mut blocked_locals = false;
+        let mut imported = false;
         for frame in self.frames.iter().rev() {
             self.meter.work(1)?;
             let mut local = None;
@@ -414,7 +456,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             let mut uncertain = false;
             for entry in self.entries.as_slice()[frame.start..end].iter().rev() {
                 self.meter.work(1)?;
-                if let Kind::Open { reason, .. } = entry.kind {
+                if let Kind::Open { reason, byte, .. } = entry.kind {
+                    self.refusal_byte.set(byte);
                     return Ok(Meaning::Unsupported(reason));
                 }
                 if !self.same_name(entry.name, name)? {
@@ -429,15 +472,28 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     Kind::Fixed => fixed = true,
                     Kind::Other => other = true,
                     Kind::Forbidden => forbidden = true,
+                    Kind::Import => {
+                        uncertain |= imported;
+                        imported = true;
+                    }
+                    Kind::Macro | Kind::Derive(_) => {}
                     Kind::Uncertain => uncertain = true,
                     Kind::Open { .. } => unreachable!("open inventories were handled before names"),
                 }
             }
-            if uncertain || (fixed || forbidden) && (other || local.is_some()) || fixed && forbidden
+            if uncertain
+                || (fixed || forbidden) && (other || local.is_some())
+                || fixed && forbidden
+                || imported && (fixed || forbidden || other || local.is_some())
             {
                 return Ok(Meaning::Unsupported(
                     "the name has an unresolved, conditional or conflicting value declaration",
                 ));
+            }
+            // A type-only block import could leave an outer local visible.
+            // Continue looking for conflicts until the module boundary.
+            if imported && matches!(frame.kind, ScopeKind::Module) {
+                return Ok(Meaning::Import);
             }
             if let Some(id) = local {
                 return Ok(if blocked_locals {
@@ -536,8 +592,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     fn attributes(
         &mut self,
         attrs: &[syn::Attribute],
-        module: bool,
-        declaration: bool,
+        position: Position,
     ) -> Result<bool, Refusal> {
         let mut conditional = false;
         for attr in attrs {
@@ -545,29 +600,113 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             if self.attribute_named(attr, "cfg")? {
                 conditional = true;
             } else {
-                let mut known = module
+                let mut known = matches!(position, Position::Module | Position::File)
                     && (self.attribute_named(attr, "no_implicit_prelude")?
                         || self.attribute_named(attr, "no_std")?
                         || self.attribute_named(attr, "feature")?);
-                if declaration && self.attribute_named(attr, "path")? {
+                if matches!(position, Position::Module) && self.attribute_named(attr, "path")? {
                     known = matches!(&attr.meta, syn::Meta::NameValue(value)
                         if matches!(&value.value, syn::Expr::Lit(value) if matches!(value.lit, syn::Lit::Str(_))));
                 }
-                for name in ["doc", "allow", "warn", "deny", "forbid", "expect"] {
-                    if known {
-                        break;
-                    }
-                    known = self.attribute_named(attr, name)?;
+                if matches!(position, Position::Derivable)
+                    && self.attribute_named(attr, "derive")?
+                {
+                    self.derive(attr)?;
+                    continue;
                 }
-                if !known {
-                    self.open(
+                if !known && !attributes::inert(attr, self.coordinates)? {
+                    self.unmodeled(
+                        attr,
                         "an unmodeled item attribute may introduce value declarations",
-                        true,
                     )?;
                 }
             }
         }
         Ok(conditional)
+    }
+
+    fn unmodeled(&mut self, attr: &syn::Attribute, reason: &'static str) -> Result<(), Refusal> {
+        let byte = self.range(attr.pound_token.span)?.start;
+        self.entry(
+            "",
+            Kind::Open {
+                reason,
+                inherited: true,
+                byte: Some(byte),
+            },
+        )
+    }
+
+    fn derive(&mut self, attr: &syn::Attribute) -> Result<(), Refusal> {
+        let Some(args) = self.coordinates.arguments(attr)? else {
+            return self.unmodeled(
+                attr,
+                "derive requires a parenthesized list of built-in names",
+            );
+        };
+        let byte = self.range(attr.pound_token.span)?.start;
+        self.meter.work(args.len())?;
+        for name in args.split_terminator(',') {
+            self.meter.work(name.len())?;
+            let name = name.trim_ascii();
+            if !matches!(
+                name,
+                "Clone"
+                    | "Copy"
+                    | "Debug"
+                    | "Default"
+                    | "Eq"
+                    | "Hash"
+                    | "Ord"
+                    | "PartialEq"
+                    | "PartialOrd"
+            ) {
+                return self.unmodeled(
+                    attr,
+                    "derive contains an unmodeled macro that may declare values",
+                );
+            }
+            self.entry(name, Kind::Derive(byte))?;
+        }
+        Ok(())
+    }
+
+    /// Import scope covers even declarations preceding the import. Check the
+    /// complete frame before treating any bare derive as a prelude macro.
+    fn check_derives(&mut self) -> Result<(), Refusal> {
+        let frame = self
+            .frames
+            .as_slice()
+            .last()
+            .ok_or(Refusal::Invariant("missing derive frame"))?;
+        let entries = &self.entries.as_slice()[frame.start..];
+        for entry in entries {
+            self.meter.work(1)?;
+            let Kind::Derive(byte) = entry.kind else {
+                continue;
+            };
+            let mut shadowed = frame.closed_prelude || self.standard.is_none();
+            for candidate in entries {
+                self.meter.work(1)?;
+                shadowed |=
+                    matches!(
+                        candidate.kind,
+                        Kind::Open {
+                            inherited: false,
+                            ..
+                        }
+                    ) || matches!(candidate.kind, Kind::Import | Kind::Uncertain | Kind::Macro)
+                        && self.same_name(candidate.name, entry.name)?;
+            }
+            if shadowed {
+                return self.entry("", Kind::Open {
+                    reason: "derive needs an unshadowed built-in macro from the standard prelude",
+                    inherited: true,
+                    byte: Some(byte),
+                });
+            }
+        }
+        Ok(())
     }
 
     fn named(&mut self, name: &syn::Ident, kind: Kind) -> Result<(), Refusal> {
@@ -577,8 +716,19 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
 
     fn item(&mut self, item: &syn::Item) -> Result<(), Refusal> {
         self.meter.work(1)?;
-        let module = matches!(item, syn::Item::Mod(_));
-        let conditional = self.attributes(item_attributes(item), module, module)?;
+        let in_module = self
+            .frames
+            .as_slice()
+            .last()
+            .is_some_and(|frame| matches!(frame.kind, ScopeKind::Module));
+        let position = match item {
+            syn::Item::Mod(_) => Position::Module,
+            syn::Item::Enum(_) | syn::Item::Struct(_) | syn::Item::Union(_) if in_module => {
+                Position::Derivable
+            }
+            _ => Position::Other,
+        };
+        let conditional = self.attributes(item_attributes(item), position)?;
         let kind = |kind| if conditional { Kind::Uncertain } else { kind };
         match item {
             syn::Item::Const(item) => self.named(&item.ident, kind(Kind::Fixed)),
@@ -589,14 +739,14 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 syn::Fields::Unnamed(_) => self.named(&item.ident, kind(Kind::Forbidden)),
                 syn::Fields::Named(_) => Ok(()),
             },
-            syn::Item::Use(item) => self.import(&item.tree),
+            syn::Item::Use(item) => self.import(&item.tree, kind(Kind::Import)),
             syn::Item::ForeignMod(item) => {
                 for item in &item.items {
                     self.meter.work(1)?;
                     match item {
                         syn::ForeignItem::Fn(item) => {
                             let uncertain =
-                                self.attributes(&item.attrs, false, false)? || conditional;
+                                self.attributes(&item.attrs, Position::Other)? || conditional;
                             self.named(
                                 &item.sig.ident,
                                 if uncertain {
@@ -608,7 +758,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         }
                         syn::ForeignItem::Static(item) => {
                             let uncertain =
-                                self.attributes(&item.attrs, false, false)? || conditional;
+                                self.attributes(&item.attrs, Position::Other)? || conditional;
                             self.named(
                                 &item.ident,
                                 if uncertain {
@@ -619,14 +769,30 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                             )?;
                         }
                         syn::ForeignItem::Type(item) => {
-                            self.attributes(&item.attrs, false, false)?;
+                            self.attributes(&item.attrs, Position::Other)?;
                         }
                         _ => self.open("an unexpanded foreign item may introduce values", true)?,
                     }
                 }
                 Ok(())
             }
-            syn::Item::Macro(item) if item.ident.is_some() => Ok(()),
+            syn::Item::Macro(item) => {
+                if let Some(name) = &item.ident
+                    && item.mac.path.is_ident("macro_rules")
+                {
+                    self.named(name, Kind::Macro)
+                } else {
+                    let byte = self.range(item.mac.bang_token.span)?.start;
+                    self.entry(
+                        "",
+                        Kind::Open {
+                            reason: "an unexpanded item macro may introduce value declarations",
+                            inherited: true,
+                            byte: Some(byte),
+                        },
+                    )
+                }
+            }
             syn::Item::Enum(_)
             | syn::Item::Union(_)
             | syn::Item::Type(_)
@@ -639,7 +805,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         }
     }
 
-    fn import(&mut self, tree: &syn::UseTree) -> Result<(), Refusal> {
+    fn import(&mut self, tree: &syn::UseTree, kind: Kind) -> Result<(), Refusal> {
         // visit_import_paths owns an unmetered identifier-prefix Vec. This
         // inventory needs aliases only, so it walks borrowed nodes instead.
         let mut pending = Scratch::new(self.meter);
@@ -659,18 +825,18 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     let spelling = self.ident(&name.ident)?;
                     if self.same_name(spelling, "self")? {
                         if let Some(prefix) = prefix {
-                            self.named(prefix, Kind::Uncertain)?;
+                            self.named(prefix, kind)?;
                         } else {
                             return Err(Refusal::Unsupported("a self import has no named prefix"));
                         }
                     } else {
-                        self.entry(spelling, Kind::Uncertain)?;
+                        self.entry(spelling, kind)?;
                     }
                 }
                 syn::UseTree::Rename(rename) => {
                     let spelling = self.ident(&rename.rename)?;
                     if !self.same_name(spelling, "_")? {
-                        self.entry(spelling, Kind::Uncertain)?;
+                        self.entry(spelling, kind)?;
                     }
                 }
                 syn::UseTree::Glob(_) => {
@@ -776,6 +942,11 @@ mod tests {
                         PatternMeaning::Unsupported(_)
                     ));
                 }
+                assert_eq!(scopes.value("maybe").unwrap(), None);
+                assert!(matches!(
+                    scopes.value("conditional"),
+                    Err(Refusal::Unsupported(_))
+                ));
                 assert_eq!(scopes.pattern("ordinary").unwrap(), PatternMeaning::Binding);
                 scopes.enter_values().unwrap();
                 scopes.bind("ordinary", 7).unwrap();
