@@ -759,6 +759,7 @@ original hardlink relationship while retaining the ignored alias's original byte
 | `raf_workplan::generated::tests::cell_text_is_escaped_by_the_documented_rule` | test | [Verification](#verification) |
 | `raf_workplan::generated::tests::the_line_ending_is_the_first_break_and_a_change_is_mixed` | test | [Verification](#verification) |
 | `raf_workplan::graph::tests::a_comment_outside_a_code_span_is_removed_and_one_inside_a_span_is_kept` | test | [Verification](#verification) |
+| `raf_workplan::publication_io::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open` | test | [Contract](#contract) |
 | `raf_workplan::sync::tests::a_late_rename_failure_preserves_published_files_and_discards_the_tail` | test | [Examples](#examples), [Constraints](#constraints) |
 | `raf_workplan::test_crate::complete::completion_retains_implementing_while_a_second_record_owns_the_capability` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::complete::completion_rewrites_owned_documents_and_leaves_source_and_git_untouched` | test | [Contract](#contract) |
