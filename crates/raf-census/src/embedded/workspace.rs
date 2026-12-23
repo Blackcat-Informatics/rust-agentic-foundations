@@ -74,7 +74,12 @@ pub(super) fn collect(
                     let mut scopes =
                         Scopes::with_prelude(&file.text, &analysis.meter, profile, &coordinates);
                     scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)?;
-                    scopes.descendant_prelude()?;
+                    scopes.descendant_prelude().inspect_err(|&cause| {
+                        failure = Some(Failure {
+                            byte: scopes.refusal_byte().unwrap_or(0),
+                            cause,
+                        });
+                    })?;
                     let first = analysis.functions.len();
                     let mut walk = Walk {
                         workspace,
@@ -186,6 +191,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                 Ok(())
             })();
             if let Err(cause) = result {
+                let byte = scopes.refusal_byte().unwrap_or(byte);
                 self.failure.get_or_insert(Failure { byte, cause });
                 return Err(cause);
             }
