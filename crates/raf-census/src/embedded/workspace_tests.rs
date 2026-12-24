@@ -185,6 +185,24 @@ fn a_derive_is_known_by_the_path_of_its_import_or_its_own() {
             &declared,
             false,
         ),
+        // An attribute of an item and of the function itself.
+        (
+            "use serde::Serialize; #[Serialize] #[serde(a)] impl S {}",
+            &declared,
+            true,
+        ),
+        ("#[serde::Serialize] impl S {}", &declared, true),
+        ("#[Serialize] impl S {}", &declared, false),
+        (
+            "use serde::Serialize; #[Serialize] #[serde(a)]",
+            &declared,
+            true,
+        ),
+        ("#[serde::Serialize]", &declared, true),
+        ("#[Serialize]", &declared, false),
+        ("macro_rules! serde { () => {} } #[serde]", &declared, false),
+        ("use a::*; #[serde]", &declared, false),
+        ("#[serde::Serialize]", &[], false),
         (
             "use serde::Serialize; use a::*; #[derive(Serialize)] struct S;",
             &declared,
@@ -206,7 +224,7 @@ fn a_derive_is_known_by_the_path_of_its_import_or_its_own() {
     }
     for text in ["Serialize", "serde::Serialize=", "serde::", "a::B=c-d", ""] {
         assert!(
-            text.parse::<super::super::ImplementationsOnlyDerive>()
+            text.parse::<super::super::ImplementationsOnlyMacro>()
                 .is_err(),
             "{text}"
         );

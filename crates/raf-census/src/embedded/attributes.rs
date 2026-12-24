@@ -180,10 +180,19 @@ pub(super) fn list<'attrs>(
     attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
     coordinates: &Coordinates<'_, '_>,
 ) -> Result<Presence, Refusal> {
+    list_with(attrs, coordinates, &|_| Ok(false))
+}
+
+/// [`list`], where `declared` tells whether the caller declared an attribute to keep its code.
+pub(super) fn list_with<'attrs>(
+    attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
+    coordinates: &Coordinates<'_, '_>,
+    declared: &dyn Fn(&syn::Path) -> Result<bool, Refusal>,
+) -> Result<Presence, Refusal> {
     let mut unproved = Presence::Present;
     let present = applied(attrs, coordinates, &mut |meta, _| {
         coordinates.work("test".len())?;
-        if !meta.path().is_ident("test") && !inert(meta, coordinates)? {
+        if !meta.path().is_ident("test") && !inert(meta, coordinates)? && !declared(meta.path())? {
             unproved = unproved.and(Presence::Unproved(UNEXPANDED));
         }
         Ok(())

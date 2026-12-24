@@ -204,7 +204,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Impl(block) => {
-                        let presence = attributes::list(&block.attrs, self.coordinates)?;
+                        let presence = scopes.presence(&block.attrs)?;
                         self.generics(&block.generics, scopes)?;
                         let kind = if block.trait_.is_some() {
                             Kind::TraitImpl
@@ -228,7 +228,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Trait(block) => {
-                        let presence = attributes::list(&block.attrs, self.coordinates)?;
+                        let presence = scopes.presence(&block.attrs)?;
                         self.generics(&block.generics, scopes)?;
                         for item in &block.items {
                             self.meter.work(1)?;
@@ -312,7 +312,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             marked |= meta.path().is_ident("test");
             Ok(())
         })?;
-        let own = attributes::list(attrs, self.coordinates)?.and(enclosing);
+        let own = scopes.presence(attrs)?.and(enclosing);
         Ok(if marked && scopes.imports("test")? {
             own.and(Presence::Unproved(
                 "an import named `test` can replace the built-in attribute",

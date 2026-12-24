@@ -44,7 +44,7 @@ mod views;
 mod workspace;
 
 pub use analysis::SyntaxExcess;
-pub use derives::{ImplementationsOnlyDerive, InvalidDerive};
+pub use derives::{ImplementationsOnlyMacro, InvalidMacro};
 pub use error::{Error, InspectionError, RefusalKind};
 pub use options::Options;
 pub use output::{DebtRefusal, OutputFailure, OutputFailureKind};

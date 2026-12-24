@@ -48,15 +48,17 @@ enum Kind {
     Fixed,
     Other,
     Forbidden,
-    /// Whether the written path names a derive that adds implementations only.
+    /// Whether the written path names a macro that adds implementations only.
     Import {
-        derive: bool,
+        declared: bool,
     },
     Macro,
     /// A bare name in a derive list.
     Derive,
-    /// An attribute that a declared derive reads.
-    Helper,
+    /// A bare attribute of an item, and whether a declared macro reads its name.
+    Attribute {
+        helper: bool,
+    },
     /// A pattern name whose own meaning is unproved, so its uses are too.
     Unproved(&'static str),
     Open {
@@ -112,6 +114,7 @@ enum Meaning {
     Unproved(&'static str),
 }
 
+const UNMODELED_ATTRIBUTE: &str = "an unmodeled item attribute may introduce value declarations";
 const UNMODELED_DERIVE: &str = "derive contains an unmodeled macro that may declare values";
 const OPEN_IMPORT: &str = "an explicit import cannot establish whether this pattern binds a local";
 
@@ -595,7 +598,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         uncertain |= imported;
                         imported = true;
                     }
-                    Kind::Macro | Kind::Derive | Kind::Helper => {}
+                    Kind::Macro | Kind::Derive | Kind::Attribute { .. } => {}
                     Kind::Unproved(reason) => return Ok(Meaning::Unproved(reason)),
                     Kind::Open { .. } => unreachable!("open inventories were handled before names"),
                 }
@@ -757,14 +760,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             Position::Derivable if self.attribute_named(meta, "derive")? => {
                 return self.derive(meta);
             }
-            Position::Derivable => {
-                if self.derives.helper(meta.path(), self.meter)?
-                    && let Some(name) = meta.path().get_ident()
-                {
-                    return self.named(name, Kind::Helper);
-                }
-                false
-            }
+            Position::Derivable => false,
             // The built-in declares no value beside the function that it marks.
             Position::Other => self.attribute_named(meta, "test")?,
             Position::Module | Position::File => {
@@ -777,7 +773,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         if known || attributes::inert(meta, self.coordinates)? {
             return Ok(());
         }
-        let reason = "an unmodeled item attribute may introduce value declarations";
+        let reason = UNMODELED_ATTRIBUTE;
         match position {
             // It can replace the whole module, with every policy below it.
             Position::Module | Position::File => self.unmodeled(written, reason),
@@ -789,7 +785,24 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 self.unmodeled(written, reason)
             }
             // Like an item macro, any other one can only add items beside its own item.
-            Position::Derivable | Position::Other => self.open(reason, false),
+            Position::Derivable | Position::Other => {
+                if self.declared_path(meta.path())? {
+                    return Ok(());
+                }
+                let in_module = self
+                    .frames
+                    .as_slice()
+                    .last()
+                    .is_some_and(|frame| matches!(frame.kind, ScopeKind::Module));
+                match meta.path().get_ident() {
+                    // An import below the item can declare it.
+                    Some(name) if in_module && !self.derives.is_empty() => {
+                        let helper = self.derives.helper(meta.path(), self.meter)?;
+                        self.named(name, Kind::Attribute { helper })
+                    }
+                    _ => self.open(reason, false),
+                }
+            }
         }
     }
 
@@ -838,6 +851,62 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         Ok(())
     }
 
+    fn declared_path(&self, path: &syn::Path) -> Result<bool, Refusal> {
+        if path.segments.len() < 2 || self.derives.is_empty() {
+            return Ok(false);
+        }
+        let mut written = Scratch::new(self.meter);
+        for segment in path.segments.pairs().rev().map(Pair::into_value) {
+            written.push(self.ident(&segment.ident)?)?;
+        }
+        self.derives.name(&written.iter().copied(), self.meter)
+    }
+
+    /// What the attributes of a function or of its block decide about the body.
+    pub(super) fn presence(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
+        attributes::list_with(attrs, self.coordinates, &|path| self.keeps(path))
+    }
+
+    /// Whether an attribute in this module is one that the caller declared, or a helper of one.
+    fn keeps(&self, path: &syn::Path) -> Result<bool, Refusal> {
+        if self.derives.is_empty() || self.declared_path(path)? {
+            return Ok(!self.derives.is_empty());
+        }
+        let Some(name) = path.get_ident() else {
+            return Ok(false);
+        };
+        let name = self.ident(name)?;
+        let mut imported = false;
+        let mut open = false;
+        let mut end = self.entries.len();
+        for frame in self.frames.iter().rev() {
+            for entry in &self.entries.as_slice()[frame.start..end] {
+                self.meter.work(1)?;
+                let declared = match entry.kind {
+                    Kind::Import { declared } => declared,
+                    Kind::Macro => false,
+                    Kind::Open { .. } => {
+                        open = true;
+                        continue;
+                    }
+                    _ => continue,
+                };
+                if self.same_name(entry.name, name)? {
+                    if !declared {
+                        return Ok(false);
+                    }
+                    imported = true;
+                }
+            }
+            if matches!(frame.kind, ScopeKind::Module) {
+                break;
+            }
+            end = frame.start;
+        }
+        // A glob import or an item macro can bring in another macro with the name of a helper.
+        Ok(imported || !open && self.derives.helper(path, self.meter)?)
+    }
+
     /// Import scope covers even declarations preceding the import. Check the
     /// complete frame before treating any bare derive as a prelude macro.
     fn check_derives(&mut self) -> Result<(), Refusal> {
@@ -864,34 +933,32 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         let mut open = None;
         for entry in entries {
             self.meter.work(1)?;
-            let helper = match entry.kind {
-                Kind::Derive => false,
-                Kind::Helper => true,
+            let (helper, reason) = match entry.kind {
+                Kind::Derive if derives::built_in(entry.name) => (
+                    false,
+                    "derive needs an unshadowed built-in macro from the standard prelude",
+                ),
+                Kind::Derive => (false, UNMODELED_DERIVE),
+                Kind::Attribute { helper } => (helper, UNMODELED_ATTRIBUTE),
                 _ => continue,
             };
             let mut imported = false;
             let mut shadowed = false;
             for candidate in entries {
                 self.meter.work(1)?;
-                let derive = match candidate.kind {
-                    Kind::Import { derive } => derive && !helper,
+                let declared = match candidate.kind {
+                    Kind::Import { declared } => declared,
                     Kind::Macro => false,
                     _ => continue,
                 };
                 if self.same_name(candidate.name, entry.name)? {
-                    imported |= derive;
-                    shadowed |= !derive;
+                    imported |= declared;
+                    shadowed |= !declared;
                 }
             }
-            let known = helper || imported || prelude && derives::built_in(entry.name);
-            if shadowed || !known {
-                open = Some(if helper {
-                    "a helper attribute shares its name with another macro of the module"
-                } else if derives::built_in(entry.name) {
-                    "derive needs an unshadowed built-in macro from the standard prelude"
-                } else {
-                    UNMODELED_DERIVE
-                });
+            let built_in = matches!(entry.kind, Kind::Derive) && derives::built_in(entry.name);
+            if shadowed || !(helper || imported || prelude && built_in) {
+                open = Some(reason);
                 break;
             }
         }
@@ -1018,8 +1085,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 let prefixes = prefixes.as_slice();
                 let above = std::iter::successors(prefix, |&at| prefixes[at].0);
                 let path = std::iter::once(written).chain(above.map(|at| prefixes[at].1));
-                let derive = self.derives.name(&path, self.meter)?;
-                self.entry(name, Kind::Import { derive })?;
+                let declared = self.derives.name(&path, self.meter)?;
+                self.entry(name, Kind::Import { declared })?;
             }
         }
         Ok(())

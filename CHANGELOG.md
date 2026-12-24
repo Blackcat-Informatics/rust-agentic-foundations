@@ -13,9 +13,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
   and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
   option that raises its limit.
-- `cargo raf-census embedded --implementations-only-derive PATH[=HELPER,...]` declares that a
-  derive macro adds implementations only, so a module that uses it keeps its names proved.
-  `raf_census::embedded::Options::implementations_only_derives` does the same for a library
+- `cargo raf-census embedded --implementations-only-macro PATH[=HELPER,...]` declares that a
+  derive or attribute macro adds implementations only, so a module that uses it keeps its names
+  proved and a function that it marks is compared.
+  `raf_census::embedded::Options::implementations_only_macros` does the same for a library
   caller. The report and the debt record state the declarations.
 - `raf_source::Workspace::imported_value` states what a named import brings into the value name
   space. The embedded report uses it to prove a pattern that has an imported name.

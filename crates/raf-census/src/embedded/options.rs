@@ -32,9 +32,10 @@ pub struct Options {
     pub max_regions: usize,
     /// Verified pairs, none of which contains another at the same alignment.
     pub max_verified_pairs: usize,
-    /// Derive macros that the caller declares to add implementations only. A module that uses
-    /// another one, apart from the built-in derives, leaves the meaning of its names open.
-    pub implementations_only_derives: Vec<super::ImplementationsOnlyDerive>,
+    /// Derive and attribute macros that the caller declares to add implementations only. A
+    /// module that uses another one, apart from the built-in ones, leaves the meaning of its
+    /// names open.
+    pub implementations_only_macros: Vec<super::ImplementationsOnlyMacro>,
 }
 
 impl Default for Options {
@@ -49,7 +50,7 @@ impl Default for Options {
             max_candidates: limits.candidates,
             max_regions: limits.regions,
             max_verified_pairs: limits.verified,
-            implementations_only_derives: Vec::new(),
+            implementations_only_macros: Vec::new(),
         }
     }
 }

@@ -24,8 +24,8 @@ fn schema(meter: &Meter) -> Schema<'_> {
     }
 }
 
-/// The declared derives of the run, present only when there are some.
-const DERIVES: &str = "implementationsOnlyDerives";
+/// The declared macros of the run, present only when there are some.
+const DERIVES: &str = "implementationsOnlyMacros";
 const ROOT_FIELDS: [&str; 5] = [
     DERIVES,
     "debtForm",
@@ -275,7 +275,7 @@ fn parse<'m>(
         return Err(shape.error(
             E::Value,
             &format_args!(
-                "embedded debt was recorded with the declared derives [{recorded}] and this run declares [{}]; declare the recorded ones",
+                "embedded debt was recorded with the declared macros [{recorded}] and this run declares [{}]; declare the recorded ones",
                 &*declared
             ),
         ));

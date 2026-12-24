@@ -28,7 +28,7 @@ bindings:
     - raf_census::embedded::coordinates::Coordinates
     - raf_census::embedded::native_spans
     - raf_census::embedded::workspace::collect_with
-    - raf_census::embedded::derives::ImplementationsOnlyDerive
+    - raf_census::embedded::derives::ImplementationsOnlyMacro
     - raf_census::embedded::pairing::find
     - raf_census::embedded::policy::eligible
     - raf_census::embedded::proof::digest
@@ -255,18 +255,21 @@ including those below the declaration. An import does not shadow a built-in deri
 written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. Such a
 path always names the standard library.
 
-A caller can declare that another derive adds implementations and no other item:
-`--implementations-only-derive serde::Serialize=serde`, or
-`Options::implementations_only_derives`. The declaration is the written path of the macro in
-an import or a derive list, and then the names of its helper attributes. It is the caller's
-statement; the macro is never run. A bare name in a derive list needs an import with the
-declared path. A helper attribute is admitted on a module struct, enum or union unless an
-import or a macro definition of the module has its name. The report states the declarations
-in its configuration, and the debt record states them in `implementationsOnlyDerives` when
+A caller can declare that another derive or attribute macro keeps the item that it marks as
+written, and adds implementations and no other item:
+`--implementations-only-macro serde::Serialize=serde`, or
+`Options::implementations_only_macros`. The declaration is the written path of the macro in
+an import or at its use, and then the names of its helper attributes. It is the caller's
+statement; the macro is never run. A bare name needs an import with the declared path. A
+declared attribute and a helper attribute are admitted on an item of a module, on a method
+and on the block that holds the method. A helper attribute is not admitted when another import
+or a macro definition of the module has its name. On a function or its block, a glob import or
+an unexpanded item macro of the module excludes it too. The report states the declarations
+in its configuration, and the debt record states them in `implementationsOnlyMacros` when
 there are some. A run with other declarations refuses to import either of them.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own,cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
 
-An undeclared derive, a derive that another declaration can shadow and an unknown attribute on
+An undeclared derive, a derive that another declaration can shadow and an undeclared attribute on
 an item can add declarations beside their item. They leave open the names of their own
 module, as an unexpanded item macro does, and no name of another module. An unknown
 attribute on a module or a file can replace everything in it. `macro_use` on an

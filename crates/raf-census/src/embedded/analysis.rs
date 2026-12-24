@@ -86,7 +86,7 @@ pub(super) struct Function<'source> {
 pub(super) struct Analysis<'source> {
     pub(super) functions: Vec<Function<'source>>,
     pub(super) excesses: Vec<SyntaxExcess<'source>>,
-    /// The derives that the caller declared to add implementations only.
+    /// The macros that the caller declared to add implementations only.
     pub(super) derives: super::derives::Derives,
     /// The items and files that the declared configuration leaves out, in path order.
     pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,

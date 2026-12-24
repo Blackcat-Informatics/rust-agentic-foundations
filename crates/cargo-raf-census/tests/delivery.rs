@@ -4140,7 +4140,7 @@ fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_modu
 fn embedded_records_state_the_derives_that_the_caller_declared() {
     const DECLARE: [&str; 3] = [
         "embedded",
-        "--implementations-only-derive",
+        "--implementations-only-macro",
         "serde::Serialize=serde",
     ];
     let scratch = fixture();
@@ -4151,7 +4151,7 @@ fn embedded_records_state_the_derives_that_the_caller_declared() {
     assert!(report.status.success(), "{report:?}");
     assert!(
         String::from_utf8_lossy(&report.stdout)
-            .contains("; derives that add implementations only: serde::Serialize=serde")
+            .contains("; macros that add implementations only: serde::Serialize=serde")
     );
     let created = with(&["debt", "create"]);
     assert!(created.status.success(), "{created:?}");

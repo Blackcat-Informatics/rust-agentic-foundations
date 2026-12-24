@@ -46,7 +46,7 @@ impl<'source> Run<'source> {
             source,
             options.max_work,
             options.max_memory_bytes,
-            Derives::new(&options.implementations_only_derives),
+            Derives::new(&options.implementations_only_macros),
         )?;
         Ok(Self {
             matches: pairing::find(analysis, options.limits())?,
@@ -75,7 +75,7 @@ impl<'source> Run<'source> {
         &self.matches.analysis.excesses
     }
     /// The declared configuration that decides `cfg`, `cfg_attr` and `test`: its target,
-    /// then each predicate that holds. Every other predicate is false. The derives that the
+    /// then each predicate that holds. Every other predicate is false. The macros that the
     /// caller declared follow.
     #[must_use]
     pub fn configuration(&self) -> impl fmt::Display {

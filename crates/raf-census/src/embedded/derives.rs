@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Derive macros that add implementations only.
+//! Derive and attribute macros that add implementations only.
 
 use std::{fmt, str::FromStr};
 
@@ -21,39 +21,39 @@ const BUILT_IN: [&str; 9] = [
     "cmp::PartialOrd",
 ];
 
-/// A caller's statement that one derive macro adds implementations and no other item.
+/// A caller's statement that one derive or attribute macro keeps the item that it marks as
+/// written, and adds implementations and no other item.
 ///
-/// The text is the path of the macro as source writes it in an import or a derive list, such
-/// as `serde::Serialize`. After `=` it lists the helper attributes of the macro, separated by
+/// The text is the path of the macro as source writes it in an import or at its use, such as `serde::Serialize`. After `=` it lists the helper attributes of the macro, separated by
 /// commas: `serde::Serialize=serde`. The macro is never run, so the statement is the
 /// caller's; the report and the debt record state it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ImplementationsOnlyDerive {
+pub struct ImplementationsOnlyMacro {
     path: String,
     helpers: Vec<String>,
 }
 
-/// The text does not name a derive macro by its path.
+/// The text does not name a macro by its path.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InvalidDerive(String);
+pub struct InvalidMacro(String);
 
-impl fmt::Display for InvalidDerive {
+impl fmt::Display for InvalidMacro {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "{:?} does not declare a derive: write its path of two or more names, then its helper attributes, as in serde::Serialize=serde",
+            "{:?} does not declare a macro: write its path of two or more names, then its helper attributes, as in serde::Serialize=serde",
             self.0
         )
     }
 }
 
-impl std::error::Error for InvalidDerive {}
+impl std::error::Error for InvalidMacro {}
 
-impl FromStr for ImplementationsOnlyDerive {
-    type Err = InvalidDerive;
+impl FromStr for ImplementationsOnlyMacro {
+    type Err = InvalidMacro;
 
-    fn from_str(text: &str) -> Result<Self, InvalidDerive> {
-        let invalid = || InvalidDerive(text.to_owned());
+    fn from_str(text: &str) -> Result<Self, InvalidMacro> {
+        let invalid = || InvalidMacro(text.to_owned());
         let named =
             |name: &str| syn::parse_str::<syn::Ident>(name).is_ok_and(|ident| ident == name);
         let (path, helpers) = text
@@ -77,7 +77,7 @@ impl FromStr for ImplementationsOnlyDerive {
     }
 }
 
-impl fmt::Display for ImplementationsOnlyDerive {
+impl fmt::Display for ImplementationsOnlyMacro {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.path)?;
         for (index, helper) in self.helpers.iter().enumerate() {
@@ -90,12 +90,12 @@ impl fmt::Display for ImplementationsOnlyDerive {
 
 /// The declarations of one run, in one order whatever order the caller gave.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Derives(Vec<ImplementationsOnlyDerive>);
+pub(super) struct Derives(Vec<ImplementationsOnlyMacro>);
 
 pub(super) static NONE: Derives = Derives(Vec::new());
 
 impl Derives {
-    pub(super) fn new(declared: &[ImplementationsOnlyDerive]) -> Self {
+    pub(super) fn new(declared: &[ImplementationsOnlyMacro]) -> Self {
         let mut declared = declared.to_vec();
         declared.sort_unstable();
         declared.dedup();
@@ -106,7 +106,7 @@ impl Derives {
         self.0.is_empty()
     }
 
-    /// Whether a written path, its last segment first, names a built-in or a declared derive.
+    /// Whether a written path, its last segment first, names a built-in derive or a declared macro.
     pub(super) fn name<'a>(
         &self,
         path: &(impl Iterator<Item = &'a str> + Clone),
@@ -133,7 +133,7 @@ impl Derives {
         Ok(false)
     }
 
-    /// Whether a declared derive reads an attribute of this name.
+    /// Whether a declared macro reads an attribute of this name.
     pub(super) fn helper(&self, attribute: &syn::Path, meter: &Meter) -> Result<bool, Refusal> {
         for helper in self.0.iter().flat_map(|declared| &declared.helpers) {
             meter.work(helper.len())?;
@@ -161,7 +161,7 @@ impl fmt::Display for Derives {
     }
 }
 
-/// The configuration that a run reads source under, with the derives that its caller declared.
+/// The configuration that a run reads source under, with the macros that its caller declared.
 pub(super) struct Configuration<'a>(pub(super) &'a Derives);
 
 impl fmt::Display for Configuration<'_> {
@@ -174,7 +174,7 @@ impl fmt::Display for Configuration<'_> {
         if !self.0.is_empty() {
             write!(
                 formatter,
-                "; derives that add implementations only: {}",
+                "; macros that add implementations only: {}",
                 self.0
             )?;
         }
