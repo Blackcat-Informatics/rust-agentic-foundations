@@ -61,12 +61,6 @@ fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expans
     let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
     assert_eq!(analysis.functions().len(), 2);
     for source in [
-        "use a::n; fn f() { let n = 1; }",
-        "use a::n; use b::n; fn f() { sink(n) }",
-        "use a::n; const n: u8 = 3; fn f() { sink(n) }",
-        "#[cfg(feature = \"x\")] use a::n; fn f() { sink(n) }",
-        "fn f(n: u8) { use a::n; sink(n) }",
-        "fn f(n: u8) { let _ = const { use a::n; n }; }",
         "#[derive(Debug)] struct S; use custom::{MyDebug as Debug};",
         "#[derive(Debug)] struct S; use custom::*;",
         "#[derive(custom::Debug)] struct S;",
@@ -88,6 +82,60 @@ fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expans
             ),
             "{source}"
         );
+    }
+}
+
+/// INVARIANT: a name without a proved meaning stays out of every region, together with its
+/// later uses, and a region beside it is still admitted.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    clippy::string_slice,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
+    const PROVED: &str = "sink(other + 1)";
+    // Items, the parameter, the statements, and the names that are not proved.
+    for (items, parameter, statements, unproved) in [
+        ("use a::n;", "", "let n = 1; sink(n);", &["n", "n"][..]),
+        ("use a::n; use b::n;", "", "sink(n);", &["n"]),
+        ("use a::n; const n: u8 = 3;", "", "sink(n);", &["n"]),
+        ("#[cfg(feature = \"x\")] use a::n;", "", "sink(n);", &["n"]),
+        ("", "n: u8, ", "{ use a::n; sink(n) };", &["n"]),
+        ("", "n: u8, ", "let _ = const { use a::n; n };", &["n"]),
+        ("", "n: u8, ", "{ make!(); sink(n) };", &["sink", "n"]),
+        ("", "n: u8, ", "{ use a::*; S { n } };", &["n"]),
+        // One alternative can name a constant that the other one does not have.
+        ("", "", "{ use a::*; if let A | B = 1 {} };", &["A", "B"]),
+        // A fixed name accepts none of these forms, so each one binds.
+        ("use a::n;", "", "let mut n = 1; sink(n);", &[]),
+        ("use a::n;", "", "let n @ 1 = 1; sink(n);", &[]),
+        ("use a::n;", "", "let ref n = 1; sink(n);", &[]),
+    ] {
+        let source = format!("{items} fn f({parameter}other: u8) {{ {statements} {PROVED} }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = &analysis.functions()[0];
+        let names = function
+            .facts
+            .unproved
+            .iter()
+            .map(|name| &source[name.span.start..name.span.end])
+            .collect::<Vec<_>>();
+        assert_eq!(names, unproved, "{source}");
+        let meter = Meter::new(1_000_000, 1_000_000);
+        region(function, PROVED, &meter);
+        let body = regions::admit(
+            function.source,
+            &function.facts,
+            &function.tokens,
+            function.facts.body,
+            &meter,
+        )
+        .unwrap();
+        // An unexpanded macro is opaque by itself, and no case here holds only a macro.
+        assert_eq!(body.is_some(), unproved.is_empty(), "{source}");
     }
 }
 

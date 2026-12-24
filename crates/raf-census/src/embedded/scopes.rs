@@ -25,7 +25,19 @@ use super::resource::{Meter, Refusal, Scratch};
 pub(super) enum PatternMeaning {
     Binding,
     Fixed,
+    /// The name can be a binding or a fixed value.
+    Unproved(&'static str),
+    /// No accepted program has this pattern.
     Unsupported(&'static str),
+}
+
+/// What the use of a name refers to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ValueMeaning {
+    Local(usize),
+    /// A name that is not a local; its spelling is compared.
+    Written,
+    Unproved(&'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -38,6 +50,8 @@ enum Kind {
     Macro,
     Derive(usize),
     Uncertain,
+    /// A pattern name whose own meaning is unproved, so its uses are too.
+    Unproved(&'static str),
     Open {
         reason: &'static str,
         inherited: bool,
@@ -83,7 +97,7 @@ enum Meaning {
     Forbidden,
     Import,
     Absent,
-    Unsupported(&'static str),
+    Unproved(&'static str),
 }
 
 /// Original-source names and native-admitted typed lexical frames.
@@ -301,15 +315,34 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         Ok(())
     }
 
-    /// Activate a declaration only after its pattern meaning has been proved.
-    pub(super) fn bind(&mut self, name: &'source str, id: usize) -> Result<(), Refusal> {
+    /// Activate a declaration only after its pattern meaning has been proved. A name with
+    /// an unproved meaning needs an explicit binding form, which no fixed name accepts.
+    pub(super) fn bind(
+        &mut self,
+        name: &'source str,
+        id: usize,
+        explicit: bool,
+    ) -> Result<(), Refusal> {
         match self.pattern(name)? {
             PatternMeaning::Binding => self.entry(name, Kind::Local(id)),
+            PatternMeaning::Unproved(_) if explicit => self.entry(name, Kind::Local(id)),
+            PatternMeaning::Unproved(_) => Err(Refusal::Invariant(
+                "a pattern name was activated before its meaning was proved",
+            )),
             PatternMeaning::Fixed => Err(Refusal::Unsupported(
                 "a local binding cannot replace a fixed pattern name",
             )),
             PatternMeaning::Unsupported(reason) => Err(Refusal::Unsupported(reason)),
         }
+    }
+
+    /// Keep a pattern name that may or may not bind. Its uses in this scope are unproved.
+    pub(super) fn unproved(
+        &mut self,
+        name: &'source str,
+        reason: &'static str,
+    ) -> Result<(), Refusal> {
+        self.entry(name, Kind::Unproved(reason))
     }
 
     /// Register a syntactically explicit const parameter in its value frame.
@@ -323,20 +356,20 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 PatternMeaning::Binding
             }
             Meaning::Fixed => PatternMeaning::Fixed,
-            Meaning::Import => PatternMeaning::Unsupported(
+            Meaning::Import => PatternMeaning::Unproved(
                 "an explicit import cannot establish whether this pattern binds a local",
             ),
             Meaning::Forbidden => PatternMeaning::Unsupported(
                 "a static or non-unit constructor cannot be a bare pattern binding",
             ),
-            Meaning::Unsupported(reason) => PatternMeaning::Unsupported(reason),
+            Meaning::Unproved(reason) => PatternMeaning::Unproved(reason),
         })
     }
 
     /// Only actual lexical locals yield IDs; fixed global names stay written.
-    pub(super) fn value(&self, name: &str) -> Result<Option<usize>, Refusal> {
+    pub(super) fn value(&self, name: &str) -> Result<ValueMeaning, Refusal> {
         match self.lookup(name)? {
-            Meaning::Local(id) => Ok(Some(id)),
+            Meaning::Local(id) => Ok(ValueMeaning::Local(id)),
             Meaning::BlockedLocal => Err(Refusal::Unsupported(
                 "a const context cannot capture an outer dynamic local",
             )),
@@ -344,8 +377,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             | Meaning::Other
             | Meaning::Forbidden
             | Meaning::Absent
-            | Meaning::Import => Ok(None),
-            Meaning::Unsupported(reason) => Err(Refusal::Unsupported(reason)),
+            | Meaning::Import => Ok(ValueMeaning::Written),
+            Meaning::Unproved(reason) => Ok(ValueMeaning::Unproved(reason)),
         }
     }
 
@@ -456,9 +489,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             let mut uncertain = false;
             for entry in self.entries.as_slice()[frame.start..end].iter().rev() {
                 self.meter.work(1)?;
-                if let Kind::Open { reason, byte, .. } = entry.kind {
-                    self.refusal_byte.set(byte);
-                    return Ok(Meaning::Unsupported(reason));
+                if let Kind::Open { reason, .. } = entry.kind {
+                    return Ok(Meaning::Unproved(reason));
                 }
                 if !self.same_name(entry.name, name)? {
                     continue;
@@ -478,6 +510,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     }
                     Kind::Macro | Kind::Derive(_) => {}
                     Kind::Uncertain => uncertain = true,
+                    Kind::Unproved(reason) => return Ok(Meaning::Unproved(reason)),
                     Kind::Open { .. } => unreachable!("open inventories were handled before names"),
                 }
             }
@@ -486,7 +519,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 || fixed && forbidden
                 || imported && (fixed || forbidden || other || local.is_some())
             {
-                return Ok(Meaning::Unsupported(
+                return Ok(Meaning::Unproved(
                     "the name has an unresolved, conditional or conflicting value declaration",
                 ));
             }
@@ -521,7 +554,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         Meaning::Absent
                     }
                 } else {
-                    Meaning::Unsupported("the implicit prelude has no admitted value inventory")
+                    Meaning::Unproved("the implicit prelude has no admitted value inventory")
                 });
             }
             blocked_locals |= frame.local_fence;
@@ -922,11 +955,11 @@ mod tests {
                     scopes.pattern("Tuple").unwrap(),
                     PatternMeaning::Unsupported(_)
                 ));
-                assert_eq!(scopes.value("Tuple").unwrap(), None);
+                assert_eq!(scopes.value("Tuple").unwrap(), ValueMeaning::Written);
                 scopes.enter_block(&function(file).block).unwrap();
                 assert_eq!(scopes.pattern("fixed").unwrap(), PatternMeaning::Fixed);
                 assert_eq!(scopes.pattern("later").unwrap(), PatternMeaning::Fixed);
-                assert_eq!(scopes.value("fixed").unwrap(), None);
+                assert_eq!(scopes.value("fixed").unwrap(), ValueMeaning::Written);
                 scopes.leave().unwrap();
             },
         );
@@ -949,25 +982,25 @@ mod tests {
                 for name in ["maybe", "conditional", "Conditional"] {
                     assert!(matches!(
                         scopes.pattern(name).unwrap(),
-                        PatternMeaning::Unsupported(_)
+                        PatternMeaning::Unproved(_)
                     ));
                 }
-                assert_eq!(scopes.value("maybe").unwrap(), None);
+                assert_eq!(scopes.value("maybe").unwrap(), ValueMeaning::Written);
                 assert!(matches!(
-                    scopes.value("conditional"),
-                    Err(Refusal::Unsupported(_))
+                    scopes.value("conditional").unwrap(),
+                    ValueMeaning::Unproved(_)
                 ));
                 assert_eq!(scopes.pattern("ordinary").unwrap(), PatternMeaning::Binding);
                 scopes.enter_values().unwrap();
-                scopes.bind("ordinary", 7).unwrap();
+                scopes.bind("ordinary", 7, false).unwrap();
                 scopes.enter_block(&function(file).block).unwrap();
                 assert!(matches!(
                     scopes.pattern("ordinary").unwrap(),
-                    PatternMeaning::Unsupported(_)
+                    PatternMeaning::Unproved(_)
                 ));
                 assert!(matches!(
-                    scopes.value("ordinary"),
-                    Err(Refusal::Unsupported(_))
+                    scopes.value("ordinary").unwrap(),
+                    ValueMeaning::Unproved(_)
                 ));
             },
         );
@@ -976,7 +1009,7 @@ mod tests {
             |_, scopes| {
                 assert!(matches!(
                     scopes.pattern("ordinary").unwrap(),
-                    PatternMeaning::Unsupported(_)
+                    PatternMeaning::Unproved(_)
                 ));
             },
         );
@@ -986,7 +1019,7 @@ mod tests {
                 scopes.enter_block(&function(file).block).unwrap();
                 assert!(matches!(
                     scopes.pattern("ordinary").unwrap(),
-                    PatternMeaning::Unsupported(_)
+                    PatternMeaning::Unproved(_)
                 ));
             },
         );
@@ -1023,23 +1056,23 @@ mod tests {
                 let unicode_name = scopes.ident(&unicode.ident).unwrap();
                 scopes.enter_values().unwrap();
                 scopes.enter_block(block).unwrap();
-                assert_eq!(scopes.value(name).unwrap(), None);
-                scopes.bind(name, 1).unwrap();
-                assert_eq!(scopes.value(name).unwrap(), Some(1));
+                assert_eq!(scopes.value(name).unwrap(), ValueMeaning::Written);
+                scopes.bind(name, 1, false).unwrap();
+                assert_eq!(scopes.value(name).unwrap(), ValueMeaning::Local(1));
                 let syn::Stmt::Expr(syn::Expr::Block(inner), _) = &block.stmts[1] else {
                     panic!("block")
                 };
                 scopes.enter_block(&inner.block).unwrap();
-                assert_eq!(scopes.value(name).unwrap(), Some(1));
-                scopes.bind(name, 2).unwrap();
-                assert_eq!(scopes.value(name).unwrap(), Some(2));
+                assert_eq!(scopes.value(name).unwrap(), ValueMeaning::Local(1));
+                scopes.bind(name, 2, false).unwrap();
+                assert_eq!(scopes.value(name).unwrap(), ValueMeaning::Local(2));
                 scopes.leave().unwrap();
-                assert_eq!(scopes.value(name).unwrap(), Some(1));
-                scopes.bind(unicode_name, 3).unwrap();
-                assert_eq!(scopes.value("cafe\u{301}").unwrap(), Some(3));
+                assert_eq!(scopes.value(name).unwrap(), ValueMeaning::Local(1));
+                scopes.bind(unicode_name, 3, false).unwrap();
+                assert_eq!(scopes.value("cafe\u{301}").unwrap(), ValueMeaning::Local(3));
                 scopes.leave().unwrap();
                 scopes.leave().unwrap();
-                assert_eq!(scopes.value(name).unwrap(), None);
+                assert_eq!(scopes.value(name).unwrap(), ValueMeaning::Written);
             },
         );
     }
@@ -1057,7 +1090,7 @@ mod tests {
         fixture("fn helper<const N: usize>() {}", |file, scopes| {
             assert!(matches!(
                 scopes.pattern("ordinary").unwrap(),
-                PatternMeaning::Unsupported(_)
+                PatternMeaning::Unproved(_)
             ));
             scopes.enter_values().unwrap();
             let syn::GenericParam::Const(parameter) = &function(file).sig.generics.params[0] else {

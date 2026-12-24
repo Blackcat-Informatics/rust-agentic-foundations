@@ -13,7 +13,7 @@ use syn::visit::Visit;
 use super::attributes;
 use super::proof::{Declaration, Event, Family, Occurrence};
 use super::resource::{Meter, Refusal, Scratch};
-use super::scopes::{PatternMeaning, Scopes};
+use super::scopes::{PatternMeaning, Scopes, ValueMeaning};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Span {
@@ -45,6 +45,15 @@ pub(super) struct Facts<'source> {
     pub(super) expressions: Vec<Span>,
     pub(super) statements: Vec<Statement>,
     pub(super) opaque: Vec<Span>,
+    /// The names whose meaning is not proved, with the reason. Each one is also opaque.
+    pub(super) unproved: Vec<Unproved>,
+}
+
+/// One name that no accepted proof may compare.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Unproved {
+    pub(super) span: Span,
+    pub(super) reason: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +65,21 @@ pub(super) struct Failure {
 #[derive(Clone, Copy)]
 struct Pending<'source> {
     name: &'source str,
-    id: usize,
+    meaning: Pattern,
     mode: u8,
+}
+
+/// The binding of one pattern name, or the reason that its meaning is not proved.
+#[derive(Clone, Copy)]
+enum Pattern {
+    Binding { id: usize, explicit: bool },
+    Unproved(&'static str),
+}
+
+impl Pattern {
+    const fn binds(self) -> bool {
+        matches!(self, Self::Binding { .. })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +123,7 @@ pub(super) fn function<'source, 'meter>(
             expressions: Vec::new(),
             statements: Vec::new(),
             opaque: Vec::new(),
+            unproved: Vec::new(),
         },
         controls: Scratch::new(meter),
         failure: None,
@@ -263,7 +286,14 @@ impl<'source> Collector<'source, '_, '_> {
                             "method receiver has no original self token",
                         ))?;
                     let id = self.declaration(receiver.self_token.span, Family::Receiver)?;
-                    pending.push(Pending { name, id, mode: 0 })?;
+                    pending.push(Pending {
+                        name,
+                        meaning: Pattern::Binding {
+                            id,
+                            explicit: false,
+                        },
+                        mode: 0,
+                    })?;
                 }
             }
         }
@@ -369,7 +399,12 @@ impl<'source> Collector<'source, '_, '_> {
     fn activate(&mut self, pending: &Scratch<'_, Pending<'source>>) -> Result<(), Refusal> {
         for binding in pending.iter() {
             self.meter.work(1)?;
-            self.scopes.bind(binding.name, binding.id)?;
+            match binding.meaning {
+                Pattern::Binding { id, explicit } => {
+                    self.scopes.bind(binding.name, id, explicit)?;
+                }
+                Pattern::Unproved(reason) => self.scopes.unproved(binding.name, reason)?,
+            }
         }
         Ok(())
     }
@@ -405,6 +440,21 @@ impl<'source> Collector<'source, '_, '_> {
             ));
         }
         self.meter.push_retained(&mut self.facts.opaque, span)
+    }
+
+    /// Record a name that no region may compare. Names outside the body are not compared.
+    fn unproved(&mut self, name: proc_macro2::Span, reason: &'static str) -> Result<(), Refusal> {
+        let range = self.scopes.range(name)?;
+        let span = Span {
+            start: range.start,
+            end: range.end,
+        };
+        if !self.inside(span) {
+            return Ok(());
+        }
+        self.opaque_at(span)?;
+        self.meter
+            .push_retained(&mut self.facts.unproved, Unproved { span, reason })
     }
 
     fn opaque_ends(&mut self, ends: Result<Option<super::native_spans::Ends>, Refusal>) {
@@ -558,15 +608,25 @@ impl<'source> Collector<'source, '_, '_> {
         let name = self.scopes.ident(&pattern.ident)?;
         let mode =
             u8::from(pattern.by_ref.is_some()) | (u8::from(pattern.mutability.is_some()) << 1);
+        // A fixed name accepts none of these forms, so each one always binds.
+        let explicit = mode != 0 || pattern.subpat.is_some();
         match self.scopes.pattern(name)? {
-            PatternMeaning::Fixed if mode == 0 && pattern.subpat.is_none() => return Ok(()),
+            PatternMeaning::Fixed if !explicit => return Ok(()),
             PatternMeaning::Fixed => {
                 return Err(Refusal::Unsupported(
                     "an explicit binding conflicts with a fixed pattern name",
                 ));
             }
             PatternMeaning::Unsupported(reason) => return Err(Refusal::Unsupported(reason)),
-            PatternMeaning::Binding => {}
+            PatternMeaning::Unproved(reason) if !explicit => {
+                self.unproved(pattern.ident.span(), reason)?;
+                return pending.push(Pending {
+                    name,
+                    meaning: Pattern::Unproved(reason),
+                    mode,
+                });
+            }
+            PatternMeaning::Binding | PatternMeaning::Unproved(_) => {}
         }
         for prior in pending.iter() {
             self.meter.work(1)?;
@@ -586,7 +646,9 @@ impl<'source> Collector<'source, '_, '_> {
                             "or-pattern alternatives change a binding mode",
                         ));
                     }
-                    found = Some(prior.id);
+                    if let Pattern::Binding { id, .. } = prior.meaning {
+                        found = Some(id);
+                    }
                 }
             }
             found.ok_or(Refusal::Unsupported(
@@ -595,7 +657,11 @@ impl<'source> Collector<'source, '_, '_> {
         } else {
             self.declaration(pattern.ident.span(), Family::Value)?
         };
-        pending.push(Pending { name, id, mode })?;
+        pending.push(Pending {
+            name,
+            meaning: Pattern::Binding { id, explicit },
+            mode,
+        })?;
         self.annotate(
             pattern.ident.span(),
             Occurrence {
@@ -621,13 +687,32 @@ impl<'source> Collector<'source, '_, '_> {
         for case in cases {
             let mut alternative = Scratch::new(self.meter);
             self.pattern(case, &mut alternative, Some(names.as_slice()), None)?;
-            if names.len() != alternative.len() {
+            // A name with an unproved meaning can be a constant of one alternative only.
+            let mut bound = 0_usize;
+            for name in alternative.iter() {
+                self.meter.work(1)?;
+                if name.meaning.binds() {
+                    bound += 1;
+                } else {
+                    pending.push(*name)?;
+                }
+            }
+            let mut wanted = 0_usize;
+            for name in names.iter() {
+                self.meter.work(1)?;
+                wanted += usize::from(name.meaning.binds());
+            }
+            if wanted != bound {
                 return Err(Refusal::Unsupported(
                     "or-pattern alternatives bind different names",
                 ));
             }
         }
         for name in names.iter() {
+            if !name.meaning.binds() {
+                pending.push(*name)?;
+                continue;
+            }
             for prior in pending.iter() {
                 self.meter.work(1)?;
                 if self.scopes.same_name(prior.name, name.name)? {
@@ -795,15 +880,17 @@ impl<'source> Collector<'source, '_, '_> {
             && path.path.segments.len() == 1
         {
             let name = &path.path.segments[0].ident;
-            if let Some(id) = self.scopes.value(self.scopes.ident(name)?)? {
-                self.annotate(
+            match self.scopes.value(self.scopes.ident(name)?)? {
+                ValueMeaning::Local(id) => self.annotate(
                     name.span(),
                     Occurrence {
                         binding: id,
                         event: Event::Use,
                         fixed: None,
                     },
-                )?;
+                )?,
+                ValueMeaning::Written => {}
+                ValueMeaning::Unproved(reason) => self.unproved(name.span(), reason)?,
             }
         }
         // Type names stay fixed. Explicit const expressions in generic
@@ -1369,15 +1456,18 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
                     "shorthand source and field names disagree",
                 ));
             }
-            if let Some(id) = self.scopes.value(name)? {
-                self.annotate(
-                    path.path.segments[0].ident.span(),
+            let span = path.path.segments[0].ident.span();
+            match self.scopes.value(name)? {
+                ValueMeaning::Local(id) => self.annotate(
+                    span,
                     Occurrence {
                         binding: id,
                         event: Event::Use,
                         fixed: Some(fixed),
                     },
-                )?;
+                )?,
+                ValueMeaning::Written => {}
+                ValueMeaning::Unproved(reason) => self.unproved(span, reason)?,
             }
             Ok(())
         })();
