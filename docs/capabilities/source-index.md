@@ -1851,7 +1851,7 @@ The budgets are one table in the source
 - Recursion: one additive count of the nesting that the parser builds, and that the
   <!-- raf:tested-by raf_source::test_crate::prescan_budgets::every_operator_counts_one_for_each_of_its_characters_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::every_counted_keyword_counts_one_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::a_label_a_use_path_separator_and_each_delimiter_count_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::a_level_returns_to_zero_where_its_constructs_end_beside_the_same_count_without_the_end,raf_source::test_crate::prescan_budgets::a_construct_that_continues_past_a_comma_or_a_closing_brace_keeps_its_count,raf_source::test_crate::prescan_budgets::a_macro_call_counts_only_its_groups_and_a_match_pattern_only_its_alternatives,raf_source::test_crate::prescan_budgets::chains_that_overflowed_the_parse_stack_are_refused_by_the_recursion_budget,raf_source::test_crate::prescan_budgets::the_recursion_refusal_names_the_line_where_the_count_went_over -->
   syntax tree and its drop then walk, by recursion. The counted tokens come from an
-  audit of the recursive entry points of `syn` 3.0.8: in expressions the unary
+  audit of the recursive entry points of `syn` 3.0.10: in expressions the unary
   operators, the trailers (`?`, `.field`, `.await`, a call, an index), the binary
   operators, `as`, ranges, closures with their `async`, `const` and `move` heads,
   `if`, `match`, `while`, `let`, `box`, `return`, `break`, `yield`, `become`, `async`,

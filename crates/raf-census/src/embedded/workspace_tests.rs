@@ -317,6 +317,14 @@ fn every_form_that_declares_a_name_has_a_decided_meaning() {
         ("fn f() { let S { y: x, .. } = g(); s(x); }", Local),
         ("fn f() { let S { x: _ } = g(); s(x); }", Written),
         ("fn f() { let [x, ..] = g(); s(x); }", Local),
+        (
+            "fn f() { let S { x, #[cfg(windows)] .. } = g(); s(x); }",
+            Unproved,
+        ),
+        (
+            "fn f() { let S { x, #[allow(unused)] .. } = g(); s(x); }",
+            Local,
+        ),
         ("fn f() { let [x @ ..] = g(); s(x); }", Local),
         ("fn f() { let &x = g(); s(x); }", Local),
         ("fn f() { let m!(y) = g(); s(x); }", Unproved),
@@ -346,6 +354,7 @@ fn every_form_that_declares_a_name_has_a_decided_meaning() {
         ("fn f() { use a::*; s(x); }", Unproved),
         ("fn f() { m!(); s(x); }", Unproved),
         ("fn f() { extern \"C\" { m!(); } s(x); }", Unproved),
+        ("fn f() { extern \"C\" { fn x(); } s(x); }", Written),
         // A name of a label or a lifetime is no value.
         ("fn f<'x>() { 'x: loop { break 'x; } s(x); }", Written),
         // Syntax that the collector does not model.
@@ -425,6 +434,80 @@ fn every_place_of_an_attribute_has_a_decided_meaning() {
         assert_eq!(decided(&unknown_attribute), unknown, "{unknown_attribute}");
         let condition = source.replacen('A', "#[cfg(windows)]", 1);
         assert_eq!(decided(&condition), removed, "{condition}");
+    }
+}
+
+/// INVARIANT: only an attribute that can change a whole module or crate refuses the report, and
+/// in a body it opens the names of its block.
+#[test]
+fn an_attribute_of_a_whole_module_refuses_only_outside_a_body() {
+    use Decided::{Local, Refused, Unproved};
+    for (source, expected) in [
+        ("#![other] fn f(x: u8) { s(x); }", Refused),
+        ("#[prelude_import] use a::b; fn f(x: u8) { s(x); }", Refused),
+        (
+            "#[macro_use] extern crate a; fn f(x: u8) { s(x); }",
+            Refused,
+        ),
+        ("#[macro_use] mod m {} fn f(x: u8) { s(x); }", Local),
+        ("fn f(x: u8) { #[other] mod m {} s(x); }", Unproved),
+        (
+            "fn f(x: u8) { #[prelude_import] use a::b; s(x); }",
+            Unproved,
+        ),
+        (
+            "fn f(x: u8) { #[macro_use] extern crate a; s(x); }",
+            Unproved,
+        ),
+    ] {
+        assert_eq!(decided(source), expected, "{source}");
+    }
+}
+
+/// INVARIANT: a documentation comment in a body and a function in the value of a constant are
+/// unproved. Neither refuses the report, and each other function is compared.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared() {
+    // The item before the compared function, and the number of its unproved places.
+    for (item, unproved) in [
+        ("fn g() { //! a\n 1; }", 1),
+        ("fn g() { /// a\n let y = 1; }", 1),
+        ("fn g() { /// a\n h(1); }", 1),
+        ("fn g() { /// a\n 1 }", 1),
+        ("fn g() { match 1 { /** a */ _ => {} } }", 1),
+        ("fn g() { S { /// a\n y: 1 }; }", 1),
+        ("fn g() { |/** a */ y: u8| y; }", 1),
+        ("fn g() { /// a\n /// b\n let y = 1; }", 2),
+        // Neither of these is a documentation comment of the body.
+        ("fn g() { // a\n /* b */ let y = 1; }", 0),
+        // The input of a macro is never compared.
+        ("fn g() { m! { /// a\n } }", 0),
+        ("/// a\n fn g() { let y = 1; }", 0),
+        ("const _: () = { mod q { fn m() -> u8 { 1 } } };", 1),
+        ("static A: () = { mod q { fn m() {} fn n() {} } };", 2),
+        (
+            "struct S; impl S { const A: () = { mod q { fn m() {} } }; }",
+            1,
+        ),
+        ("trait T { const A: () = { mod q { fn m() {} } }; }", 1),
+    ] {
+        let source = format!("{item} fn f(x: u8) {{ s(x); }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000)
+            .map_err(|failure| format!("{source}: {failure:?}"))
+            .unwrap();
+        let places: usize = analysis
+            .functions()
+            .iter()
+            .map(|function| function.facts.unproved.len())
+            .sum();
+        assert_eq!(places, unproved, "{source}");
+        assert_eq!(decided(&source), Decided::Local, "{source}");
     }
 }
 

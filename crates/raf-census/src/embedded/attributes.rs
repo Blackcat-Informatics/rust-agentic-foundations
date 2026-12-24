@@ -323,7 +323,7 @@ impl<'m, 'source> Direct<'m, 'source> {
         match judged(attrs, self.coordinates, self.keeps) {
             Ok(Presence::LeftOut) if child => {
                 self.presence = self.presence.and(Presence::Unproved(
-                    "a conditional part of a type or closure header is not compared",
+                    "a conditional part of a type, a closure header or a pattern is not compared",
                 ));
             }
             Ok(presence) => self.presence = self.presence.and(presence),
@@ -342,6 +342,11 @@ impl<'ast> Visit<'ast> for Direct<'_, '_> {
     fn visit_field_pat(&mut self, _: &'ast syn::FieldPat) {}
 
     fn visit_lifetime_param(&mut self, node: &'ast syn::LifetimeParam) {
+        self.judge(&node.attrs, true);
+    }
+
+    // The `..` of a struct pattern is no field, so the collector never reaches it.
+    fn visit_pat_rest(&mut self, node: &'ast syn::PatRest) {
         self.judge(&node.attrs, true);
     }
 

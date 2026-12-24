@@ -74,7 +74,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 - Syntax in a function that the embedded analysis does not model, such as a const closure, a
   yield expression or an unknown attribute on a parameter, leaves the body of that function
-  unproved. It no longer refuses the report.
+  unproved. A documentation comment in a body and a function in the value of a constant are
+  one unproved place each. None of these refuses the report any longer.
 - The embedded analysis no longer refuses a workspace for a name with an open meaning, such
   as a name below a glob import or beside an unexpanded macro. It compares no region that
   holds the name.

@@ -40,6 +40,16 @@ pub(super) struct Lexeme {
     kind: LexicalKind,
 }
 
+impl Lexeme {
+    /// The index after this lexeme, which is at `at`, and after the lexemes that it holds.
+    const fn after(&self, at: usize) -> usize {
+        match self.kind {
+            LexicalKind::Group { end, .. } => end,
+            LexicalKind::Token { .. } => at + 1,
+        }
+    }
+}
+
 /// Consume a source's original stream once. The inventory shares the original
 /// analysis account, and all functions borrow it during this parser callback.
 /// The inverse coordinate table shares this account. Native lexer, span
@@ -193,12 +203,14 @@ fn inventory_stream(
 
 /// Input comes from the native lexer of this complete original source, never
 /// an AST-printed stream. All byte ranges are absolute within `source`.
-pub(super) fn join<'source>(
+/// The second result holds each documentation comment that no opaque span holds. It has no
+/// atom, so the caller must make it opaque before a region is admitted.
+pub(super) fn join<'source, 'meter>(
     source: &'source str,
     facts: &Facts<'source>,
     original: &[Lexeme],
-    meter: &Meter,
-) -> Result<Tokens<'source>, Refusal> {
+    meter: &'meter Meter,
+) -> Result<(Tokens<'source>, Scratch<'meter, Span>), Refusal> {
     let body = source
         .get(facts.body.start..facts.body.end)
         .ok_or(Refusal::Invariant(
@@ -233,6 +245,7 @@ pub(super) fn join<'source>(
         next: 0,
         previous: 0,
         meter,
+        comments: Scratch::new(meter),
         out: Tokens {
             atoms: Vec::new(),
             spans: Vec::new(),
@@ -266,7 +279,7 @@ pub(super) fn join<'source>(
             "lexical anchors are not in source order",
         ));
     }
-    Ok(writer.out)
+    Ok((writer.out, writer.comments))
 }
 
 /// Whether the keys never fall, at one unit for each value.
@@ -339,7 +352,7 @@ fn ordered_annotations<'source, 'meter>(
     Ok(ordered)
 }
 
-struct Join<'source, 'borrow> {
+struct Join<'source, 'borrow, 'meter> {
     source: &'source str,
     body: Span,
     ordered: &'borrow [Annotation<'source>],
@@ -349,11 +362,12 @@ struct Join<'source, 'borrow> {
     reached: usize,
     next: usize,
     previous: usize,
-    meter: &'borrow Meter,
+    meter: &'meter Meter,
+    comments: Scratch<'meter, Span>,
     out: Tokens<'source>,
 }
 
-impl Join<'_, '_> {
+impl Join<'_, '_, '_> {
     /// Join from the index `at` to the end of the body.
     fn lexemes(&mut self, original: &[Lexeme], mut at: usize) -> Result<(), Refusal> {
         while let Some(lexeme) = original.get(at) {
@@ -376,10 +390,18 @@ impl Join<'_, '_> {
             if range.start < range.end && range.end <= self.reached {
                 // A marker of the code around the opaque span can share its first byte.
                 self.markers(range.start)?;
-                at = match lexeme.kind {
-                    LexicalKind::Group { end, .. } => end,
-                    LexicalKind::Token { .. } => at + 1,
-                };
+                at = lexeme.after(at);
+                continue;
+            }
+            if self.is_comment(lexeme) {
+                self.markers(range.start)?;
+                self.comments.push(range)?;
+                // The lexer lowers the comment to an attribute, and each of its tokens has the
+                // span of the comment.
+                while let Some(part) = original.get(at).filter(|part| part.span == range) {
+                    self.meter.work(1)?;
+                    at = part.after(at);
+                }
                 continue;
             }
             match lexeme.kind {
@@ -400,6 +422,21 @@ impl Join<'_, '_> {
             at += 1;
         }
         Ok(())
+    }
+
+    /// Whether a lexeme is the start of a lowered documentation comment.
+    fn is_comment(&self, lexeme: &Lexeme) -> bool {
+        matches!(
+            lexeme.kind,
+            LexicalKind::Token {
+                punctuation: Some('#'),
+                ..
+            }
+        ) && self.body.start < lexeme.span.start
+            && self
+                .source
+                .get(lexeme.span.start..lexeme.span.end)
+                .is_some_and(|text| text.starts_with("//") || text.starts_with("/*"))
     }
 
     fn token(

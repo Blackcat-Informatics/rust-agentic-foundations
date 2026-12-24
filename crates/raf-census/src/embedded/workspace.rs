@@ -15,6 +15,7 @@ use super::coordinates::Coordinates;
 use super::derives::Derives;
 use super::names;
 use super::native_spans;
+use super::prelude::Prelude;
 use super::resource::{Meter, Refusal};
 use super::scopes::Scopes;
 use super::tokens;
@@ -118,7 +119,7 @@ pub(super) fn collect_with(
                     };
                     let result = walk
                         .items(&syntax.items, &mut scopes)
-                        .and_then(|()| walk.closed(first, first_left_out));
+                        .and_then(|()| walk.closed(first, first_left_out, &scopes));
                     failure = walk.failure;
                     result.map(|()| closed)
                 })();
@@ -367,7 +368,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             start: body_span.start,
             end: body_span.end,
         };
-        let facts = if let Presence::Unproved(reason) = presence {
+        let mut facts = if let Presence::Unproved(reason) = presence {
             collect::unproved(whole, reason, self.meter)?
         } else {
             let depth = scopes.depth();
@@ -389,7 +390,9 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             }
         };
         let line = self.coordinates.line(body.brace_token.span.open())?;
-        let tokens = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
+        let (tokens, comments) = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
+        facts.documentation(&comments, self.meter)?;
+        drop(comments);
         self.meter.push_retained(
             self.functions,
             Function {
@@ -408,7 +411,14 @@ impl<'source, 'meter> Walk<'source, 'meter> {
     }
 
     /// The indexed bodies and traversed bodies must account for each other.
-    fn closed(&self, first: usize, first_left_out: usize) -> Result<(), Refusal> {
+    /// A body that the traversal does not reach is in a block module of a constant's value, and
+    /// it is recorded as unproved.
+    fn closed(
+        &mut self,
+        first: usize,
+        first_left_out: usize,
+        scopes: &Scopes<'source, 'meter>,
+    ) -> Result<(), Refusal> {
         for item in self.workspace.items_in(&self.file.path) {
             self.meter.work(1)?;
             if !eligible(item) {
@@ -446,6 +456,10 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                     }
                 }
             }
+            if count == 0 {
+                self.unreached(item, scopes.profile()?)?;
+                continue;
+            }
             if count != 1 {
                 return Err(Refusal::Unsupported(
                     "indexed function selection is not accounted for exactly once by original source",
@@ -453,6 +467,45 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             }
         }
         Ok(())
+    }
+
+    /// Record an indexed function that is no item of a traversed module as unproved.
+    fn unreached(&mut self, item: &'source Item, profile: Prelude) -> Result<(), Refusal> {
+        let body = item
+            .body
+            .as_ref()
+            .ok_or(Refusal::Invariant("eligible Source function has no body"))?;
+        let mut owners = Vec::new();
+        for other in self.workspace.items_in(&self.file.path) {
+            self.meter.work(1)?;
+            if eligible(other) && other.span == item.span {
+                self.meter.push_retained(&mut owners, other)?;
+            }
+        }
+        let facts = collect::unproved(
+            collect::Span {
+                start: body.start_byte,
+                end: body.end_byte,
+            },
+            "a function in the value of a constant is not compared",
+            self.meter,
+        )?;
+        let (tokens, _) = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
+        self.meter.push_retained(
+            self.functions,
+            Function {
+                source: &self.file.text,
+                origin: Origin::Source {
+                    workspace: self.workspace,
+                    file: self.file,
+                    owners,
+                    profile,
+                },
+                line: body.lines.start,
+                facts,
+                tokens,
+            },
+        )
     }
 }
 

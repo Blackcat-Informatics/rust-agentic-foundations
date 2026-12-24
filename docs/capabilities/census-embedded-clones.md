@@ -132,6 +132,8 @@ bindings:
     - raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved
     - raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning
     - raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning
+    - raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body
+    - raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared
     - raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
@@ -224,6 +226,7 @@ The collector decides each form that can declare a name in a body:
 | Glob import, statement macro, item macro and foreign macro | unproved |
 | Pattern macro, and a pattern without a modeled form | unproved, with every name of its scope |
 | Label, lifetime and generic type | no value |
+| Function or static of a foreign block in a body | fixed |
 | Any other syntax that parses | the whole body is unproved |
 
 The last row is the default. Syntax without a model never counts as proved, and it leaves the
@@ -237,6 +240,11 @@ recorded as one unproved place with its reason. For a function, the place is its
 and such an attribute on one of its parameters has the same effect. On the parameter of a
 closure or on a field of a pattern, the place is that pattern.
 
+A documentation comment in a body is one unproved place, because the language reads it as an
+attribute. An ordinary comment is no part of the compared code. A function in a module inside
+the value of a constant or a static is unproved.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
+
 The report states the number of unproved places for each function and for each reason, and
 the command writes the total to its diagnostics. A copy in an unproved place is
 not found, so an empty result covers the compared regions only.
@@ -247,14 +255,17 @@ It is the target `x86_64-unknown-linux-gnu` with `test`, `unix`, `target_os = "l
 `target_family = "unix"`, `target_arch = "x86_64"`, `target_endian = "little"` and
 `target_pointer_width = "64"`. Every other predicate is false, each `feature` included. The
 configuration does not depend on the host, the environment or the workspace. A
-predicate that cannot be parsed refuses the report.
+predicate that cannot be parsed leaves the body that holds it unproved, and it refuses the
+report on an item, a module or a file.
 
 The attributes that an active `cfg_attr` applies are judged as if they were written
 directly. Code that a false predicate removes is recorded as left out, and it is never
-compared or counted as proved. This applies to a file, a module, an item, a method, a
-statement, an expression, a match arm, a field, a parameter and a generic parameter. A
-removed item declares no name in its scope. A conditional part of a type or of a closure
-header makes the code that holds it unproved.
+compared or counted as proved. This applies to a file, a module, an item, a method and, in a
+function, to a statement, an expression, a match arm, a field, a parameter and a generic
+parameter. A removed field of a type, foreign item, associated constant or generic parameter of
+an impl holds no compared code and is not recorded. A removed item declares no name in its scope.
+A conditional part of a type, of a closure header or of a struct pattern's `..` makes the code
+that holds it unproved.
 
 Each path of a shared or alternative module file is selected on its own. A file is
 collected when at least one of its paths is selected, and only the selected paths must
@@ -309,9 +320,12 @@ An attribute that is neither built in nor declared has one of these results:
 | Statement | the names of its block are unproved |
 | Closure parameter and field of a pattern | that pattern is unproved, with every name of its scope |
 | Other expression, match arm and field of a value | that code is unproved |
-| Field or variant of a type | none, because only a macro on the type reads it |
-| Module or file, and `macro_use` or `prelude_import` anywhere | the report refuses |
-<!-- raf:tested-by raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning -->
+| Field, variant or generic parameter of a type | none, because only a macro on the type reads it |
+| Associated constant or type, method without a body, and `where` predicate | none, because it declares no value name of a body |
+| Module or file, and `prelude_import` or `macro_use` on an item of a module | the report refuses |
+
+Inside a body the last row does not refuse: the names of the block are unproved.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning,raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body -->
 
 An undeclared derive, a derive that another declaration can shadow and an undeclared attribute on
 an item can add declarations beside their item. They leave open the names of their own
@@ -1172,7 +1186,7 @@ policy. The shared native BLAKE3 and allocation primitives provide hashing and
 fallible physical storage; RAF owns the matching policy and original work and
 live-storage grants.
 
-Native parser dependency requirements pin Syn 3.0.8, proc-macro2 1.0.107 and
+Native parser dependency requirements pin Syn 3.0.10, proc-macro2 1.0.107 and
 quote 1.0.47, including when RAF is consumed without its repository lockfile.
 Resource audits apply to those implementations. Exact versions do not fix
 features unified by other consumers, compiler configuration or target layout,
@@ -2146,6 +2160,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item` | test | [Contract](#contract) |
@@ -2153,6 +2168,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes` | test | [Contract](#contract) |

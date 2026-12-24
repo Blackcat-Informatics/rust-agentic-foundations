@@ -272,15 +272,19 @@ impl<'source> Analysis<'source> {
             None => Scopes::new(source, &self.meter, &coordinates),
         };
         context(&mut scopes).map_err(|cause| Failure { byte, cause })?;
-        let facts = collect::function(source, signature, body, &mut scopes, &self.meter)?;
+        let mut facts = collect::function(source, signature, body, &mut scopes, &self.meter)?;
         drop(scopes);
         let line = coordinates
             .line(body.brace_token.span.open())
             .map_err(|cause| Failure { byte, cause })?;
         let original = tokens::inventory(original, &self.meter, &coordinates)
             .map_err(|cause| Failure { byte, cause })?;
-        let tokens = tokens::join(source, &facts, original.as_slice(), &self.meter)
+        let (tokens, comments) = tokens::join(source, &facts, original.as_slice(), &self.meter)
             .map_err(|cause| Failure { byte, cause })?;
+        facts
+            .documentation(&comments, &self.meter)
+            .map_err(|cause| Failure { byte, cause })?;
+        drop(comments);
         drop(original);
         drop(coordinates);
         // Facts payload buffers have already been admitted by this same meter.

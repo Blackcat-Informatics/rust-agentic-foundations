@@ -770,7 +770,7 @@ It verifies compiler captures when selected. Specimen-only evidence
 cannot establish a shape-wide claim.
 <!-- raf:tested-by cargo_raf_census::test_crate::capnp_capture::reader_admission::capnp_reader_admission_refuses_stale_or_different_claim_scope,cargo_raf_census::test_crate::capnp_capture::reader_admission::capnp_reader_admission_verifies_exact_specimens_and_preserves_removal -->
 
-- Missing native registrations or unavailable implemented capabilities refuse rather than invoking a repository program. Imported protocol data is not an observed execution verdict. A report write failure may leave the newly created owned data file incomplete; it never truncates an existing destination.
+- Missing native registrations or unavailable implemented capabilities refuse rather than invoking a repository program. Imported protocol data is not an observed execution verdict. A failed report write removes the file that it created, and reports an error when it cannot. It never truncates an existing destination.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::native_index_never_builds_or_executes_consumer_targets -->
 
 Debt publication requires the native Linux retained-directory capability and

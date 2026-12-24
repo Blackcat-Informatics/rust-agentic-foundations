@@ -190,6 +190,29 @@ pub(super) fn unproved<'source>(
 }
 
 impl Facts<'_> {
+    /// Leave each of these documentation comments unproved. The language reads one as an
+    /// attribute, and the token view has no atom for it.
+    pub(super) fn documentation(
+        &mut self,
+        comments: &Scratch<'_, Span>,
+        meter: &Meter,
+    ) -> Result<(), Refusal> {
+        if comments.is_empty() {
+            return Ok(());
+        }
+        for &span in comments.iter() {
+            meter.push_retained(&mut self.opaque, span)?;
+            meter.push_retained(
+                &mut self.unproved,
+                Unproved {
+                    span,
+                    reason: "a documentation comment in a body is not compared",
+                },
+            )?;
+        }
+        self.arrange(meter)
+    }
+
     /// Put the regions in source order, an outer one before the ones inside it, and join
     /// the opaque spans that overlap. Traversal order is this order apart from a few forms.
     fn arrange(&mut self, meter: &Meter) -> Result<(), Refusal> {
