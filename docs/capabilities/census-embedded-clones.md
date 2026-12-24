@@ -51,7 +51,8 @@ bindings:
     - raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers
     - raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins
     - raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs
-    - raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream
+    - raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below
+    - raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor
     - raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess
     - raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported
     - raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message
@@ -378,9 +379,8 @@ four native token-vector slots, one native Rc block of size `B`, and `b + 1`
 leaf spelling bytes. Conversion owns that stream uniquely and makes no further
 token-vector or spelling clone. Numeric registration storage retains its
 separate allowance above. These parser-input reservations remain live through
-the worker join. AST, errors, other parser storage and native work still need
-their separate admission, stated under Constraints; this is not a complete
-native parser bound.
+the worker join. The syntax tree and the parser work have their own admission,
+stated under Constraints; this reservation is not a complete native parser bound.
 
 The same reservation includes the possible retained shebang and padded
 lexical-input buffers from that same account. Five work units prepay at most
@@ -529,7 +529,7 @@ retain their existing complete-root or child empty-emission behavior.
 
 This reservation covers the additional endpoint copy. Original Verbatim
 storage and construction, other parser and lexer storage, TLS ownership, native
-parsing work, errors and cleanup still require separate admission. Endpoint
+parsing work, errors and cleanup are separate from it. Endpoint
 extraction does not establish a complete native resource bound.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions -->
 
@@ -781,11 +781,9 @@ the directory lock. Advisory locking provides neither an immutable source
 snapshot nor authentication of arbitrary concurrent directory mutation.
 Imported text has a sixteen MiB input limit and RDF work and storage admission
 under the original account. This does not establish a total native resource
-guarantee: native parser work beyond the token-buffer construction and one
-cursor pass, and the heap behind the syntax types that the reconciliation does
-not list, remain outside it.
-Source collection refuses
-const closures, yield expressions, unmodeled syntax and simultaneous async and
+guarantee: allocator execution, thread-local state and the heap behind the
+syntax types that the reconciliation does not list remain outside it.
+Source collection refuses const closures, yield expressions, unmodeled syntax and simultaneous async and
 const function signatures. Declared prelude profiles require
 unambiguous actual source ancestry; unevaluated conditional or expanding
 ancestor context remains unsupported.
@@ -801,9 +799,7 @@ bound all retained atoms, postings, matching-hash seed pairs, discovery
 candidates, unique syntax-region proposals and distinct verified pairs before
 containment suppression. Every attempted comparison, including a rejected
 candidate, spends the original work grant. Exhaustion returns no partial
-analysis. Native parser and lexer storage still require a separately
-admitted envelope in the complete pipeline. The current counters do not claim
-a bound on the complete analysis heap.
+analysis. The counters do not claim a bound on the complete analysis heap.
 
 The winnowing guarantee concerns identical contiguous coarse sequences of at
 least eleven atoms. It does not cover arbitrary padding, reordered statements,
@@ -866,21 +862,38 @@ detection. The excess is reported after its allocation happened, so only the
 bound computed before the parse refuses in advance.
 <!-- raf:tested-by raf_source::test_crate::syntax_storage::syntax_tree_peak_storage_stays_within_the_per_node_and_per_byte_bound,raf_source::test_crate::syntax_storage::syntax_node_bound_is_at_least_two_vec_elements_of_every_counted_enum,raf_source::test_crate::syntax_storage::syntax_tree_storage_bound_covers_every_source_of_this_repository,raf_source::test_crate::syntax_storage::a_byte_dense_shape_just_above_the_floor_holds_its_bound,raf_source::test_crate::syntax_storage::the_byte_ratio_rounds_up_and_an_overflow_refuses,raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs,raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess,raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported,raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message,raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none,raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers,raf_source::parse::entry::tests::a_worker_with_a_fresh_registry_parses_and_registers_its_source_first,raf_source::parse::entry::tests::claiming_a_populated_thread_refuses_and_a_fresh_thread_is_claimed,raf_source::parse::parallel::tests::a_parallel_worker_whose_registry_a_host_callback_populated_is_refused_before_it_parses,raf_source::parse::parallel::tests::a_parallel_worker_with_a_fresh_registry_parses -->
 
-The token-buffer construction and one cursor pass of each native parse in the
-embedded analysis are debited to the original work grant before the parser
-runs, in the same admission that prepays the syntax-tree bound. Syn builds
-`N + G + 1` buffer entries for `N` token-tree nodes and `G` groups, one per
-leaf, two per group and one root end entry. Each entry costs 20 work units:
-16 for its construction and 4 for one cursor pass that peeks at it and
-advances past it. Both factors are declared cost constants of the Census work
-scale, not measured or proven parser step counts. The debit is cumulative
-with the other work charges of the run and is its last charge before the
-parser runs. When it does not fit, the file refuses with a located work
-refusal before any parser callback. All other native parser work remains
-unmetered: repeated lookahead peeks at one position, fork re-scans described
-under Explanation, the buffers of nested parser entries, syntax-tree and error
-construction, and the drop of the buffer.
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
+The work of each native parse in the embedded analysis is debited to the
+original work grant before the parser runs, in the same admission that prepays
+the syntax-tree bound. One walk of the token tree counts the tokens that can
+start each parser production, and the debit is the checked sum of these terms:
+
+| Work | Units |
+|---|---|
+| Token buffer | 24 for each of the `N + G + 1` entries: 16 to build it, 4 for one cursor pass and 4 to drop it |
+| Token tests and re-scans | `8 * N + 144 * Z + 128 * I + 202 * O + 32 * G + 416 * K + 288 * M + 32 * C + 24 * H + 16 * L + 1024` |
+| Recovered errors | 16 for each of at most `4 * Z + 3 * O + 2 * K + M + 1` |
+| Identifier spelling reads | 32 for each identifier byte |
+| Syntax construction and drop | `16 * N` |
+| Copied forms | `2 * V * N` |
+
+`N` counts token-tree nodes, `G` groups, `K` brace groups, `I` identifiers and
+`L` literals. `M` counts `;`, `H` counts `#` and `C` counts the first `:` of each
+joint run. `Z` counts tokens that can start an operand, a type or a pattern: every
+group and literal, each identifier that follows neither a single `.` nor `::`,
+each of `& * ! - < | # ' ?`, and the first `:` or `.` of a joint run. `O` counts
+joint runs of the characters `+ - * / % ^ & | < > = !`, each `?` and `as`, and
+the first `.` of a joint run. `V` counts the forms whose tokens the parser copies again at every
+nesting level: `box`, `become`, `dyn *`, `unsafe <`, and `const` where a trait
+bound can start.
+
+The debit is cumulative with the other work charges of the run and is its last
+charge before the parser runs. When it does not fit, the file refuses with a
+located work refusal before any parser callback, and no partial result remains.
+The unit costs are declared constants of the Census work scale. The largest number
+of tests per token was counted by hand in the source of the pinned parser; it is
+neither measured nor mechanically proven. The debit counts parser steps, not
+allocator execution or machine instructions.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 Similarity never authorizes a preferred provider, validates delegation or
 exempts debt. Embedded findings have explicit versioned adoption and exact
 shrink-only debt handling. Discovery cannot create an allowance or rewrite an
@@ -1038,6 +1051,35 @@ chain visits, including cleanup, rather than allocator execution or all native
 instructions. Cell layouts, other parser and lexer storage, other work and
 cleanup retain separate obligations. These traversal bounds do not establish
 complete native admission.
+
+The work debit that Constraints states follows from which token each production
+consumes. An operand, a type and a pattern each consume a first token or end the
+parse with an error, and none is parsed again as another kind, so together they
+number at most `Z`. An operator, a range and a cast each consume a distinct
+operator token, so the precedence passes and their operator probes number at most a
+fixed multiple of `Z` and `O`. A statement starts at the start of a block, after
+`;` or after a brace group, which gives at most `2 * K + M + 1` statements. An
+item ends in `;` or in a brace group, which bounds items by the same tokens.
+Path segments, fields, generic parameters and bounds each hold an identifier; a
+`where` predicate holds a `:` and an attribute a `#`. The units of each token kind
+are the largest sum of tests over the productions that one such token can start,
+with the extra steps of its forks. The leading path of a statement and the path of a
+restricted visibility are walked twice, and the units of an identifier include
+both walks. The body of a macro call or an attribute is moved as one group,
+without a test per token.
+
+Five productions keep their source tokens as an unparsed copy and can contain
+themselves directly: a `box` pattern, a `become` expression, a `dyn *` type, an
+`unsafe` binder type and a `const` trait bound. Each level copies the tokens of all
+levels inside it, so a nest of `k` levels copies on the order of `k * k` tokens, and
+no charge linear in `N` bounds it. The term `2 * V * N` does: each such form copies
+at most every token of the file, and the enclosing expression can walk that range
+once more. The other unparsed copies do not nest within one token range and fit
+the units of each node. The count of `V` errs upward, because it does not check that
+the form is well formed.
+
+The debit rests on one premise about the lexer: tokens read from source text
+contain no invisible group.
 
 Lookahead comparison lists have their own bounds. The full file grammar reaches
 37 constructor sites, each at most `N + 1` times, so the number of instances
@@ -1684,11 +1726,13 @@ callbacks and refuses an exhausted shared grant. No fixture program is executed.
 The preparation fixture keeps a negated string containing 256 digits within a
 work grant below the mistaken quadratic charge for those string digits alone.
 This intentionally compiler-invalid syntax is only data. A grant one unit below
-the measured work refuses the parser-pass debit, the final work admission after
+the measured work refuses the parser debit, the final work admission after
 lexing and literal conversion, before the syntax visitor can run.
-Token-stream fixtures with no group, one group and nested groups pin the
-parser-pass debit at twenty work units for each of the `N + G + 1` token-buffer
-entries. Ordinary negative numeric syntax remains an
+Token-stream fixtures for each kind of counted token admit the parser debit at
+their exact totals and refuse one unit below them with nothing reserved. Nests of each
+form that the parser copies grow the debit by the exact quadratic term, ordinary
+nested types beside them add none, and each nest refuses one unit below its
+grant before the syntax visitor. Ordinary negative numeric syntax remains an
 admitted neighbouring case.
 Cooked and raw C strings, a Unicode C-string escape and a raw byte string in
 that same fixture exercise the terminal and moved-buffer paths without running

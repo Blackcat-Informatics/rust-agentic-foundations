@@ -22,6 +22,7 @@ items:
   - claim: "The syn token-buffer construction and one cursor pass of each native parse in the embedded analysis are debited to the original work grant before any parser callback runs: N + G + 1 buffer entries for N token-tree nodes and G groups, at 20 work units per entry (16 for construction and 4 for one cursor pass), cumulative, with exhaustion refusing at the file rather than returning partial success. Both factors are declared cost constants of the Census work scale, not measured or proven parser step counts."
     outcome: implemented
   - claim: "Native parser work beyond the token-buffer construction and one cursor pass is metered: repeated lookahead peeks at one position, fork re-scans, the buffers of nested parser entries, syntax-tree and error construction, and the drop of the buffer. It is metered under the original resource account, with exhaustion refusing actionably rather than returning partial success."
+    outcome: implemented
 ---
 
 ## Summary
