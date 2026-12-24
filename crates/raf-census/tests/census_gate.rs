@@ -2266,6 +2266,8 @@ pub mod held {
     }
     pub struct Outer<'a> { pub inner: Holder<'a, Kept>, pub pair: Pair, pub up: Option<&'a Self>, pub same: &'a Self }
     pub struct Pair(pub Banned, pub Kept);
+    #[cfg(unix)]
+    pub struct Gated { pub kept: Kept }
     pub struct Hidden<Kept> { pub kept: Kept }
     #[rewrites]
     pub struct Rewritten { pub kept: Kept }
@@ -2279,7 +2281,7 @@ pub mod held {
 }
 pub struct Banned;
 #[allow(clippy::disallowed_methods)]
-pub fn outside(outer: &held::Outer<'_>, holder: held::Pair, hidden: held::Hidden, rewritten: held::Rewritten, shifted: held::Shifted, guarded: held::Guarded) {
+pub fn outside(outer: &held::Outer<'_>, holder: held::Pair, hidden: held::Hidden, gated: held::Gated, rewritten: held::Rewritten, shifted: held::Shifted, guarded: held::Guarded) {
     shifted.0.run();
     guarded.kept.run();
     guarded.open.run(); // hit
@@ -2292,6 +2294,7 @@ pub fn outside(outer: &held::Outer<'_>, holder: held::Pair, hidden: held::Hidden
     { let holder = home::Other {}; holder.run(); }
     { let kept = &holder.0; kept.run(); }
     hidden.kept.run();
+    gated.kept.run();
     rewritten.kept.run();
     let _ = |holder: home::Other| holder.1.run();
     outer.pair.1.run();
@@ -2351,6 +2354,11 @@ pub mod make {
     pub fn free() -> Made { loop {} }
     pub fn hidden<Made>() -> Made { loop {} }
     pub fn opaque() -> impl Sized {}
+    /// An absent function leaves its name to a glob import or to a trait.
+    #[cfg(any())]
+    pub fn absent() -> Made { loop {} }
+    #[cfg(any())]
+    impl Made { pub fn gated() -> Self { Self {} } }
     #[rewrites]
     pub fn rewritten() -> Made { loop {} }
 }
@@ -2378,6 +2386,10 @@ pub fn outside() {
     let value = make::hidden();
     value.run();
     let value = make::opaque();
+    value.run();
+    let value = make::absent();
+    value.run();
+    let value = Banned::gated();
     value.run();
     let value = make::rewritten();
     value.run();

@@ -44,6 +44,7 @@ bindings:
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
     - raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing
     - raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field
+    - raf_census::gate::patterns::paths::receivers::tests::a_field_keeps_a_resource_refusal_and_drops_an_undecided_type
     - raf_census::test_crate::census_gate::receiver_declarations_are_read_once_within_the_default_grant
     - raf_census::test_crate::census_gate::written_receiver_alias_keeps_a_native_refusal_at_the_first_matching_method
     - raf_census::test_crate::census_gate::written_receiver_method_scope_keeps_the_matching_reach_of_a_shared_file
@@ -228,23 +229,23 @@ of the base must be proved first. A field supplies no proof in these cases:
 - It carries `cfg` or `cfg_attr`, or it is a tuple field after one that does.
 - The call cannot name it. A private field gives way to a field behind a
   dereference. A `pub(in path)` field counts as private to its own module.
-- The declaration carries an attribute other than an inert one, `cfg`, `derive`,
-  `repr` or `non_exhaustive`.
+- The declaration carries an attribute other than an inert one, `derive`, `repr` or
+  `non_exhaustive`. An absent declaration leaves its name to another one.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
 A local initialized by a call takes the return type that the signature of the
 called function writes. The callee is a first-party function, or an associated
 function named through its type or `Self`. The return type is `Self` or a path that
 follows the rules of a declared field. An async function, a generic return type,
-an opaque type and a function with an attribute other than an inert one or `cfg`
-supply no proof. A named return type in a method also requires an impl header that
-applies without generic inference. Attributes on an enclosing impl block or module
-are not read.
+an opaque type, and a function or impl block with an attribute other than an inert
+one supply no proof. A named return type in a method also requires an impl header
+that applies without generic inference. Attributes on an enclosing module are not
+read.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
 A declared type behind a conditional, ambiguous or missing route supplies no proof
 and does not refuse the gate. An exhausted resource still refuses.
-<!-- raf:tested-by raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field -->
+<!-- raf:tested-by raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field,raf_census::gate::patterns::paths::receivers::tests::a_field_keeps_a_resource_refusal_and_drops_an_undecided_type -->
 
 Census reads these declarations only when a selected method is called on the
 value. Each is parsed once in a run, on the bounded parse worker, and spends one
@@ -497,7 +498,7 @@ with a method of the same name on an unrelated type and with a nearer shadow. Th
 `self` fixture nests an impl block and a trait inside a method. The field fixture
 gives a name one meaning at the declaration and another at the call, and leaves
 wrapped, generic, conditional and rewritten fields clear. The return-type fixture
-leaves fallible, async, generic, opaque and rewritten functions clear.
+leaves fallible, async, generic, opaque, conditional and rewritten functions clear.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
 Receiver fixtures cover a direct alias, an alias chain, same-name
@@ -512,6 +513,7 @@ method's line.
 | `raf_census::example_crate::patterns` | example target | [Usage](#usage), [Examples](#examples) |
 | `raf_census::gate::patterns::paths::cache::tests::index_growth_retains_the_original_grant_and_old_storage_on_refusal` | test | [Constraints](#constraints) |
 | `raf_census::gate::patterns::paths::cache::tests::native_storage_failures_keep_their_typed_cause` | test | [Constraints](#constraints) |
+| `raf_census::gate::patterns::paths::receivers::tests::a_field_keeps_a_resource_refusal_and_drops_an_undecided_type` | test | [Contract](#contract) |
 | `raf_census::gate::patterns::paths::tests::ownership_scans_spend_the_grant_once_per_byte_and_bound_retention` | test | [Constraints](#constraints) |
 | `raf_census::test_crate::census_gate::a_tokens_pattern_reports_every_hit_as_its_admitted_tree_grows` | test | [Verification](#verification) |
 | `raf_census::test_crate::census_gate::anonymous_qualified_receivers_refuse_beside_supported_named_receivers` | test | [Constraints](#constraints) |

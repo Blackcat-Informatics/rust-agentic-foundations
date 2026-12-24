@@ -19,10 +19,10 @@ use syn::ext::IdentExt;
 use super::receivers::referenced;
 use super::{Lookup, PathOwner, charge, first_party_nominal, path_text, query_error, segments};
 use crate::Error;
-use crate::syntax::inert_attributes_with;
+use crate::syntax::{inert_attributes, inert_attributes_with};
 
-/// Attributes that leave the written fields of a declaration unchanged.
-const DECLARATION: &[&str] = &["cfg", "derive", "non_exhaustive", "repr"];
+/// Attributes that leave a declaration and its written fields in every configuration.
+const DECLARATION: &[&str] = &["derive", "non_exhaustive", "repr"];
 
 /// The declarations that one pattern run has read. Each is parsed once.
 #[derive(Default)]
@@ -179,6 +179,10 @@ fn returned(
     charge(lookup.label, limits, units(signature.len()))?;
     // The body cannot change the written return type, so an empty one stands for it.
     let text = format!("{signature}{{}}");
+    // An absent function leaves its name to a glob import or to a trait.
+    if item.kind != SymbolKind::Fn && !kept_block(lookup.label, workspace, item, limits)? {
+        return Ok(None);
+    }
     let written = read(item, &text, |declaration| {
         let syn::Item::Fn(function) = declaration else {
             return Ok(None);
@@ -186,7 +190,7 @@ fn returned(
         let syn::ReturnType::Type(_, ty) = &function.sig.output else {
             return Ok(None);
         };
-        if function.sig.asyncness.is_some() || !inert_attributes_with(&function.attrs, &["cfg"]) {
+        if function.sig.asyncness.is_some() || !inert_attributes(&function.attrs) {
             return Ok(None);
         }
         stated(ty, &function.sig.generics, lookup.label, limits)
@@ -212,6 +216,37 @@ fn returned(
     }
 }
 
+/// Whether the impl block that holds the method is present as it is written.
+fn kept_block(
+    label: &str,
+    workspace: &Workspace,
+    method: &Item,
+    limits: &mut MatchLimits,
+) -> Result<bool, Error> {
+    let blocks = workspace.impls_in(&method.file);
+    let Some(block) = holding(workspace, blocks, method, label, limits)? else {
+        return Ok(false);
+    };
+    let first = block.members.first().and_then(|&id| workspace.item(id));
+    let Some(header) = first.and_then(|first| {
+        workspace
+            .source(&method.file)?
+            .get(block.span.start_byte..first.span.start_byte)
+    }) else {
+        return Ok(false);
+    };
+    charge(label, limits, units(header.len()))?;
+    // The text before the first member and a closing brace are the block without members.
+    let text = format!("{header}}}");
+    let kept = read(method, &text, |declaration| {
+        Ok(match declaration {
+            syn::Item::Impl(block) => Some(inert_attributes(&block.attrs)),
+            _ => None,
+        })
+    })?;
+    Ok(kept.unwrap_or_default())
+}
+
 /// The one nominal type of the block, among `blocks`, that holds the method.
 ///
 /// The blocks are in source order, as are the members of each.
@@ -222,6 +257,23 @@ pub(super) fn implementing(
     label: &str,
     limits: &mut MatchLimits,
 ) -> Result<Option<ItemId>, Error> {
+    Ok(
+        holding(workspace, blocks, method, label, limits)?.and_then(|block| {
+            match block.self_items.as_slice() {
+                [id] => Some(*id),
+                _ => None,
+            }
+        }),
+    )
+}
+
+fn holding<'a>(
+    workspace: &Workspace,
+    blocks: &'a [ImplBlock],
+    method: &Item,
+    label: &str,
+    limits: &mut MatchLimits,
+) -> Result<Option<&'a ImplBlock>, Error> {
     let start = method.span.start_byte;
     let end = blocks.partition_point(|block| block.span.start_byte <= start);
     // Indexed impl blocks do not nest: the last ones that start before the method
@@ -243,10 +295,7 @@ pub(super) fn implementing(
             .take_while(|&&id| begins(id) == start)
             .any(|&id| id == method.id)
         {
-            return Ok(match block.self_items.as_slice() {
-                [id] => Some(*id),
-                _ => None,
-            });
+            return Ok(Some(block));
         }
     }
     Ok(None)
@@ -383,21 +432,31 @@ fn visible(lookup: &Lookup<'_, '_>, declaration: &Item, scope: FieldScope) -> Re
 
 /// A route that Source cannot decide supplies no type; a resource refusal stays one.
 fn undecided<T>(lookup: &Lookup<'_, '_>, error: CodeResolveError) -> Result<Option<T>, Error> {
-    match error {
-        CodeResolveError::AliasMember { .. }
-        | CodeResolveError::MethodApplicability(_)
-        | CodeResolveError::MacroDefinition(_)
-        | CodeResolveError::MissingContext(_) => Ok(None),
-        CodeResolveError::Resolve(ref cause)
-            if !matches!(
-                cause,
-                ResolveError::Budget { .. } | ResolveError::Storage { .. }
-            ) =>
-        {
-            Ok(None)
-        }
-        error => Err(query_error(lookup.label, lookup.site, error)),
+    if answers_nothing(&error) {
+        Ok(None)
+    } else {
+        Err(query_error(lookup.label, lookup.site, error))
     }
+}
+
+/// Whether the error says that the source decides no single type.
+pub(super) fn answers_nothing(error: &CodeResolveError) -> bool {
+    matches!(
+        error,
+        CodeResolveError::AliasMember { .. }
+            | CodeResolveError::MethodApplicability(_)
+            | CodeResolveError::MacroDefinition(_)
+            | CodeResolveError::MissingContext(_)
+            | CodeResolveError::Resolve(
+                ResolveError::NotFound(_)
+                    | ResolveError::Ambiguous(_)
+                    | ResolveError::Cyclic(_)
+                    | ResolveError::IndeterminateImport { .. }
+                    | ResolveError::UnresolvedGlob { .. }
+                    | ResolveError::UnresolvedSelf(_)
+                    | ResolveError::Invalid(_)
+            )
+    )
 }
 
 /// Read one declaration on the bounded parse worker. A macro body that is no

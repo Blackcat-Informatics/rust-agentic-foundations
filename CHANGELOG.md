@@ -12,7 +12,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 - A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
   fields, and on a local initialized by a call whose signature writes its return type. A
-  ledger with such a pattern can report calls that it did not report before.
+  ledger with such a pattern can report calls that it did not report before. Each `self`
+  parameter now spends the shared matching grant as an annotated parameter does.
 
 ### Fixed
 

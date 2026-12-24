@@ -73,8 +73,15 @@ impl ReceiverProof {
                 charge(label, limits, copied.try_into().unwrap_or(u64::MAX))?;
                 base.project(fields)
             }
-            // The refusal answers for the value itself, not for what lies below it.
-            Self::Refused(_) => return Ok(None),
+            // An undecided type has no fields to read. An exhausted resource could hide
+            // one, so its refusal stays with the field.
+            Self::Refused(source) => {
+                let undecided = source
+                    .borrow()
+                    .as_deref()
+                    .is_some_and(declared::answers_nothing);
+                return Ok((!undecided).then(|| self.clone()));
+            }
         };
         derived(derivation).map(Some)
     }
@@ -604,4 +611,44 @@ fn unparenthesized<'a>(
         expression = &wrapper.expr;
     }
     Ok(Some(expression))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use purrdf_jsonschema::ecma::MatchLimits;
+    use purrdf_lex::allocation::Shared;
+    use raf_source::{Budget, CodeResolveError, RelPath, ResolveError};
+
+    use super::ReceiverProof;
+
+    /// A field below a value whose lookup ran out of a resource still refuses, and a
+    /// field below a value of an undecided type has no proof.
+    #[test]
+    #[expect(
+        clippy::expect_used,
+        reason = "a failed prerequisite must fail this test at the point of use"
+    )]
+    fn a_field_keeps_a_resource_refusal_and_drops_an_undecided_type() {
+        let exhausted = ResolveError::Budget {
+            budget: Budget::Work,
+            limit: 1,
+            file: RelPath::new("src/lib.rs").expect("path"),
+            line: None,
+        };
+        for (cause, kept) in [
+            (exhausted, true),
+            (ResolveError::NotFound("demo::Gone".into()), false),
+        ] {
+            let source = Box::new(CodeResolveError::Resolve(cause));
+            let refused = ReceiverProof::Refused(
+                Shared::try_new(RefCell::new(Some(source))).expect("shared refusal"),
+            );
+            let below = refused
+                .project(&["held".into()], "probe", &mut MatchLimits::default())
+                .expect("projection");
+            assert_eq!(matches!(below, Some(ReceiverProof::Refused(_))), kept);
+        }
+    }
 }
