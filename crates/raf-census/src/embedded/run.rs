@@ -68,6 +68,17 @@ impl<'source> Run<'source> {
     pub fn syntax_excesses(&self) -> &[SyntaxExcess<'source>] {
         &self.matches.analysis.excesses
     }
+    /// Names whose meaning the source does not prove, over all functions. No region
+    /// that holds one is compared, so an equal copy there is not reported.
+    #[must_use]
+    pub fn unproved_names(&self) -> usize {
+        self.matches
+            .analysis
+            .functions()
+            .iter()
+            .map(|function| function.facts.unproved.len())
+            .sum()
+    }
     /// Cumulative metered work and peak admitted run bytes.
     /// Includes admitted report, debt and imported-evidence operations. Source
     /// native lexing, parser input, parser work, span storage and syntax trees are

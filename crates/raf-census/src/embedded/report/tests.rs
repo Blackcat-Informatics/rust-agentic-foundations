@@ -259,6 +259,76 @@ fn imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support
     }
 }
 
+/// INVARIANT: a report states each function's unproved names and the total of each reason,
+/// and an import refuses totals that differ. A report without such names has neither.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_refuse() {
+    let clean = load(false);
+    let report = graph(&analyze(&clean, false));
+    let root = report.get("").unwrap();
+    assert_eq!(root.values(&property("unprovedReason")).count(), 0);
+
+    // The glob leaves `sink` and `n` open in `open`, and the macro leaves `n` open in `made`.
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname=\"fixture\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
+        ),
+        (
+            "src/lib.rs",
+            "use a::*; fn open(n: u8) { sink(n) } mod inner { fn made(n: u8) { make!(); n; } fn proved(n: u8) { n; } }",
+        ),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let report = graph(&analyze(&workspace, false));
+    let root = report.get("").unwrap();
+    let mut functions = root
+        .values(&property("function"))
+        .map(|function| {
+            let function = report.get(function.iri().unwrap()).unwrap();
+            count(function, "unprovedNames").unwrap_or(0)
+        })
+        .collect::<Vec<_>>();
+    functions.sort_unstable();
+    assert_eq!(functions, [0, 1, 2]);
+    let mut reasons = root
+        .values(&property("unprovedReason"))
+        .map(|reason| {
+            let reason = report.get(reason.iri().unwrap()).unwrap();
+            (
+                count(reason, "nameCount").unwrap(),
+                text(reason, "reason").unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    reasons.sort_unstable();
+    assert_eq!(
+        reasons,
+        [
+            (1, "an unexpanded block macro may introduce lexical values"),
+            (2, "an unresolved glob may introduce values"),
+        ]
+    );
+    assert!(accepts(&report));
+    let reason = root
+        .values(&property("unprovedReason"))
+        .next()
+        .and_then(|reason| reason.iri())
+        .unwrap();
+    for changed in [0, 9] {
+        let mut builder = Builder::from_graph(&report);
+        replace(&mut builder, &report, reason, "nameCount", number(changed));
+        assert!(!accepts(&builder.finish().unwrap()), "{changed}");
+    }
+}
+
 #[cfg_attr(
     test,
     expect(

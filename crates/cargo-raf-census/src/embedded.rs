@@ -56,6 +56,18 @@ pub(crate) fn run(
             }
         })?;
     }
+    // An equal copy that holds such a name is not found, so a clean result states them.
+    let unproved = analysis.unproved_names();
+    if unproved > 0 {
+        writeln!(
+            diagnostics,
+            "cargo-raf-census: names without a proved meaning: {unproved}; no region that holds one was compared"
+        )
+        .map_err(|source| raf_census::Error::Io {
+            file: "stderr".into(),
+            source,
+        })?;
+    }
     match command {
         EmbeddedCommand::Report { format, out } => analysis.report(|result| match result {
             Err(cause) => refused(&cause, diagnostics),

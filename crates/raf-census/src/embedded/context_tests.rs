@@ -202,7 +202,8 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
     for (root, admitted) in [
         ("//! Crate documentation.\nmod child;", true),
         ("#![no_std]\nmod child;", true),
-        ("#![no_implicit_prelude]\nmake_items!(); mod child;", false),
+        // The macro can declare names in its own module only.
+        ("#![no_implicit_prelude]\nmake_items!(); mod child;", true),
         ("#[unknown] struct Host; mod child;", false),
         ("#![cfg(feature = \"active\")]\nmod child;", false),
         ("#![no_core]\nmod child;", false),
@@ -219,7 +220,13 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
         if admitted {
             let analysis = result.unwrap();
             let (_, profile) = in_file(&analysis, "src/child.rs");
-            assert_eq!(profile.flags(), (false, root.starts_with("#![no_std]")));
+            assert_eq!(
+                profile.flags(),
+                (
+                    root.starts_with("#![no_implicit_prelude]"),
+                    root.starts_with("#![no_std]")
+                )
+            );
         } else {
             match result {
                 Err(SourceFailure::Located {

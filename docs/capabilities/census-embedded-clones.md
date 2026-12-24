@@ -116,6 +116,9 @@ bindings:
     - raf_census::embedded::prelude::tests::disabled_preludes_have_no_fixed_variants_and_custom_or_malformed_flags_refuse
     - raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items
     - raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence
+    - raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it
+    - raf_census::embedded::report::tests::unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_refuse
+    - raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length
     - raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names
     - raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed
     - raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses
@@ -158,11 +161,26 @@ unmodeled prelude, import and expansion context cannot prove binding absence.
 **Fixed imports.** An unconditional explicit import preserves its written name in a value
 expression when lookup through the enclosing module finds no conflicting
 declaration. A block import may leave an outer local visible, so the collector
-checks every enclosing frame up to that boundary. A bare pattern with an
-imported name still refuses because the import might supply a constant.
-Conditional and conflicting imports cannot establish a fixed value.
-Unresolved globs cannot establish binding absence.
+checks every enclosing frame up to that boundary.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence -->
+
+**Unproved names.** The source can leave the meaning of a name open. A glob import, a
+statement or item macro and a conditional item can each declare a value that the source
+does not show. A bare pattern with an imported name binds a local or compares with an
+imported constant, and conflicting declarations leave the choice open. The collector
+records such a name with its reason and continues. No region that holds the name is
+admitted, so no proof compares it. The later uses of an unproved pattern name are
+unproved too. The pattern forms `mut`, `ref` and `@` always bind, because no accepted
+program writes them with the name of a constant. Alternatives of an or-pattern must
+agree on their proved names only.
+
+A statement macro leaves open every name of its block that no inner block declares,
+because a macro that receives a name can bind that name again.
+
+The report states the number of unproved names for each function and for each reason, and
+the command writes the total to its diagnostics. A copy that holds an unproved name is
+not found, so an empty result covers the compared regions only.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::report::tests::unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
 
 **Inert attributes and derives.** The collector admits inert documentation, lint, code generation and layout
 attributes, including `#[unsafe(no_mangle)]`. A module struct, enum or union
@@ -182,8 +200,9 @@ declarations. Every shared-file reach must independently agree on its edition,
 disabled-prelude and crate `no_std` profile. The profiles are compared as they apply
 inside the file, so a file whose own attributes disable its prelude has the same
 disabled-prelude value on every path. Parent values are not inherited;
-unknown ancestor expansion remains a refusal even with the standard prelude
-disabled. Conditional module context and non-root `no_std` placement refuse.
+an unmodeled ancestor attribute or derive refuses even with the standard prelude
+disabled. An unexpanded item macro leaves names open in its own module only, because a
+module below it inherits neither value names nor attributes. Conditional module context and non-root `no_std` placement refuse.
 Each file is parsed once. A file is collected after the file that declares one
 of its module paths, and its other module paths must agree when every file is
 collected. Files can therefore declare each other through different targets. The
@@ -648,13 +667,14 @@ Every evidence node has exactly one `rdf:type`. The closed record shapes are:
 
 | Class | Required properties | Repeated or optional properties |
 |---|---|---|
-| `EmbeddedReport` | `reportForm` integer one; `matchingProfile`, `identifierProfile`, `preludeProfile` strings | Zero or more `function`, `candidate`, `witness` links |
+| `EmbeddedReport` | `reportForm` integer one; `matchingProfile`, `identifierProfile`, `preludeProfile` strings | Zero or more `function`, `candidate`, `witness`, `unprovedReason` links |
 | `Source` | `sourceAuthority`, `sourceBytes`, `sourceLines` integers; `file`, `sourceDigest` strings | None |
-| `Function` | `source` link; `startByte`, `endByte`, `atomCount`, `edition` integers; `noImplicitPrelude`, `noStd` booleans | One or more `owner` links |
+| `Function` | `source` link; `startByte`, `endByte`, `atomCount`, `edition` integers; `noImplicitPrelude`, `noStd` booleans | One or more `owner` links; `unprovedNames` integer, omitted at zero |
 | `Owner` | `function` link; `manifest`, `package`, `targetRoot`, `targetKind`, `targetName`, `cratePath`, `symbol` strings; `manifestAuthority`, `targetRootAuthority`, `itemStartByte`, `itemEndByte` integers | None |
 | `Region` | `function` link; `startByte`, `endByte`, `firstLine`, `lastLine`, `atomStart`, `atomEnd` integers | None |
 | `Candidate` | `leftFunction`, `rightFunction` links; `leftAtom`, `rightAtom` integers; `seedDigest` string | Either all of `alignmentLeft`, `alignmentRight`, `alignmentLength` integers, or none |
 | `Witness` | `left`, `right` region links; `digest` string; `candidate` link | None |
+| `UnprovedReason` | `reason` string; `nameCount` integer | None |
 
 Integers and booleans have canonical typed spellings. Digests are complete
 lowercase BLAKE3 values. Source, manifest and target-root paths retain canonical
@@ -663,6 +683,7 @@ and region bounds fit their source. A witness needs at least twenty-four total
 atoms, equal endpoint lengths and disjoint physical regions within its linked
 coarse alignment. This necessary atom floor does not establish the lexical or
 diversity floors without actual source proof. Unreferenced nodes refuse.
+The `unprovedNames` of all functions and the `nameCount` of all reasons have equal sums.
 <!-- raf:tested-by raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence,raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor -->
 
 **Debt descriptors.** Private debt adoption consumes source-owned verified matches. It counts retained
@@ -723,8 +744,8 @@ source proof. Neither adoption nor comparison writes any file.
 activation, captures, shadowing and control destinations before candidate
 verification. Syntactically ambiguous pattern names require positive binding
 classification or closed absence of a constant or constructor. Missing
-resolution alone never proves a new binding. Unsupported required context
-refuses with its source location.
+resolution alone never proves a new binding: such a name stays unproved. Unsupported
+required context refuses with its source location.
 <!-- raf:tested-by raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names,raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed -->
 
 **Region boundaries.** Verified regions are complete expressions or contiguous complete statements
@@ -1894,6 +1915,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::the_measuring_walk_refuses_more_nodes_or_groups_than_the_prepared_source_admits` | test | [Explanation](#explanation) |
 | `raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below` | test | [Explanation](#explanation) |
+| `raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
@@ -1938,6 +1960,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor` | test | [Contract](#contract) |
 | `raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it` | test | [Constraints](#constraints) |
+| `raf_census::embedded::report::tests::unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation` | test | [Constraints](#constraints) |
 | `raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items` | test | [Contract](#contract) |
 | `raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence` | test | [Contract](#contract) |
@@ -1947,6 +1970,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::tokens::tests::missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become_witnesses` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners` | test | [Contract](#contract), [Constraints](#constraints) |

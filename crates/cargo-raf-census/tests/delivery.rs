@@ -3988,6 +3988,12 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     ] {
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), dangerous);
     }
+    // A name that is not proved is stated beside the complete report.
+    fs::write(root.join("build.rs"), "use a::*; fn main() { open(1); }").unwrap();
+    let open = run(root, &["embedded", "report"]);
+    assert!(open.status.success(), "{open:?}");
+    assert!(String::from_utf8_lossy(&open.stderr).contains("names without a proved meaning: 1;"));
+    assert!(String::from_utf8_lossy(&open.stdout).contains("unprovedNames"));
     let shadow = "// café\nmod nested { use foreign::Debug;\n";
     fs::write(
         root.join("build.rs"),

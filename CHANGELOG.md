@@ -14,6 +14,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `debt`. It sets the work limit in place of the default, which is unchanged.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
   before it is lexed.
+- The embedded report states the names whose meaning the source does not prove, as a count
+  for each function and for each reason. `raf_census::embedded::Run::unproved_names` gives
+  the total, and the command writes it to its diagnostics.
 
 ### Changed
 
@@ -32,6 +35,13 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   for numeric literals only. A module's parent files are parsed once in a run, not again
   for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
   units.
+
+- The embedded analysis no longer refuses a workspace for a name with an open meaning, such
+  as a name below a glob import or beside an unexpanded macro. It compares no region that
+  holds the name.
+- The embedded analysis reserves the storage of the native lexer and of the parser input
+  from the scanned nodes and groups of a file, not from its length. The largest file of
+  this repository needs 357 MB in place of 753 MB.
 
 ### Fixed
 

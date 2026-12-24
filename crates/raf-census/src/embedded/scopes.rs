@@ -825,14 +825,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 {
                     self.named(name, Kind::Macro)
                 } else {
-                    let byte = self.range(item.mac.bang_token.span)?.start;
-                    self.entry(
-                        "",
-                        Kind::Open {
-                            reason: "an unexpanded item macro may introduce value declarations",
-                            inherited: true,
-                            byte: Some(byte),
-                        },
+                    // A module below this one inherits neither value names nor attributes.
+                    self.open(
+                        "an unexpanded item macro may introduce value declarations",
+                        false,
                     )
                 }
             }

@@ -152,6 +152,10 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         ] {
             self.emit.number(&id, field, value)?;
         }
+        if !function.facts.unproved.is_empty() {
+            self.emit
+                .number(&id, "unprovedNames", function.facts.unproved.len())?;
+        }
         self.emit
             .display(&id, "noImplicitPrelude", &disabled, raf_rdf::vocab::BOOLEAN)?;
         self.emit
@@ -173,6 +177,33 @@ impl<'run> Writer<'_, '_, '_, 'run> {
             self.emit.iri(&id, "owner", &owner)?;
         }
         self.emit.iri("", "function", &id)
+    }
+    /// The names that no region compares, counted for each reason.
+    fn unproved(&mut self, functions: &[Function<'_>]) -> Result<(), BodyFailure<'run>> {
+        let mut reasons = Scratch::<(&str, usize)>::new(self.schema.meter);
+        for function in functions {
+            for name in &function.facts.unproved {
+                let mut known = false;
+                for (reason, count) in reasons.as_mut_slice() {
+                    if self.schema.meter.compare(reason, name.reason)?.is_eq() {
+                        *count = count.checked_add(1).ok_or(Failure::Overflow)?;
+                        known = true;
+                        break;
+                    }
+                }
+                if !known {
+                    reasons.push((name.reason, 1))?;
+                }
+            }
+        }
+        for (reason, count) in reasons.iter() {
+            let id = self.schema.key("unproved", [*reason])?;
+            self.emit.class(&id, "UnprovedReason")?;
+            self.emit.text(&id, "reason", reason)?;
+            self.emit.number(&id, "nameCount", *count)?;
+            self.emit.iri("", "unprovedReason", &id)?;
+        }
+        Ok(())
     }
     fn candidate(&mut self, seed: &Seed<'run>) -> Result<(), BodyFailure<'run>> {
         self.emit.class(&seed.id, "Candidate")?;
@@ -398,6 +429,7 @@ pub(super) fn graph<'m, R>(
                     meter.work(1)?;
                     writer.function(function)?;
                 }
+                writer.unproved(&matches.analysis.functions)?;
                 let mut seeds = Scratch::new(meter);
                 for value in &matches.candidates {
                     meter.work(1)?;

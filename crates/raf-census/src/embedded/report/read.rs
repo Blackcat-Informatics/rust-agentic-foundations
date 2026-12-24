@@ -71,6 +71,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "seedDigest",
             ],
             "Witness" => &["left", "right", "digest", "candidate"],
+            "UnprovedReason" => &["reason", "nameCount"],
             _ => return Err(self.error(E::Class, &class)),
         };
         let extra: &'static [Rule] = match class {
@@ -78,8 +79,9 @@ impl<'a, 'm> Reader<'a, 'm> {
                 ("function", 0, MANY),
                 ("candidate", 0, MANY),
                 ("witness", 0, MANY),
+                ("unprovedReason", 0, MANY),
             ],
-            "Function" => &[("owner", 1, MANY)],
+            "Function" => &[("owner", 1, MANY), ("unprovedNames", 0, 1)],
             "Candidate" => &[
                 ("alignmentLeft", 0, 1),
                 ("alignmentRight", 0, 1),
@@ -226,6 +228,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         self.schema.boolean(node, "noImplicitPrelude")?;
         self.schema.boolean(node, "noStd")?;
+        self.unproved_names(node)?;
         for &value in self.schema.values(node, "owner")?.iter() {
             let owner = self.typed(
                 self.schema
@@ -238,6 +241,28 @@ impl<'a, 'm> Reader<'a, 'm> {
             }
         }
         Ok(())
+    }
+    /// The unproved names of a function. The property is absent when all are proved.
+    fn unproved_names(&self, node: Node<'a>) -> Result<usize, Failure<'m>> {
+        if !self.schema.exists(node, "unprovedNames")? {
+            return Ok(0);
+        }
+        match self.schema.count(node, "unprovedNames")? {
+            0 => Err(self.error(E::Value, &"an unproved name count of zero is omitted")),
+            count => Ok(count),
+        }
+    }
+    fn unproved_reason(&self, id: &str, node: Node<'a>) -> Result<usize, Failure<'m>> {
+        let reason = self.schema.text(node, "reason")?;
+        let expected = self.schema.key("unproved", [reason])?;
+        if !self.eq(id, &expected)? {
+            return Err(self.error(E::Name, &id));
+        }
+        match self.schema.count(node, "nameCount")? {
+            0 => Err(self.error(E::Value, &"an unproved reason has at least one name")),
+            _ if reason.is_empty() => Err(self.error(E::Value, &"empty unproved reason")),
+            count => Ok(count),
+        }
     }
     fn owner(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
         let function_id = self.schema.reference(node, "function")?;
@@ -495,6 +520,7 @@ impl<'a, 'm> Reader<'a, 'm> {
             ("function", "Function"),
             ("candidate", "Candidate"),
             ("witness", "Witness"),
+            ("unprovedReason", "UnprovedReason"),
         ] {
             for &value in self.schema.values(root, field)?.iter() {
                 let id = self
@@ -524,6 +550,8 @@ impl<'a, 'm> Reader<'a, 'm> {
     }
     fn validate(&self) -> Result<(), Failure<'m>> {
         let nodes = self.schema.nodes(self.graph)?;
+        let mut names = 0_usize;
+        let mut explained = 0_usize;
         for &(id, node) in nodes.iter() {
             self.shape(node)?;
             let class = self.schema.class(node)?;
@@ -531,7 +559,17 @@ impl<'a, 'm> Reader<'a, 'm> {
             match class {
                 "EmbeddedReport" if id.is_empty() => self.root(node)?,
                 "Source" => self.source(id, node)?,
-                "Function" => self.function(id, node)?,
+                "Function" => {
+                    self.function(id, node)?;
+                    names = names
+                        .checked_add(self.unproved_names(node)?)
+                        .ok_or(Failure::Overflow)?;
+                }
+                "UnprovedReason" => {
+                    explained = explained
+                        .checked_add(self.unproved_reason(id, node)?)
+                        .ok_or(Failure::Overflow)?;
+                }
                 "Owner" => self.owner(id, node)?,
                 "Region" => self.region(id, node)?,
                 "Candidate" => self.candidate(id, node)?,
@@ -544,6 +582,12 @@ impl<'a, 'm> Reader<'a, 'm> {
                     );
                 }
             }
+        }
+        if names != explained {
+            return Err(self.error(
+                E::Inconsistent,
+                &"the unproved names of the functions and of the reasons differ",
+            ));
         }
         let reachable = self.reach()?;
         for &(id, node) in nodes.iter() {
