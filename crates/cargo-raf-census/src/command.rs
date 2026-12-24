@@ -1110,7 +1110,7 @@ mod tests {
         );
     }
 
-    /// A scratch directory under the target directory. CARGO_TARGET_TMPDIR is set only
+    /// A scratch directory under the target directory. `CARGO_TARGET_TMPDIR` is set only
     /// for integration tests; a library unit test's binary lives under the target
     /// directory, which holds its scratch tree.
     #[expect(
@@ -1125,7 +1125,8 @@ mod tests {
     #[test]
     #[expect(
         clippy::unwrap_used,
-        reason = "a failed fixture operation is a test failure at the point of use"
+        clippy::panic,
+        reason = "a failed fixture operation or an unexpected refusal is a test failure at the point of use"
     )]
     fn replace_ledger_refuses_a_ledger_it_cannot_read_again_and_removes_its_staged_file() {
         // INVARIANT: a ledger that the second read refuses, because it is not UTF-8 or is
@@ -1162,7 +1163,8 @@ mod tests {
     #[test]
     #[expect(
         clippy::unwrap_used,
-        reason = "a failed fixture operation is a test failure at the point of use"
+        clippy::panic,
+        reason = "a failed fixture operation or an unexpected refusal is a test failure at the point of use"
     )]
     fn a_refusal_whose_staged_file_stays_behind_reports_both() {
         // INVARIANT: a failed removal never hides why the replacement was refused, and the

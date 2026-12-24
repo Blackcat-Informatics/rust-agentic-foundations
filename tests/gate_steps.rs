@@ -319,16 +319,24 @@ fn only_a_change_confined_to_workflow_files_leaves_out_the_long_steps() {
 fn the_rule_allows_one_directory() {
     // INVARIANT: one pattern lets a path leave the steps out: the workflow directory,
     // plain and as Git quotes it. A sample of paths cannot show that no other directory
-    // is allowed, so a wider rule has to change this line too.
+    // is allowed, so a wider rule has to change this list too.
     let script = include_str!("../.githooks/gate-steps");
-    let allowing: Vec<_> = script
+    let rule: Vec<_> = script
         .lines()
         .map(str::trim)
-        .filter(|line| line.contains("workflows_only=true"))
+        .skip_while(|line| *line != "case $path in")
+        .take_while(|line| *line != "esac")
         .collect();
     assert_eq!(
-        allowing,
-        [r#".github/workflows/* | \".github/workflows/*) workflows_only=true ;;"#]
+        rule,
+        [
+            "case $path in",
+            r#".github/workflows/* | \".github/workflows/*) workflows_only=true ;;"#,
+            "*)",
+            "workflows_only=false",
+            "break",
+            ";;",
+        ]
     );
 }
 

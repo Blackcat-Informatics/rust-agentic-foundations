@@ -597,8 +597,8 @@ the enclosing Cargo workspace. The command is stated in
 it before it is read, so it is not the way to replace it.
 `--in-place` writes the sealed text to a sibling file with the ledger's permissions,
 syncs it, renames it over the ledger and syncs the directory. A failure before the
-rename leaves the original intact. An error from writing or syncing the sibling file
-names that file, which stays behind. A failure of the directory
+rename leaves the original intact. An error from writing, syncing or renaming the
+sibling file names that file, which stays behind. A failure of the directory
 sync after the rename is reported as a replaced ledger whose durability is unconfirmed.
 Before the rename the command reads the ledger again, under the size limit of the first
 read, and compares it with the text it read. A ledger that changed in between, is over the
