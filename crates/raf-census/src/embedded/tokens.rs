@@ -4,8 +4,8 @@
 //! Join original native lexical spans with source-owned binding annotations.
 //!
 //! Native input streams belong to the parsing stage. The flat lexical inventory
-//! uses the original analysis account; native parser and lexer storage still
-//! require a separate admitted envelope before exposing a global memory claim.
+//! uses the original analysis account, and the analysis admits native parser and
+//! lexer storage to that account before parsing.
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 

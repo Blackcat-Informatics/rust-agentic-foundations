@@ -337,6 +337,10 @@ fn constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours() 
             "fn helper(input:i32) { let f = || input; }",
         ),
         (
+            "fn helper(input:i32) { yield input; }",
+            "fn helper(input:i32) { return input; }",
+        ),
+        (
             "fn helper(input:i32) { const { read()? }; }",
             "fn helper(input:i32) { const { let result = try { read()? }; 0 }; }",
         ),
@@ -344,6 +348,7 @@ fn constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours() 
             "async fn helper() { const { produce().await }; }",
             "async fn helper() { let future = async { produce().await }; }",
         ),
+        ("const async fn helper() {}", "async fn helper() {}"),
     ] {
         for (source, admitted) in [(invalid, false), (valid, true)] {
             let source = format!("#![no_implicit_prelude]\n#![feature(try_blocks)]\n{source}");

@@ -70,7 +70,8 @@ impl<'source> Run<'source> {
     }
     /// Cumulative metered work and peak admitted run bytes.
     /// Includes admitted report, debt and imported-evidence operations. Source
-    /// native lexing, parser input, span storage and syntax trees are charged to it.
+    /// native lexing, parser input, parser work, span storage and syntax trees are
+    /// charged to it.
     #[must_use]
     pub fn usage(&self) -> (usize, usize) {
         self.matches.analysis.meter().usage()
