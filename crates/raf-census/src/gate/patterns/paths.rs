@@ -4,6 +4,7 @@
 //! Syntax bans with indexed workspace identity kept separate from spelling.
 
 mod cache;
+mod declared;
 mod enum_sites;
 mod enum_usage;
 mod receivers;

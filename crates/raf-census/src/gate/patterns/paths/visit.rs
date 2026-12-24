@@ -754,12 +754,31 @@ impl<'p> Paths<'_, 'p, '_, '_> {
                 continue;
             }
             match input {
-                syn::FnArg::Receiver(_) => self.scopes.receiver(),
+                syn::FnArg::Receiver(receiver) => self.method_receiver(receiver),
                 syn::FnArg::Typed(typed) => self.with_visibility_guard(attributes, |this| {
                     this.bind_with_receiver(&typed.pat, Some(&typed.ty), None);
                 }),
             }
         }
+    }
+
+    fn method_receiver(&mut self, node: &syn::Receiver) {
+        self.scopes.receiver();
+        let Some(matcher) = self.receiver_matcher else {
+            return;
+        };
+        if self.error.is_some() {
+            return;
+        }
+        let label = matcher.pattern.id.as_str();
+        self.error = receivers::method(node, label, self.limits)
+            .and_then(|receiver| {
+                receiver.map_or(Ok(()), |receiver| {
+                    let name = syn::Ident::new("self", node.self_token.span);
+                    self.remember_receiver(&name, receiver, label, None)
+                })
+            })
+            .err();
     }
 
     fn bind(&mut self, pattern: &syn::Pat) {
@@ -870,7 +889,7 @@ impl<'p> Paths<'_, 'p, '_, '_> {
                             name,
                             receiver,
                             label,
-                            (self.workspace, self.code, scopes),
+                            ((self.workspace, self.impl_blocks), self.code, scopes),
                             (self.file, &mut self.owners),
                             self.limits,
                         )
@@ -904,7 +923,7 @@ impl<'p> Paths<'_, 'p, '_, '_> {
                 name,
                 receiver,
                 label,
-                (self.workspace, self.code, &self.scopes),
+                ((self.workspace, self.impl_blocks), self.code, &self.scopes),
                 (self.file, &mut self.owners),
                 self.limits,
             )?
@@ -927,7 +946,7 @@ impl<'p> Paths<'_, 'p, '_, '_> {
             .len()
             .saturating_mul(method.len().saturating_add(1));
         super::charge(label, self.limits, work.try_into().unwrap_or(u64::MAX))?;
-        let Some(name) = receivers::local(&node.receiver, label, self.limits)? else {
+        let Some((name, fields)) = receivers::place(&node.receiver, label, self.limits)? else {
             return Ok(());
         };
         let method = node.method.unraw().to_string();
@@ -943,6 +962,13 @@ impl<'p> Paths<'_, 'p, '_, '_> {
             self.scopes.written_receiver(&name, label, self.limits)?
         else {
             return Ok(());
+        };
+        let projected;
+        let binding = if fields.is_empty() {
+            binding
+        } else {
+            projected = binding.project(&fields, label, self.limits)?;
+            &projected
         };
         let site = Site::at(
             self.file,
@@ -1315,6 +1341,9 @@ impl<'ast> Visit<'ast> for Paths<'_, '_, '_, '_> {
             });
         }
         let previous = self.impl_blocks;
+        if self.receiver_matcher.is_some() {
+            self.impl_blocks = &[];
+        }
         let receiver_floor = self.scopes.begin_receiver_boundary();
         // Nested items cannot capture the enclosing implementation's Self.
         let previous_self = self
@@ -1474,7 +1503,7 @@ impl<'ast> Visit<'ast> for Paths<'_, '_, '_, '_> {
                         }
                     }
                 }
-            } else if this.path_uses.is_some() {
+            } else if this.path_uses.is_some() || this.receiver_matcher.is_some() {
                 this.impl_blocks = impls_at(this.workspace.impls_in(&this.file.path), start);
             }
             if this.path_uses.is_some()
@@ -1504,7 +1533,7 @@ impl<'ast> Visit<'ast> for Paths<'_, '_, '_, '_> {
         ) {
             return;
         }
-        self.generic_scope(&node.generics, false, |this| {
+        self.generic_scope(&node.generics, true, |this| {
             syn::visit::visit_item_struct(this, node);
         });
     }
@@ -1516,7 +1545,7 @@ impl<'ast> Visit<'ast> for Paths<'_, '_, '_, '_> {
         ) {
             return;
         }
-        self.generic_scope(&node.generics, false, |this| {
+        self.generic_scope(&node.generics, true, |this| {
             syn::visit::visit_item_enum(this, node);
         });
     }
@@ -1578,7 +1607,7 @@ impl<'ast> Visit<'ast> for Paths<'_, '_, '_, '_> {
         ) {
             return;
         }
-        self.generic_scope(&node.generics, false, |this| {
+        self.generic_scope(&node.generics, true, |this| {
             syn::visit::visit_item_union(this, node);
         });
     }

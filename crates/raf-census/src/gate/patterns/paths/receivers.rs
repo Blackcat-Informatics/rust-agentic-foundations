@@ -8,11 +8,13 @@ use std::cell::RefCell;
 use purrdf_jsonschema::ecma::MatchLimits;
 use purrdf_lex::allocation::{Memory, Resident, Shared, StorageError};
 use raf_source::{
-    CodeResolveError, FieldShape, Item, ItemId, Namespace, SourceAuthorityId, SymbolKind, Workspace,
+    CodeResolveError, FieldShape, ImplBlock, Item, ItemId, Namespace, SourceAuthorityId,
+    SymbolKind, Workspace,
 };
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 
+use super::declared::{self, Derivation, Origin};
 use super::{
     Compiled, Lookup, OwnerCache, PathOwner, Role, Scopes, Site, charge, first_party_nominal,
     indexed_definitions,
@@ -30,6 +32,8 @@ struct ReceiverReach {
 #[derive(Clone)]
 enum ReceiverProof {
     Nominal(ItemId),
+    // Declarations state the type; they are read when a selected method is called.
+    Derived(Shared<Derivation>),
     // A propagated refusal remains shared with the source binding until an
     // admitted method token reports it on this exact reach.
     Refused(Shared<RefCell<Option<Box<CodeResolveError>>>>),
@@ -39,23 +43,71 @@ enum ReceiverProof {
 pub(super) enum ReceiverPath<'a> {
     Written(&'a syn::Path),
     Braced(&'a syn::Path),
-    Tuple(&'a syn::Path),
+    /// A call of a tuple constructor or a function.
+    Call(&'a syn::Path),
     Value(&'a syn::Path),
+    /// A field below a local value.
+    Field(&'a syn::Expr),
+    /// The `self` parameter of a method, whose type its impl block states.
+    Method(proc_macro2::Span),
+}
+
+impl ReceiverProof {
+    fn project(
+        &self,
+        fields: &[String],
+        label: &str,
+        limits: &mut MatchLimits,
+    ) -> Result<Self, Error> {
+        if fields.is_empty() {
+            return Ok(self.clone());
+        }
+        let copied = Derivation::width(fields);
+        let derivation = match self {
+            Self::Nominal(id) => {
+                charge(label, limits, copied.try_into().unwrap_or(u64::MAX))?;
+                Derivation::new(Origin::Nominal(*id), fields)
+            }
+            Self::Derived(base) => {
+                let copied = copied.saturating_add(base.retained());
+                charge(label, limits, copied.try_into().unwrap_or(u64::MAX))?;
+                base.project(fields)
+            }
+            Self::Refused(_) => return Ok(self.clone()),
+        };
+        derived(derivation)
+    }
 }
 
 impl<'a> ReceiverPath<'a> {
-    fn path(self) -> &'a syn::Path {
+    fn path(self) -> Option<&'a syn::Path> {
         match self {
-            Self::Written(path) | Self::Braced(path) | Self::Tuple(path) | Self::Value(path) => {
-                path
+            Self::Written(path) | Self::Braced(path) | Self::Call(path) | Self::Value(path) => {
+                Some(path)
+            }
+            Self::Method(_) | Self::Field(_) => None,
+        }
+    }
+
+    fn span(self) -> proc_macro2::Span {
+        match self {
+            Self::Method(span) => span,
+            Self::Field(field) => field.span(),
+            Self::Written(path) | Self::Braced(path) | Self::Call(path) | Self::Value(path) => {
+                path.span()
             }
         }
     }
 
+    /// Whether the enclosing impl block, not a path lookup, names the type.
+    fn implementing(self) -> bool {
+        matches!(self, Self::Method(_)) || self.path().is_some_and(|path| path.is_ident("Self"))
+    }
+
     pub(super) fn namespace(self) -> Namespace {
         match self {
-            Self::Written(_) | Self::Braced(_) => Namespace::Type,
-            Self::Tuple(_) | Self::Value(_) => Namespace::Value,
+            Self::Written(_) | Self::Braced(_) | Self::Method(_) => Namespace::Type,
+            Self::Call(_) | Self::Value(_) | Self::Field(_) => Namespace::Value,
         }
     }
 
@@ -64,10 +116,11 @@ impl<'a> ReceiverPath<'a> {
             return false;
         }
         let shape = match self {
-            Self::Written(_) => return true,
+            Self::Written(_) | Self::Method(_) => return true,
             Self::Braced(_) => FieldShape::Named,
-            Self::Tuple(_) => FieldShape::Tuple,
+            Self::Call(_) => FieldShape::Tuple,
             Self::Value(_) => FieldShape::Unit,
+            Self::Field(_) => return false,
         };
         item.kind == SymbolKind::Struct && item.shape == Some(shape)
     }
@@ -82,17 +135,41 @@ impl ReceiverBinding {
         self.0.is_empty()
     }
 
+    /// The proofs of a field chain below this value.
+    pub(super) fn project(
+        &self,
+        fields: &[String],
+        label: &str,
+        limits: &mut MatchLimits,
+    ) -> Result<Self, Error> {
+        let mut reaches = Vec::new();
+        Memory::new(&mut Resident)
+            .reserve(&mut reaches, self.0.len())
+            .map_err(|source| Error::PatternIndexStorage { source })?;
+        for reach in &self.0 {
+            reaches.push(ReceiverReach {
+                owner: reach.owner,
+                proof: reach.proof.project(fields, label, limits)?,
+            });
+        }
+        Ok(Self(reaches))
+    }
+
     pub(super) fn prove<'w>(
         identifier: &syn::Ident,
         receiver: ReceiverPath<'_>,
         label: &str,
-        context: (&'w Workspace, &raf_source::CodeResolver<'_>, &Scopes),
+        context: (
+            (&'w Workspace, &[ImplBlock]),
+            &raf_source::CodeResolver<'_>,
+            &Scopes,
+        ),
         location: (&raf_source::SourceFile, &mut OwnerCache<'w>),
         limits: &mut MatchLimits,
     ) -> Result<Self, Error> {
-        let (workspace, code, scopes) = context;
+        let ((workspace, blocks), code, scopes) = context;
         let (file, cache) = location;
-        let span = receiver.path().span();
+        let span = receiver.span();
         let owners = cache.get(workspace, file, span.byte_range().start, limits)?;
         scopes.admit_receiver(label, owners.len().saturating_add(1), limits)?;
         let mut reaches = Vec::new();
@@ -101,21 +178,28 @@ impl ReceiverBinding {
             .map_err(|source| Error::PatternIndexStorage { source })?;
         scopes.admit_receiver(label, reaches.capacity().saturating_add(1), limits)?;
         let site = Site::at(file, span, Role::ReceiverType, receiver.namespace(), false);
-        let local = if let ReceiverPath::Value(path) = receiver
-            && let Some(name) = path.get_ident()
-        {
-            let name = name.unraw().to_string();
-            scopes
+        let place = match receiver {
+            ReceiverPath::Value(path) => path
+                .get_ident()
+                .map(|name| (name.unraw().to_string(), Vec::new())),
+            ReceiverPath::Field(field) => place(field, label, limits)?,
+            _ => None,
+        };
+        let local = match place {
+            Some((name, fields)) => scopes
                 .written_receiver(&name, label, limits)?
-                .map(|(frame, binding)| ([name], frame, binding))
-        } else {
-            None
+                .map(|(frame, binding)| ([name], fields, frame, binding)),
+            None => None,
         };
         let work = span
             .byte_range()
             .len()
             .saturating_add(identifier.to_string().len())
-            .saturating_add(local.as_ref().map_or(0, |(_, _, binding)| binding.0.len()));
+            .saturating_add(
+                local
+                    .as_ref()
+                    .map_or(0, |(_, _, _, binding)| binding.0.len()),
+            );
         for owner in owners {
             charge(label, limits, work.try_into().unwrap_or(u64::MAX))?;
             let lookup = Lookup {
@@ -128,15 +212,17 @@ impl ReceiverBinding {
                 enum_impl: None,
             };
             let proof = match scopes.with_receiver_lookup(|| {
-                if let Some((name, frame, binding)) = &local
+                if let Some((name, fields, frame, binding)) = &local
                     && let Some(reach) = binding.0.iter().find(|reach| reach.owner == owner.id)
                     && lookup.receiver_reaches_binding(scopes, name, *frame, limits)?
                 {
-                    return Ok(Some(reach.proof.clone()));
+                    return reach.proof.project(fields, label, limits).map(Some);
+                }
+                if matches!(receiver, ReceiverPath::Field(_)) {
+                    return Ok(None);
                 }
                 // A nearer import can resolve to a unit constructor on this reach.
-                nominal(&lookup, scopes, receiver, workspace, limits)
-                    .map(|id| id.map(ReceiverProof::Nominal))
+                nominal(&lookup, scopes, receiver, (workspace, blocks), limits)
             }) {
                 Ok(Some(proof)) => proof,
                 Ok(None) => continue,
@@ -206,29 +292,43 @@ impl ReceiverBinding {
             if !lookup.receiver_reaches_binding(scopes, name, binding_frame, limits)? {
                 continue;
             }
-            match &reach.proof {
-                ReceiverProof::Nominal(_) => matched.push(reach.owner),
-                ReceiverProof::Refused(source) => {
-                    if crate::gate::evaluate::in_scope(
-                        pattern.pattern,
-                        (&site.file.path, site.byte, site.line),
-                        Some(std::slice::from_ref(&reach.owner)),
-                        (workspace, code),
-                        file_context,
-                        limits,
-                    )? {
-                        let source = source
-                            .borrow_mut()
-                            .take()
-                            .expect("INVARIANT: the first admitted receiver refusal ends the scan");
-                        return Err(Error::CodePath {
-                            pattern: label.to_owned(),
-                            file: site.file.path.to_string(),
-                            line: site.line,
-                            source,
-                        });
+            let refusal = match &reach.proof {
+                ReceiverProof::Nominal(_) => {
+                    matched.push(reach.owner);
+                    continue;
+                }
+                ReceiverProof::Derived(derivation) => {
+                    match derivation.nominal(&lookup, workspace, limits) {
+                        Ok(id) => {
+                            if id.is_some_and(|id| types.contains(&id)) {
+                                matched.push(reach.owner);
+                            }
+                            continue;
+                        }
+                        Err(error @ Error::CodePath { .. }) => Err(error),
+                        Err(error) => return Err(error),
                     }
                 }
+                ReceiverProof::Refused(source) => Ok(source),
+            };
+            if crate::gate::evaluate::in_scope(
+                pattern.pattern,
+                (&site.file.path, site.byte, site.line),
+                Some(std::slice::from_ref(&reach.owner)),
+                (workspace, code),
+                file_context,
+                limits,
+            )? {
+                let source = refusal?
+                    .borrow_mut()
+                    .take()
+                    .expect("INVARIANT: the first admitted receiver refusal ends the scan");
+                return Err(Error::CodePath {
+                    pattern: label.to_owned(),
+                    file: site.file.path.to_string(),
+                    line: site.line,
+                    source,
+                });
             }
         }
         Ok(matched)
@@ -239,10 +339,36 @@ fn nominal(
     lookup: &Lookup<'_, '_>,
     scopes: &Scopes,
     receiver: ReceiverPath<'_>,
-    workspace: &Workspace,
+    (workspace, blocks): (&Workspace, &[ImplBlock]),
     limits: &mut MatchLimits,
-) -> Result<Option<ItemId>, Error> {
-    let sites = indexed_definitions(lookup, scopes, receiver.path(), limits)?;
+) -> Result<Option<ReceiverProof>, Error> {
+    let admitted = |id: Option<ItemId>| {
+        id.filter(|&id| workspace.item(id).is_some_and(|item| receiver.admits(item)))
+            .map(ReceiverProof::Nominal)
+    };
+    if receiver.implementing() {
+        return implementing_type(lookup, blocks, limits).map(admitted);
+    }
+    let Some(path) = receiver.path() else {
+        return Ok(None);
+    };
+    if let ReceiverPath::Call(path) = receiver
+        && path.leading_colon.is_none()
+        && let [implementing, function] = [path.segments.first(), path.segments.last()]
+        && path.segments.len() == 2
+        && implementing.is_some_and(|segment| segment.ident == "Self")
+        && let Some(function) = function
+    {
+        let Some(owner) = implementing_type(lookup, blocks, limits)? else {
+            return Ok(None);
+        };
+        let name = function.ident.unraw().to_string();
+        return match declared::associated(lookup, workspace, owner, &name, limits)? {
+            Some(id) => returned(workspace, id),
+            None => Ok(None),
+        };
+    }
+    let sites = indexed_definitions(lookup, scopes, path, limits)?;
     let [id] = sites.as_slice() else {
         return Ok(None);
     };
@@ -250,18 +376,101 @@ fn nominal(
         return Ok(None);
     };
     if receiver.admits(item) {
-        return Ok(Some(*id));
+        return Ok(Some(ReceiverProof::Nominal(*id)));
+    }
+    if matches!(receiver, ReceiverPath::Call(_)) {
+        return returned(workspace, *id);
     }
     if receiver.namespace() == Namespace::Type
         && item.kind == SymbolKind::TypeAlias
         && item.file.authority() == SourceAuthorityId::FIRST_PARTY
     {
-        let target = lookup.nominal_alias(*id, limits)?;
-        return Ok(
-            target.filter(|&id| workspace.item(id).is_some_and(|item| receiver.admits(item)))
-        );
+        return lookup.nominal_alias(*id, limits).map(admitted);
     }
     Ok(None)
+}
+
+/// The value of a call whose definition writes its return type.
+fn returned(workspace: &Workspace, function: ItemId) -> Result<Option<ReceiverProof>, Error> {
+    if !workspace.item(function).is_some_and(declared::callable) {
+        return Ok(None);
+    }
+    derived(Derivation::new(Origin::Returned(function), &[])).map(Some)
+}
+
+fn derived(derivation: Derivation) -> Result<ReceiverProof, Error> {
+    let Ok(derivation) = Shared::try_new(derivation) else {
+        return Err(Error::PatternIndexStorage {
+            source: StorageError::AllocationFailed,
+        });
+    };
+    Ok(ReceiverProof::Derived(derivation))
+}
+
+/// The one nominal type of the enclosing impl block, taken in the reach of its method.
+///
+/// `blocks` holds the reaches of the innermost impl block alone. A trait, or a block
+/// in a function body, which the index does not hold, supplies none.
+fn implementing_type(
+    lookup: &Lookup<'_, '_>,
+    blocks: &[ImplBlock],
+    limits: &mut MatchLimits,
+) -> Result<Option<ItemId>, Error> {
+    let PathOwner::Item(owner) = lookup.owner else {
+        return Ok(None);
+    };
+    for block in blocks {
+        charge(
+            lookup.label,
+            limits,
+            u64::try_from(block.members.len())
+                .unwrap_or(u64::MAX)
+                .saturating_add(1),
+        )?;
+        if block.members.contains(&owner) {
+            return Ok(match block.self_items.as_slice() {
+                [id] => Some(*id),
+                _ => None,
+            });
+        }
+    }
+    Ok(None)
+}
+
+/// The path of a written type below any references: a method call reaches the methods
+/// of `T` through `&T` and `&mut T`.
+pub(super) fn referenced<'a>(
+    mut ty: &'a syn::Type,
+    label: &str,
+    limits: &mut MatchLimits,
+) -> Result<Option<&'a syn::Path>, Error> {
+    loop {
+        ty = match ty {
+            syn::Type::Reference(reference) => &reference.elem,
+            syn::Type::Paren(wrapper) => &wrapper.elem,
+            syn::Type::Group(wrapper) => &wrapper.elem,
+            syn::Type::Path(path) if path.qself.is_none() => return Ok(Some(&path.path)),
+            _ => return Ok(None),
+        };
+        charge(label, limits, 1)?;
+    }
+}
+
+/// The proof of a `self` parameter whose type is `Self` or a reference to it.
+pub(super) fn method<'a>(
+    receiver: &syn::Receiver,
+    label: &str,
+    limits: &mut MatchLimits,
+) -> Result<Option<ReceiverPath<'a>>, Error> {
+    let stated = match &receiver.kind {
+        syn::ReceiverKind::Value | syn::ReceiverKind::Reference(..) => true,
+        syn::ReceiverKind::Typed(_, ty) => {
+            referenced(ty, label, limits)?.is_some_and(|path| path.is_ident("Self"))
+        }
+        _ => false,
+    };
+    Ok((stated && crate::syntax::inert_attributes(&receiver.attrs))
+        .then_some(ReceiverPath::Method(receiver.self_token.span)))
 }
 
 pub(super) fn binding<'a>(
@@ -281,24 +490,21 @@ pub(super) fn binding<'a>(
     if identifier.by_ref.is_some() || identifier.subpat.is_some() {
         return Ok(None);
     }
-    let receiver = match ty {
-        Some(syn::Type::Path(ty)) if ty.qself.is_none() => ReceiverPath::Written(&ty.path),
-        None => {
-            let Some(initializer) = initializer else {
-                return Ok(None);
-            };
-            let Some(receiver) = inferred(initializer, label, limits)? else {
-                return Ok(None);
-            };
-            receiver
-        }
-        _ => return Ok(None),
+    let receiver = match (ty, initializer) {
+        (Some(ty), _) => referenced(ty, label, limits)?.map(ReceiverPath::Written),
+        (None, Some(initializer)) => inferred(initializer, label, limits)?,
+        (None, None) => None,
+    };
+    let Some(receiver) = receiver else {
+        return Ok(None);
     };
     Ok(receiver
         .path()
-        .segments
-        .iter()
-        .all(|segment| segment.arguments.is_empty())
+        .is_none_or(|path| {
+            path.segments
+                .iter()
+                .all(|segment| segment.arguments.is_empty())
+        })
         .then_some((&identifier.ident, receiver)))
 }
 
@@ -309,7 +515,7 @@ fn inferred<'a>(
 ) -> Result<Option<ReceiverPath<'a>>, Error> {
     use crate::syntax::inert_attributes;
 
-    let Some(initializer) = unparenthesized(initializer, label, limits)? else {
+    let Some(initializer) = unreferenced(initializer, label, limits)? else {
         return Ok(None);
     };
     let (path, proof) = match initializer {
@@ -320,29 +526,77 @@ fn inferred<'a>(
             let Some(syn::Expr::Path(callee)) = unparenthesized(&call.func, label, limits)? else {
                 return Ok(None);
             };
-            (callee, ReceiverPath::Tuple(&callee.path))
+            (callee, ReceiverPath::Call(&callee.path))
         }
+        syn::Expr::Field(_) => return Ok(Some(ReceiverPath::Field(initializer))),
         syn::Expr::Path(path) => (path, ReceiverPath::Value(&path.path)),
         _ => return Ok(None),
     };
     Ok((path.qself.is_none() && inert_attributes(&path.attrs)).then_some(proof))
 }
 
-pub(super) fn local(
+/// The local name and the field chain that a receiver expression reads.
+pub(super) fn place(
     receiver: &syn::Expr,
     label: &str,
     limits: &mut MatchLimits,
-) -> Result<Option<String>, Error> {
-    let Some(syn::Expr::Path(path)) = unparenthesized(receiver, label, limits)? else {
-        return Ok(None);
-    };
-    if path.qself.is_some()
-        || (matches!(receiver, syn::Expr::Paren(_))
-            && !crate::syntax::inert_attributes(&path.attrs))
-    {
-        return Ok(None);
+) -> Result<Option<(String, Vec<String>)>, Error> {
+    let mut fields = Vec::new();
+    let mut expression = receiver;
+    loop {
+        let Some(inner) = unreferenced(expression, label, limits)? else {
+            return Ok(None);
+        };
+        match inner {
+            syn::Expr::Field(field) if crate::syntax::inert_attributes(&field.attrs) => {
+                let name = match &field.member {
+                    syn::Member::Named(name) => name.unraw().to_string(),
+                    syn::Member::Unnamed(index) => index.index.to_string(),
+                };
+                charge(
+                    label,
+                    limits,
+                    name.len().saturating_add(1).try_into().unwrap_or(u64::MAX),
+                )?;
+                fields.push(name);
+                expression = &field.base;
+            }
+            syn::Expr::Path(path)
+                if path.qself.is_none()
+                    && (std::ptr::eq(inner, receiver)
+                        || crate::syntax::inert_attributes(&path.attrs)) =>
+            {
+                fields.reverse();
+                return Ok(path
+                    .path
+                    .get_ident()
+                    .map(|name| (name.unraw().to_string(), fields)));
+            }
+            _ => return Ok(None),
+        }
     }
-    Ok(path.path.get_ident().map(|ident| ident.unraw().to_string()))
+}
+
+/// An expression below parentheses and borrows. Field access and method calls reach
+/// the same declarations through a reference.
+fn unreferenced<'a>(
+    mut expression: &'a syn::Expr,
+    label: &str,
+    limits: &mut MatchLimits,
+) -> Result<Option<&'a syn::Expr>, Error> {
+    loop {
+        let Some(inner) = unparenthesized(expression, label, limits)? else {
+            return Ok(None);
+        };
+        let syn::Expr::Reference(reference) = inner else {
+            return Ok(Some(inner));
+        };
+        charge(label, limits, 1)?;
+        if !crate::syntax::inert_attributes(&reference.attrs) {
+            return Ok(None);
+        }
+        expression = &reference.expr;
+    }
 }
 
 fn unparenthesized<'a>(
