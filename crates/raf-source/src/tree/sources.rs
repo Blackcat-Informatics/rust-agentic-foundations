@@ -134,6 +134,11 @@ impl Tree for SourceTrees<'_> {
         let (tree, local) = self.selected(path)?;
         tree.entry(&local)
     }
+
+    fn resolve_link(&self, path: &RelPath) -> Result<EntryKind, TreeError> {
+        let (tree, local) = self.selected(path)?;
+        tree.resolve_link(&local)
+    }
 }
 
 #[cfg(test)]

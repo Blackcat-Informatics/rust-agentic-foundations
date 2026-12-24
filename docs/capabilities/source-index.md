@@ -469,6 +469,7 @@ bindings:
     - raf_source::test_crate::git_tree::malformed_tree_and_submodule_refuse_with_an_ordinary_tree_neighbor
     - raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs
     - raf_source::test_crate::git_tree::native_git_reads_do_not_require_an_installed_git
+    - raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses
     - raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion
     - raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix
     - raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count
@@ -2221,12 +2222,15 @@ dot-directories. A manifest that is a virtual `[workspace]` contributes nothing 
 its children.
 
 ### Discovery symlinks
-<!-- raf:tested-by raf_source::test_crate::workspace_containment::discovery_classifies_a_symlink_by_what_it_resolves_to,raf_source::test_crate::workspace_containment::a_directory_symlink_loop_ends_with_an_error_and_a_plain_directory_symlink_is_refused -->
+<!-- raf:tested-by raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses,raf_source::test_crate::workspace_containment::discovery_classifies_a_symlink_by_what_it_resolves_to,raf_source::test_crate::workspace_containment::a_directory_symlink_loop_ends_with_an_error_and_a_plain_directory_symlink_is_refused -->
 
 A symlink is classified by what it resolves to: a regular file inside the root
 is left alone, a directory is a `DirSymlink` error, a special file such as a FIFO is
 `NotRegular`, a target outside the root is `OutsideRoot`, a dangling link is
-`NotFound` and a loop is `SymlinkLoop`. None of these reads more than one byte.
+`NotFound` and a loop is `SymlinkLoop`. A disk tree reads at most one byte for this. A
+committed Git tree resolves the target inside its own listing: it reads the bodies of at
+most 40 links of at most 4,096 bytes each and refuses an absolute target as
+`OutsideRoot`. `Tree::resolve_link` gives this classification.
 
 ### Package identity and ordering
 <!-- raf:tested-by raf_source::test_crate::discovery_targets::two_packages_with_one_name_are_an_error_naming_both_manifests,raf_source::test_crate::discovery_targets::only_the_named_roots_are_searched,raf_source::test_crate::discovery_targets::targets_are_sorted_and_two_loads_are_equal -->
@@ -3248,14 +3252,14 @@ source tree to a loaded `PackageId`.
 lock row. `PinnedGitTree::open` admits an explicit full commit for
 comparison. Complete bounded listings validate paths, parent directories,
 object identities and modes. Missing objects, malformed data and
-submodules refuse locally. Symbolic links can be listed and cannot be
-traversed. Blob reads verify the listed byte count and object identity
+submodules refuse locally. Symbolic links can be listed and classified, and cannot be
+traversed or read. Blob reads verify the listed byte count and object identity
 before returning bytes. Text reads preserve UTF-8 spelling and line
 endings. A pinned comparison may reuse a caller-held file identity
 without opening its blob, while a locked Git tree verifies the blob again.
 Distinct paths retain distinct identities. Caller labels cannot
 construct sealed admission.
-<!-- raf:tested-by raf_source::test_crate::git_tree::checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_identity,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
+<!-- raf:tested-by raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses,raf_source::test_crate::git_tree::checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_identity,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
 
 The adapter reads committed objects without launching Git, fetching, running hooks or filters, or modifying repository state. Worktree edits and replacement refs cannot affect its source view. Native object decoding has an explicit per-allocation bound, distinct from the portable total allocation and semantic-work meters applied to retained listings and blob buffers. This does not claim that native decoder CPU or all internal allocations are covered by portable meters. Git object-store access remains distinct from DiskTree filesystem-handle containment.
 <!-- raf:tested-by raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs -->
@@ -5893,6 +5897,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::fs_confinement::only_the_disk_backend_names_the_file_system_module` | test | [Verification](#verification) |
 | `raf_source::test_crate::fs_confinement::the_scanner_finds_every_spelling_of_the_file_system_module` | test | [Verification](#verification) |
 | `raf_source::test_crate::fs_confinement::the_scanner_leaves_neighbouring_paths_alone` | test | [Verification](#verification) |
+| `raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses` | test | [Contract](#contract) |
 | `raf_source::test_crate::git_tree::checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_identity` | test | [Contract](#contract) |
 | `raf_source::test_crate::git_tree::commit_messages_refuse_invalid_utf8_and_other_encodings_without_replacement` | test | [Verification](#verification) |
 | `raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs` | test | [Contract](#contract) |

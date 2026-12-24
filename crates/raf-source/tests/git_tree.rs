@@ -137,6 +137,91 @@ fn checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_ide
     );
 }
 
+/// INVARIANT: a committed link outside every package is classified inside the commit as a
+/// checkout classifies it, and a link still gives no access to a package or a file.
+#[test]
+#[expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses() {
+    let load = |target: &str, library: &str| {
+        let mut objects = Objects::default();
+        let [workspace, manifest, text, link, through, back] = [
+            "[workspace]\nmembers = ['demo']\n",
+            "[package]\nname='demo'\nversion='1.0.0'\n",
+            "pub fn provided() {}\n",
+            target,
+            "../deploy/shared",
+            "loop",
+        ]
+        .map(|text| objects.insert(GitObjectKind::Blob, text.as_bytes().to_vec()));
+        let source = objects.insert(GitObjectKind::Blob, library.as_bytes().to_vec());
+        let mut tree = |entries: &[Vec<u8>]| objects.insert(GitObjectKind::Tree, entries.concat());
+        // A library that names a path is that link, and any other one is source.
+        let mode = if library.starts_with("..") {
+            "120000"
+        } else {
+            "100644"
+        };
+        let src = tree(&[entry(mode, "lib.rs", source)]);
+        let demo = tree(&[
+            entry("100644", "Cargo.toml", manifest),
+            entry("40000", "src", src),
+        ]);
+        let node = tree(&[entry("120000", "link", link)]);
+        let shared = tree(&[entry("100644", "profile", text)]);
+        let deploy = tree(&[
+            entry("40000", "node", node),
+            entry("40000", "shared", shared),
+        ]);
+        // Discovery skips a dot-directory, so these links are met through `link` alone.
+        let links = tree(&[
+            entry("120000", "loop", back),
+            entry("120000", "through", through),
+        ]);
+        let root = tree(&[
+            entry("40000", ".links", links),
+            entry("100644", "Cargo.toml", workspace),
+            entry("40000", "demo", demo),
+            entry("40000", "deploy", deploy),
+        ]);
+        let commit = objects.commit(root).to_string();
+        let tree = PinnedGitTree::open(objects.path(), &commit, &LoadOptions::default())
+            .expect("pinned commit");
+        let link = RelPath::new("deploy/node/link").expect("link");
+        assert!(tree.read(&link, 100).is_err(), "{target}");
+        Workspace::load(&tree, &["."]).map(|workspace| workspace.packages().len())
+    };
+    let source = "pub fn provided() {}\n";
+    for target in ["../shared/profile", "../../.links/through/./profile"] {
+        assert_eq!(load(target, source).expect(target), 1);
+        assert!(
+            load(target, "../../deploy/shared/profile").is_err(),
+            "{target}"
+        );
+    }
+    let directory = load("../shared", source).expect_err("directory link");
+    assert!(matches!(directory.kind, LoadErrorKind::DirSymlink));
+    for (target, refused) in [
+        ("../../../outside", "OutsideRoot"),
+        ("/etc/passwd", "OutsideRoot"),
+        ("../shared/absent", "NotFound"),
+        ("../shared/profile/more", "NotRegular"),
+        ("../../.links/loop", "SymlinkLoop"),
+    ] {
+        let error = load(target, source).expect_err(target);
+        let LoadErrorKind::Tree(cause) = &error.kind else {
+            panic!("{target}: {error}")
+        };
+        assert!(
+            format!("{cause:?}").starts_with(refused),
+            "{target}: {cause:?}"
+        );
+    }
+}
+
 /// Both committed tree authorities return the authenticated bytes under the
 /// same path and length rules, even when the working copy diverges.
 #[test]

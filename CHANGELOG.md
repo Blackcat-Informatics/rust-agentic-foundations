@@ -68,6 +68,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
+- A pinned or locked Git commit with a symbolic link outside its packages loads. The link is
+  classified inside the commit as a checkout classifies it; reading through a link still refuses.
 - A refusal while an embedded report or debt record is written or read names the exhausted
   limit and how to raise it, once.
 - The guard scan of a source file ends a quoted literal after its suffix and lexes the name
