@@ -165,18 +165,21 @@ impl<'a> OutputFailure<'a> {
             raf_rdf::ImportFailure::Build(error) => ground_kind(error.cause()),
             raf_rdf::ImportFailure::Profile { cause, .. } => ground_kind(cause),
         };
-        let refusal = match error {
+        // The parser shows a refusal of its own control in full.
+        let shown = match error {
             raf_rdf::ImportFailure::Parse { cause, .. } => match cause.cause() {
                 purrdf_lex::control::ControlledError::Control(refusal) => Some(*refusal),
-                purrdf_lex::control::ControlledError::Native(_) => error.captured(),
+                purrdf_lex::control::ControlledError::Native(_) => None,
             },
-            _ => error.captured(),
+            _ => None,
         };
         Self {
             diagnostic: error,
             kind,
-            refusal: refusal.and_then(|cause| resource_kind(cause.into())),
-            states_refusal: false,
+            refusal: shown
+                .or_else(|| error.captured())
+                .and_then(|cause| resource_kind(cause.into())),
+            states_refusal: shown.is_some(),
             debt: None,
         }
     }

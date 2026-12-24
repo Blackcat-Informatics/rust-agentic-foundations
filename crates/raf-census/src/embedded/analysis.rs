@@ -5,7 +5,7 @@
 
 use super::collect::{Facts, Failure};
 use super::error::InspectionError;
-use super::native_literals::{Literals, overflow};
+use super::native_literals::{Bounds, Literals, overflow};
 use super::parser_work::weighted;
 use super::resource::{Grant, Meter, Refusal, TerminalAccount, TerminalSlot};
 use super::tokens::Tokens;
@@ -374,13 +374,13 @@ impl<'source> Analysis<'source> {
         + Send,
     ) -> Result<(Self, R), SourceFailure<'source>> {
         let mut prepared = self.prepare_source(file)?;
-        let max_nodes = prepared.source.native_token_bound();
+        let most = Bounds::of(&prepared.source);
         let result = prepared
             .source
             .with_lexed(|lexed| {
                 let (nodes, prepaid) = match prepared.analysis.admit_literals(
                     lexed.tokens(),
-                    max_nodes,
+                    most,
                     (file.text.len(), bound),
                     &mut prepared.reserved,
                 ) {
@@ -406,12 +406,12 @@ impl<'source> Analysis<'source> {
     fn admit_literals(
         &self,
         tokens: &proc_macro2::TokenStream,
-        max_nodes: usize,
+        most: Bounds,
         (text_bytes, bound): (usize, SyntaxBound),
         reserved: &mut usize,
     ) -> Result<(usize, usize), Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
-        let measured = Literals::measure(tokens, max_nodes)?;
+        let measured = Literals::measure(tokens, most)?;
         let (registrations, text) = measured.registrations()?;
         Self::native_positions(text_bytes, registrations, text)?;
         let (registry, registry_work) = Self::registry_records(registrations, text)?;
@@ -1276,7 +1276,7 @@ mod tests {
         let nodes = raf_source::prepare_source(&file.path, &file.text)
             .expect("guard-admitted fixture")
             .with_lexed(|lexed| {
-                Literals::measure(lexed.tokens(), usize::MAX)
+                Literals::measure(lexed.tokens(), Bounds::NONE)
                     .expect("measured fixture")
                     .nodes()
             })
@@ -1369,7 +1369,8 @@ mod tests {
         ];
         for (text, parser) in cases {
             let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");
-            let measured = Literals::measure(&tokens, usize::MAX).expect("the fixture is measured");
+            let measured =
+                Literals::measure(&tokens, Bounds::NONE).expect("the fixture is measured");
             assert_eq!(
                 measured.parser_work().expect("the parser charge fits"),
                 parser,
@@ -1401,7 +1402,8 @@ mod tests {
         ];
         for (text, conversion, registrations) in literals {
             let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");
-            let measured = Literals::measure(&tokens, usize::MAX).expect("the fixture is measured");
+            let measured =
+                Literals::measure(&tokens, Bounds::NONE).expect("the fixture is measured");
             assert_eq!(
                 (
                     measured.conversion_work(),
@@ -1411,6 +1413,65 @@ mod tests {
                 "charge for {text:?}"
             );
             assert_exact_admission(text, &tokens, &measured);
+        }
+    }
+
+    /// INVARIANT: the charges before the parser run, for the source counts, the preparation
+    /// and the measuring walk, admit a file at their exact total and refuse one unit below.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below() {
+        // Totals are worked by hand. Each text has 1,890 fixed units and 8 for each line, 16
+        // for each byte, 18 for each byte that escaping expands, 288 for each native node,
+        // 64 for each native group, and 128 for the measuring walk. A node is charged four
+        // times its 40 bytes and 128 more.
+        assert_eq!(size_of::<proc_macro2::TokenTree>(), 40);
+        let cases = [
+            ("", 2_026),                // one line
+            ("fn a(){}", 3_434),        // four nodes, two of them groups
+            ("//\"\n", 2_134),          // no node, two escaped bytes
+            ("/// a\nfn a(){}", 5_060), // the lowered attribute adds five nodes and a group
+        ];
+        for (text, expected) in cases {
+            let workspace = text_workspace(text);
+            let file = library(&workspace);
+            // The diagnostic slot and the guard scan have their own tests.
+            let other = Analysis::new(AMPLE_WORK, AMPLE_BYTES);
+            other.meter().terminal_slot().expect("the slot is admitted");
+            let _source = other
+                .prescan_source(&file.path, &file.text)
+                .expect("the guard scan is admitted")
+                .expect("the text passes the guards");
+            let total = expected + other.meter().usage().0;
+            let used = Analysis::new(AMPLE_WORK, AMPLE_BYTES)
+                .prepare_source(file)
+                .expect("an ample grant prepares the file")
+                .analysis
+                .meter()
+                .usage()
+                .0;
+            assert_eq!(used, total, "charge for {text:?}");
+            assert!(
+                Analysis::new(total, AMPLE_BYTES)
+                    .prepare_source(file)
+                    .is_ok()
+            );
+            assert!(matches!(
+                Analysis::new(total - 1, AMPLE_BYTES).prepare_source(file),
+                Err(SourceFailure::Located {
+                    cause: Failure {
+                        cause: Refusal::Work { .. },
+                        ..
+                    },
+                    ..
+                })
+            ));
         }
     }
 
@@ -1435,7 +1496,7 @@ mod tests {
             let mut reserved = 0;
             let admitted = analysis.admit_literals(
                 tokens,
-                usize::MAX,
+                Bounds::NONE,
                 (0, SyntaxBound::MEASURED),
                 &mut reserved,
             );

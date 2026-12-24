@@ -3,8 +3,9 @@
 
 //! Join actual Source module declarations and body files into prelude policy.
 //!
-//! Every source file is parsed once. A file is collected after the files that declare
-//! its modules, and each declaration leaves its policy for the file that it names.
+//! Every source file is parsed once. A file is collected after the files that declare one
+//! of its module paths, and each declaration leaves its policy for the file that it names.
+//! The other module paths of the file must agree when all files are collected.
 
 use std::cmp::Ordering;
 use std::ops::Range;
@@ -23,6 +24,10 @@ fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
     }
 }
 
+fn at_declaration(declaration: &Item, cause: Refusal) -> SourceFailure<'_> {
+    located(&declaration.file, declaration.span.start_byte, cause)
+}
+
 /// The prelude policy that one outline declaration passes to its body file.
 #[derive(Clone, Copy)]
 pub(super) struct Policy {
@@ -32,17 +37,24 @@ pub(super) struct Policy {
 
 enum State {
     Waiting,
-    /// On the path from a requested file to the parents that it still needs.
-    Open {
-        next_reach: usize,
+    /// Collected under its inherited profile, with the range of its declarations in the
+    /// policy list.
+    Collected {
+        profile: Prelude,
+        policies: Range<usize>,
     },
-    /// Collected, with the range of its declarations in the policy list.
-    Collected(Range<usize>),
 }
 
 struct Entry<'source> {
     file: &'source SourceFile,
     state: State,
+}
+
+/// One module path of a file: the indexes of the file and of its reach.
+#[derive(Clone, Copy)]
+struct Step {
+    file: usize,
+    reach: usize,
 }
 
 /// The files of one workspace in the order that parents come first, and the policies
@@ -55,14 +67,16 @@ pub(super) struct Ancestry<'source> {
     modules: Vec<&'source Item>,
     /// The policies of each file are consecutive and ordered by position.
     policies: Vec<Policy>,
-    open: Vec<usize>,
+    /// The module path from a requested file towards its crate root. Each step declares the
+    /// step before it, so its module path is shorter and the walk ends at a root.
+    open: Vec<Step>,
     /// The first file that no traversal has requested yet.
     requested: usize,
 }
 
 /// One file that is ready to collect.
 pub(super) struct Ready<'source> {
-    index: usize,
+    step: Step,
     first_policy: usize,
     pub(super) file: &'source SourceFile,
     pub(super) profile: Prelude,
@@ -145,55 +159,59 @@ impl<'source> Ancestry<'source> {
         Ok(())
     }
 
-    /// The next file whose parents are all collected, with its inherited policy.
+    /// The next file with a module path whose declaration is collected, and the policy that
+    /// it inherits through that path. The end is reached only when every path agrees.
+    ///
+    /// Files can declare each other through different targets, so a file does not wait for
+    /// all of its module paths. The chain of one path is always finite.
     pub(super) fn next(
         &mut self,
         meter: &Meter,
     ) -> Result<Option<Ready<'source>>, SourceFailure<'source>> {
         loop {
-            let Some(&index) = self.open.last() else {
+            let Some(&step) = self.open.last() else {
                 let Some(entry) = self.files.get(self.requested) else {
+                    self.agree(meter)?;
                     return Ok(None);
                 };
-                let file = entry.file;
-                self.request(self.requested)
-                    .and_then(|index| match index {
-                        Some(index) => meter.push_retained(&mut self.open, index),
-                        None => meter.work(1),
-                    })
-                    .map_err(|cause| located(&file.path, 0, cause))?;
+                let first = Step {
+                    file: self.requested,
+                    reach: 0,
+                };
+                meter
+                    .push_retained(&mut self.open, first)
+                    .map_err(|cause| located(&entry.file.path, 0, cause))?;
                 self.requested += 1;
                 continue;
             };
-            let entry = &mut self.files[index];
-            let file = entry.file;
+            let Entry { file, state } = &self.files[step.file];
+            let file = *file;
             let at_file = |cause| located(&file.path, 0, cause);
-            let State::Open { next_reach } = &mut entry.state else {
-                return Err(at_file(Refusal::Invariant(
-                    "the module traversal lost its open source file",
-                )));
-            };
             meter.work(1).map_err(at_file)?;
-            if let Some(reach) = file.reached.get(*next_reach) {
-                *next_reach += 1;
-                if let Some(declaration) = self.declaration(file, reach, meter).map_err(at_file)? {
-                    let at_declaration =
-                        |cause| located(&declaration.file, declaration.span.start_byte, cause);
-                    let parent = self
-                        .file_index(&declaration.file, meter)
-                        .map_err(at_declaration)?;
-                    if let Some(parent) = self.request(parent).map_err(at_declaration)? {
-                        meter
-                            .push_retained(&mut self.open, parent)
-                            .map_err(at_declaration)?;
-                    }
-                }
+            if matches!(state, State::Collected { .. }) {
+                self.open.pop();
                 continue;
             }
-            let profile = self.profile(file, meter)?;
+            let reach = file
+                .reached
+                .get(step.reach)
+                .ok_or_else(|| at_file(Refusal::Invariant("source file has no actual reach")))?;
+            let declaration = self.declaration(file, reach, meter).map_err(at_file)?;
+            if let Some(declaration) = declaration {
+                let parent = self
+                    .declaring_step(reach, declaration, meter)
+                    .map_err(|cause| at_declaration(declaration, cause))?;
+                if matches!(self.files[parent.file].state, State::Waiting) {
+                    meter
+                        .push_retained(&mut self.open, parent)
+                        .map_err(|cause| at_declaration(declaration, cause))?;
+                    continue;
+                }
+            }
+            let profile = self.inherited(file, declaration, meter)?;
             self.open.pop();
             return Ok(Some(Ready {
-                index,
+                step,
                 first_policy: self.policies.len(),
                 file,
                 profile,
@@ -208,7 +226,10 @@ impl<'source> Ancestry<'source> {
 
     /// Close the policy range of a file after its collection succeeded.
     pub(super) fn collected(&mut self, ready: &Ready<'source>) {
-        self.files[ready.index].state = State::Collected(ready.first_policy..self.policies.len());
+        self.files[ready.step.file].state = State::Collected {
+            profile: ready.profile,
+            policies: ready.first_policy..self.policies.len(),
+        };
     }
 
     pub(super) fn release(self, meter: &Meter) {
@@ -218,18 +239,28 @@ impl<'source> Ancestry<'source> {
         meter.release_buffer(self.open);
     }
 
-    /// Open a file that waits. Nothing is left to do for a collected one.
-    fn request(&mut self, index: usize) -> Result<Option<usize>, Refusal> {
-        match &mut self.files[index].state {
-            state @ State::Waiting => {
-                *state = State::Open { next_reach: 0 };
-                Ok(Some(index))
+    /// The file that holds `declaration`, on the module path that `reach` continues.
+    fn declaring_step(
+        &self,
+        reach: &Reach,
+        declaration: &Item,
+        meter: &Meter,
+    ) -> Result<Step, Refusal> {
+        let file = self.file_index(&declaration.file, meter)?;
+        for (index, parent) in self.files[file].file.reached.iter().enumerate() {
+            meter.work(parent.module_path.len().saturating_add(1))?;
+            if parent.target == reach.target
+                && reach
+                    .module_path
+                    .strip_prefix(parent.module_path.as_str())
+                    .is_some_and(|rest| rest.starts_with("::"))
+            {
+                return Ok(Step { file, reach: index });
             }
-            State::Collected(_) => Ok(None),
-            State::Open { .. } => Err(Refusal::Invariant(
-                "a source file is an ancestor of its own declaration",
-            )),
         }
+        Err(Refusal::Invariant(
+            "a declaring source file is not on the module path that it declares",
+        ))
     }
 
     /// The outline declaration that reaches `file`, or nothing for a crate root.
@@ -312,46 +343,59 @@ impl<'source> Ancestry<'source> {
 
     /// Every actual reach is evaluated independently. Shared source must agree on
     /// its complete declared profile; a disabled prelude is never pooled by OR.
-    fn profile(
+    fn agree(&self, meter: &Meter) -> Result<(), SourceFailure<'source>> {
+        for Entry { file, state } in &self.files {
+            let at_file = |cause| located(&file.path, 0, cause);
+            meter.work(1).map_err(at_file)?;
+            let State::Collected { profile, .. } = state else {
+                return Err(at_file(Refusal::Invariant(
+                    "the module traversal lost a source file",
+                )));
+            };
+            // One module path is the path that the collection used.
+            if file.reached.len() == 1 {
+                continue;
+            }
+            for reach in &file.reached {
+                let declaration = self.declaration(file, reach, meter).map_err(at_file)?;
+                if self.inherited(file, declaration, meter)? != *profile {
+                    return Err(at_file(Refusal::Unsupported(
+                        "source reaches disagree on their inherited prelude policy",
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The profile that a file inherits through one declaration, or as a crate root.
+    fn inherited(
         &self,
         file: &'source SourceFile,
+        declaration: Option<&'source Item>,
         meter: &Meter,
     ) -> Result<Prelude, SourceFailure<'source>> {
-        let at_file = |cause| located(&file.path, 0, cause);
-        let declared = Prelude::declared_for_file(self.workspace, file, meter).map_err(at_file)?;
-        let mut selected = None;
-        for reach in &file.reached {
-            let profile = match self.declaration(file, reach, meter).map_err(at_file)? {
-                None => declared,
-                Some(declaration) => {
-                    let (disabled, no_std) = self
-                        .policy(declaration, meter)
-                        .map_err(|cause| {
-                            located(&declaration.file, declaration.span.start_byte, cause)
-                        })?
-                        .flags();
-                    declared.with_flags(disabled, no_std)
-                }
-            };
-            if selected.is_some_and(|known| known != profile) {
-                return Err(at_file(Refusal::Unsupported(
-                    "source reaches disagree on their inherited prelude policy",
-                )));
-            }
-            selected = Some(profile);
-        }
-        selected.ok_or_else(|| at_file(Refusal::Invariant("source file has no actual reach")))
+        let declared = Prelude::declared_for_file(self.workspace, file, meter)
+            .map_err(|cause| located(&file.path, 0, cause))?;
+        let Some(declaration) = declaration else {
+            return Ok(declared);
+        };
+        let (disabled, no_std) = self
+            .policy(declaration, meter)
+            .map_err(|cause| at_declaration(declaration, cause))?
+            .flags();
+        Ok(declared.with_flags(disabled, no_std))
     }
 
     /// The policy that the parsed declaration with this exact indexed span left.
     fn policy(&self, declaration: &Item, meter: &Meter) -> Result<Prelude, Refusal> {
         let parent = self.file_index(&declaration.file, meter)?;
-        let State::Collected(range) = &self.files[parent].state else {
+        let State::Collected { policies, .. } = &self.files[parent].state else {
             return Err(Refusal::Invariant(
                 "a module was read before the file that declares it",
             ));
         };
-        let policies = &self.policies[range.clone()];
+        let policies = &self.policies[policies.clone()];
         search(policies, |policy| {
             meter.work(1)?;
             Ok(policy.declaration.start.cmp(&declaration.span.start_byte))

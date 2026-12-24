@@ -173,7 +173,7 @@ fn refuses_over_the_limit(root: &Path, command: &[&str], limit: usize) {
     assert_eq!(refused.stdout, [] as [u8; 0]);
     let message = String::from_utf8_lossy(&refused.stderr);
     assert!(message.contains(&format!("limit: {limit}")), "{message}");
-    assert!(message.contains("--max-work"), "{message}");
+    assert_eq!(message.matches("--max-work").count(), 1, "{message}");
 }
 
 /// The starter enables the structural gate without granting any debt or replacing policy.
@@ -3958,7 +3958,10 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     assert_eq!(fs::read_to_string(&debt_path).unwrap(), debt.as_str());
     let checked = run(root, &["embedded", "check"]);
     assert!(checked.status.success(), "{checked:?}");
-    refuses_over_the_limit(root, &["embedded", "check"], analyzed);
+    // These limits refuse the check while it reads the record.
+    for reading in [0, 1_000, 10_000] {
+        refuses_over_the_limit(root, &["embedded", "check"], analyzed + reading);
+    }
     embedded_source(root, 1);
     let stale = run(root, &["embedded", "check"]);
     assert_eq!(stale.status.code(), Some(1), "{stale:?}");

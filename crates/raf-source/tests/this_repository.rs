@@ -154,6 +154,16 @@ fn prepared_source_keeps_counts_bound_to_its_input() {
             "fn f(){ a::<B>(&&'c', b\"d\", r#\"e\"#, c\"f\", r#as)?; }",
             0,
         ),
+        // A quoted literal takes the next identifier as its suffix, so no raw string
+        // starts there and the delimiters after it are tokens.
+        ("m!{\"a\"r#\"b\"()()\"#\"}", 0),
+        ("m!{r\"a\"r#\"b\"()()\"#\"}", 0),
+        ("m!{'a'r#\"b\"()()\"#\"}", 0),
+        ("m!{b'a'r#\"b\"()()\"#\"}", 0),
+        ("mod\u{b}a;", 0),
+        // The native lexer reads these forms, which are not valid Rust.
+        ("m!{b'''('a)}", 0),
+        ("m!{'r\"a\\\"()()\"\"}", 0),
     ] {
         let prepared = prepare_source(&path, text).expect("admitted source data");
         let bound = (prepared.native_token_bound(), prepared.native_group_bound());

@@ -52,6 +52,7 @@ bindings:
     - raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins
     - raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs
     - raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below
+    - raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below
     - raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor
     - raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess
     - raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported
@@ -76,6 +77,7 @@ bindings:
     - raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags
     - raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation
     - raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order
+    - raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree
     - raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions
     - raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion
     - raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies
@@ -179,11 +181,13 @@ declarations. Every shared-file reach must independently agree on its edition,
 disabled-prelude and crate `no_std` profile. Parent values are not inherited;
 unknown ancestor expansion remains a refusal even with the standard prelude
 disabled. Conditional module context and non-root `no_std` placement refuse.
-Each file is parsed once. A file is collected after the files that declare its
-modules, and the collection of a file records the prelude profile at each of its
+Each file is parsed once. A file is collected after the file that declares its first
+module path in Source's order, and its other module paths must agree when every file is
+collected. Files can therefore declare each other through different targets. The
+collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order -->
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -761,10 +765,10 @@ inspect source as data without executing consumer targets.
 `--max-work UNITS` sets the cumulative work limit of `embedded report`,
 `embedded check` and `embedded debt` in place of the default of 2147483648 units, as
 `Options::max_work` does for a library caller. A run over the limit refuses with no
-partial result, states the limit and names this setting. The admission of source to
-the native parser is the first cost of a run. For this repository, with 710 files,
-12,422,060 source bytes and 1,983,123 token nodes, it is 1,939,329,970 units, below the
-default. For PurRDF at `842707f7`, with 3,866 files and 111,877,314 source bytes, it is
+partial result, states the limit and names this setting. The index of files and
+modules and the admission of source to the native parser are the first costs of a run. For
+this repository at `a6df09ac`, with 710 files, 12,410,392 source bytes and 1,980,347 token
+nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For PurRDF at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are
 19,302,182,119 units, so a run there needs a higher limit. Collection, discovery,
 proof and reporting add their own work to these totals. Live storage has its own
 limit, which has no command option: the reservation of the largest file here peaks at
@@ -1448,8 +1452,8 @@ refusal and cleanup path.
 
 Measurement prepays `N * (4 * size_of::<TokenTree>() + 128) + 64 * G + 8 * b +
 18 * x + 128` logical work events, where `N` and `G` are the prepared native node and
-group bounds and `x` counts the source bytes that escaping can expand: `"`, `\`, ASCII
-control bytes and bytes outside ASCII. Each shallow native vector is copied once; group
+group bounds, which the measuring walk refuses to exceed, and `x` counts the source
+bytes that escaping can expand: `"`, `\`, ASCII control bytes and bytes outside ASCII. Each shallow native vector is copied once; group
 copies share their child streams. Let `I` and `R` be ordinary identifier and literal
 spelling bytes, `C` documentation body bytes, and `d` documentation comments.
 These disjoint inputs satisfy `I + R + C + 3 * d <= b`. A documentation byte outside
@@ -1473,7 +1477,7 @@ formatter internals and machine instructions are outside these units. For
 | --- | --- | --- |
 | Stream setup and cleanup | `64 * S` | Stream acquisition and reference increment/overflow check; uniqueness checks; clone allocation and iterator setup; terminal probes; length publication; source reference release; owning iterator setup, remaining-slice cleanup and deallocation; wrapper dispatch and depth checks |
 | Native token operations | `32 * N` | Clone-loop iterator visits and progress; variant dispatch and payload allocation; group reference operations; owning iterator advance; token destruction or remaining-slice destruction; shared group-stream destructor |
-| Measurement updates | `96 * N` | Checked counters; the attribute position; the conversion charge of a literal with its square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit classification; keyword tests of the parser anchors |
+| Measurement updates | `96 * N` | Checked counters; the attribute position; the conversion charge of a literal with its square; assignments; spelling-state initialization; the group count; node-bound and group-bound checks; formatting result; chunk length/first-byte capture; digit classification; keyword tests of the parser anchors |
 | Root and result state | `64` | Counter initialization, root invocation and result construction |
 
 The native-token row comprises four clone-loop enumerate/take/index events,
@@ -1498,11 +1502,12 @@ The fixed root/result allowance covers the statistic initializations and
 the root clone/invocation and result checks and moves.
 A negated numeric literal after its position test uses at most eleven counter updates and
 40 checked operations for its conversion charge. Its three spelling-state
-initializations, node-bound and formatting-result checks, at most six chunk
+initializations, count-bound and formatting-result checks, at most six chunk
 measurement operations, the end-of-group probe, the attribute transition and variant
 dispatch bring its reader events below the row ceiling. An identifier uses at most
 eight keyword tests in their place. The metadata sum is at most
 `64 * (G + 1) + 32 * N + 96 * N + 64 = 128 * N + 64 * G + 128`.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below -->
 
 The inspected native `RcVec::make_owned` clones each shallow vector once. The
 generic slice clone visits each element once; the owning iterator moves each
@@ -1827,7 +1832,8 @@ the measured work refuses the parser debit, the final work admission after
 lexing and literal conversion, before the syntax visitor can run.
 Token-stream fixtures for each kind of counted token and each literal position admit
 the conversion, registry and parser debits at their exact totals and refuse one unit
-below them with nothing reserved. Nests of each
+below them with nothing reserved. Files with known lines, escapes, nodes and groups
+do the same for the source counts, the preparation and the measuring walk. Nests of each
 form that the parser copies grow the debit by the exact quadratic term for tokens
 and spelling bytes, ordinary nested types and constant blocks beside them add none,
 and each nest refuses one unit below its grant before the syntax visitor. Ordinary
@@ -1878,6 +1884,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below` | test | [Explanation](#explanation) |
 | `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
@@ -1892,6 +1899,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |

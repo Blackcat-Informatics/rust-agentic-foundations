@@ -304,3 +304,49 @@ fn a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_fil
         .collect::<Vec<_>>();
     assert_eq!(names, ["root", "first", "second", "deepest"]);
 }
+
+/// INVARIANT: files that declare each other through different targets are collected, because
+/// every module path is finite, and all their paths must still agree on the prelude policy.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree() {
+    let manifest = format!(
+        "{MANIFEST}\n[[bin]]\nname = \"foo\"\npath = \"src/foo.rs\"\n\n[[bin]]\nname = \"bar\"\npath = \"src/bar.rs\"\n"
+    );
+    for (flag, admitted) in [("", true), ("#[no_implicit_prelude] ", false)] {
+        // `foo` declares `bar`, which declares `src/bar/foo.rs`; `bar` declares `foo`, which
+        // declares `src/foo/bar.rs`.
+        let foo = format!("{flag}mod bar; fn main() {{}}");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/foo.rs", foo.as_str()),
+            ("src/bar.rs", "mod foo; fn main() {}"),
+            ("src/bar/foo.rs", "fn first() {}"),
+            ("src/foo/bar.rs", "fn second() {}"),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let result = collected(&workspace);
+        if admitted {
+            assert_eq!(result.unwrap().functions().len(), 4);
+        } else {
+            assert!(matches!(
+                result,
+                Err(SourceFailure::Located {
+                    cause: Failure {
+                        cause: Refusal::Unsupported(
+                            "source reaches disagree on their inherited prelude policy"
+                        ),
+                        ..
+                    },
+                    ..
+                })
+            ));
+        }
+    }
+}

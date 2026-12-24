@@ -18,7 +18,7 @@ pub(super) struct Prelude {
 }
 
 impl Prelude {
-    /// Declared edition only. Ancestor policy is joined by `context::for_file`
+    /// Declared edition only. Ancestor policy is joined by `context::Ancestry`
     /// before this profile is used by the workspace analysis.
     pub(super) fn declared_for_file(
         workspace: &Workspace,

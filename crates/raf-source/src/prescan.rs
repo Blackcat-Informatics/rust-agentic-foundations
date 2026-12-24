@@ -433,7 +433,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// Skip a quoted literal body; the cursor is just after the opening quote.
+    /// Skip a quoted literal body and its suffix; the cursor is just after the opening quote.
     fn skip_quoted(&mut self, quote: u8) {
         while let Some(byte) = self.peek(0) {
             self.bump();
@@ -442,12 +442,21 @@ impl<'a> Cursor<'a> {
                     self.bump();
                 }
             } else if byte == quote {
+                self.skip_suffix();
                 return;
             }
         }
     }
 
-    /// Skip a raw string; the cursor is on the first `#` or the quote, with
+    /// Skip the identifier that a quoted literal takes as its suffix. `r#"` after a
+    /// literal is then a suffix, a `#` and an ordinary string, and hides no token.
+    fn skip_suffix(&mut self) {
+        if self.peek(0).is_some_and(is_ident_start) {
+            self.ident();
+        }
+    }
+
+    /// Skip a raw string and its suffix; the cursor is on the first `#` or the quote, with
     /// `hashes` already counted and an opening quote known to follow them.
     fn skip_raw_string(&mut self, hashes: usize) {
         self.bump_by(hashes + 1);
@@ -457,6 +466,7 @@ impl<'a> Cursor<'a> {
                 let closing = (0..hashes).all(|offset| self.peek(offset) == Some(b'#'));
                 if closing {
                     self.bump_by(hashes);
+                    self.skip_suffix();
                     return;
                 }
             }
@@ -472,8 +482,9 @@ impl<'a> Cursor<'a> {
         count
     }
 
-    /// Handle a `'`: a character literal is skipped and a lifetime is
-    /// consumed. Returns true for a lifetime.
+    /// Handle a `'`: a character literal is skipped with its suffix and a lifetime is
+    /// consumed. Returns true for a lifetime. The native lexer emits the quote of a
+    /// lifetime and lexes its name again as a new token, so `'r"a"` ends in a raw string.
     fn skip_quote_or_lifetime(&mut self) -> bool {
         self.bump();
         match self.peek(0) {
@@ -490,9 +501,10 @@ impl<'a> Cursor<'a> {
                 };
                 if self.peek(width) == Some(b'\'') {
                     self.bump_by(width + 1);
+                    self.skip_suffix();
                     false
                 } else {
-                    self.ident();
+                    word(self);
                     true
                 }
             }
@@ -675,7 +687,8 @@ fn scan_tokens(
         let line = cursor.line;
         let start = cursor.at;
         let token = match byte {
-            b if b.is_ascii_whitespace() => {
+            // A vertical tab is Rust whitespace too.
+            b if b.is_ascii_whitespace() || b == 0x0b => {
                 cursor.bump();
                 continue;
             }
@@ -752,7 +765,7 @@ fn scan_tokens(
 }
 
 /// Guard units for `token`, whose text is `lexed`:
-/// two for a lifetime (a quote and a name), one per character of
+/// two for a lifetime (a quote and the token of its name), one per character of
 /// punctuation, and one for anything else, a literal of any length included.
 /// Numeric guard runs can fuse native leaves, so this is not their exact count.
 fn lexed_tokens(token: Token<'_>, lexed: &[u8]) -> usize {
@@ -835,6 +848,10 @@ fn word<'a>(cursor: &mut Cursor<'a>) -> Token<'a> {
         }
         ("b", Some(b'\'')) => {
             cursor.bump();
+            // The native lexer accepts `b'''` as the byte of a quote.
+            if cursor.peek(0) == Some(b'\'') && cursor.peek(1) == Some(b'\'') {
+                cursor.bump();
+            }
             cursor.skip_quoted(b'\'');
             Token::Literal
         }

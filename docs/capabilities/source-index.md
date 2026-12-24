@@ -2099,8 +2099,11 @@ text can have if it lexes: none for a closing delimiter, three for a numeric run
 five or six for the lowered attribute of a documentation comment, and its guard
 units for every other token. `native_token_bound` is the checked smaller value of
 that count and twice the input byte length. `native_group_bound` counts each
-opening delimiter and each documentation comment. Both equal the native counts of
-a text that lexes and has no numeric run. Unicode whitespace, including the two directional
+opening delimiter and each documentation comment. Both are at least the native counts
+of a text that lexes. They equal them when it has no numeric run and no `(/*ERROR*/)`,
+which the lexer reads as one literal. The scan ends each token where the native lexer
+ends it: a quoted literal includes the identifier directly after it as its suffix, and
+the name of a lifetime is lexed again as a new token after its quote. Unicode whitespace, including the two directional
 marks, separates guard words, lifetimes and numeric runs just as it does native
 tokens; it cannot conceal recursion keywords. Other non-ASCII characters
 remain native identifier data or cause native lex refusal before Syn parsing.

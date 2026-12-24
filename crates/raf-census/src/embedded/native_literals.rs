@@ -15,6 +15,7 @@ use super::{
 #[derive(Default)]
 pub(super) struct Literals {
     anchors: Anchors,
+    groups: usize,
     count: usize,
     bytes: usize,
     numbers: usize,
@@ -23,6 +24,29 @@ pub(super) struct Literals {
     negated_numbers: usize,
     numeric_bytes: usize,
     conversion: usize,
+}
+
+/// The native nodes and groups that the prepared source admitted. The measurement charge
+/// covers no more than these, so the walk refuses a stream that holds more.
+#[derive(Clone, Copy)]
+pub(super) struct Bounds {
+    pub(super) nodes: usize,
+    pub(super) groups: usize,
+}
+
+impl Bounds {
+    pub(super) const fn of(source: &raf_source::PreparedSource<'_>) -> Self {
+        Self {
+            nodes: source.native_token_bound(),
+            groups: source.native_group_bound(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const NONE: Self = Self {
+        nodes: usize::MAX,
+        groups: usize::MAX,
+    };
 }
 
 pub(super) fn overflow() -> Refusal {
@@ -150,12 +174,12 @@ impl Literals {
 
     pub(super) fn measure(
         tokens: &proc_macro2::TokenStream,
-        max_nodes: usize,
+        most: Bounds,
     ) -> Result<Self, Refusal> {
         let mut measured = Self::default();
         measured.walk(
             tokens.clone(),
-            max_nodes,
+            most,
             0,
             (Previous::default(), Attribute::default()),
         )?;
@@ -165,7 +189,7 @@ impl Literals {
     fn walk(
         &mut self,
         tokens: proc_macro2::TokenStream,
-        max_nodes: usize,
+        most: Bounds,
         depth: usize,
         (mut previous, mut attribute): (Previous, Attribute),
     ) -> Result<(), Refusal> {
@@ -187,7 +211,7 @@ impl Literals {
             };
             let before = previous;
             previous = self.anchors.observe(&token, spelling.bytes, before)?;
-            if self.anchors.nodes() > max_nodes {
+            if self.anchors.nodes() > most.nodes {
                 return Err(Refusal::Invariant(
                     "native token nodes exceeded the prepared source bound",
                 ));
@@ -196,12 +220,18 @@ impl Literals {
             attribute = place.after(&token);
             match token {
                 TokenTree::Group(group) => {
+                    count(&mut self.groups, 1)?;
+                    if self.groups > most.groups {
+                        return Err(Refusal::Invariant(
+                            "native token groups exceeded the prepared source bound",
+                        ));
+                    }
                     let depth = depth.checked_add(1).ok_or_else(overflow)?;
                     let inside = (
                         Previous::inside(group.delimiter()),
                         place.inside(group.delimiter()),
                     );
-                    self.walk(group.stream(), max_nodes, depth, inside)?;
+                    self.walk(group.stream(), most, depth, inside)?;
                 }
                 TokenTree::Literal(_) => {
                     let sole = place == Attribute::Value && tokens.peek().is_none();
