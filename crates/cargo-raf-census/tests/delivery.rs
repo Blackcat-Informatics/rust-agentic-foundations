@@ -3990,14 +3990,14 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     }
 }
 
-/// INVARIANT: the command names on its diagnostics how much code it did not compare, and a
-/// derive that an import can replace refuses at its position without a partial report.
+/// INVARIANT: the command names on its diagnostics how much code it did not compare, and an
+/// unknown attribute of a module refuses at its position without a partial report.
 #[test]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_derive() {
+fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute() {
     let scratch = fixture();
     let root = scratch.path();
     embedded_source(root, 2);
@@ -4014,10 +4014,10 @@ fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_deri
         String::from_utf8_lossy(&open.stderr)
             .contains("places left out by the configuration: 1; none was compared (x86_64-")
     );
-    let shadow = "// café\nmod nested { use foreign::Debug;\n";
+    let before = "// café\n";
     fs::write(
         root.join("build.rs"),
-        format!("{shadow}#[derive(Debug)] struct S; }}"),
+        format!("{before}#[unknown] mod nested {{}}"),
     )
     .unwrap();
     let unknown = run(root, &["embedded", "report"]);
@@ -4025,7 +4025,7 @@ fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_deri
     assert_eq!(unknown.stdout, [] as [u8; 0]);
     assert!(
         String::from_utf8_lossy(&unknown.stderr)
-            .contains(&format!("build.rs: byte {}:", shadow.len()))
+            .contains(&format!("build.rs: byte {}:", before.len()))
     );
 }
 

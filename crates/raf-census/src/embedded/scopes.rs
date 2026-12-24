@@ -48,7 +48,7 @@ enum Kind {
     Forbidden,
     Import,
     Macro,
-    Derive(usize),
+    Derive,
     /// A pattern name whose own meaning is unproved, so its uses are too.
     Unproved(&'static str),
     Open {
@@ -501,7 +501,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         uncertain |= imported;
                         imported = true;
                     }
-                    Kind::Macro | Kind::Derive(_) => {}
+                    Kind::Macro | Kind::Derive => {}
                     Kind::Unproved(reason) => return Ok(Meaning::Unproved(reason)),
                     Kind::Open { .. } => unreachable!("open inventories were handled before names"),
                 }
@@ -659,7 +659,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     ) -> Result<(), Refusal> {
         let known = match position {
             Position::Derivable if self.attribute_named(meta, "derive")? => {
-                return self.derive(meta, written);
+                return self.derive(meta);
             }
             Position::Derivable => false,
             // The built-in declares no value beside the function that it marks.
@@ -671,13 +671,23 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     || matches!(position, Position::Module) && self.module_attribute(meta)?
             }
         };
-        if !known && !attributes::inert(meta, self.coordinates)? {
-            self.unmodeled(
-                written,
-                "an unmodeled item attribute may introduce value declarations",
-            )?;
+        if known || attributes::inert(meta, self.coordinates)? {
+            return Ok(());
         }
-        Ok(())
+        let reason = "an unmodeled item attribute may introduce value declarations";
+        match position {
+            // It can replace the whole module, with every policy below it.
+            Position::Module | Position::File => self.unmodeled(written, reason),
+            // These two change the names of the whole crate.
+            Position::Derivable | Position::Other
+                if self.attribute_named(meta, "macro_use")?
+                    || self.attribute_named(meta, "prelude_import")? =>
+            {
+                self.unmodeled(written, reason)
+            }
+            // Like an item macro, any other one can only add items beside its own item.
+            Position::Derivable | Position::Other => self.open(reason, false),
+        }
     }
 
     /// An attribute that names a module's file, or keeps its `macro_rules!` names in scope.
@@ -702,14 +712,13 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         )
     }
 
-    fn derive(&mut self, meta: &syn::Meta, attr: &syn::Attribute) -> Result<(), Refusal> {
+    fn derive(&mut self, meta: &syn::Meta) -> Result<(), Refusal> {
         let Some(args) = self.coordinates.arguments(meta)? else {
-            return self.unmodeled(
-                attr,
+            return self.open(
                 "derive requires a parenthesized list of built-in names",
+                false,
             );
         };
-        let byte = self.range(attr.pound_token.span)?.start;
         self.meter.work(args.len())?;
         for name in args.split_terminator(',') {
             self.meter.work(name.len())?;
@@ -726,12 +735,12 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     | "PartialEq"
                     | "PartialOrd"
             ) {
-                return self.unmodeled(
-                    attr,
+                return self.open(
                     "derive contains an unmodeled macro that may declare values",
+                    false,
                 );
             }
-            self.entry(name, Kind::Derive(byte))?;
+            self.entry(name, Kind::Derive)?;
         }
         Ok(())
     }
@@ -747,9 +756,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         let entries = &self.entries.as_slice()[frame.start..];
         for entry in entries {
             self.meter.work(1)?;
-            let Kind::Derive(byte) = entry.kind else {
+            if !matches!(entry.kind, Kind::Derive) {
                 continue;
-            };
+            }
             let mut shadowed = frame.closed_prelude || self.standard.is_none();
             for candidate in entries {
                 self.meter.work(1)?;
@@ -763,11 +772,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     && self.same_name(candidate.name, entry.name)?;
             }
             if shadowed {
-                return self.entry("", Kind::Open {
-                    reason: "derive needs an unshadowed built-in macro from the standard prelude",
-                    inherited: true,
-                    byte: Some(byte),
-                });
+                return self.open(
+                    "derive needs an unshadowed built-in macro from the standard prelude",
+                    false,
+                );
             }
         }
         Ok(())

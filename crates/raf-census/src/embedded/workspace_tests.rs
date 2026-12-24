@@ -43,8 +43,34 @@ fn region<'a>(function: &'a Function<'a>, snippet: &str, meter: &Meter) -> proof
     }
 }
 
+/// INVARIANT: no declaration can be named `self`, so a receiver always binds, also in a
+/// module whose names are open.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_receiver_binds_in_a_module_whose_names_are_open() {
+    for open in [
+        "make_items!();",
+        "use a::*;",
+        "#[derive(Unknown)] struct T;",
+    ] {
+        let source = format!("{open} struct S; impl S {{ fn f(&self) {{ self.g(); }} }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = &analysis.functions()[0];
+        assert!(function.facts.unproved.is_empty(), "{open}");
+        let atoms = &function.tokens.atoms;
+        let receiver = atoms.iter().find(|atom| atom.spelling == "self").unwrap();
+        assert!(receiver.occurrence.is_some(), "{open}");
+    }
+}
+
 /// An imported expression has no dynamic binding at the module boundary.
-/// Derives must remain unshadowed even by imports written after the item.
+/// A derive that is unknown, or that an import can shadow even below the item, leaves open
+/// the names of its own module. An unknown attribute on a module or a file refuses.
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -60,12 +86,37 @@ fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expans
     let workspace = Workspace::load(&tree, &["."]).unwrap();
     let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
     assert_eq!(analysis.functions().len(), 2);
-    for source in [
+    assert!(
+        analysis
+            .functions()
+            .iter()
+            .all(|function| function.facts.unproved.is_empty())
+    );
+    // The derive can declare `n` beside its item, and nothing in another module.
+    for items in [
         "#[derive(Debug)] struct S; use custom::{MyDebug as Debug};",
         "#[derive(Debug)] struct S; use custom::*;",
         "#[derive(custom::Debug)] struct S;",
+        "#[derive(Debug, Unknown)] struct S;",
         "#![no_implicit_prelude]\n#[derive(Debug)] struct S;",
-        "#[unsafe(custom)] fn f() {}",
+        "#[unknown] struct S;",
+    ] {
+        let source =
+            format!("{items} fn open() -> u8 {{ n }} mod beside {{ fn closed() -> u8 {{ n }} }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let unproved = analysis
+            .functions()
+            .iter()
+            .map(|function| function.facts.unproved.len())
+            .collect::<Vec<_>>();
+        assert_eq!(unproved, [1, 0], "{source}");
+    }
+    for source in [
+        "#[unknown] mod child { fn f() {} }",
+        "#![unknown]\nfn f() {}",
+        "#[unsafe(custom)] mod child {}",
     ] {
         let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
@@ -108,6 +159,9 @@ fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
         ("", "n: u8, ", "{ use a::*; S { n } };", &["n"]),
         // One alternative can name a constant that the other one does not have.
         ("", "", "{ use a::*; if let A | B = 1 {} };", &["A", "B"]),
+        // A control marker shares the first byte of a name that is not proved.
+        ("", "", "{ make!(); [1; N] };", &["N"]),
+        ("", "", "{ [1; N]; make!(); };", &["N"]),
         // A fixed name accepts none of these forms, so each one binds.
         ("use a::n;", "", "let mut n = 1; sink(n);", &[]),
         ("use a::n;", "", "let n @ 1 = 1; sink(n);", &[]),
@@ -428,7 +482,6 @@ fn empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_ow
         );
     }
     for source in [
-        "#[unknown] fn empty() {}",
         "fn empty<#[unknown] T>() {}",
         "fn empty<#[unknown] 'a>() {}",
     ] {

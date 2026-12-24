@@ -351,7 +351,8 @@ impl<'source> Collector<'source, '_, '_> {
                         name,
                         meaning: Pattern::Binding {
                             id,
-                            explicit: false,
+                            // No declaration can be named `self`.
+                            explicit: true,
                         },
                         mode: 0,
                     })?;

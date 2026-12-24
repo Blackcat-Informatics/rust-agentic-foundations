@@ -204,11 +204,15 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
         ("#![no_std]\nmod child;", true),
         // The macro can declare names in its own module only.
         ("#![no_implicit_prelude]\nmake_items!(); mod child;", true),
-        ("#[unknown] struct Host; mod child;", false),
-        ("#[cfg_attr(test, unknown)] struct Host; mod child;", false),
+        ("#[unknown] struct Host; mod child;", true),
+        ("#[derive(Unknown)] struct Host; mod child;", true),
+        // An attribute on the module itself can replace it.
+        ("#[unknown] mod child;", false),
+        ("#[cfg_attr(test, unknown)] mod child;", false),
         ("#[cfg_attr(any(), unknown)] struct Host; mod child;", true),
         ("#![no_core]\nmod child;", false),
         ("#![path = \"other.rs\"]\nmod child;", false),
+        ("#[macro_use] extern crate other; mod child;", false),
         ("#[prelude_import] use core::prelude::*; mod child;", false),
     ] {
         let tree = MemoryTree::from([

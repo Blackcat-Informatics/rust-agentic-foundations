@@ -88,7 +88,7 @@ bindings:
     - raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns
     - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours
     - raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
-    - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_derive
+    - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records
@@ -119,6 +119,7 @@ bindings:
     - raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence
     - raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it
     - raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes
+    - raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open
     - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
@@ -177,7 +178,8 @@ records such a name with its reason and continues. No region that holds the name
 admitted, so no proof compares it. The later uses of an unproved pattern name are
 unproved too. The pattern forms `mut`, `ref` and `@` always bind, because no accepted
 program writes them with the name of a constant. Alternatives of an or-pattern must
-agree on their proved names only.
+agree on their proved names only. No declaration can be named `self`, so a receiver always
+binds.
 
 A statement macro leaves open every name of its block that no inner block declares,
 because a macro that receives a name can bind that name again.
@@ -189,7 +191,7 @@ recorded as one unproved place with its reason. For a function, the place is its
 The report states the number of unproved places for each function and for each reason, and
 the command writes the total to its diagnostics. A copy in an unproved place is
 not found, so an empty result covers the compared regions only.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
 
 **Declared configuration.** One fixed configuration decides every `cfg` and `cfg_attr` predicate.
 It is the target `x86_64-unknown-linux-gnu` with `test`, `unix`, `target_os = "linux"`,
@@ -217,7 +219,7 @@ source index does.
 
 The report root states the configuration, and links each place that was left out. The
 command writes the number of those places to its diagnostics with the configuration.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes,raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared,raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own,raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_derive -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes,raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared,raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own,raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute -->
 
 **Inert attributes and derives.** The collector admits inert documentation, lint, code generation and layout
 attributes, including `#[unsafe(no_mangle)]`. It also admits `ignore`, `should_panic`,
@@ -227,9 +229,15 @@ can derive `Clone`, `Copy`, `Debug`, `Default`, `Eq`, `Hash`, `Ord`, `PartialEq`
 and `PartialOrd` under the declared standard prelude. The parenthesized
 list contains bare names, commas and optional ASCII whitespace. All imports
 and macro definitions in the module participate in the shadow check,
-including those below the declaration. An unknown or potentially shadowed
-derive refuses at the attribute's original byte position.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_derive,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
+including those below the declaration.
+
+An unknown derive, a derive that another declaration can shadow and an unknown attribute on
+an item can add declarations beside their item. They leave open the names of their own
+module, as an unexpanded item macro does, and no name of another module. An unknown
+attribute on a module or a file can replace everything in it. `macro_use` on an
+`extern crate` and `prelude_import` change the names of the whole crate. These refuse the
+report at the attribute's original byte position.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
 **File context.** File context joins actual indexed module declarations, their exact original
 syntax spans and the unique body files reached by the actual target. Inline
@@ -239,9 +247,9 @@ declarations. Every selected reach of a shared file must independently agree on 
 disabled-prelude and crate `no_std` profile. The profiles are compared as they apply
 inside the file, so a file whose own attributes disable its prelude has the same
 disabled-prelude value on every path. Parent values are not inherited;
-an unmodeled ancestor attribute or derive refuses even with the standard prelude
-disabled. An unexpanded item macro leaves names open in its own module only, because a
-module below it inherits neither value names nor attributes. Non-root `no_std` placement refuses.
+an unmodeled attribute on an ancestor module or file refuses even with the standard prelude
+disabled. An unexpanded item macro or derive leaves names open in its own module only,
+because a module below it inherits neither value names nor attributes. Non-root `no_std` placement refuses.
 Each file is parsed once. A file is collected after the file that declares one
 of its module paths, and its other module paths must agree when every file is
 collected. Files can therefore declare each other through different targets. The
@@ -532,7 +540,10 @@ One flat lexical inventory per file is built under the original work and live
 storage grants. Every function join borrows that inventory; it does not consume
 a clone of the native file stream. Group envelopes retain exact subtree ends
 so opaque source regions can skip a complete original subtree before lexical
-validation. Native token and span objects remain inside the parser callback.
+validation. The inventory is in source order. A join finds the start of its body by binary
+search, stops at the end of the body, and passes the opaque regions once in the order of
+their starts. A control marker that shares its first byte with an opaque region belongs to
+the code around the region and is kept. Native token and span objects remain inside the parser callback.
 Native tree traversal reserves one extra group for documentation-comment
 lowering beyond the admitted written delimiter depth.
 
@@ -1946,7 +1957,7 @@ retain exact occurrence multiplicity.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
-| `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_a_shadowed_derive` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Usage](#usage), [Constraints](#constraints) |
@@ -2019,6 +2030,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared` | test | [Contract](#contract) |

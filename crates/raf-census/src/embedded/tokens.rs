@@ -174,23 +174,30 @@ pub(super) fn join<'source>(
         ));
     }
     let ordered = ordered_annotations(source, facts, meter)?;
-    for opaque in &facts.opaque {
+    let mut opaque = Scratch::new(meter);
+    for span in &facts.opaque {
         meter.work(1)?;
-        if opaque.start >= opaque.end
-            || opaque.start < facts.body.start
-            || opaque.end > facts.body.end
-            || source.get(opaque.start..opaque.end).is_none()
+        if span.start >= span.end
+            || span.start < facts.body.start
+            || span.end > facts.body.end
+            || source.get(span.start..span.end).is_none()
         {
             return Err(Refusal::Invariant(
                 "opaque region has no original body span",
             ));
         }
+        opaque.push(*span)?;
+    }
+    // Traversal order is source order apart from a few forms.
+    if !in_order(opaque.as_slice(), |span| span.start, meter)? {
+        meter.sort(opaque.as_mut_slice(), |a, b| Ok(a.start.cmp(&b.start)))?;
     }
     let mut writer = Join {
         source,
         body: facts.body,
         ordered: ordered.as_slice(),
-        opaque: &facts.opaque,
+        opaque: opaque.as_slice(),
+        reached: 0,
         next: 0,
         previous: 0,
         meter,
@@ -199,7 +206,7 @@ pub(super) fn join<'source>(
             spans: Vec::new(),
         },
     };
-    writer.lexemes(original)?;
+    writer.lexemes(original, body_start(original, facts.body, meter)?)?;
     writer.markers(facts.body.end)?;
     if writer.next != writer.ordered.len() {
         return Err(Refusal::Invariant(
@@ -222,6 +229,19 @@ pub(super) fn join<'source>(
         ));
     }
     Ok(writer.out)
+}
+
+/// Whether the keys never fall, at one unit for each value.
+fn in_order<T>(values: &[T], key: impl Fn(&T) -> usize, meter: &Meter) -> Result<bool, Refusal> {
+    meter.work(values.len())?;
+    Ok(values.is_sorted_by_key(key))
+}
+
+/// The index of the body's own group. The inventory is in source order: a group, its delimiters and its children never start before the lexeme
+/// ahead of them.
+fn body_start(original: &[Lexeme], body: Span, meter: &Meter) -> Result<usize, Refusal> {
+    meter.work(original.len().checked_ilog2().unwrap_or(0) as usize + 2)?;
+    Ok(original.partition_point(|lexeme| lexeme.span.start < body.start))
 }
 
 fn ordered_annotations<'source, 'meter>(
@@ -285,7 +305,10 @@ struct Join<'source, 'borrow> {
     source: &'source str,
     body: Span,
     ordered: &'borrow [Annotation<'source>],
+    /// In order of their starts.
     opaque: &'borrow [Span],
+    /// The largest end of the opaque spans that start at or before the present lexeme.
+    reached: usize,
     next: usize,
     previous: usize,
     meter: &'borrow Meter,
@@ -293,26 +316,28 @@ struct Join<'source, 'borrow> {
 }
 
 impl Join<'_, '_> {
-    fn lexemes(&mut self, original: &[Lexeme]) -> Result<(), Refusal> {
-        let mut at = 0;
+    /// Join from the index `at` to the end of the body.
+    fn lexemes(&mut self, original: &[Lexeme], mut at: usize) -> Result<(), Refusal> {
         while let Some(lexeme) = original.get(at) {
             self.meter.work(1)?;
             let range = lexeme.span;
-            let mut opaque = false;
-            for barrier in self.opaque {
+            if range.start >= self.body.end {
+                break;
+            }
+            while let Some((barrier, rest)) = self.opaque.split_first() {
                 self.meter.work(1)?;
-                if range.start < range.end
-                    && barrier.start <= range.start
-                    && range.end <= barrier.end
-                {
-                    opaque = true;
+                if barrier.start > range.start {
                     break;
                 }
+                self.reached = self.reached.max(barrier.end);
+                self.opaque = rest;
             }
             // Doc attributes inside local items may be native desugarings.
             // Omit that entire owned opaque subtree; source-region admission
             // still refuses every candidate intersecting its original span.
-            if opaque {
+            if range.start < range.end && range.end <= self.reached {
+                // A marker of the code around the opaque span can share its first byte.
+                self.markers(range.start)?;
                 at = match lexeme.kind {
                     LexicalKind::Group { end, .. } => end,
                     LexicalKind::Token { .. } => at + 1,
