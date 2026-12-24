@@ -171,7 +171,8 @@ pub enum ReachError {
     /// the thread that lexes it could not start
     /// ([`LoadErrorKind::Spawn`]), or the text does not lex
     /// ([`LoadErrorKind::Syntax`]), which a file the load parsed does not do;
-    /// or native format-context storage could not be allocated
+    /// or the text is longer than 4 GiB, whose offsets do not fit 32 bits
+    /// (also [`LoadErrorKind::Syntax`], naming both lengths); or native format-context storage could not be allocated
     /// ([`LoadErrorKind::Storage`]).
     Source(LoadError),
     /// The walk passed a budget: its query-work limit

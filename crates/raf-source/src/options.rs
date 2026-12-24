@@ -64,9 +64,12 @@ pub struct LoadOptions {
     /// load may make: a call of
     /// [`Workspace::resolve`](crate::Workspace::resolve), its variants or
     /// [`Workspace::exported_items_with`](crate::Workspace::exported_items_with),
-    /// each counted from zero. A query that passes it fails with
-    /// [`ResolveError::Budget`](crate::ResolveError::Budget) or
-    /// [`ExportError::Budget`](crate::ExportError::Budget), naming
+    /// or a whole walk of
+    /// [`Workspace::reachable`](crate::Workspace::reachable), each counted
+    /// from zero. A query that passes it fails with
+    /// [`ResolveError::Budget`](crate::ResolveError::Budget),
+    /// [`ExportError::Budget`](crate::ExportError::Budget) or
+    /// [`ReachError::Budget`](crate::ReachError::Budget), naming
     /// [`Budget::Work`] and this limit. Defaults to the limit of
     /// [`Budget::Work`].
     pub max_query_work: usize,

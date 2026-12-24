@@ -88,7 +88,7 @@ inputs:
     digest: bcc416debd7ae6ba8ec0973cb5c0567395dba19a04e8974c8b4f58abae34209b
   - kind: symbol
     name: raf_source::Workspace::reachable
-    digest: 7967dd432baea2ccb39d0eeefb4e4eff4094a2859103df2379a67363180fad3c
+    digest: b23ed8292ac1247389e85183f82387baa5ac646c5ebdf0ba9993c6f3ba867ad1
   - kind: symbol
     name: raf_source::Workspace::resolve_from
     digest: 41700e2d5140b4a1d2f8eb3f78ccd123e3d488265e58e3560c909ad0ec3f948d

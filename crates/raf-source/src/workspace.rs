@@ -1171,8 +1171,8 @@ impl Workspace {
     /// a root past the items or the impl blocks of this workspace (an id is
     /// a place, so an id of another workspace that is in range reads as the
     /// node of this one at that place), [`ReachError::Source`] when a file
-    /// does not lex, which a file the load parsed does not do, or the thread
-    /// that lexes it cannot start, and [`ReachError::Budget`] when what the
+    /// does not lex, which a file the load parsed does not do, when it is
+    /// longer than 4 GiB, or when the thread that lexes it cannot start, and [`ReachError::Budget`] when what the
     /// walk holds passes the item-bytes budget, when the scratch of a query
     /// and the nodes that one item or block leads to pass the glob-bytes
     /// budget together, or when the walk passes the query-work limit.
