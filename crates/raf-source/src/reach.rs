@@ -49,7 +49,7 @@ use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::TestRole;
 use crate::index::Index;
 use crate::item::{ImplId, ItemId, SharedStr, SymbolKind};
-use crate::meter::{Meter, Steps};
+use crate::meter::{Meter, Steps, Transient};
 use crate::options::LoadOptions;
 use crate::parse::PARSE_STACK_BYTES;
 use crate::path::RelPath;
@@ -218,6 +218,16 @@ impl Error for ReachError {
     }
 }
 
+/// A byte offset into the text of one file, or a count that its bytes bound, in the
+/// width that a walk holds for each run. [`lex_text`] refuses a longer text first.
+#[expect(
+    clippy::expect_used,
+    reason = "lex_text refuses a text whose length does not fit before anything is counted"
+)]
+fn narrow(offset: usize) -> u32 {
+    u32::try_from(offset).expect("INVARIANT: lex_text admits only text that 32 bits can count")
+}
+
 /// How a run is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunKind {
@@ -237,9 +247,9 @@ enum RunKind {
 /// raw-identifier prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
-    start: usize,
-    first: usize,
-    len: usize,
+    start: u32,
+    first: u32,
+    len: u32,
     leading_colon: bool,
     kind: RunKind,
 }
@@ -249,11 +259,18 @@ struct Run {
 #[derive(Debug, Default)]
 struct Lexed {
     runs: Vec<Run>,
-    segs: Vec<(usize, usize)>,
+    segs: Vec<(u32, u32)>,
     tokens: usize,
     formats: Option<Box<format::Formats>>,
     format_tokens: usize,
     format_bytes: usize,
+}
+
+impl Run {
+    /// The places of its segments in [`Lexed::segs`].
+    fn segs(self) -> std::ops::Range<usize> {
+        self.first as usize..(self.first + self.len) as usize
+    }
 }
 
 impl Lexed {
@@ -266,26 +283,26 @@ impl Lexed {
         seg: (usize, usize),
     ) -> usize {
         self.runs.push(Run {
-            start,
-            first: self.segs.len(),
+            start: narrow(start),
+            first: narrow(self.segs.len()),
             len: 1,
             leading_colon,
             kind,
         });
-        self.segs.push(seg);
+        self.segs.push((narrow(seg.0), narrow(seg.1)));
         self.runs.len() - 1
     }
 
     /// Add a segment to the run at `at`, the last one.
     fn extend(&mut self, at: usize, seg: (usize, usize)) {
         self.runs[at].len += 1;
-        self.segs.push(seg);
+        self.segs.push((narrow(seg.0), narrow(seg.1)));
     }
 
     /// Drop the last run and its segments.
     fn drop_last(&mut self) {
         if let Some(run) = self.runs.pop() {
-            self.segs.truncate(run.first);
+            self.segs.truncate(run.first as usize);
         }
     }
 }
@@ -684,6 +701,17 @@ fn scan_ident(
 /// mark and a first line that is a shebang, as `syn` reads them, are left
 /// out, and offsets stay those of `text`.
 fn lex_text(text: &str, edition: u16) -> Result<Lexed, LexFailure> {
+    if u32::try_from(text.len()).is_err() {
+        return Err(LexFailure {
+            message: format!(
+                "the file holds {} bytes and its paths can be read up to {}; split the file",
+                text.len(),
+                u32::MAX
+            ),
+            line: 1,
+            column: 1,
+        });
+    }
     let mut body = text.strip_prefix('\u{feff}').unwrap_or(text);
     if let Some(after) = body.strip_prefix("#!")
         && !after.trim_start().starts_with('[')
@@ -739,17 +767,19 @@ fn lex(file: &RelPath, text: &str, edition: u16) -> Result<Lexed, ReachError> {
 #[derive(Debug, Default)]
 struct FileRuns {
     runs: Vec<Run>,
-    segs: Vec<(usize, usize)>,
-    by_unit: BTreeMap<(usize, usize), Vec<usize>>,
+    segs: Vec<(u32, u32)>,
+    by_unit: BTreeMap<(usize, usize), Vec<u32>>,
     formats: Option<Box<format::Formats>>,
-    calls_by_unit: BTreeMap<(usize, usize), Vec<usize>>,
+    calls_by_unit: BTreeMap<(usize, usize), Vec<u32>>,
 }
 
 /// Give each run, in text order, to the innermost of `units` (spans as
 /// `(start, end)`, nested or apart) that holds its start.
-fn place_runs(runs: &[Run], units: Vec<(usize, usize)>) -> BTreeMap<(usize, usize), Vec<usize>> {
+fn place_runs(runs: &[Run], units: Vec<(usize, usize)>) -> BTreeMap<(usize, usize), Vec<u32>> {
     place_starts(
-        runs.iter().enumerate().map(|(at, run)| (at, run.start)),
+        runs.iter()
+            .enumerate()
+            .map(|(at, run)| (at, run.start as usize)),
         units,
         Work::ReachUnits,
     )
@@ -759,11 +789,11 @@ fn place_starts(
     starts: impl Iterator<Item = (usize, usize)>,
     mut units: Vec<(usize, usize)>,
     kind: Work,
-) -> BTreeMap<(usize, usize), Vec<usize>> {
+) -> BTreeMap<(usize, usize), Vec<u32>> {
     // Outer units first where two start at one byte.
     units.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
     units.dedup();
-    let mut by_unit: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+    let mut by_unit: BTreeMap<(usize, usize), Vec<u32>> = BTreeMap::new();
     let mut open: Vec<(usize, usize)> = Vec::new();
     let mut next = 0;
     for (position, start) in starts {
@@ -782,7 +812,7 @@ fn place_starts(
         }
         if let Some(unit) = open.last() {
             work::add(kind, 1);
-            by_unit.entry(*unit).or_default().push(position);
+            by_unit.entry(*unit).or_default().push(narrow(position));
         }
     }
     for positions in by_unit.values_mut() {
@@ -1109,22 +1139,22 @@ impl<'a> Walk<'a> {
         let by_unit = place_runs(&lexed.runs, units);
         let mut held = btree_entry::<(RelPath, u16), FileRuns>()
             + lexed.runs.capacity() * size_of::<Run>()
-            + lexed.segs.capacity() * size_of::<(usize, usize)>();
+            + lexed.segs.capacity() * size_of::<(u32, u32)>();
         if !by_unit.is_empty() {
-            held += btree_map::<(usize, usize), Vec<usize>>();
+            held += btree_map::<(usize, usize), Vec<u32>>();
         }
         for positions in by_unit.values() {
-            held += btree_entry::<(usize, usize), Vec<usize>>()
-                + positions.capacity() * size_of::<usize>();
+            held +=
+                btree_entry::<(usize, usize), Vec<u32>>() + positions.capacity() * size_of::<u32>();
         }
         if let Some(formats) = &lexed.formats {
             held += formats.retained_bytes();
         }
         if !calls_by_unit.is_empty() {
-            held += btree_map::<(usize, usize), Vec<usize>>();
+            held += btree_map::<(usize, usize), Vec<u32>>();
             for positions in calls_by_unit.values() {
-                held += btree_entry::<(usize, usize), Vec<usize>>()
-                    + positions.capacity() * size_of::<usize>();
+                held += btree_entry::<(usize, usize), Vec<u32>>()
+                    + positions.capacity() * size_of::<u32>();
             }
         }
         if lexed.formats.is_some() && self.format_identity.is_none() {
@@ -1169,20 +1199,21 @@ impl<'a> Walk<'a> {
             &mut out,
         )?;
         for position in runs.by_unit.get(&unit.span).into_iter().flatten() {
-            let run = runs.runs[*position];
-            if run.start >= unit.before {
+            let run = runs.runs[*position as usize];
+            let start = run.start as usize;
+            if start >= unit.before {
                 break;
             }
-            if suppressed.binary_search(&run.start).is_ok() {
+            if suppressed.binary_search(&start).is_ok() {
                 continue;
             }
             work::add(Work::ReachSteps, 1);
-            let segs = &runs.segs[run.first..run.first + run.len];
+            let segs = &runs.segs[run.segs()];
             #[expect(
                 clippy::string_slice,
                 reason = "the runs retain validated identifier boundaries in this exact source"
             )]
-            let word = |at: usize| &text[segs[at].0..segs[at].1];
+            let word = |at: usize| &text[segs[at].0 as usize..segs[at].1 as usize];
             let (ctx, key) = match (run.kind, unit.owner) {
                 (RunKind::Path, _) => {
                     let mut key = String::from(if run.leading_colon { "::" } else { "" });
@@ -1218,13 +1249,15 @@ impl<'a> Walk<'a> {
                 (RunKind::Path, _) => {
                     let words: Vec<String> =
                         (0..segs.len()).map(|at| word(at).to_owned()).collect();
+                    // A query frees its scratch, so only what it holds at once counts.
+                    let scratch = Transient::new(self.meter);
                     out.extend(index.reach_run(
                         unit.module,
                         &words,
                         run.leading_colon,
                         unit.test,
-                        Steps::QueryItems {
-                            meter: self.meter,
+                        Steps::QueryAt {
+                            memory: &scratch,
                             file: unit.file,
                             line: Some(unit.line),
                         },
@@ -1381,26 +1414,27 @@ fn format_references(
     let mut suppressed = Vec::new();
     if let (Some(formats), Some(identity)) = (&runs.formats, identity) {
         for &position in runs.calls_by_unit.get(&unit.span).into_iter().flatten() {
-            let call = &formats.calls[position];
+            let call = &formats.calls[position as usize];
             if call.start >= unit.before {
                 break;
             }
+            let Some(arguments) = &call.arguments else {
+                continue;
+            };
+            let scratch = Transient::new(meter);
             if !identity.standard(
                 formats,
                 call,
                 index,
                 unit,
-                Steps::QueryItems {
-                    meter,
+                Steps::QueryAt {
+                    memory: &scratch,
                     file: unit.file,
                     line: Some(unit.line),
                 },
             )? {
                 continue;
             }
-            let Some(arguments) = &call.arguments else {
-                continue;
-            };
             let arguments = arguments
                 .as_ref()
                 .map_err(|refusal| ReachError::Source(refusal.error(unit.file)))?;
@@ -1420,12 +1454,13 @@ fn format_references(
                     .map_err(ReachError::Budget)?;
                 seen.insert(name.clone());
                 work::add(Work::ReachPaths, 1);
+                let scratch = Transient::new(meter);
                 out.extend(index.reach_value(
                     unit.module,
                     name,
                     unit.test,
-                    Steps::QueryItems {
-                        meter,
+                    Steps::QueryAt {
+                        memory: &scratch,
                         file: unit.file,
                         line: Some(unit.line),
                     },
@@ -1513,14 +1548,15 @@ fn block_names<'a, 'b>(
         .and_then(trait_segments)
     {
         work::add(Work::ReachPaths, 1);
+        let scratch = Transient::new(meter);
         names.traits = index
             .reach_run(
                 block.module_index,
                 &segs,
                 leading_colon,
                 block.test != TestRole::None,
-                Steps::QueryItems {
-                    meter,
+                Steps::QueryAt {
+                    memory: &scratch,
                     file: unit.file,
                     line: Some(unit.line),
                 },
@@ -1651,6 +1687,7 @@ mod tests {
 
     use super::{DECLARES, Run, RunKind, Walk, lex_text, place_runs};
     use crate::budget::Budget;
+    use crate::cost::btree_entry;
     use crate::error::LoadErrorKind;
     use crate::item::Namespace;
     use crate::meter::{Meter, Steps};
@@ -1675,9 +1712,9 @@ mod tests {
             .runs
             .iter()
             .map(|run| {
-                let words: Vec<&str> = lexed.segs[run.first..run.first + run.len]
+                let words: Vec<&str> = lexed.segs[run.segs()]
                     .iter()
-                    .map(|(start, end)| &text[*start..*end])
+                    .map(|(start, end)| &text[*start as usize..*end as usize])
                     .collect();
                 let shown = match run.kind {
                     RunKind::Method => format!(".{}", words.join("::")),
@@ -1687,7 +1724,7 @@ mod tests {
                         words.join("::")
                     ),
                 };
-                (shown, run.start)
+                (shown, run.start as usize)
             })
             .collect()
     }
@@ -1923,7 +1960,7 @@ mod tests {
         );
     }
 
-    fn run_at(start: usize) -> Run {
+    fn run_at(start: u32) -> Run {
         Run {
             start,
             first: 0,
@@ -1943,7 +1980,7 @@ mod tests {
             .map(run_at)
             .collect();
         let placed = place_runs(&runs, units);
-        let by: Vec<((usize, usize), Vec<usize>)> = placed.into_iter().collect();
+        let by: Vec<((usize, usize), Vec<u32>)> = placed.into_iter().collect();
         assert_eq!(
             by,
             [
@@ -2287,14 +2324,36 @@ mod tests {
     fn what_the_walk_holds_is_charged_to_the_item_bytes_budget_on_from_the_load() {
         // Each run holds its record, its segment and its place in its unit,
         // and nothing else: the text it resolves to is held once.
-        let per_run = size_of::<Run>() + size_of::<(usize, usize)>() + size_of::<usize>();
+        let per_run = size_of::<Run>() + size_of::<(u32, u32)>() + size_of::<u32>();
         let charges = [1000, 2000, 3000].map(|runs| walk_charge(&dense(runs)));
         assert_eq!(charges[1] - charges[0], 1000 * per_run);
         assert_eq!(charges[2] - charges[1], 1000 * per_run);
         // `a; ` is three bytes of text for each run.
-        #[cfg(target_pointer_width = "64")]
-        assert_eq!(per_run, 56);
-        assert!(per_run < 20 * 3, "{per_run}");
+        assert_eq!(per_run, 28);
+
+        // A name that names nothing reaches no node. It costs the walk its run and its
+        // text: the query that reads it through the glob releases its scratch.
+        let missing = [200, 400, 600].map(|count| {
+            let calls: Vec<String> = (100..100 + count).map(|at| format!("n{at}; ")).collect();
+            walk_charge(&format!(
+                "mod a {{}} use a::*; pub fn f() {{ {} }}",
+                calls.concat()
+            ))
+        });
+        let text = "n100".len();
+        let per_path = per_run + btree_entry::<Box<str>, ()>() + text;
+        assert_eq!(missing[1] - missing[0], 200 * per_path);
+        assert_eq!(missing[2] - missing[1], 200 * per_path);
+
+        // A delimited group that no formatting call stands in holds nothing.
+        let grouped = [1000, 2000, 3000].map(|groups| {
+            walk_charge(&format!(
+                "const V: u32 = 7; pub fn f() {{ format!(\"{{V}}\"); {} }} fn a() {{}}",
+                "((a)); ".repeat(groups)
+            ))
+        });
+        assert_eq!(grouped[1] - grouped[0], 1000 * per_run);
+        assert_eq!(grouped[2] - grouped[1], 1000 * per_run);
     }
 
     #[test]

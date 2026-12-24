@@ -10,6 +10,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
+- `cargo raf-workplan check` and `coverage lines` complete on a workspace of 3,144 source files under the
+  default limits. The walk of the bound items no longer counts memory that a finished query has
+  released, no longer keeps lexical scopes that no formatting call needs, and stores offsets into
+  a file in 32 bits.
 - `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
   rename. When a refused replacement cannot remove its staged file, the error states both
   the refusal and the file that stays behind.
