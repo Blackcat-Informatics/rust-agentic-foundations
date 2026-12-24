@@ -48,11 +48,15 @@ pub enum DebtRefusal<'a> {
 
 /// An unchanged diagnostic borrowed only while its original owner is alive.
 /// Operations supply this to a scoped observer. Formatting writes directly to
-/// the caller's destination; no detached diagnostic string is constructed.
+/// the caller's destination; no detached diagnostic string is constructed. A resource
+/// refusal that the diagnostic does not state follows it, with its limit and remedy.
 pub struct OutputFailure<'a> {
     diagnostic: &'a dyn fmt::Display,
     kind: OutputFailureKind,
     refusal: Option<RefusalKind>,
+    /// The diagnostic states the refusal itself. A native layer only reports that its
+    /// admission refused.
+    states_refusal: bool,
     debt: Option<DebtRefusal<'a>>,
 }
 
@@ -85,6 +89,7 @@ impl<'a> OutputFailure<'a> {
             diagnostic: error,
             kind: OutputFailureKind::Analysis,
             refusal: None,
+            states_refusal: true,
             debt: None,
         }
     }
@@ -93,6 +98,7 @@ impl<'a> OutputFailure<'a> {
             diagnostic: cause,
             kind: rdf_kind(cause),
             refusal: captured.and_then(|cause| resource_kind(cause.into())),
+            states_refusal: false,
             debt: None,
         }
     }
@@ -117,6 +123,7 @@ impl<'a> OutputFailure<'a> {
             diagnostic: error,
             kind,
             refusal,
+            states_refusal: matches!(error, Failure::Resource(_)),
             debt: match error {
                 Failure::AccountMismatch => Some(DebtRefusal::AccountMismatch),
                 Failure::Overflow => Some(DebtRefusal::Overflow),
@@ -145,6 +152,7 @@ impl<'a> OutputFailure<'a> {
             refusal: error
                 .captured()
                 .and_then(|cause| resource_kind(cause.into())),
+            states_refusal: false,
             debt: None,
         }
     }
@@ -157,17 +165,21 @@ impl<'a> OutputFailure<'a> {
             raf_rdf::ImportFailure::Build(error) => ground_kind(error.cause()),
             raf_rdf::ImportFailure::Profile { cause, .. } => ground_kind(cause),
         };
-        let refusal = match error {
+        // The parser shows a refusal of its own control in full.
+        let shown = match error {
             raf_rdf::ImportFailure::Parse { cause, .. } => match cause.cause() {
                 purrdf_lex::control::ControlledError::Control(refusal) => Some(*refusal),
-                purrdf_lex::control::ControlledError::Native(_) => error.captured(),
+                purrdf_lex::control::ControlledError::Native(_) => None,
             },
-            _ => error.captured(),
+            _ => None,
         };
         Self {
             diagnostic: error,
             kind,
-            refusal: refusal.and_then(|cause| resource_kind(cause.into())),
+            refusal: shown
+                .or_else(|| error.captured())
+                .and_then(|cause| resource_kind(cause.into())),
+            states_refusal: shown.is_some(),
             debt: None,
         }
     }
@@ -329,7 +341,13 @@ fn rdf_kind(cause: &raf_rdf::Error) -> OutputFailureKind {
 
 impl fmt::Display for OutputFailure<'_> {
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.diagnostic.fmt(output)
+        self.diagnostic.fmt(output)?;
+        match self.refusal {
+            Some(refusal) if !self.states_refusal => {
+                write!(output, "; {}", super::Error::Refused(refusal))
+            }
+            _ => Ok(()),
+        }
     }
 }
 impl fmt::Debug for OutputFailure<'_> {

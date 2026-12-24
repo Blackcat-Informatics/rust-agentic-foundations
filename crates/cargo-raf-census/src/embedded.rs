@@ -4,7 +4,7 @@
 //! Static embedded analysis, independent of the whole-body Census gate.
 
 use crate::{
-    cli::{EmbeddedCommand, EmbeddedDebtAction},
+    cli::{EmbeddedArgs, EmbeddedCommand, EmbeddedDebtAction},
     error::Error,
 };
 use raf_census::embedded::{Comparison, DEBT_FILE, Options, Run};
@@ -13,12 +13,17 @@ use std::{io::Write, path::Path};
 
 pub(crate) fn run(
     root: &Path,
-    command: &EmbeddedCommand,
+    args: &EmbeddedArgs,
     output: &mut dyn Write,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, Error> {
+    let mut options = Options::default();
+    if let Some(units) = args.max_work {
+        options.max_work = units;
+    }
+    let command = &args.command;
     if let EmbeddedCommand::Debt { action } = command {
-        return publish(root, action, output, diagnostics);
+        return publish(root, action, &options, output, diagnostics);
     }
     let tree = DiskTree::new(root).map_err(|source| raf_census::Error::Tree {
         file: root.display().to_string(),
@@ -40,7 +45,7 @@ pub(crate) fn run(
         None
     };
     let source = Workspace::load_with(&tree, &["."], &LoadOptions::default())?;
-    let analysis = Run::analyze(&source, &Options::default())?;
+    let analysis = Run::analyze(&source, &options)?;
     // A tree over its prepaid bound is evidence of a wrong constant. It is
     // named on the diagnostics stream; the report bytes are unchanged.
     for excess in analysis.syntax_excesses() {
@@ -104,6 +109,7 @@ fn refused(
 fn publish(
     root: &Path,
     action: &EmbeddedDebtAction,
+    options: &Options,
     output: &mut dyn Write,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, Error> {
@@ -112,36 +118,31 @@ fn publish(
         EmbeddedDebtAction::Create => DebtAction::Create,
         EmbeddedDebtAction::Shrink => DebtAction::Shrink,
     };
-    write_debt(
-        root,
-        &LoadOptions::default(),
-        &Options::default(),
-        action,
-        |outcome| {
-            let receipt = match outcome {
-                Ok(receipt) => receipt,
-                Err(cause) => return refused(&cause, diagnostics),
-            };
-            match receipt {
-                DebtWrite::Created => writeln!(output, "{DEBT_FILE}: created"),
-                DebtWrite::Unchanged => writeln!(output, "{DEBT_FILE}: unchanged"),
-                DebtWrite::Shrunk { removed } => {
-                    writeln!(output, "{DEBT_FILE}: removed {removed} pair allowances")
-                }
+    write_debt(root, &LoadOptions::default(), options, action, |outcome| {
+        let receipt = match outcome {
+            Ok(receipt) => receipt,
+            Err(cause) => return refused(&cause, diagnostics),
+        };
+        match receipt {
+            DebtWrite::Created => writeln!(output, "{DEBT_FILE}: created"),
+            DebtWrite::Unchanged => writeln!(output, "{DEBT_FILE}: unchanged"),
+            DebtWrite::Shrunk { removed } => {
+                writeln!(output, "{DEBT_FILE}: removed {removed} pair allowances")
             }
-            .map_err(|source| raf_census::Error::Io {
-                file: "stdout".into(),
-                source,
-            })?;
-            Ok(0)
-        },
-    )?
+        }
+        .map_err(|source| raf_census::Error::Io {
+            file: "stdout".into(),
+            source,
+        })?;
+        Ok(0)
+    })?
 }
 
 #[cfg(not(target_os = "linux"))]
 fn publish(
     _root: &Path,
     _action: &EmbeddedDebtAction,
+    _options: &Options,
     _output: &mut dyn Write,
     _diagnostics: &mut dyn Write,
 ) -> Result<u8, Error> {

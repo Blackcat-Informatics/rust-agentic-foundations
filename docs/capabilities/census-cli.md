@@ -716,7 +716,8 @@ Select a workspace with `--workspace DIRECTORY`. Use `cargo raf-census check`, `
 
 `cargo raf-census embedded report|check` uses the separate source-region analysis.
 `cargo raf-census embedded debt create|shrink` explicitly publishes its independent
-allowance record. See [embedded structural clones](census-embedded-clones.md)
+allowance record. `--max-work UNITS` sets the work limit of either form.
+See [embedded structural clones](census-embedded-clones.md)
 for its syntax profile, resource-admission limits and shrink-only contract.
 
 ## Examples

@@ -8,6 +8,13 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- `cargo raf-census embedded` accepts `--max-work UNITS` for `report`, `check` and
+  `debt`. It sets the work limit in place of the default, which is unchanged.
+- `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
+  before it is lexed.
+
 ### Changed
 
 - A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
@@ -18,10 +25,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   grant before the parser runs: token tests, re-scans, recovered errors, spelling
   reads and copies, syntax construction and buffer drops as well as the token buffer.
   A file whose parse exceeds the grant is refused at that file. The default limit is
-  unchanged, and a run reports more work than before.
+  unchanged.
+- The embedded analysis charges the work that it does before each parse. The native
+  node bound counts each kind of token in place of three nodes for every guard unit, a
+  literal is charged for its position and its kind, and span registrations are charged
+  for numeric literals only. A module's parent files are parsed once in a run, not again
+  for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
+  units.
 
 ### Fixed
 
+- A refusal while an embedded report or debt record is written or read names the exhausted
+  limit and how to raise it, once.
+- The guard scan of a source file ends a quoted literal after its suffix and lexes the name
+  of a lifetime again after its quote, as the native lexer does. A text such as
+  `"a"r#"b"` no longer hides the tokens after it from the delimiter and recursion limits.
 - A type or path pattern accepts `Self` inside a struct, enum or union declaration. Such a
   declaration no longer makes the gate refuse the path.
 - `cargo raf-workplan check` and `coverage lines` complete on a workspace of more than 3,000 source files under

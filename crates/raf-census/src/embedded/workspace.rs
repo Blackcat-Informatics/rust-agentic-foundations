@@ -10,7 +10,7 @@ use syn::punctuated::Pair;
 use super::analysis::{Analysis, Function, Origin, SourceFailure};
 use super::attributes;
 use super::collect::{self, Failure};
-use super::context;
+use super::context::{Ancestry, Policy};
 use super::coordinates::Coordinates;
 use super::names;
 use super::native_spans;
@@ -46,10 +46,12 @@ pub(super) fn collect(
     memory_limit: usize,
 ) -> Result<Analysis<'_>, SourceFailure<'_>> {
     let mut analysis = Analysis::new(work_limit, memory_limit);
-    for file in workspace.files() {
-        let profile;
-        (analysis, profile) = context::for_file(analysis, workspace, file)?;
-        (analysis, ()) =
+    let mut ancestry = Ancestry::new(workspace, &analysis.meter)?;
+    while let Some(ready) = ancestry.next(&analysis.meter)? {
+        let (file, profile) = (ready.file, ready.profile);
+        let policies = ancestry.policies();
+        let closed;
+        (analysis, closed) =
             analysis.inspect_source_with_tokens(file, move |analysis, syntax, original| {
                 let coordinates =
                     Coordinates::new(&file.text, syntax.shebang.as_deref(), &analysis.meter)
@@ -80,11 +82,13 @@ pub(super) fn collect(
                             cause,
                         });
                     })?;
+                    let closed = scopes.closes_prelude(&syntax.attrs)?;
                     let first = analysis.functions.len();
                     let mut walk = Walk {
                         workspace,
                         file,
                         functions: &mut analysis.functions,
+                        policies,
                         meter: &analysis.meter,
                         original: original.as_slice(),
                         coordinates: &coordinates,
@@ -94,13 +98,17 @@ pub(super) fn collect(
                         .items(&syntax.items, &mut scopes)
                         .and_then(|()| walk.closed(first));
                     failure = walk.failure;
-                    result
+                    result.map(|()| closed)
                 })();
-                result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
+                let closed =
+                    result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
                 drop(coordinates);
-                Ok(())
+                Ok(closed)
             })?;
+        ancestry.collected(&ready, closed);
     }
+    ancestry.release(&analysis.meter);
+    analysis.order_functions()?;
     Ok(analysis)
 }
 
@@ -108,6 +116,8 @@ struct Walk<'source, 'borrow> {
     workspace: &'source Workspace,
     file: &'source SourceFile,
     functions: &'borrow mut Vec<Function<'source>>,
+    /// The prelude policy of each outline module, for the file that it declares.
+    policies: &'borrow mut Vec<Policy>,
     meter: &'borrow Meter,
     original: &'borrow [tokens::Lexeme],
     coordinates: &'borrow Coordinates<'source, 'borrow>,
@@ -135,11 +145,22 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         Kind::Free,
                         scopes,
                     )?,
-                    syn::Item::Mod(module) if module.content.is_some() => {
+                    syn::Item::Mod(module) => {
                         scopes.enter_declared_module(module)?;
                         scopes.descendant_prelude()?;
                         if let Some((_, items)) = &module.content {
                             self.items(items, scopes)?;
+                        } else {
+                            let (first, last) = native_spans::module(module, self.meter)?;
+                            let span = self.coordinates.between(first, last)?;
+                            let policy = Policy {
+                                declaration: collect::Span {
+                                    start: span.start,
+                                    end: span.end,
+                                },
+                                profile: scopes.profile()?,
+                            };
+                            self.meter.push_retained(self.policies, policy)?;
                         }
                         scopes.leave()?;
                     }

@@ -433,7 +433,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// Skip a quoted literal body; the cursor is just after the opening quote.
+    /// Skip a quoted literal body and its suffix; the cursor is just after the opening quote.
     fn skip_quoted(&mut self, quote: u8) {
         while let Some(byte) = self.peek(0) {
             self.bump();
@@ -442,12 +442,21 @@ impl<'a> Cursor<'a> {
                     self.bump();
                 }
             } else if byte == quote {
+                self.skip_suffix();
                 return;
             }
         }
     }
 
-    /// Skip a raw string; the cursor is on the first `#` or the quote, with
+    /// Skip the identifier that a quoted literal takes as its suffix. `r#"` after a
+    /// literal is then a suffix, a `#` and an ordinary string, and hides no token.
+    fn skip_suffix(&mut self) {
+        if self.peek(0).is_some_and(is_ident_start) {
+            self.ident();
+        }
+    }
+
+    /// Skip a raw string and its suffix; the cursor is on the first `#` or the quote, with
     /// `hashes` already counted and an opening quote known to follow them.
     fn skip_raw_string(&mut self, hashes: usize) {
         self.bump_by(hashes + 1);
@@ -457,6 +466,7 @@ impl<'a> Cursor<'a> {
                 let closing = (0..hashes).all(|offset| self.peek(offset) == Some(b'#'));
                 if closing {
                     self.bump_by(hashes);
+                    self.skip_suffix();
                     return;
                 }
             }
@@ -472,8 +482,9 @@ impl<'a> Cursor<'a> {
         count
     }
 
-    /// Handle a `'`: a character literal is skipped and a lifetime is
-    /// consumed. Returns true for a lifetime.
+    /// Handle a `'`: a character literal is skipped with its suffix and a lifetime is
+    /// consumed. Returns true for a lifetime. The native lexer emits the quote of a
+    /// lifetime and lexes its name again as a new token, so `'r"a"` ends in a raw string.
     fn skip_quote_or_lifetime(&mut self) -> bool {
         self.bump();
         match self.peek(0) {
@@ -490,9 +501,10 @@ impl<'a> Cursor<'a> {
                 };
                 if self.peek(width) == Some(b'\'') {
                     self.bump_by(width + 1);
+                    self.skip_suffix();
                     false
                 } else {
-                    self.ident();
+                    word(self);
                     true
                 }
             }
@@ -513,12 +525,40 @@ impl<'a> Cursor<'a> {
 }
 
 /// What the pre-scan of one admitted file counted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Scan {
     /// Guard token units compared against the file-token limit.
     pub(crate) tokens: usize,
+    /// At least the native token-tree nodes of the text, if it lexes.
+    pub(crate) native_nodes: usize,
+    /// At least the native groups of the text, if it lexes.
+    pub(crate) native_groups: usize,
     /// The highest value the recursion counter reached.
     pub(crate) recursion: usize,
+}
+
+impl Scan {
+    /// Count a comment of `units` guard units, which is zero unless it documents.
+    /// The lowered attribute is one group whose closing bracket is not a node.
+    fn comment(&mut self, units: usize) {
+        self.tokens += units;
+        self.native_nodes += units.saturating_sub(1);
+        self.native_groups += usize::from(units > 0);
+    }
+
+    /// Count a token with the source text `lexed`. A group is one node with two
+    /// delimiters, and a file that lexes closes every group. A numeric run can fuse
+    /// three leaves, as `1e2.3` does.
+    fn token(&mut self, token: Token<'_>, lexed: &[u8]) {
+        let units = lexed_tokens(token, lexed);
+        self.tokens += units;
+        self.native_nodes += match token {
+            Token::CloseBrace | Token::CloseOther => 0,
+            _ if lexed.first().is_some_and(u8::is_ascii_digit) => 3,
+            _ => units,
+        };
+        self.native_groups += usize::from(matches!(token, Token::Open(_)));
+    }
 }
 
 /// The language-ignored first-line header, excluding an optional leading BOM
@@ -626,13 +666,12 @@ fn scan_tokens(
 ) -> Result<Scan, LoadError> {
     let mut cursor = Cursor::new(text);
     cursor.at = at;
-    let mut tokens = 0_usize;
+    let mut scan = Scan::default();
     let over = |budget: Budget, limit: usize, line: usize| {
         LoadError::new(file, Some(line), LoadErrorKind::Budget { budget, limit })
     };
-    let mut count = |added: usize, line: usize| {
-        tokens += added;
-        if tokens > max_tokens {
+    let within = |scan: &Scan, line: usize| {
+        if scan.tokens > max_tokens {
             Err(over(Budget::FileTokens, max_tokens, line))
         } else {
             Ok(())
@@ -648,18 +687,21 @@ fn scan_tokens(
         let line = cursor.line;
         let start = cursor.at;
         let token = match byte {
-            b if b.is_ascii_whitespace() => {
+            // A vertical tab is Rust whitespace too.
+            b if b.is_ascii_whitespace() || b == 0x0b => {
                 cursor.bump();
                 continue;
             }
             b'/' => match cursor.peek(1) {
                 Some(b'/') => {
-                    count(cursor.doc_comment_tokens(), line)?;
+                    scan.comment(cursor.doc_comment_tokens());
+                    within(&scan, line)?;
                     cursor.skip_line_comment();
                     continue;
                 }
                 Some(b'*') => {
-                    count(cursor.doc_comment_tokens(), line)?;
+                    scan.comment(cursor.doc_comment_tokens());
+                    within(&scan, line)?;
                     cursor.skip_block_comment();
                     continue;
                 }
@@ -706,8 +748,8 @@ fn scan_tokens(
             }
             _ => punctuation(&mut cursor, byte),
         };
-        let added = lexed_tokens(token, &text.as_bytes()[start..cursor.at]);
-        count(added, line)?;
+        scan.token(token, &text.as_bytes()[start..cursor.at]);
+        within(&scan, line)?;
         if let Token::Open(_) = token {
             reserve_open(file, line, counters, recursion, memory)?;
         }
@@ -718,14 +760,12 @@ fn scan_tokens(
             return Err(over(Budget::Recursion, Budget::Recursion.limit(), line));
         }
     }
-    Ok(Scan {
-        tokens,
-        recursion: recursion.peak(),
-    })
+    scan.recursion = recursion.peak();
+    Ok(scan)
 }
 
 /// Guard units for `token`, whose text is `lexed`:
-/// two for a lifetime (a quote and a name), one per character of
+/// two for a lifetime (a quote and the token of its name), one per character of
 /// punctuation, and one for anything else, a literal of any length included.
 /// Numeric guard runs can fuse native leaves, so this is not their exact count.
 fn lexed_tokens(token: Token<'_>, lexed: &[u8]) -> usize {
@@ -808,6 +848,10 @@ fn word<'a>(cursor: &mut Cursor<'a>) -> Token<'a> {
         }
         ("b", Some(b'\'')) => {
             cursor.bump();
+            // The native lexer accepts `b'''` as the byte of a quote.
+            if cursor.peek(0) == Some(b'\'') && cursor.peek(1) == Some(b'\'') {
+                cursor.bump();
+            }
             cursor.skip_quoted(b'\'');
             Token::Literal
         }

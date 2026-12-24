@@ -13,7 +13,7 @@ inputs:
     digest: de1a2be4c9a91c0dc861b4fcf86aef1cdf56b98660cf88d2eafcc928cc3e4f24
   - kind: symbol
     name: raf_source::Budget
-    digest: 0ab290cbfae53c84b4894b047b1de2b8cae7b73a14f0650c93d9d535230a8fee
+    digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
   - kind: symbol
     name: raf_source::CapturedDirectory
     digest: 0e676e2d52003560d1f51bb6391b67e437f68b5622e573df2000765919970eed
@@ -318,8 +318,11 @@ inputs:
     name: raf_source::PreparedSource
     digest: 034b6338b92bab2acb4c5dcf5d1cc605859add5733cc90e0ed051ca837d64745
   - kind: symbol
+    name: raf_source::PreparedSource::native_group_bound
+    digest: 26834436350d899516409792e4c51b3543f94c83ff35c1f447add4883d0a265a
+  - kind: symbol
     name: raf_source::PreparedSource::native_token_bound
-    digest: 5dd6e6f88296253208e0d9bce6072af43f432dac69db0e6c1450c19254bcab7b
+    digest: 7d2a3d00ba8bdae3629658118ce7716fa546ff4b89780e6b5537986a51a2c9eb
   - kind: symbol
     name: raf_source::PreparedSource::parse
     digest: 7d30a5b94cdf7798c27324dc230440b89b01af5a9f47fbbd99417409bb838a21

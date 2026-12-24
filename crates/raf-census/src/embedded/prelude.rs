@@ -18,7 +18,7 @@ pub(super) struct Prelude {
 }
 
 impl Prelude {
-    /// Declared edition only. Ancestor policy is joined by `context::for_file`
+    /// Declared edition only. Ancestor policy is joined by `context::Ancestry`
     /// before this profile is used by the workspace analysis.
     pub(super) fn declared_for_file(
         workspace: &Workspace,
@@ -85,6 +85,14 @@ impl Prelude {
         Self {
             disabled,
             no_std,
+            ..self
+        }
+    }
+
+    /// The profile inside a file that disables its own prelude when `closed` is true.
+    pub(super) const fn closed_by(self, closed: bool) -> Self {
+        Self {
+            disabled: self.disabled || closed,
             ..self
         }
     }

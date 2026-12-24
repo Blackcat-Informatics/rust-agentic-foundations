@@ -74,6 +74,7 @@ bindings:
     - raf_source::PreparedSource
     - raf_source::PreparedSource::token_count
     - raf_source::PreparedSource::recursion
+    - raf_source::PreparedSource::native_group_bound
     - raf_source::PreparedSource::native_token_bound
     - raf_source::PreparedSource::parse
     - raf_source::PreparedSource::parse_with_tokens
@@ -1896,8 +1897,9 @@ The budgets are one table in the source
   are two). A doc comment counts as the attribute it stands for: six tokens for
   `///` and `/**`, seven for `//!` and `/*!`; other comments count for nothing. The
   count feeds no other counter. A numeric guard run such as `1e2.3` can cover
-  three native leaves; raw guard units are not exact native token-tree nodes.
-  `PreparedSource::native_token_bound` gives a separate checked native ceiling.
+  three native leaves, and a group is one native node with two delimiters; raw guard
+  units are not exact native token-tree nodes. `PreparedSource::native_token_bound`
+  and `PreparedSource::native_group_bound` give separate checked native ceilings.
   The limit is `LoadOptions::max_file_tokens`, by
   default 2000000 (`Budget::FileTokens`), and `parse_source` applies the default.
   `PARSE_BYTES_PER_TOKEN`, 1664 bytes, is an empirical reference for one function
@@ -2095,11 +2097,18 @@ panics resume on the caller with their original payload.
 worker or native lexer and performs no filesystem access or source mutation.
 Its `token_count` and `recursion` report guard units and the highest additive
 recursion counter. Guard token units differ from native token-tree nodes:
-a numeric run such as `1e2.3` can cover three native leaves. The separate
-`native_token_bound` is the checked smaller value of twice the input byte
-length and three times the guard token count. Documentation lowering retains
-its attribute charges. Unicode whitespace, including the two directional
-marks, separates guard words, lifetimes and numeric runs just as it does native
+a numeric run such as `1e2.3` can cover three native leaves, and a group is one
+node with two delimiters. The guard scan therefore also counts the nodes that a
+text can have if it lexes: none for a closing delimiter, three for a numeric run,
+five or six for the lowered attribute of a documentation comment, and its guard
+units for every other token. `native_token_bound` is the checked smaller value of
+that count and twice the input byte length. `native_group_bound` counts each
+opening delimiter and each documentation comment. Both are at least the native counts
+of a text that lexes. They equal them when it has no numeric run and no `(/*ERROR*/)`,
+which the lexer reads as one literal. The scan ends quoted literals and lifetimes where
+the native lexer does: a quoted literal includes the identifier directly after it as its
+suffix, and the name of a lifetime is lexed again as a new token after its quote.
+Unicode whitespace, including the two directional marks, separates guard words, lifetimes and numeric runs just as it does native
 tokens; it cannot conceal recursion keywords. Other non-ASCII characters
 remain native identifier data or cause native lex refusal before Syn parsing.
 These counters do not establish a complete native allocation or work bound.
@@ -3655,7 +3664,8 @@ Read native spans inside its worker callback and return owned `Send` data.
 The token byte ranges index the original source, including its ignored prefix.
 Use `prepare_source` first when a caller must admit parser resources from guard
 counts before native parsing. Inspect the immutable handle's
-`native_token_bound`, then consume it with `parse` or `parse_with_tokens`.
+`native_token_bound` and `native_group_bound`, then consume it with `parse` or
+`parse_with_tokens`.
 The handle cannot be constructed from caller-supplied counts or rebound to
 different source text.
 

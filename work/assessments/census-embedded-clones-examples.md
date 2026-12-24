@@ -10,10 +10,10 @@ inputs:
     digest: 03f83c05558811fc3b59baffccb50fcf342f79f560c98834718ec06197794b72
   - kind: symbol
     name: cargo_raf_census::embedded
-    digest: 17484aa9cd680d40d7c8487ab7c6a71510ba15ef20abfc011055dd7842f7fd5c
+    digest: 731c8fb28c0e89e8ac92d467fd50f9124e09b533525c9f5b718763df2a79f106
   - kind: symbol
     name: raf_census::embedded
-    digest: 8c0fdfc738934e6a46a9def5e78591a80e9d226e55745dd9650fa503e51c35dc
+    digest: ce67aacfc25fbe3ecd0012319ab79fec1ee7829164b0e7d563193f77fd742c6d
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: f4b3a6e4a11df3a07c9ea5dadafa8b9032c098efcdd6716be695a8a190a93cb7
@@ -24,8 +24,8 @@ inputs:
     name: raf_census::embedded::collect::function
     digest: c7a86a48b6e2acc66b1263beb64f6131d78721b2006c3accc5e83c4be8697b4a
   - kind: symbol
-    name: raf_census::embedded::context::for_file
-    digest: 4ee2783b3c6582c8d28ef694a21f466b897f970756bc0c6b1bde097c2d6350b6
+    name: raf_census::embedded::context::Ancestry
+    digest: 7e7c4ee52d7f862bbb6abec9f2cd9400b2d31aede2e3431c8696ce4e173279e5
   - kind: symbol
     name: raf_census::embedded::coordinates::Coordinates
     digest: 38f875886ed3d6b5b5c6bf0b3e356939f0d93b2f011b6416841df5a25eef0d6c

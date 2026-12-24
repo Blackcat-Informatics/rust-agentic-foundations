@@ -48,7 +48,8 @@ pub enum Budget {
     /// the expansion of `workspace.members` patterns.
     DirectoryDepth,
     /// Guard token units of one file, counted by the pre-scan. A doc comment
-    /// counts as its attribute. A numeric run may fuse up to three native leaves;
+    /// counts as its attribute. A closing delimiter counts here and is not a native
+    /// node, and a numeric run may fuse up to three native leaves;
     /// [`PreparedSource::native_token_bound`](crate::PreparedSource::native_token_bound)
     /// gives a separate checked native ceiling. This bounds token structure,
     /// not the complete native parser heap or work. [`PARSE_BYTES_PER_TOKEN`]

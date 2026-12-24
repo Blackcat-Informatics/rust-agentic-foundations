@@ -531,13 +531,7 @@ fn sort<T>(
     meter: &Meter,
     mut compare: impl FnMut(&T, &T) -> std::cmp::Ordering,
 ) -> Result<(), Refusal> {
-    // One initial movement allowance per slot plus comparisons and their
-    // bounded swaps in the allocation-free native partition/heap algorithm.
-    meter.work(values.len())?;
-    purrdf_lex::walk::try_sort_unstable_by(values, |a, b| {
-        meter.work(40)?;
-        Ok(compare(a, b))
-    })
+    meter.sort(values, |a, b| Ok(compare(a, b)))
 }
 
 #[cfg(test)]

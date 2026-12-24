@@ -530,6 +530,16 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         Err(Refusal::Invariant("lexical frames have no module boundary"))
     }
 
+    /// Whether attributes that [`Self::enter_module`] accepted disable the prelude.
+    pub(super) fn closes_prelude(&self, attrs: &[syn::Attribute]) -> Result<bool, Refusal> {
+        for attr in attrs {
+            if self.attribute_named(attr, "no_implicit_prelude")? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn attribute_work(&self, attr: &syn::Attribute) -> Result<(), Refusal> {
         self.meter.work(1)?;
         for segment in attr.path().segments.pairs().map(Pair::into_value) {

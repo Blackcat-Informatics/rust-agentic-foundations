@@ -5,48 +5,163 @@
 
 use std::fmt::{self, Write};
 
+use proc_macro2::{Delimiter, TokenTree};
+
 use super::{
-    parser_work::{Anchors, Previous},
+    parser_work::{Anchors, Previous, count, weighted},
     resource::Refusal,
 };
 
 #[derive(Default)]
 pub(super) struct Literals {
     anchors: Anchors,
+    groups: usize,
     count: usize,
     bytes: usize,
     numbers: usize,
+    /// Literals of any kind directly after `-`, and the numeric ones among them.
+    negated: usize,
+    negated_numbers: usize,
     numeric_bytes: usize,
-    numeric_squares: usize,
-    minuses: usize,
+    conversion: usize,
+}
+
+/// The native nodes and groups that the prepared source admitted. The measurement charge
+/// covers no more than these, so the walk refuses a stream that holds more.
+#[derive(Clone, Copy)]
+pub(super) struct Bounds {
+    pub(super) nodes: usize,
+    pub(super) groups: usize,
+}
+
+impl Bounds {
+    pub(super) const fn of(source: &raf_source::PreparedSource<'_>) -> Self {
+        Self {
+            nodes: source.native_token_bound(),
+            groups: source.native_group_bound(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const NONE: Self = Self {
+        nodes: usize::MAX,
+        groups: usize::MAX,
+    };
 }
 
 pub(super) fn overflow() -> Refusal {
     Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow)
 }
 
+/// The parts of an attribute that a literal can follow.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Attribute {
+    #[default]
+    Outside,
+    /// After `#` or `#!`, where a bracket group holds an attribute.
+    Marker,
+    /// In the path of an attribute.
+    Path,
+    /// Directly after the `=` that follows the path.
+    Value,
+}
+
+impl Attribute {
+    fn after(self, token: &TokenTree) -> Self {
+        match (self, token) {
+            (Self::Path, TokenTree::Ident(_)) => Self::Path,
+            (Self::Path, TokenTree::Punct(punct)) => match punct.as_char() {
+                ':' => Self::Path,
+                '=' => Self::Value,
+                _ => Self::Outside,
+            },
+            (_, TokenTree::Punct(punct)) if punct.as_char() == '#' => Self::Marker,
+            (Self::Marker, TokenTree::Punct(punct)) if punct.as_char() == '!' => Self::Marker,
+            _ => Self::Outside,
+        }
+    }
+
+    fn inside(self, delimiter: Delimiter) -> Self {
+        if self == Self::Marker && delimiter == Delimiter::Bracket {
+            Self::Path
+        } else {
+            Self::Outside
+        }
+    }
+}
+
+/// The most times that the parser converts a literal in its position.
+const fn visits(previous: Previous, sole_attribute_value: bool) -> usize {
+    match previous {
+        // An ABI name is a predicate and a parse in the speculative signature, in the
+        // `extern` classifier and in the selected ABI parser.
+        Previous::Extern => 6,
+        // An attribute value that ends its group is one predicate and one parse.
+        _ if sole_attribute_value => 2,
+        _ => 4,
+    }
+}
+
+/// Work units for every conversion of one literal, as the capability derives them.
+fn conversion(spelling: &Spelling, negated: bool, visits: usize) -> Result<usize, Refusal> {
+    let bytes = spelling.bytes;
+    let input = bytes
+        .checked_add(usize::from(negated))
+        .ok_or_else(overflow)?;
+    // Decoder events, decoder spans and spelling copies of each visit.
+    let quoted = weighted(&[(input, 28), (1, 24)])?;
+    // The integer and float trials read a numeric spelling, and any spelling after `-`.
+    let scanned = if spelling.numeric() || negated {
+        weighted(&[(input, 17), (1, 17)])?
+    } else {
+        0
+    };
+    let direct = weighted(&[(quoted, visits), (scanned, visits)])?;
+    if !spelling.numeric() {
+        return Ok(direct);
+    }
+    // The parts of a tuple index split one spelling, so they add at most one visit of its
+    // length and two calls. The operation also clones and displays the whole spelling.
+    let trials = visits.checked_add(1).ok_or_else(overflow)?;
+    let calls = visits.checked_add(2).ok_or_else(overflow)?;
+    let square = bytes.checked_mul(bytes).ok_or_else(overflow)?;
+    let digits = weighted(&[(square, 2), (bytes, 40)])?;
+    let reconstruction = weighted(&[(input, 16)])?;
+    weighted(&[
+        (direct, 1),
+        (input, 35),
+        (1, 38),
+        (digits, trials),
+        (reconstruction, trials),
+        (calls, 64),
+    ])
+}
+
 impl Literals {
     /// Fund native iterator copies, spelling copies and measurement visits.
     /// The original parser-input copy envelope also covers their live storage;
     /// all measurement iterators die before that envelope is used by parsing.
-    /// Logical cloned spellings total at most ten source bytes per input byte,
-    /// including documentation escaping and synthesized `doc` identifiers.
-    /// Their copy reads/writes fit twenty; the byte allowance retains four
-    /// additional events. Native spare capacity is not copied by `String::clone`.
+    /// Copied spellings total at most two bytes per input byte, and nine more for each
+    /// byte that escaping a documentation comment can expand. Each is read and written;
+    /// the byte allowance retains four additional events. Native spare capacity is not
+    /// copied by `String::clone`.
     /// Stream setup/cleanup uses at most 64 events per stream, token operations at
     /// most 32 per node, and measurement updates with the keyword tests of the parser
-    /// anchors at most 96. There are at most nodes + 1 streams; 64 root/result events
-    /// give at most 192 * (nodes + 1).
-    pub(super) fn measurement_work(bytes: usize, nodes: usize) -> Result<usize, Refusal> {
-        let per_node = size_of::<proc_macro2::TokenTree>()
-            .checked_mul(4)
-            .and_then(|n| n.checked_add(192))
-            .ok_or_else(overflow)?;
-        nodes
-            .checked_mul(per_node)
-            .and_then(|n| bytes.checked_mul(24).and_then(|b| n.checked_add(b)))
-            .and_then(|n| n.checked_add(192))
-            .ok_or_else(overflow)
+    /// anchors at most 96. There is one stream per group and the root, and 64
+    /// root/result events.
+    pub(super) fn measurement_work(
+        bytes: usize,
+        escapes: usize,
+        nodes: usize,
+        groups: usize,
+    ) -> Result<usize, Refusal> {
+        weighted(&[
+            (nodes, 4 * size_of::<TokenTree>() + 128),
+            (groups, 64),
+            (bytes, 8),
+            (escapes, 18),
+            (1, 128),
+        ])
     }
 
     /// Work units for the whole native parse of the measured stream.
@@ -59,19 +174,24 @@ impl Literals {
 
     pub(super) fn measure(
         tokens: &proc_macro2::TokenStream,
-        max_nodes: usize,
+        most: Bounds,
     ) -> Result<Self, Refusal> {
         let mut measured = Self::default();
-        measured.walk(tokens.clone(), max_nodes, 0, Previous::default())?;
+        measured.walk(
+            tokens.clone(),
+            most,
+            0,
+            (Previous::default(), Attribute::default()),
+        )?;
         Ok(measured)
     }
 
     fn walk(
         &mut self,
         tokens: proc_macro2::TokenStream,
-        max_nodes: usize,
+        most: Bounds,
         depth: usize,
-        mut previous: Previous,
+        (mut previous, mut attribute): (Previous, Attribute),
     ) -> Result<(), Refusal> {
         let limit = raf_source::Budget::Delimiters
             .limit()
@@ -82,48 +202,40 @@ impl Literals {
                 "native token groups exceeded the guarded delimiter bound",
             ));
         }
-        for token in tokens {
+        let mut tokens = tokens.into_iter().peekable();
+        while let Some(token) = tokens.next() {
             let spelling = match &token {
-                proc_macro2::TokenTree::Ident(ident) => Spelling::of(ident)?,
-                proc_macro2::TokenTree::Literal(literal) => Spelling::of(literal)?,
+                TokenTree::Ident(ident) => Spelling::of(ident)?,
+                TokenTree::Literal(literal) => Spelling::of(literal)?,
                 _ => Spelling::default(),
             };
-            previous = self.anchors.observe(&token, spelling.bytes, previous)?;
-            if self.anchors.nodes() > max_nodes {
+            let before = previous;
+            previous = self.anchors.observe(&token, spelling.bytes, before)?;
+            if self.anchors.nodes() > most.nodes {
                 return Err(Refusal::Invariant(
                     "native token nodes exceeded the prepared source bound",
                 ));
             }
+            let place = attribute;
+            attribute = place.after(&token);
             match token {
-                proc_macro2::TokenTree::Group(group) => {
-                    let depth = depth.checked_add(1).ok_or_else(overflow)?;
-                    let inside = Previous::inside(group.delimiter());
-                    self.walk(group.stream(), max_nodes, depth, inside)?;
-                }
-                proc_macro2::TokenTree::Literal(_) => {
-                    self.count = self.count.checked_add(1).ok_or_else(overflow)?;
-                    self.bytes = self
-                        .bytes
-                        .checked_add(spelling.bytes)
-                        .ok_or_else(overflow)?;
-                    if spelling.first.is_some_and(|byte| byte.is_ascii_digit()) {
-                        self.numbers = self.numbers.checked_add(1).ok_or_else(overflow)?;
-                        self.numeric_bytes = self
-                            .numeric_bytes
-                            .checked_add(spelling.bytes)
-                            .ok_or_else(overflow)?;
-                        let square = spelling
-                            .bytes
-                            .checked_mul(spelling.bytes)
-                            .ok_or_else(overflow)?;
-                        self.numeric_squares = self
-                            .numeric_squares
-                            .checked_add(square)
-                            .ok_or_else(overflow)?;
+                TokenTree::Group(group) => {
+                    count(&mut self.groups, 1)?;
+                    if self.groups > most.groups {
+                        return Err(Refusal::Invariant(
+                            "native token groups exceeded the prepared source bound",
+                        ));
                     }
+                    let depth = depth.checked_add(1).ok_or_else(overflow)?;
+                    let inside = (
+                        Previous::inside(group.delimiter()),
+                        place.inside(group.delimiter()),
+                    );
+                    self.walk(group.stream(), most, depth, inside)?;
                 }
-                proc_macro2::TokenTree::Punct(punct) if punct.as_char() == '-' => {
-                    self.minuses = self.minuses.checked_add(1).ok_or_else(overflow)?;
+                TokenTree::Literal(_) => {
+                    let sole = place == Attribute::Value && tokens.peek().is_none();
+                    self.literal(&spelling, before, sole)?;
                 }
                 _ => {}
             }
@@ -131,124 +243,65 @@ impl Literals {
         Ok(())
     }
 
+    fn literal(
+        &mut self,
+        spelling: &Spelling,
+        previous: Previous,
+        sole_attribute_value: bool,
+    ) -> Result<(), Refusal> {
+        let negated = matches!(previous, Previous::Punct { char: '-', .. });
+        count(&mut self.count, 1)?;
+        count(&mut self.bytes, spelling.bytes)?;
+        count(&mut self.negated, usize::from(negated))?;
+        if spelling.numeric() {
+            count(&mut self.numbers, 1)?;
+            count(&mut self.numeric_bytes, spelling.bytes)?;
+            count(&mut self.negated_numbers, usize::from(negated))?;
+        }
+        let visits = visits(previous, sole_attribute_value);
+        count(&mut self.conversion, conversion(spelling, negated, visits)?)
+    }
+
     /// The exact native token-tree node count of the measured stream.
     pub(super) const fn nodes(&self) -> usize {
         self.anchors.nodes()
+    }
+
+    /// The native source-map registrations that numeric reparses add, and their text bytes.
+    ///
+    /// Each visit of a negated number registers its spelling once. Each of the two parts of
+    /// a tuple index can register its stream and one negative literal.
+    pub(super) fn registrations(&self) -> Result<(usize, usize), Refusal> {
+        Ok((
+            weighted(&[(self.negated_numbers, 6), (self.numbers, 4)])?,
+            weighted(&[(self.numeric_bytes, 8), (self.negated_numbers, 8)])?,
+        ))
     }
 
     pub(super) fn storage(&self) -> Result<usize, Refusal> {
         if self.count == 0 {
             return Ok(0);
         }
-        let child_entries = self.numbers.checked_mul(2).ok_or_else(overflow)?;
-        let visits = self
-            .count
-            .checked_mul(6)
-            .and_then(|n| n.checked_add(child_entries))
-            .ok_or_else(overflow)?;
+        let visits = weighted(&[(self.count, 6), (self.numbers, 2)])?;
         let representation = Self::representation_bytes()?;
-        let visits = representation
-            .checked_add(60)
-            .and_then(|n| n.checked_mul(visits))
-            .ok_or_else(overflow)?;
-        let payload = self
-            .bytes
-            .checked_add(self.minuses)
-            .and_then(|n| n.checked_mul(140))
-            .ok_or_else(overflow)?;
-        let index = self
-            .bytes
-            .checked_add(self.minuses.min(self.numbers))
-            .and_then(|n| n.checked_mul(2))
-            .and_then(|n| self.numbers.checked_mul(8).and_then(|m| n.checked_add(m)))
-            .ok_or_else(overflow)?;
-        payload
-            .checked_add(visits)
-            .and_then(|n| n.checked_add(index))
-            .ok_or_else(overflow)
+        weighted(&[
+            (self.bytes, 140),
+            (self.negated, 140),
+            (visits, 60),
+            (visits, representation),
+            // The outer tuple-index clone and displayed spelling.
+            (self.bytes, 2),
+            (self.negated_numbers, 2),
+            (self.numbers, 8),
+        ])
     }
 
-    /// Radix arithmetic and decoder inspections, loops, UTF-8 and output events.
-    /// Six decoder visits per original literal each fit 8 * spelling + 10.
-    /// Numeric scans, predicates, decimal storage/output and float copies use
-    /// the weighted spelling and radix-digit ceilings. Decoder relocation,
-    /// search and terminal bytes and float validation use logical span units;
-    /// Literal spelling copies and minus insertion count read/write events.
-    /// Reconstruction scans count visits, decoded extents and cursor count spans.
+    /// Work units for the conversions of the literals: radix arithmetic, decoder
+    /// inspections, loops, UTF-8 and output events, numeric scans, spelling copies and
+    /// reconstruction. Each literal is charged for the most visits of its position.
     /// Span operations, construction metadata and kernel execution stay separate.
-    pub(super) fn conversion_work(&self) -> Result<usize, Refusal> {
-        if self.count == 0 {
-            return Ok(0);
-        }
-        let spelling = self.bytes.checked_add(self.minuses).ok_or_else(overflow)?;
-        let numeric_spelling = self
-            .numeric_bytes
-            .checked_add(self.minuses.min(self.numbers))
-            .ok_or_else(overflow)?;
-        let arithmetic = self
-            .numeric_squares
-            .checked_mul(14)
-            .and_then(|n| {
-                self.numeric_bytes
-                    .checked_mul(28)
-                    .and_then(|b| n.checked_add(b))
-            })
-            .ok_or_else(overflow)?;
-        let decoding = self
-            .bytes
-            .checked_mul(48)
-            .and_then(|n| self.count.checked_mul(60).and_then(|k| n.checked_add(k)))
-            .ok_or_else(overflow)?;
-        let visits = self
-            .count
-            .checked_mul(6)
-            .and_then(|n| self.numbers.checked_mul(2).and_then(|j| n.checked_add(j)))
-            .ok_or_else(overflow)?;
-        // A failed negative probe can copy a nonnumeric literal in the float
-        // converter, so scans use all spelling bytes, not just numeric bytes.
-        let numeric_linear = spelling
-            .checked_mul(112)
-            .and_then(|n| {
-                self.numeric_bytes
-                    .checked_mul(252)
-                    .and_then(|d| n.checked_add(d))
-            })
-            .and_then(|n| visits.checked_mul(17).and_then(|v| n.checked_add(v)))
-            .ok_or_else(overflow)?;
-        // Six decoder visits each fit 6 * spelling + 12 residual events.
-        // One float-validation span per trial uses the weighted input bound.
-        let kernels = self
-            .bytes
-            .checked_mul(36)
-            .and_then(|n| self.count.checked_mul(72).and_then(|k| n.checked_add(k)))
-            .and_then(|n| spelling.checked_mul(7).and_then(|b| n.checked_add(b)))
-            .ok_or_else(overflow)?;
-        // Each effective input fits 14 * length + 2 spelling/prefix events.
-        // The outer tuple-index clone/display pair is additional and may carry
-        // one reconstructed minus per original numeric literal.
-        let copies = spelling
-            .checked_mul(98)
-            .and_then(|n| visits.checked_mul(2).and_then(|v| n.checked_add(v)))
-            .and_then(|n| {
-                numeric_spelling
-                    .checked_mul(4)
-                    .and_then(|b| n.checked_add(b))
-            })
-            .ok_or_else(overflow)?;
-        // Reconstruction occurs only after numeric conversion succeeds.
-        // Its scan inputs total at most 7 * numeric_spelling over 8 * numbers
-        // invocations, each bounded by 16 * input length + 64 named events.
-        let reconstruction = numeric_spelling
-            .checked_mul(112)
-            .and_then(|n| self.numbers.checked_mul(512).and_then(|v| n.checked_add(v)))
-            .ok_or_else(overflow)?;
-        arithmetic
-            .checked_add(decoding)
-            .and_then(|n| n.checked_add(numeric_linear))
-            .and_then(|n| n.checked_add(kernels))
-            .and_then(|n| n.checked_add(copies))
-            .and_then(|n| n.checked_add(reconstruction))
-            .ok_or_else(overflow)
+    pub(super) const fn conversion_work(&self) -> usize {
+        self.conversion
     }
 
     fn representation_bytes() -> Result<usize, Refusal> {
@@ -274,6 +327,11 @@ struct Spelling {
 }
 
 impl Spelling {
+    /// A lexed numeric literal starts with an ASCII digit; its sign is a separate token.
+    fn numeric(&self) -> bool {
+        self.first.is_some_and(|byte| byte.is_ascii_digit())
+    }
+
     /// Measure the native spelling of an identifier or a literal.
     fn of(token: &impl fmt::Display) -> Result<Self, Refusal> {
         let mut spelling = Self::default();
