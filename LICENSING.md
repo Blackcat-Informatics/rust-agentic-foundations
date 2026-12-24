@@ -75,7 +75,7 @@ Dependencies keep their own licenses. Choosing one of the licenses above does
 not relicense any dependency or other third-party work.
 
 The Unicode data tables in `unicode-ident`, `unicode-normalization`, `purrdf-lex`, `purrdf-iri`,
-`purrdf-core` and `purrdf-text` retain
+`purrdf-core`, `purrdf-regex` and `purrdf-text` retain
 Unicode, Inc.'s copyright and the Unicode License V3
 in addition to their code licenses. The dependency licence policy scopes these
 additional terms to the audited versions, including the IRI parser's generated
@@ -100,7 +100,7 @@ package also retains the Snowball English conformance corpus's BSD-3-Clause
 notice; those test data keep their original terms.
 
 The native Git and diff dependencies include `foldhash` 0.1.5 and 0.2.0 and
-`zlib-rs` 0.6.8 under the Zlib license. Their package `LICENSE` files permit
+`zlib-rs` 0.6.10 under the Zlib license. Their package `LICENSE` files permit
 commercial use, modification and redistribution, require preserving the notice
 with source distributions, and require marking altered source and accurately
 stating its origin. These notices remain controlling. Dependency-policy
@@ -116,6 +116,10 @@ under [EFF's copyright policy](https://www.eff.org/copyright). Its bundled
 `EFF-NOTICE.txt`, license text and provenance record remain controlling and must
 accompany redistribution of that material. The dependency policy admits these
 additional terms only for the audited `purrdf-hash` package.
+
+The `purrdf-model` and `purrdf-model-derive` packages offer their code under PurRDF's
+code licenses and their packaged documentation under Creative Commons Attribution 4.0.
+The dependency policy admits those documentation terms only for these named packages.
 
 A [Simplified Chinese explanation](docs/LICENSING.zh-Hans.md) accompanies this
 document. It is an explanatory draft and has not undergone legal review.

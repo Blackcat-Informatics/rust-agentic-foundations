@@ -1241,21 +1241,16 @@ fn mdbook_preserves_the_book_and_uses_the_shared_view() {
 )]
 fn mdbook_native_limits(plan: &raf_workplan::Workplan<'_>) {
     use raf_workplan::diagram::book::preprocess;
-    let unmatched_code_runs = |count| {
-        let mut source = String::from("prose ");
-        for length in 1..=count {
-            source.push_str(&"`".repeat(length));
-            source.push('x');
-        }
-        source
-    };
+    // Each opener scans the rest of the text for the end of its destination, so the work
+    // grows with the square of the count.
+    let unclosed_links = |count| "[a](b".repeat(count);
     for (resource, valid, invalid) in [
         (
             "auxiliary bytes",
             "\n".repeat(4096),
             "\n".repeat(raf_okf::MAX_TEXT_BYTES),
         ),
-        ("work", unmatched_code_runs(128), unmatched_code_runs(1024)),
+        ("work", unclosed_links(128), unclosed_links(16_384)),
     ] {
         preprocess(plan, book_request(vec![book_chapter(valid, Vec::new())])).unwrap();
         let error =

@@ -161,6 +161,10 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   `REUSE=reuse` with `reuse` installed). A missing tool is a failure, not a skip.
 - **Supply chain.** `make deny` and CI check both locked graphs online.
   `make precommit` checks dependency bans and sources in both workspaces.
+- **Current dependencies.** Upgrade every crate in both workspaces at every opportunity,
+  exact pins included. `make pins` asks the registry and fails while a newer release exists
+  that a requirement or a lock file holds back. It is a release gate and no part of
+  `make check`, because its result changes without a change to the source.
 - **Issue references.** `make issue-refs` fails on issue or pull request numbers and
   development-process wording in any tracked text file. Documents describe the
   system, not the history that produced it. It and `make licenses` run the Rust
@@ -204,7 +208,9 @@ their wording becomes the changelog. Releases are tagged `v<semver>` (for exampl
 
 ### Registry packages
 
-Use a clean release checkout with a current lockfile. Package the five RAF
+Use a clean release checkout. No release proceeds unless every dependency is current:
+`make pins` must pass on the release commit, and the publish workflow runs it before it
+publishes anything. Package the five RAF
 libraries and both command packages. Check that the archives include their
 runtime assets and that their normalized manifests resolve sibling libraries
 from crates.io at the release version.
@@ -214,17 +220,17 @@ each release's notes. Read the released manifests for the version requirements.
 Explain parser and wire-reader pins alongside the first release that changes
 them.
 
-RAF 0.10.1 carries the following exact requirements into the consumer's lock
+The public RAF packages carry the following exact requirements into the consumer's lock
 graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
-| `syn` | `=3.0.8` | Source parsing in Census and Source |
+| `syn` | `=3.0.10` | Source parsing in Census and Source |
 | `proc-macro2` | `=1.0.107` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |
-| `capnp` | `=0.28.1` | Cap'n Proto history and reader evidence in Census |
-| `gix` | `=0.90.0` | Native Git access in Source |
+| `capnp` | `=0.28.7` | Cap'n Proto history and reader evidence in Census |
+| `gix` | `=0.91.0` | Native Git access in Source |
 | `imara-diff` | `=0.2.0` | Document history comparison in Workplan |
 
 The source parser pins preserve the implementations used to qualify the
