@@ -7,7 +7,7 @@ subject: cap:census-embedded-clones#explanation
 inputs:
   - kind: section
     name: cap:census-embedded-clones#explanation
-    digest: 18da33caf0e7cae9a5239da77c942143a404788c841de229ba4eda9e94d0094a
+    digest: c23d755963a2668bb99f553b1ea3f6157aff7fd9156b3a60225bdeeb35a74b5a
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: 17484aa9cd680d40d7c8487ab7c6a71510ba15ef20abfc011055dd7842f7fd5c

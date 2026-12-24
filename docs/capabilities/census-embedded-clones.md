@@ -1398,7 +1398,7 @@ through explicit join. Native lexical or syntax failures retain their owned
 diagnostic transition, while measurement refusals use the ordinary located
 refusal and cleanup path.
 
-Measurement prepays `N * (4 * size_of::<TokenTree>() + 128) + 24 * b + 128`
+Measurement prepays `N * (4 * size_of::<TokenTree>() + 192) + 24 * b + 192`
 logical work events. Each shallow native vector is copied once; group copies
 share their child streams. Let `I` and `R` be ordinary identifier and literal
 spelling bytes, `C` documentation body bytes, and `d` documentation comments.
@@ -1421,7 +1421,7 @@ formatter internals and machine instructions are outside these units. For
 | --- | --- | --- |
 | Stream setup and cleanup | `64 * S` | Stream acquisition and reference increment/overflow check; uniqueness checks; clone allocation and iterator setup; terminal probes; length publication; source reference release; owning iterator setup, remaining-slice cleanup and deallocation; wrapper dispatch and depth checks |
 | Native token operations | `32 * N` | Clone-loop iterator visits and progress; variant dispatch and payload allocation; group reference operations; owning iterator advance; token destruction or remaining-slice destruction; shared group-stream destructor |
-| Measurement updates | `32 * N` | Checked counters and numeric square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit and punctuation classification |
+| Measurement updates | `96 * N` | Checked counters and numeric square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit and punctuation classification; keyword tests of the parser anchors |
 | Root and result state | `64` | Counter initialization, root invocation and result construction |
 
 The native-token row comprises four clone-loop enumerate/take/index events,
@@ -1450,7 +1450,7 @@ initializations, node-bound and formatting-result checks, at most six chunk
 measurement operations, two digit-classification operations and variant
 dispatch give at most 27 reader events, below its row ceiling. Other token
 kinds use fewer reader events. The metadata sum is at most
-`64 * (N + 1) + 32 * N + 32 * N + 64 = 128 * N + 128`.
+`64 * (N + 1) + 32 * N + 96 * N + 64 = 192 * N + 128 <= 192 * (N + 1)`.
 
 The inspected native `RcVec::make_owned` clones each shallow vector once. The
 generic slice clone visits each element once; the owning iterator moves each
