@@ -11,7 +11,7 @@ use crate::embedded::{
     names,
     output::Failure,
     policy,
-    resource::{Meter, Text},
+    resource::{Meter, Scratch, Text},
     schema::{BorrowedSet, Graph, Node, Schema},
 };
 
@@ -297,12 +297,12 @@ impl<'a, 'm> Reader<'a, 'm> {
         let function_id = self.schema.reference(node, "function")?;
         let function = self.typed(function_id, "Function")?;
         let source = self.target(function, "source", "Source")?;
-        let mut parts = crate::embedded::resource::Scratch::new(self.schema.meter);
+        let mut parts = Scratch::new(self.schema.meter);
         parts.push(function_id)?;
         for field in OWNER_TEXT {
             parts.push(self.schema.text(node, field)?)?;
         }
-        let mut numbers = crate::embedded::resource::Scratch::new(self.schema.meter);
+        let mut numbers = Scratch::new(self.schema.meter);
         for field in OWNER_NUMBERS {
             numbers.push(Text::display(
                 self.schema.meter,
@@ -405,18 +405,20 @@ impl<'a, 'm> Reader<'a, 'm> {
             _ => Err(self.error(E::Inconsistent, &"partial coarse alignment")),
         }
     }
-    fn candidate(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
+    fn candidate(&self, id: &str, node: Node<'a>) -> Result<Option<Run>, Failure<'m>> {
         let left = self.schema.reference(node, "leftFunction")?;
         let right = self.schema.reference(node, "rightFunction")?;
-        let l = self.typed(left, "Function")?;
-        let r = self.typed(right, "Function")?;
+        let owners = (
+            self.typed(left, "Function")?,
+            self.typed(right, "Function")?,
+        );
         let (a, b) = (
             self.schema.count(node, "leftAtom")?,
             self.schema.count(node, "rightAtom")?,
         );
         let (left_count, right_count) = (
-            self.schema.count(l, "atomCount")?,
-            self.schema.count(r, "atomCount")?,
+            self.schema.count(owners.0, "atomCount")?,
+            self.schema.count(owners.1, "atomCount")?,
         );
         let order = self.schema.meter.compare(left, right)?;
         if order.is_gt()
@@ -435,20 +437,46 @@ impl<'a, 'm> Reader<'a, 'm> {
         if !self.eq(id, &expected)? {
             return Err(self.error(E::Name, &id));
         }
-        if let Some((x, y, len)) = self.alignment(node)?
-            && (len < GRAM
-                || x > a
-                || y > b
-                || !fits(x, len, left_count)
-                || !fits(y, len, right_count)
-                || !fits(a - x, GRAM, len)
-                || !fits(b - y, GRAM, len)
-                || a - x != b - y)
+        let Some((x, y, len)) = self.alignment(node)? else {
+            return Ok(None);
+        };
+        if len < GRAM
+            || x > a
+            || y > b
+            || !fits(x, len, left_count)
+            || !fits(y, len, right_count)
+            || !fits(a - x, GRAM, len)
+            || !fits(b - y, GRAM, len)
+            || a - x != b - y
         {
             return Err(self.error(
                 E::Inconsistent,
                 &"coarse alignment does not contain its seed",
             ));
+        }
+        Ok(Some(Run {
+            functions: (owners.0.native_id(), owners.1.native_id()),
+            offset: x.wrapping_sub(y),
+            start: x,
+            end: x + len,
+        }))
+    }
+    /// A witness names the one candidate that holds it, because no two runs of equal atoms
+    /// at one offset between two functions meet.
+    fn disjoint(&self, runs: &mut Scratch<'m, Run>) -> Result<(), Failure<'m>> {
+        self.schema
+            .meter
+            .sort(runs.as_mut_slice(), |a, b| Ok(a.cmp(b)))?;
+        for pair in runs.windows(2) {
+            self.schema.meter.work(1)?;
+            if (pair[0].functions, pair[0].offset) == (pair[1].functions, pair[1].offset)
+                && pair[1].start < pair[0].end
+            {
+                return Err(self.error(
+                    E::Inconsistent,
+                    &"two coarse alignments at one offset share atoms",
+                ));
+            }
         }
         Ok(())
     }
@@ -524,21 +552,6 @@ impl<'a, 'm> Reader<'a, 'm> {
                 &"witness is outside its supporting coarse alignment",
             ));
         }
-        for &value in self
-            .schema
-            .values(self.typed("", "EmbeddedReport")?, "candidate")?
-            .iter()
-        {
-            let other = self
-                .schema
-                .iri(value)?
-                .ok_or_else(|| self.error(E::Value, &"candidate reference required"))?;
-            if self.schema.meter.compare(other, support)?.is_lt()
-                && self.supports(self.typed(other, "Candidate")?, left, right)?
-            {
-                return Err(self.error(E::Inconsistent, &"witness support is not canonical"));
-            }
-        }
         Ok(())
     }
     fn reach(&self) -> Result<BorrowedSet<'m, 'a>, Failure<'m>> {
@@ -584,6 +597,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         let nodes = self.schema.nodes(self.graph)?;
         let mut places = 0_usize;
         let mut explained = 0_usize;
+        let mut runs = Scratch::new(self.schema.meter);
         for &(id, node) in nodes.iter() {
             self.shape(node)?;
             let class = self.schema.class(node)?;
@@ -605,7 +619,11 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "LeftOut" => self.left_out(id, node)?,
                 "Owner" => self.owner(id, node)?,
                 "Region" => self.region(id, node)?,
-                "Candidate" => self.candidate(id, node)?,
+                "Candidate" => {
+                    if let Some(run) = self.candidate(id, node)? {
+                        runs.push(run)?;
+                    }
+                }
                 "Witness" => {
                     self.schema.digest(node, "digest")?;
                 }
@@ -622,6 +640,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 &"the unproved places of the functions and of the reasons differ",
             ));
         }
+        self.disjoint(&mut runs)?;
         let reachable = self.reach()?;
         for &(id, node) in nodes.iter() {
             if !reachable.contains(id)? {
@@ -634,6 +653,16 @@ impl<'a, 'm> Reader<'a, 'm> {
         Ok(())
     }
 }
+/// The coarse alignment of one candidate, in the order of its functions and offset.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Run {
+    functions: (purrdf_core::TermId, purrdf_core::TermId),
+    /// The left atom position less the right one, modulo the size of `usize`.
+    offset: usize,
+    start: usize,
+    end: usize,
+}
+
 fn fits(start: usize, len: usize, end: usize) -> bool {
     start.checked_add(len).is_some_and(|limit| limit <= end)
 }

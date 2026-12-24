@@ -5,13 +5,13 @@
 
 use crate::view::GraphView;
 use crate::{Error, Format, Graph, TermValue, term, vocab};
-use purrdf_core::{DatasetView, OwnedTermFoldError, QuadIds, TermId};
+use purrdf_core::{DatasetView as _, OwnedTermFoldError, QuadIds, TermId, TermRef};
 use purrdf_lex::{
     allocation::{Admission, Memory, Resident, StorageError},
     control::{ControlledError, compare_bytes},
     text_out::TextOut,
 };
-use std::{cmp::Ordering, fmt};
+use std::{cmp::Ordering, fmt, io, ops::Range};
 
 const VERSION: &str = "VERSION \"1.2\"\n";
 
@@ -21,10 +21,13 @@ pub(crate) enum Spelling {
     PurRdf4,
 }
 
+/// The rows of a graph in canonical order: by the local spelling of the subject, then the
+/// property, then the object. It holds native keys and no spelling.
 struct Selection<'a> {
     graph: GraphView<'a>,
     rows: Vec<QuadIds>,
-    keys: Vec<(TermId, Option<TermValue>)>,
+    /// The rows of each subject, in the order of the subjects.
+    subjects: Vec<Range<usize>>,
 }
 
 impl<'a> Selection<'a> {
@@ -34,51 +37,47 @@ impl<'a> Selection<'a> {
         output: &mut Memory<'_, O>,
     ) -> Result<Self, Error> {
         let mut rows = Vec::new();
-        let mut keys = Vec::new();
         for row in graph.rows() {
             scratch.admission_mut().checkpoint(1)?;
             scratch.push_copy_with_progress(&mut rows, row)?;
-            if keys.len() == keys.capacity() {
-                scratch.admission_mut().checkpoint(keys.len() as u64)?;
-            }
-            scratch.push(&mut keys, (row.o, None))?;
         }
-        purrdf_lex::walk::try_sort_unstable_by(&mut keys, |a, b| {
-            scratch.admission_mut().checkpoint(1)?;
-            Ok::<_, StorageError>(a.0.cmp(&b.0))
-        })?;
-        scratch.admission_mut().checkpoint(keys.len() as u64)?;
-        purrdf_lex::walk::try_dedup_by(&mut keys, |a, b| {
-            scratch.admission_mut().checkpoint(1)?;
-            Ok::<_, StorageError>(a.0 == b.0)
-        })?;
-        for (id, value) in &mut keys {
-            scratch.admission_mut().checkpoint(1)?;
-            let mut owned =
-                graph
-                    .dataset
-                    .term_value_with_memory(*id, scratch, Error::Lookup, |error, _| {
-                        Error::Storage(error)
-                    })?;
-            term::normalize_with_memory(&mut owned, graph.owner, scratch)?;
-            *value = Some(owned);
-        }
+        // Grouping by native key first compares each subject's spelling once in a sort of
+        // the subjects, not once for each of its rows.
         purrdf_lex::walk::try_sort_unstable_by(&mut rows, |a, b| {
-            compare_rows(graph, &keys, a, b, scratch, output)
+            scratch.admission_mut().checkpoint(1)?;
+            Ok::<_, StorageError>(a.s.cmp(&b.s))
         })?;
-        Ok(Self { graph, rows, keys })
+        let mut subjects = Vec::<Range<usize>>::new();
+        for (at, row) in rows.iter().enumerate() {
+            scratch.admission_mut().checkpoint(1)?;
+            match subjects.last_mut() {
+                Some(group) if rows[group.start].s == row.s => group.end = at + 1,
+                _ => {
+                    if subjects.len() == subjects.capacity() {
+                        scratch.admission_mut().checkpoint(subjects.len() as u64)?;
+                    }
+                    scratch.push(&mut subjects, at..at + 1)?;
+                }
+            }
+        }
+        for group in &subjects {
+            purrdf_lex::walk::try_sort_unstable_by(&mut rows[group.clone()], |a, b| {
+                compare_values(graph, a, b, scratch, output)
+            })?;
+        }
+        purrdf_lex::walk::try_sort_unstable_by(&mut subjects, |a, b| {
+            scratch.admission_mut().checkpoint(1)?;
+            compare_iris(graph, rows[a.start].s, rows[b.start].s, scratch, output)
+        })?;
+        Ok(Self {
+            graph,
+            rows,
+            subjects,
+        })
     }
 
-    fn release<S: Admission + ?Sized>(mut self, memory: &mut Memory<'_, S>) -> Result<(), Error> {
-        while let Some((_, value)) = self.keys.pop() {
-            if let Some(value) = value
-                && let Err((remaining, error)) = value.release_with_memory(memory)
-            {
-                drop(remaining);
-                return Err(error.into());
-            }
-        }
-        memory.release_vec(self.keys)?;
+    fn release<S: Admission + ?Sized>(self, memory: &mut Memory<'_, S>) -> Result<(), Error> {
+        memory.release_vec(self.subjects)?;
         memory.release_vec(self.rows)?;
         Ok(())
     }
@@ -99,58 +98,85 @@ fn local<'a, S: Admission + ?Sized>(
     Ok(term::owned_local(text, graph.owner))
 }
 
-fn key<'a, S: Admission + ?Sized>(
-    keys: &'a [(TermId, Option<TermValue>)],
-    id: TermId,
-    memory: &mut Memory<'_, S>,
-) -> Result<&'a TermValue, Error> {
-    let (mut first, mut last) = (0, keys.len());
-    while first < last {
-        memory.admission_mut().checkpoint(1)?;
-        let middle = first + (last - first) / 2;
-        match id.cmp(&keys[middle].0) {
-            Ordering::Less => last = middle,
-            Ordering::Greater => first = middle + 1,
-            Ordering::Equal => {
-                return keys[middle].1.as_ref().ok_or(Error::Invariant(
-                    "rendering key has no admitted native value",
-                ));
-            }
-        }
-    }
-    Err(Error::Invariant("rendered object has no admitted key"))
+fn compare_iris<S: Admission + ?Sized, O: Admission + ?Sized>(
+    graph: GraphView<'_>,
+    left: TermId,
+    right: TermId,
+    scratch: &mut Memory<'_, S>,
+    output: &mut Memory<'_, O>,
+) -> Result<Ordering, Error> {
+    let a = local(graph, iri(graph, left)?, scratch)?;
+    let b = local(graph, iri(graph, right)?, scratch)?;
+    Ok(compare_bytes(a.as_bytes(), b.as_bytes(), &mut |units| {
+        output.admission_mut().checkpoint(units)
+    })?)
 }
 
-fn compare_rows<S: Admission + ?Sized, O: Admission + ?Sized>(
+/// The order of two rows of one subject.
+fn compare_values<S: Admission + ?Sized, O: Admission + ?Sized>(
     graph: GraphView<'_>,
-    keys: &[(TermId, Option<TermValue>)],
     left: &QuadIds,
     right: &QuadIds,
     scratch: &mut Memory<'_, S>,
     output: &mut Memory<'_, O>,
 ) -> Result<Ordering, Error> {
     scratch.admission_mut().checkpoint(1)?;
-    let a = local(graph, iri(graph, left.s)?, scratch)?;
-    let b = local(graph, iri(graph, right.s)?, scratch)?;
-    let mut progress = |units| output.admission_mut().checkpoint(units);
-    let order = compare_bytes(a.as_bytes(), b.as_bytes(), &mut progress)?;
-    if !order.is_eq() {
+    if left.p != right.p {
+        let order = compare_bytes(
+            iri(graph, left.p)?.as_bytes(),
+            iri(graph, right.p)?.as_bytes(),
+            &mut |units| output.admission_mut().checkpoint(units),
+        )?;
         return Ok(order);
     }
-    let order = compare_bytes(
-        iri(graph, left.p)?.as_bytes(),
-        iri(graph, right.p)?.as_bytes(),
-        &mut progress,
-    )?;
-    if !order.is_eq() {
-        return Ok(order);
+    if left.o == right.o {
+        return Ok(Ordering::Equal);
     }
-    key(keys, left.o, scratch)?
-        .try_cmp_with_control(key(keys, right.o, scratch)?, scratch, &mut progress)
+    if let (TermRef::Iri(_), TermRef::Iri(_)) = (
+        graph.dataset.resolve(left.o),
+        graph.dataset.resolve(right.o),
+    ) {
+        return compare_iris(graph, left.o, right.o, scratch, output);
+    }
+    let a = value(graph, left.o, scratch)?;
+    let b = value(graph, right.o, scratch)?;
+    let order = a
+        .try_cmp_with_control(&b, scratch, &mut |units| {
+            output.admission_mut().checkpoint(units)
+        })
         .map_err(|error| match error {
             ControlledError::Native(cause) | ControlledError::Control(cause) => {
                 Error::Storage(cause)
             }
+        })?;
+    release(a, scratch)?;
+    release(b, scratch)?;
+    Ok(order)
+}
+
+/// One normalized object. Its storage is live while its row is compared or written.
+fn value<S: Admission + ?Sized>(
+    graph: GraphView<'_>,
+    id: TermId,
+    memory: &mut Memory<'_, S>,
+) -> Result<TermValue, Error> {
+    let mut value =
+        graph
+            .dataset
+            .term_value_with_memory(id, memory, Error::Lookup, |error, _| Error::Storage(error))?;
+    term::normalize_with_memory(&mut value, graph.owner, memory)?;
+    Ok(value)
+}
+
+fn release<S: Admission + ?Sized>(
+    value: TermValue,
+    memory: &mut Memory<'_, S>,
+) -> Result<(), Error> {
+    value
+        .release_with_memory(memory)
+        .map_err(|(remaining, error)| {
+            drop(remaining);
+            error.into()
         })
 }
 
@@ -238,28 +264,77 @@ impl<O: Admission + ?Sized> TextOut for Output<'_, '_, O> {
     }
 }
 
-struct DigestOutput(purrdf_hash::blake3::Hasher);
+/// Text that is handed on in pieces and not kept: to the digest, or to a caller's writer.
+struct Stream<'o, 'a, O: Admission + ?Sized, F> {
+    next: F,
+    memory: &'o mut Memory<'a, O>,
+    failure: Option<Error>,
+    refused: Option<io::Error>,
+}
 
-impl fmt::Write for DigestOutput {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.push_str(text);
-        Ok(())
+impl<'o, 'a, O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> Stream<'o, 'a, O, F> {
+    const fn new(memory: &'o mut Memory<'a, O>, next: F) -> Self {
+        Self {
+            next,
+            memory,
+            failure: None,
+            refused: None,
+        }
     }
 }
 
-impl TextOut for DigestOutput {
-    fn push_str(&mut self, text: &str) {
-        self.0.update(text.as_bytes());
+impl<O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> Destination
+    for Stream<'_, '_, O, F>
+{
+    fn status(&self) -> Result<(), Error> {
+        self.failure.clone().map_or(Ok(()), Err)
     }
+}
 
+impl<O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> fmt::Write for Stream<'_, '_, O, F> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.push_str(text);
+        if self.failed() {
+            Err(fmt::Error)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl<O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> TextOut for Stream<'_, '_, O, F> {
+    fn scan_limit(&self) -> usize {
+        if self.memory.admission().progress_enabled() {
+            256
+        } else {
+            usize::MAX
+        }
+    }
+    fn checkpoint(&mut self, bytes: usize) -> bool {
+        if self.failed() {
+            return false;
+        }
+        if let Err(error) = self.memory.admission_mut().checkpoint(bytes as u64) {
+            self.failure = Some(error.into());
+        }
+        !self.failed()
+    }
+    fn push_str(&mut self, text: &str) {
+        for extent in text.as_bytes().chunks(self.scan_limit()) {
+            if !self.checkpoint(extent.len()) {
+                return;
+            }
+            if let Err(cause) = (self.next)(extent) {
+                self.refused = Some(cause);
+                self.failure = Some(Error::Invariant("the destination refused the text"));
+            }
+        }
+    }
     fn push(&mut self, character: char) {
         self.push_str(character.encode_utf8(&mut [0; 4]));
     }
-}
-
-impl Destination for DigestOutput {
-    fn status(&self) -> Result<(), Error> {
-        Ok(())
+    fn failed(&self) -> bool {
+        self.failure.is_some()
     }
 }
 
@@ -335,7 +410,11 @@ fn body<S: Admission + ?Sized>(
     output: &mut impl Destination,
     scratch: &mut Memory<'_, S>,
 ) -> Result<(), Error> {
-    for row in &selection.rows {
+    for row in selection
+        .subjects
+        .iter()
+        .flat_map(|group| &selection.rows[group.clone()])
+    {
         scratch.admission_mut().checkpoint(1)?;
         let subject = local(selection.graph, iri(selection.graph, row.s)?, scratch)?;
         if let Some(base) = base {
@@ -347,106 +426,117 @@ fn body<S: Admission + ?Sized>(
         purrdf_lex::term_syntax::write_iri(iri(selection.graph, row.p)?, output);
         output.push(' ');
         output.status()?;
-        object(
-            key(&selection.keys, row.o, scratch)?,
-            base,
-            spelling,
-            output,
-            scratch,
-        )?;
+        let object_value = value(selection.graph, row.o, scratch)?;
+        object(&object_value, base, spelling, output, scratch)?;
+        release(object_value, scratch)?;
         output.push_str(" .\n");
         output.status()?;
     }
     Ok(())
 }
 
-fn normalized<S: Admission + ?Sized, O: Admission + ?Sized>(
+/// The snapshot IRI: the digest of the normalized text, hashed as it is produced.
+fn identity<S: Admission + ?Sized, O: Admission + ?Sized>(
     selection: &Selection<'_>,
     spelling: Spelling,
     scratch: &mut Memory<'_, S>,
     output: &mut Memory<'_, O>,
-    limit: Option<usize>,
-) -> Result<String, Error> {
-    let mut destination = Output::new(output, limit);
-    destination.push_str(VERSION);
-    destination.status()?;
-    body(selection, None, spelling, &mut destination, scratch)?;
-    destination.finish()
-}
-
-fn identity<S: Admission + ?Sized>(
-    text: &str,
-    memory: &mut Memory<'_, S>,
 ) -> Result<String, Error> {
     let mut hasher = purrdf_hash::blake3::Hasher::new();
-    for extent in text.as_bytes().chunks(256) {
-        memory.admission_mut().checkpoint(extent.len() as u64)?;
+    let mut digest = Stream::new(output, |extent: &[u8]| {
         hasher.update(extent);
-    }
-    digest_iri(&hasher, memory)
-}
-
-fn digest_iri<S: Admission + ?Sized>(
-    hasher: &purrdf_hash::blake3::Hasher,
-    memory: &mut Memory<'_, S>,
-) -> Result<String, Error> {
-    memory.admission_mut().checkpoint(1)?;
-    let digest = hasher.finalize();
-    Ok(memory.format_with_progress(&format_args!(
+        Ok(())
+    });
+    digest.push_str(VERSION);
+    body(selection, None, spelling, &mut digest, scratch)?;
+    scratch.admission_mut().checkpoint(1)?;
+    Ok(scratch.format_with_progress(&format_args!(
         "{}{}",
         vocab::BASE,
-        purrdf_hash::hex::Lower(digest.as_bytes())
+        purrdf_hash::hex::Lower(hasher.finalize().as_bytes())
     ))?)
 }
 
-fn selected<S: Admission + ?Sized, O: Admission + ?Sized>(
+/// The canonical text under its snapshot IRI, row by row.
+fn emit<S: Admission + ?Sized>(
     selection: &Selection<'_>,
     format: Format,
     spelling: Spelling,
+    base: &str,
+    output: &mut impl Destination,
+    scratch: &mut Memory<'_, S>,
+) -> Result<(), Error> {
+    match format {
+        Format::Turtle => {
+            output.push_str(VERSION);
+            output.push_str("BASE <");
+            output.push_str(base);
+            output.push_str(">\n");
+            output.status()?;
+            body(selection, None, spelling, output, scratch)
+        }
+        Format::NTriples => body(selection, Some(base), spelling, output, scratch),
+    }
+}
+
+/// Why a graph was not written.
+#[derive(Debug)]
+pub enum WriteError {
+    /// The graph or an account refused.
+    Graph(Error),
+    /// The destination refused.
+    Destination(io::Error),
+}
+
+impl fmt::Display for WriteError {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Graph(cause) => cause.fmt(output),
+            Self::Destination(cause) => cause.fmt(output),
+        }
+    }
+}
+
+impl std::error::Error for WriteError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(match self {
+            Self::Graph(cause) => cause,
+            Self::Destination(cause) => cause,
+        })
+    }
+}
+
+/// Write the canonical text to a caller's destination, and keep no part of it.
+pub(crate) fn stream_with_memory<S: Admission + ?Sized, O: Admission + ?Sized>(
+    graph: GraphView<'_>,
+    format: Format,
     scratch: &mut Memory<'_, S>,
     output: &mut Memory<'_, O>,
-    limit: Option<usize>,
-) -> Result<(String, String), Error> {
-    if let (Format::NTriples, Some(max_bytes)) = (format, limit) {
-        let mut digest = DigestOutput(purrdf_hash::blake3::Hasher::new());
-        digest.push_str(VERSION);
-        body(selection, None, spelling, &mut digest, scratch)?;
-        let base = digest_iri(&digest.0, scratch)?;
-        let mut destination = Output::new(output, Some(max_bytes));
-        body(selection, Some(&base), spelling, &mut destination, scratch)?;
-        return Ok((base, destination.finish()?));
+    destination: &mut dyn io::Write,
+) -> Result<(), WriteError> {
+    let mut refused = None;
+    let result = scratch.try_scope(|scratch| {
+        let selection = Selection::new(graph, scratch, output)?;
+        let base = identity(&selection, Spelling::Current, scratch, output)?;
+        let mut stream = Stream::new(output, |extent: &[u8]| destination.write_all(extent));
+        let result = emit(
+            &selection,
+            format,
+            Spelling::Current,
+            &base,
+            &mut stream,
+            scratch,
+        );
+        refused = stream.refused.take();
+        result?;
+        scratch.release_string(base)?;
+        selection.release(scratch)
+    });
+    match (refused, result) {
+        (Some(cause), _) => Err(WriteError::Destination(cause)),
+        (None, Err(cause)) => Err(WriteError::Graph(cause)),
+        (None, Ok(())) => destination.flush().map_err(WriteError::Destination),
     }
-    let mut normalized = normalized(selection, spelling, scratch, output, limit)?;
-    let base = identity(&normalized, scratch)?;
-    let canonical = match format {
-        Format::Turtle => {
-            let directive = scratch.format_with_progress(&format_args!("BASE <{base}>\n"))?;
-            let required = normalized
-                .len()
-                .checked_add(directive.len())
-                .ok_or(StorageError::SizeOverflow)?;
-            if let Some(max_bytes) = limit
-                && required > max_bytes
-            {
-                return Err(Error::OutputLimit { max_bytes });
-            }
-            if required > normalized.capacity() {
-                output.admission_mut().checkpoint(normalized.len() as u64)?;
-            }
-            output.reserve_string(&mut normalized, required)?;
-            output.admission_mut().checkpoint(required as u64)?;
-            normalized.insert_str(VERSION.len(), &directive);
-            scratch.release_string(directive)?;
-            normalized
-        }
-        Format::NTriples => {
-            output.release_string(normalized)?;
-            let mut destination = Output::new(output, None);
-            body(selection, Some(&base), spelling, &mut destination, scratch)?;
-            destination.finish()?
-        }
-    };
-    Ok((base, canonical))
 }
 
 pub(crate) fn render_with_memory<S: Admission + ?Sized, O: Admission + ?Sized>(
@@ -469,7 +559,18 @@ fn render_admitted<S: Admission + ?Sized, O: Admission + ?Sized>(
     scratch.try_scope(|scratch| {
         output.try_scope(|output| {
             let selection = Selection::new(graph, scratch, output)?;
-            let result = selected(&selection, format, spelling, scratch, output, limit);
+            let result = identity(&selection, spelling, scratch, output).and_then(|base| {
+                let mut destination = Output::new(output, limit);
+                emit(
+                    &selection,
+                    format,
+                    spelling,
+                    &base,
+                    &mut destination,
+                    scratch,
+                )?;
+                Ok((base, destination.finish()?))
+            });
             match result {
                 Err(error) => {
                     // Destroy failed owners without polling more work or

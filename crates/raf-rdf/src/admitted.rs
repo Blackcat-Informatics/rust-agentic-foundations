@@ -367,6 +367,23 @@ impl<A: Admission> AdmittedGraph<A> {
     ) -> Result<String, Error> {
         write::text_with_view(self.view(), format, scratch, output)
     }
+
+    /// Write the canonical text of `to_text_with_memory` to a destination.
+    ///
+    /// No part of the text is kept. The rows are rendered twice, because their digest names
+    /// the subjects: the first pass hashes them and the second one writes them. `output`
+    /// pays for the work of both. A refusal can follow text that was already written.
+    /// # Errors
+    /// Returns the first refusal of the graph, an account or the destination.
+    pub fn write_with_memory<S: Admission + ?Sized, O: Admission + ?Sized>(
+        &self,
+        format: Format,
+        scratch: &mut Memory<'_, S>,
+        output: &mut Memory<'_, O>,
+        destination: &mut dyn std::io::Write,
+    ) -> Result<(), write::WriteError> {
+        write::stream_with_memory(self.view(), format, scratch, output, destination)
+    }
 }
 
 impl<A: Admission, F: Copy> Construction<'_, '_, A, F> {

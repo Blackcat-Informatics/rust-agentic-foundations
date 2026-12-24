@@ -201,19 +201,22 @@ impl fmt::Debug for Evidence<'_> {
     }
 }
 
-impl<'run> Evidence<'run> {
-    /// Serialize through admitted canonical RDF rendering. Returned bytes retain
-    /// their original run grant. Refusals remain under their original accounts
-    /// until the observer has consumed their unchanged diagnostic.
-    pub fn to_text<R>(
+impl Evidence<'_> {
+    /// Write the canonical RDF text to a destination, and keep no part of it. Its size is
+    /// bounded by the run's work alone. A refusal can follow text that was already written,
+    /// so a caller that keeps a refused text keeps a part of a report. The base IRI of the
+    /// text holds the digest of the complete rows, so `Run::import_evidence` refuses a part.
+    ///
+    /// # Errors
+    /// Returns the refusal of the destination. The observer sees every other refusal while
+    /// its original account lives.
+    pub fn write<R>(
         &self,
         format: raf_rdf::Format,
-        observe: impl for<'f> FnOnce(Result<Serialized<'run>, OutputFailure<'f>>) -> R,
-    ) -> R {
-        self.claims
-            .to_text_admitted(format, report::MAX_REPORT_BYTES, self.meter, |result| {
-                observe(result.map(|text| Serialized { text }))
-            })
+        destination: &mut dyn std::io::Write,
+        observe: impl for<'f> FnOnce(Result<(), OutputFailure<'f>>) -> R,
+    ) -> std::io::Result<R> {
+        self.claims.write(format, self.meter, destination, observe)
     }
 }
 

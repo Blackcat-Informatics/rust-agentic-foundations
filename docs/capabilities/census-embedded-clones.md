@@ -89,6 +89,7 @@ bindings:
     - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours
     - raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
     - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute
+    - cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records
@@ -97,6 +98,7 @@ bindings:
     - raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof
     - raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results
     - raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering
+    - raf_census::embedded::report::tests::alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate
     - raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence
     - raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor
     - raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink
@@ -128,7 +130,7 @@ bindings:
     - raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names
     - raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed
     - raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses
-    - raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it
+    - raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error
     - raf_census::test_crate::embedded::copied_helper_pairs_with_larger_at_its_verified_spans
     - raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness
   examples:
@@ -534,7 +536,8 @@ and punctuation spacing, and requires each binding annotation to cover one
 original identifier. Stable marker ordering preserves traversal ties. Every
 control marker retains its owning source anchor. Region admission accepts a
 complete expression, body or consecutive statements within one block, excludes
-opaque interiors, and checks UTF-8 containment and line ranges.
+opaque interiors, and checks UTF-8 containment. A line range is computed from the
+retained line starts only for a region that a witness names.
 
 One flat lexical inventory per file is built under the original work and live
 storage grants. Every function join borrows that inventory; it does not consume
@@ -645,11 +648,16 @@ it retains fixed spellings and occurrence roles. Neither a seed nor its digest
 establishes a finding.
 <!-- raf:tested-by raf_census::embedded::discovery::tests::rightmost_ties_and_persistent_minima_keep_original_positions_without_duplicate_seeds,raf_census::embedded::discovery::tests::an_embedded_renamed_sequence_keeps_a_shared_seed_after_unrelated_prefix_atoms,raf_census::embedded::discovery::tests::colliding_candidate_hashes_do_not_establish_a_binding_correspondence,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause -->
 
-**Pairing.** Pairing counts every unordered distinct matching-hash seed pair before any
-coarse, overlap or proof rejection. Exact coarse comparison precedes expansion
-to a maximal identical coarse alignment. Every complete expression, body and
-consecutive same-block statement sequence inside that alignment is considered
-independently. The admitted left atom range maps to the right; original lexical
+**Pairing.** Pairing groups the seed positions by their complete digest and counts every
+unordered distinct matching-hash seed pair before any coarse, overlap or proof
+rejection. Exact coarse comparison precedes expansion to a maximal identical coarse
+alignment. A seed pair inside an alignment that is already expanded at the same offset
+between the same two functions adds nothing, so no two alignments at one offset share
+atoms. An alignment whose atoms together miss the size or diversity floor of an eligible
+region holds no eligible region, and is dropped before it becomes a candidate. A seed
+pair with equal digests and unequal coarse atoms stays a candidate without an alignment.
+Every complete expression, body and consecutive same-block statement sequence inside a
+retained alignment is considered independently. The admitted left atom range maps to the right; original lexical
 tokens supply its byte endpoints, and right-side admission must reproduce that
 exact atom range. A conflicting surrounding binding map cannot poison the
 fresh ordered proof of a smaller region.
@@ -701,10 +709,15 @@ and item bounds. Target vector positions do not identify owners.
 Candidate records contain original seed positions and hashes, with optional
 complete coarse alignments. Witness records retain exact region byte, line and
 atom ranges and the independent verified digest. Endpoint orientation uses
-source identities. A witness selects the smallest semantic name among actual
-supporting candidates, independently of traversal order. Region records may be
-shared by different physical occurrence pairs. Operational work and traversal
+source identities. A witness names the one candidate whose alignment holds both of its
+regions; it is unique because alignments at one offset do not share atoms. Region records
+may be shared by different physical occurrence pairs. Operational work and traversal
 counters are not part of canonical evidence identity.
+
+`Evidence::write` writes the canonical text to a caller's destination row by row and keeps
+no part of it. The base IRI of the text names a digest of every row, so the rows are
+produced twice: the first pass hashes them and the second writes them. The order of the
+rows is held as native keys. A refusal can therefore follow text that is already written.
 <!-- raf:tested-by raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering -->
 
 **Imported evidence.** Imported reports are separate claims. Closed shapes validate profiles,
@@ -736,9 +749,10 @@ region and left-out bounds fit their source. An import refuses any configuration
 than the declared one. A witness needs at least twenty-four total
 atoms, equal endpoint lengths and disjoint physical regions within its linked
 coarse alignment. This necessary atom floor does not establish the lexical or
-diversity floors without actual source proof. Unreferenced nodes refuse.
+diversity floors without actual source proof. Two candidate alignments between the same
+functions at one offset that share atoms refuse. Unreferenced nodes refuse.
 The `unprovedPlaces` of all functions and the `placeCount` of all reasons have equal sums.
-<!-- raf:tested-by raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence,raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor -->
+<!-- raf:tested-by raf_census::embedded::report::tests::alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence,raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor -->
 
 **Debt descriptors.** Private debt adoption consumes source-owned verified matches. It counts retained
 physical occurrence pairs by the independent verified digest and the sorted
@@ -789,8 +803,8 @@ encoding, source and target roles, canonical file paths, optional identity
 framing, native absolute repository IRIs and stored query/fragment laws.
 Unresolved trait candidates are nonempty, sorted and unique; one candidate can
 represent distinct native target identities with the same canonical path.
-The sixteen MiB serialized limit applies before import and before publication;
-it is not a native heap bound. Reading this normative allowance never creates
+The sixteen MiB serialized limit of a debt record applies before import and before
+publication; it is not a native heap bound. Reading this normative allowance never creates
 source proof. Neither adoption nor comparison writes any file.
 <!-- raf:tested-by raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow,raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target,cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records -->
 
@@ -821,8 +835,9 @@ Load an explicit Source `Workspace` with its selected load options, then call
 witnesses borrow their actual source files and indexed owners. `report` produces
 closed RDF evidence; `import_evidence` reads inert claims and cannot create
 witnesses or debt. `adopt_debt`, `import_debt`, `compare_debt` and `shrink_debt`
-operate on exact allowances tied to the original run. Serialized output retains
-its original grant and exposes borrowed text, without detaching its payload.
+operate on exact allowances tied to the original run. `Evidence::write` sends its text to
+a destination. Serialized debt retains its original grant and exposes borrowed text,
+without detaching its payload.
 These report, import, comparison, shrink and serialization methods accept a
 scoped observer. Successful evidence, debt and text retain their original
 grants; an `OutputFailure` borrows the unchanged diagnostic only while the
@@ -852,10 +867,20 @@ this repository at `a6df09ac`, with 710 files, 12,410,392 source bytes and 1,980
 nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For PurRDF
 at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are 19,302,182,119
 units, so a run there needs a higher limit. Collection, discovery, proof and reporting
-add their own work to these totals. Live storage has its own
+add their own work to these totals. The complete report of this repository needs about
+14.0 billion units and 466 MB of live storage, so a run here also needs a higher limit. A
+refusal cannot state the limit that would be enough, because the work stops where the
+limit ends. Live storage has its own
 limit, which has no command option: the reservation of the largest file here peaks at
 356,784,364 bytes, below the default of `Options::max_memory_bytes`.
-<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
+
+A report is written while it is produced. When `report` refuses during that step,
+standard output can hold an incomplete text, and the exit status is not zero. A reader
+that has only the text notices it by the digest: the base IRI, in the `BASE` line of Turtle
+and in the subjects of N-Triples, names the digest of the complete rows, and an import
+refuses a text whose rows have another digest. A file that `--out` created is removed
+unless the command succeeds.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one -->
 
 On native Linux, `cargo raf-census embedded debt create` explicitly adopts fresh
 exact allowances only when the destination is absent. `debt shrink` requires
@@ -900,11 +925,12 @@ native heap bound.
 
 Canonical rendering admits selection buffers, native term
 copies, ordering and digest work, and output growth before construction.
-Returned text retains its original grant until destruction. Scratch and
-output overlap in the same aggregate limit. Embedded evidence output uses
-the same sixteen MiB ceiling as its importer. A rendering refusal exposes
-no partial text and preserves the original typed resource cause.
-<!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it -->
+Returned debt text retains its original grant until destruction. Scratch and
+output overlap in the same aggregate limit. A refusal while debt text is rendered exposes
+no partial text. Evidence text has no byte limit and is not retained; its rows spend the
+work grant in both passes. A refusal of the destination is reported as its own error, and
+a resource refusal keeps its original typed cause.
+<!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error -->
 
 - Publication requires native Linux directory locking, hard-link creation for
   atomic initial adoption, and directory synchronization. Unsupported operations
@@ -913,11 +939,11 @@ no partial text and preserves the original typed resource cause.
   snapshot nor authentication of arbitrary concurrent directory mutation.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target,cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records -->
 
-- Imported text has a sixteen MiB input limit and RDF work and storage admission
+- Imported evidence has no input byte limit. Its RDF work and storage are admitted
   under the original account. This does not establish a total native resource
   guarantee: allocator execution, thread-local state and the heap behind the
   syntax types that the reconciliation does not list remain outside it.
-<!-- raf:tested-by raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence -->
+<!-- raf:tested-by raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence -->
 
 - Source collection refuses const closures, yield expressions, unmodeled syntax and simultaneous async and
   const function signatures. Declared prelude profiles require
@@ -932,7 +958,10 @@ These private components do not establish classification of arbitrary Rust.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
 
 Original work and live-storage grants cover retained facts, lexical inventory,
-join buffers and proof scratch, seed postings, candidates and witnesses. Explicit count limits
+join buffers and proof scratch, seed postings, candidates and witnesses. The default count
+limits admit 1,000,000 postings and 10,000,000 matching-hash seed pairs; this repository has
+488,490 and 4,009,158. A tree within these counts still refuses when it exceeds the
+storage limit. Explicit count limits
 bound all retained atoms, postings, matching-hash seed pairs, discovery
 candidates, unique syntax-region proposals and distinct verified pairs before
 containment suppression. Every attempted comparison, including a rejected
@@ -1958,9 +1987,10 @@ retain exact occurrence multiplicity.
 | Item | Kind | Section |
 | --- | --- | --- |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
-| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Usage](#usage), [Constraints](#constraints) |
+| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported` | test | [Constraints](#constraints) |
@@ -2014,11 +2044,12 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::proof::tests::fixed_names_operators_shorthand_fields_and_control_opcodes_are_retained` | test | [Contract](#contract) |
 | `raf_census::embedded::proof::tests::missing_declaration_and_untyped_control_opcode_refuse_beside_valid_markers` | test | [Contract](#contract) |
 | `raf_census::embedded::proof::tests::renamed_bindings_preserve_repeated_uses_and_distinct_shadowing_declarations` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error` | test | [Constraints](#constraints) |
 | `raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate` | test | [Contract](#contract) |
 | `raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering` | test | [Contract](#contract) |
 | `raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor` | test | [Contract](#contract) |
-| `raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it` | test | [Constraints](#constraints) |
 | `raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation` | test | [Constraints](#constraints) |
 | `raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items` | test | [Contract](#contract) |

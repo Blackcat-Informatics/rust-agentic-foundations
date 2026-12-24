@@ -33,6 +33,7 @@ pub use import::ImportFailure;
 pub use purrdf_rdf::{TermBox, TermValue};
 pub use query::{AdmittedNode, AdmittedValue};
 pub use term::Triple;
+pub use write::WriteError;
 
 /// The two canonical machine spellings of the same report graph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

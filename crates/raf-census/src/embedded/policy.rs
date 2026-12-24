@@ -23,8 +23,8 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             atoms: 2_000_000,
-            postings: 250_000,
-            seed_pairs: 1_000_000,
+            postings: 1_000_000,
+            seed_pairs: 10_000_000,
             candidates: 100_000,
             regions: 2_000_000,
             verified: 100_000,

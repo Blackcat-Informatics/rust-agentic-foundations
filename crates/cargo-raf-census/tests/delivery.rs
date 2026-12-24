@@ -3926,14 +3926,16 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
             .unwrap();
     assert!(analysis.witnesses().len() > 0);
     let analyzed = analysis.usage().0;
-    let expected = analysis.report(|outcome| {
+    let mut expected = Vec::new();
+    analysis.report(|outcome| {
         outcome
             .unwrap()
-            .to_text(Format::NTriples, |text| text.unwrap().as_str().to_owned())
+            .write(Format::NTriples, &mut expected, |outcome| outcome.unwrap())
+            .unwrap();
     });
     let report = run(root, &["embedded", "report"]);
     assert!(report.status.success(), "{report:?}");
-    assert_eq!(report.stdout, expected.as_bytes());
+    assert_eq!(report.stdout, expected);
     // The analysis alone uses `analyzed` units, so that limit refuses the output step.
     refuses_over_the_limit(root, &["embedded", "report"], analyzed - 1);
     refuses_over_the_limit(root, &["embedded", "report"], analyzed);
@@ -3942,7 +3944,7 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
         .max_work
         .to_string();
     let admitted = run(root, &["embedded", "--max-work", &ample, "report"]);
-    assert_eq!(admitted.stdout, expected.as_bytes());
+    assert_eq!(admitted.stdout, expected);
     let missing = run(root, &["embedded", "check"]);
     assert_eq!(missing.status.code(), Some(1), "{missing:?}");
     assert_eq!(missing.stdout, [] as [u8; 0]);
@@ -3987,6 +3989,75 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
         "tests/destructive.rs",
     ] {
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), dangerous);
+    }
+}
+
+/// INVARIANT: a report that a refusal cuts short never passes for a complete one: a file does
+/// not stay, and the text on standard output has a failing status and a digest that an import
+/// refuses.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_embedded_report_that_is_cut_short_is_told_from_a_complete_one() {
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    let tree = DiskTree::new(root).unwrap();
+    let source = raf_source::Workspace::load(&tree, &["."]).unwrap();
+    let analysis =
+        raf_census::embedded::Run::analyze(&source, &raf_census::embedded::Options::default())
+            .unwrap();
+    let mut expected = Vec::new();
+    analysis.report(|outcome| {
+        outcome
+            .unwrap()
+            .write(Format::NTriples, &mut expected, |outcome| outcome.unwrap())
+            .unwrap();
+    });
+    // The end of the text needs its last unit: a file that lacks it does not stay.
+    let least = analysis.usage().0;
+    let limit = least.to_string();
+    let arguments = [
+        "embedded",
+        "--max-work",
+        &limit,
+        "report",
+        "--out",
+        "report.nt",
+    ];
+    let file = root.join("report.nt");
+    assert!(run(root, &arguments).status.success());
+    assert_eq!(fs::read(&file).unwrap(), expected);
+    fs::remove_file(&file).unwrap();
+    let limit = (least - 1).to_string();
+    let arguments = [
+        "embedded",
+        "--max-work",
+        &limit,
+        "report",
+        "--out",
+        "report.nt",
+    ];
+    let refused = run(root, &arguments);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(!file.exists());
+    // Standard output keeps the part that was written. The status and the digest in the
+    // base IRI both tell it from a report.
+    let refused = run(root, &arguments[..4]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(!refused.stdout.is_empty() && refused.stdout.len() < expected.len());
+    assert!(expected.starts_with(&refused.stdout));
+    let part = expected[..expected.len() - 1]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .unwrap();
+    for (text, complete) in [(&expected[..], true), (&expected[..=part], false)] {
+        let text = std::str::from_utf8(text).unwrap();
+        analysis.import_evidence(text, Format::NTriples, |outcome| {
+            assert_eq!(outcome.is_ok(), complete);
+        });
     }
 }
 

@@ -166,13 +166,16 @@ fn public_run_preserves_verified_pairs_and_explicit_shrink() {
         ));
     }
     let evidence = run.report(|outcome| outcome.unwrap());
-    let text = evidence.to_text(Format::Turtle, |outcome| {
-        outcome.unwrap().as_str().to_owned()
-    });
+    let text_of = |evidence: &crate::embedded::Evidence<'_>| {
+        let mut bytes = Vec::new();
+        evidence
+            .write(Format::Turtle, &mut bytes, |outcome| outcome.unwrap())
+            .unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    let text = text_of(&evidence);
     let imported_evidence = run.import_evidence(&text, Format::Turtle, |outcome| outcome.unwrap());
-    imported_evidence.to_text(Format::Turtle, |outcome| {
-        assert_eq!(outcome.unwrap().as_str(), text);
-    });
+    assert_eq!(text_of(&imported_evidence), text);
     let adopted = run.adopt_debt(|outcome| outcome.unwrap());
     run.compare_debt(&adopted, |outcome| {
         assert_eq!(outcome.unwrap(), PublicComparison::Unchanged);

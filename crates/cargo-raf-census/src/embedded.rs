@@ -83,13 +83,14 @@ pub(crate) fn run(
     match command {
         EmbeddedCommand::Report { format, out } => analysis.report(|result| match result {
             Err(cause) => refused(&cause, diagnostics),
-            Ok(evidence) => evidence.to_text(format.native(), |result| match result {
-                Err(cause) => refused(&cause, diagnostics),
-                Ok(text) => {
-                    crate::command::write_report(root, text.as_str(), out.as_deref(), output)?;
-                    Ok(0)
-                }
-            }),
+            Ok(evidence) => {
+                crate::command::stream_report(root, out.as_deref(), output, |destination| {
+                    evidence.write(format.native(), destination, |result| match result {
+                        Err(cause) => refused(&cause, diagnostics),
+                        Ok(()) => Ok(0),
+                    })
+                })
+            }
         }),
         EmbeddedCommand::Check => {
             let previous = previous.as_deref().ok_or_else(|| {

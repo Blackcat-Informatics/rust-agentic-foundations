@@ -339,6 +339,12 @@ fn indexing_repetition_and_failed_candidates_share_exact_original_grants_without
     };
     let (work, bytes) = measured.analysis.meter.usage();
     assert!(analyze(&workspace, work, bytes, exact).is_ok());
+    // The default counts admit this input, so the storage grant alone decides here.
+    assert!(analyze(&workspace, work, bytes, Limits::default()).is_ok());
+    assert!(matches!(
+        analyze(&workspace, work, bytes - 1, Limits::default()),
+        Err(Refusal::Memory { .. })
+    ));
     assert!(matches!(
         analyze(&workspace, work - 1, bytes, exact),
         Err(Refusal::Work { .. })

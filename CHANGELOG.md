@@ -23,8 +23,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - `raf_source::cfg_selected` and `raf_source::cfg_attr_selected` decide written predicates
   under a `DeclaredCfg`, and `Reach::declaration` names the `mod` declaration of a reach.
 
+- `raf_rdf::AdmittedGraph::write_with_memory` writes canonical text to a destination row by
+  row and keeps none of it. `raf_rdf::WriteError` separates its two causes.
+
 ### Changed
 
+- `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
+  written as it is produced, and neither its text nor an imported report has a byte limit.
+  When the command refuses during the writing, standard output holds an incomplete text; a
+  file that `--out` created is removed.
+- The embedded analysis finds the same witnesses with less work. The complete report of this
+  repository needs about 14.0 billion units and 466 MB; it did not finish before. An alignment
+  that is too small or too uniform to hold a witness is no longer a candidate. The default
+  count limits are 1,000,000 postings and 10,000,000 seed pairs in place of 250,000 and
+  1,000,000.
+- An imported embedded report with two alignments at one offset that share atoms is refused.
 - The embedded report has form two. A report of form one is refused; write it again.
 - The embedded analysis accepts `cfg`, `cfg_attr` and `#[test]` in place of refusing the
   workspace. One declared configuration decides them. Code with an unknown attribute is

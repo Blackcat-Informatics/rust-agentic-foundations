@@ -463,6 +463,32 @@ impl<'m> Text<'m> {
     }
 }
 
+/// Write a graph's canonical text through the run's account. A refusal of the destination
+/// is returned; every other outcome goes to the observer.
+pub(super) fn stream_admitted<'m, R>(
+    meter: &'m Meter,
+    graph: &raf_rdf::AdmittedGraph<Native<'m>>,
+    format: raf_rdf::Format,
+    destination: &mut dyn std::io::Write,
+    observe: impl for<'f> FnOnce(Result<(), super::OutputFailure<'f>>) -> R,
+) -> std::io::Result<R> {
+    let mut scratch = Grant::new(meter);
+    let mut output = Grant::new(meter);
+    let result = output.raw_memory(|output| {
+        scratch.raw_memory(|working| graph.write_with_memory(format, working, output, destination))
+    });
+    match result {
+        Ok(()) => Ok(observe(Ok(()))),
+        Err(raf_rdf::WriteError::Destination(cause)) => Err(cause),
+        Err(raf_rdf::WriteError::Graph(cause)) => {
+            let captured = output.captured().or_else(|| scratch.captured());
+            Ok(observe(Err(super::output::OutputFailure::rdf(
+                &cause, captured,
+            ))))
+        }
+    }
+}
+
 impl std::ops::Deref for Text<'_> {
     type Target = str;
     fn deref(&self) -> &str {

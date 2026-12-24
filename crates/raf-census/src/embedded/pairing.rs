@@ -436,6 +436,12 @@ impl Engine<'_, '_> {
         let alignment = expand(self.functions, left.anchor, right.anchor, self.meter)?;
         if let Some(alignment) = alignment {
             diagonal.until = alignment.right.atom + alignment.len;
+            let owner = &self.functions[alignment.left.function];
+            let atoms = &owner.tokens.atoms[alignment.left.atom..][..alignment.len];
+            // The floor holds for a run when it holds for any region inside it.
+            if !policy::eligible(atoms, &owner.facts.declarations, self.meter)? {
+                return Ok(());
+            }
         }
         policy::add(
             self.candidates.len(),

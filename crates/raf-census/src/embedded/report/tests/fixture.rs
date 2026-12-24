@@ -3,7 +3,7 @@
 
 //! Editable RDF fixture data obtained through the actual admitted producer.
 
-use super::super::{Claims, MAX_REPORT_BYTES, OWNER_NUMBERS, OWNER_TEXT, VOCAB};
+use super::super::{Claims, OWNER_NUMBERS, OWNER_TEXT, VOCAB};
 use crate::embedded::{pairing, resource::Meter};
 use crate::report::shape;
 use raf_rdf::{Builder, Format, Graph, Node, TermValue as Term, Triple, Value};
@@ -34,13 +34,24 @@ pub(in crate::embedded) fn key(kind: &str, parts: &[String]) -> String {
 )]
 pub(in crate::embedded) fn graph(matches: &pairing::Matches<'_>) -> Graph {
     Claims::produce(matches, |outcome| {
-        outcome.unwrap().to_text_admitted(
-            Format::Turtle,
-            MAX_REPORT_BYTES,
-            matches.analysis.meter(),
-            |text| Graph::from_text(&text.unwrap(), Format::Turtle).unwrap(),
-        )
+        let text = text_of(&outcome.unwrap(), Format::Turtle, matches.analysis.meter());
+        Graph::from_text(&text, Format::Turtle).unwrap()
     })
+}
+
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn text_of<'m>(claims: &Claims<'m>, format: Format, meter: &'m Meter) -> String {
+    let mut bytes = Vec::new();
+    claims
+        .write(format, meter, &mut bytes, |outcome| outcome.unwrap())
+        .unwrap();
+    String::from_utf8(bytes).unwrap()
 }
 
 #[cfg_attr(
@@ -77,19 +88,10 @@ pub(super) fn exhausted_report(matches: &pairing::Matches<'_>, limit: usize) {
     assert_eq!(meter.usage().0, limit);
 }
 
-#[cfg_attr(
-    test,
-    expect(
-        clippy::unwrap_used,
-        reason = "a failed fixture operation is a test failure at the point of use"
-    )
-)]
 pub(super) fn roundtrip(text: &str, format: Format) -> Option<String> {
     let meter = Meter::new(100_000_000, 10_000_000);
     Claims::from_text(text, format, &meter, |outcome| match outcome {
-        Ok(claims) => claims.to_text_admitted(format, MAX_REPORT_BYTES, &meter, |text| {
-            Some(text.unwrap().to_string())
-        }),
+        Ok(claims) => Some(text_of(&claims, format, &meter)),
         Err(cause) => {
             assert_eq!(
                 cause.kind(),

@@ -7,16 +7,15 @@ mod read;
 mod write;
 
 use super::{
-    output::{Failure, OutputFailure},
-    resource::{Meter, Text},
+    output::OutputFailure,
+    resource::{Meter, stream_admitted},
     schema::Graph,
 };
-use crate::report::{ReportError as E, mint};
+use crate::report::mint;
 
 pub(super) const VOCAB: &str = "https://blackcatinformatics.ca/raf/census/embedded/1#";
 const FORM: usize = 2;
 pub(super) const PRELUDE_PROFILE: &str = "rust-declared-prelude-values-v1";
-pub(super) const MAX_REPORT_BYTES: usize = 16 * 1024 * 1024;
 
 /// Imported shape-checked claims, not an Analysis, Matches or binding proof.
 pub(super) struct Claims<'m> {
@@ -48,14 +47,6 @@ impl<'m> Claims<'m> {
         meter: &'m Meter,
         observe: impl for<'f> FnOnce(Result<Self, OutputFailure<'f>>) -> R,
     ) -> R {
-        if text.len() > MAX_REPORT_BYTES {
-            let cause = Failure::report(
-                meter,
-                E::Value,
-                &"embedded report exceeds its input byte limit",
-            );
-            return observe(Err(OutputFailure::failure(&cause)));
-        }
         raf_rdf::AdmittedGraph::import_captured(
             text,
             format,
@@ -68,24 +59,14 @@ impl<'m> Claims<'m> {
             },
         )
     }
-    pub(super) fn to_text_admitted<R>(
+    pub(super) fn write<R>(
         &self,
         format: raf_rdf::Format,
-        max_bytes: usize,
         meter: &'m Meter,
-        observe: impl for<'f> FnOnce(Result<Text<'m>, OutputFailure<'f>>) -> R,
-    ) -> R {
-        Text::render_admitted(meter, &self.graph, format, |outcome| match outcome {
-            Ok(text) if text.len() > max_bytes => {
-                let cause = Failure::report(
-                    meter,
-                    E::Value,
-                    &"embedded report exceeds its output byte limit",
-                );
-                observe(Err(OutputFailure::failure(&cause)))
-            }
-            result => observe(result),
-        })
+        destination: &mut dyn std::io::Write,
+        observe: impl for<'f> FnOnce(Result<(), OutputFailure<'f>>) -> R,
+    ) -> std::io::Result<R> {
+        stream_admitted(meter, &self.graph, format, destination, observe)
     }
 }
 
