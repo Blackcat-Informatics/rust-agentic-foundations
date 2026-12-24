@@ -300,12 +300,14 @@ byte-offset maps remain empty. Other Source operations have independent
 contracts and may populate such maps. TLS machinery and other native
 obligations remain separate.
 
-The same reservation prepays original native lexer token-vector backing at
-`10 * b * size_of::<TokenTree>()` requested bytes, using the public token type.
-Source-credited nodes include nodes under construction before insertion. Their
-count is at most `2 * b`: ordinary nodes have disjoint source anchors, written
-groups have delimiter anchors, and documentation comments produce at most six
-nodes from at least three bytes. This also bounds malformed source prefixes.
+The storage of the lexer and of the parser input is reserved after the guard scan
+and before the native lexer starts. Let `N_s` be the scan's `native_token_bound` and
+`G_s` its `native_group_bound`. The reservation prepays original native lexer
+token-vector backing at `5 * N_s * size_of::<TokenTree>()` requested bytes, using the
+public token type. The scan reads the text from left to right and credits each node
+where the native lexer starts it: a group at its opening delimiter, and all nodes of a
+documentation comment at that comment. `N_s` therefore includes nodes under construction
+before insertion, and it also bounds the nodes of a source prefix that fails to lex.
 Under the inspected native Vec growth rules, all live builder and completed
 stream capacities total at most four times these credits. The documentation
 builder's exact three-slot allocation is credited before its first insertion.
@@ -313,7 +315,7 @@ One active growth can additionally retain old capacity no greater than the
 credited node count. Building a stream moves the vector without copying its
 backing. The reservation remains live through the worker join.
 
-Original completed streams also reserve `(b + 1) * B` bytes for their Rc
+Original completed streams also reserve `(G_s + 1) * B` bytes for their Rc
 blocks, including an empty root. Each written or documentation group accounts
 for at most one other stream. The inspected Rc representation has C layout,
 alignment at least two, two `Cell<usize>` counters and the `Vec<TokenTree>`
@@ -352,8 +354,8 @@ remain separate obligations; these payload reservations are not complete
 native resource admission.
 
 Syn's original input conversion also reserves its flattened token buffer and
-native iteration copies. For `N` complete original token nodes and `G` groups,
-the flattened buffer has `E_buffer = N + G + 1 <= 4 * b + 1` entries. Each
+native iteration copies. The flattened buffer has at most
+`E_buffer = N_s + G_s + 1` entries. Each
 group adds one End entry and the root adds one terminal End. Replacing a group
 placeholder adds no entry. Growing the entry vector and shrinking it to a
 boxed slice reserve at most `(3 * E_buffer + 4) * B_entry` bytes, including
@@ -384,12 +386,12 @@ base alignment is one byte, and enum alignment is bounded by `A_entry`.
 
 Root conversion visits each original stream once. Shared vectors clone at
 their exact lengths; copied native token arrays total at most
-`2 * b * size_of::<TokenTree>()` bytes. Identifier and String clones copy exact
+`N_s * size_of::<TokenTree>()` bytes. Identifier and String clones copy exact
 spelling lengths, bounded by the original lexer spelling allowance of
 `30 * b`, including expanded documentation strings. Moving those tokens into
 Entry values makes no additional spelling clone. Group streams share their
 existing Rc allocation. The combined root conversion-copy reservation is
-`(2 * size_of::<TokenTree>() + 30) * b` bytes.
+`N_s * size_of::<TokenTree>() + 30 * b` bytes.
 
 Tuple-index parsing can keep one additional buffer live alongside the root.
 Index parsing cannot recursively enter another tuple-index parser. Its
@@ -402,9 +404,10 @@ token-vector or spelling clone. Numeric registration storage retains its
 separate allowance above. These parser-input reservations remain live through
 the worker join. The syntax tree and the parser work have their own admission,
 stated under Constraints; this reservation is not a complete native parser bound.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length -->
 
-The same reservation includes the possible retained shebang and padded
-lexical-input buffers from that same account. Five work units prepay at most
+The reservation before the guard scan includes the possible retained shebang and
+padded lexical-input buffers from the same account. Five work units prepay at most
 five prefix-byte inspections for the necessary-condition check for an optional
 BOM and `#!`; this does not duplicate Source's header-trivia grammar. A possible header reserves
 `4 * b + 8` requested payload bytes and the same ceiling of logical copy work,
@@ -774,7 +777,7 @@ at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are 19,302,18
 units, so a run there needs a higher limit. Collection, discovery, proof and reporting
 add their own work to these totals. Live storage has its own
 limit, which has no command option: the reservation of the largest file here peaks at
-753,208,168 bytes, above the default of `Options::max_memory_bytes`.
+356,784,364 bytes, below the default of `Options::max_memory_bytes`.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
 On native Linux, `cargo raf-census embedded debt create` explicitly adopts fresh
@@ -1090,8 +1093,9 @@ layouts and applies `RcInner`'s minimum alignment of two to obtain block
 ceiling `G`. Sized `Rc` handles use the same thin-pointer layout for this
 profile; no private Rust-layout surrogate is constructed.
 
-Actual Source inspection first prepays the byte-derived storage, then obtains
-the immutable `PreparedSource` and prepays `(71 * native_token_bound + 4) * G`
+Actual Source inspection first prepays the storage of the text, its lines, the
+registry and the header, then obtains the immutable `PreparedSource`. It prepays
+`(71 * native_token_bound + 4) * G` with the lexer and parser-input storage
 before consuming it. Both reservations remain live through Source's explicit
 worker join and cleanup; preparation refusal refunds the original reservation,
 and tracking admission failure drops the owning analysis before any parse.
