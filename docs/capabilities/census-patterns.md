@@ -103,7 +103,7 @@ inventory reserves its three guard IDs for the Ledger's numeric bounds registry.
 | raf:path | A path occurrence in expressions, types, attributes or imports. |
 | raf:macro | A written macro invocation; a single-segment name also follows written import aliases. |
 | raf:typePath | A named type path, trait bound or type prefix of a qualified expression path. |
-| raf:methodOn | A dot call on a local name with a proved nominal receiver type. |
+| raf:methodOn | A dot call on a local value, or on a field below one, with a proved nominal type. |
 | raf:literalRegex | A decoded ordinary string literal matched by the native bounded ECMA evaluator. |
 | raf:tokens | A body-normalized token sequence, where $_ consumes exactly one token or balanced group. |
 <!-- raf:tested-by raf_census::test_crate::census_gate::ledger_pattern_declarations_are_closed_referenced_and_not_executable_by_presence -->
@@ -191,7 +191,7 @@ annotation takes precedence.
 Each path has plain segments without generic arguments or a qualified self
 type. Census resolves written types and braced paths in the Type namespace
 through admitted imports, reexports and unconditional nominal aliases. A
-tuple callee or unit value must resolve uniquely in the Value namespace at
+function, tuple callee or unit value must resolve uniquely in the Value namespace at
 the initializer, including through value imports and reexports. An opaque
 block wildcard on the lookup route prevents attribution.
 
@@ -200,10 +200,44 @@ block imports. A conditionally active import with a possible binding in the
 queried namespace prevents receiver proof. A binding from a chained wildcard
 requires a proved route through its provider.
 
-The receiver expression must be a local identifier. Parentheses can wrap that
-identifier, an admitted initializer or a tuple constructor callee. Each wrapper
-carries only inert attributes and consumes one step of the pattern budget.
-A wrapped receiver identifier also carries only inert attributes.
+A written type, an initializer and a receiver expression can each be a shared or
+mutable reference to an admitted form, at any depth. The proof names the type
+below the references.
+
+In a method of an indexed impl block, `self`, `&self`, `&mut self` and a `self`
+annotated with `Self` or a reference to it take the self type of that block. A
+written `Self` and the constructors `Self { .. }`, `Self(..)` and `Self` take it
+too. The block must name exactly one first-party struct, enum or union. A trait
+method body, and an impl block inside a function body, supply no proof.
+<!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
+
+The receiver expression is a local identifier, `self`, or a chain of named or
+tuple fields below one of them. Parentheses can wrap the receiver, a base, an
+admitted initializer or a callee. Each wrapper carries only inert attributes and
+consumes one step of the pattern budget. A wrapped receiver identifier also
+carries only inert attributes.
+
+A field takes the type that its struct or union declares. The declared path has
+plain segments and is read in the module of the declaration, where it must reach
+one first-party nominal type through unconditional imports and aliases. The type
+of the base must be proved first. A field supplies no proof when its type names a
+generic parameter, when the declaration writes the field more than once, or when
+the declaration carries an attribute other than an inert one, `cfg`, `derive`,
+`repr` or `non_exhaustive`.
+<!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
+
+A local initialized by a call takes the return type that the signature of the
+called function writes. The callee is a first-party function, or an associated
+function named through its type or `Self`. The return type is `Self` or a path that
+follows the rules of a declared field. An async function, a generic return type,
+an opaque type and a function with an attribute other than an inert one or `cfg`
+supply no proof. A named return type in a method also requires an impl header that
+applies without generic inference.
+<!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
+
+Census reads these declarations only when a selected method is called on the
+value. Each read parses the declaration on the bounded parse worker and spends
+one step of the pattern budget per byte.
 
 A simple unannotated local can take its receiver proof from a plain local
 initializer, including one wrapped in inert parentheses. Lookup uses the
@@ -377,10 +411,12 @@ different workspace definition is never replaced by a spelling match.
 <!-- raf:tested-by raf_census::test_crate::census_gate::type_patterns_follow_aliases_without_capturing_generic_or_module_shadows,raf_census::test_crate::census_gate::block_import_patterns_use_the_import_binding_instead_of_a_shadowed_module_function -->
 
 - Matching observes written syntax before macro expansion. Method matching
-establishes the nominal receiver type from a written annotation, an admitted
-constructor initializer, or a proved local used directly as an initializer.
-It records the method name. Automatic adjustments,
-general type inference and method implementation selection are outside that proof.
+establishes the nominal receiver type from a written annotation, `self`, an
+admitted constructor, a written field or return type, or a proved value used as
+an initializer. It records the method name. A type inside another type, such as
+`Box<T>`, `Option<T>` or a slice, `Deref` targets, the results of a method call
+used directly as a receiver, general type inference and method implementation
+selection are outside that proof.
 Macro expression-list and statement/repetition arguments are observed through
 the existing Rust parser; other macro languages remain token syntax. Named
 qualified type/trait paths are supported. A relevant anonymous qualified receiver
@@ -443,6 +479,14 @@ receivers under separate source reaches and scope selections.
 The same fixtures cover nested parentheses, a parenthesized tuple callee,
 non-inert wrapper attributes and the method token's reported line.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing,raf_census::test_crate::census_gate::written_receiver_method_scope_keeps_the_matching_reach_of_a_shared_file -->
+
+The reference, `self`, field and return-type fixtures each pair the proved calls
+with a method of the same name on an unrelated type and with a nearer shadow. The
+`self` fixture nests an impl block and a trait inside a method. The field fixture
+gives a name one meaning at the declaration and another at the call, and leaves
+wrapped, generic, conditional and rewritten fields clear. The return-type fixture
+leaves fallible, async, generic, opaque and rewritten functions clear.
+<!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
 Receiver fixtures cover a direct alias, an alias chain, same-name
 rebinding, lexical shadows, and exact reaches in a shared file. A deferred

@@ -2472,6 +2472,7 @@ pub fn outside() {
     let indirect = ((callable)(6));
     (indirect).run();
 }
+impl home::Banned { pub fn own() { let value = Self(7); value.run(); } } // hit
 ";
 
 const UNIT_RECEIVER_SOURCE: &str = r"
@@ -2509,6 +2510,7 @@ pub fn outside() {
         }
     }
 }
+impl home::Banned { pub fn own() { let value = Self; value.run(); } } // hit
 ";
 
 #[test]
@@ -2524,12 +2526,12 @@ fn written_receiver_methods_keep_declaration_identity_and_runtime_shadowing() {
     for (source, copies) in [
         (WRITTEN_RECEIVER_SOURCE, 1),
         (CONSTRUCTOR_RECEIVER_SOURCE, 1),
-        (TUPLE_RECEIVER_SOURCE, 1),
-        (UNIT_RECEIVER_SOURCE, 1),
+        (TUPLE_RECEIVER_SOURCE, 2),
+        (UNIT_RECEIVER_SOURCE, 2),
         (REFERENCE_RECEIVER_SOURCE, 1),
         (FIELD_RECEIVER_SOURCE, 3),
         (RETURNED_RECEIVER_SOURCE, 2),
-        // Each calling method is one copy.
+        // Each calling function is one copy.
         (METHOD_RECEIVER_SOURCE, 9),
     ] {
         let report = fixture_gate(".")

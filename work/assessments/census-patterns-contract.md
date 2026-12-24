@@ -7,13 +7,13 @@ subject: cap:census-patterns#contract
 inputs:
   - kind: section
     name: cap:census-patterns#contract
-    digest: 5684d32a054208428715f9e92ddb1b94b87d91913e1c221f87a1195265f814df
+    digest: c20af8b007b00c53683ed79ee413a18b422e88073e08e4e293036c8fb138286b
   - kind: symbol
     name: raf_census::Gate::matching_limits
     digest: 264abe8a43a7511903f480c35e0673792966da7f2e14df49225a9cd3429ff694
   - kind: symbol
     name: raf_census::gate::patterns
-    digest: 2e2353033f43f4c9ce0dc60f3d3ed3b80a475bfe1a605da6d98eededc7202415
+    digest: 7d6c07fe209924575ff6b859288fb15387c9f5ac04efaef26064e1f4629baf8a
   - kind: symbol
     name: raf_census::gate::ratchet
     digest: b782facf176f9c9a3c102830ba607a7dcbd7c6f64a30909d7f5a6707cf533268

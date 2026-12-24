@@ -8,8 +8,16 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
+  fields, and on a local initialized by a call whose signature writes its return type. A
+  ledger with such a pattern can report calls that it did not report before.
+
 ### Fixed
 
+- A type or path pattern accepts `Self` inside a struct, enum or union declaration. Such a
+  declaration no longer makes the gate refuse the path.
 - `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
   rename. When a refused replacement cannot remove its staged file, the error states both
   the refusal and the file that stays behind.
