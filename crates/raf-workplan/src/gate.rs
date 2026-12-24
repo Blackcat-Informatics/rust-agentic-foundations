@@ -14,9 +14,7 @@ use std::sync::Arc;
 
 use purrdf_lex::allocation::{Shared, SharedAllocError};
 use raf_okf::{DocType, Location};
-use raf_source::{
-    DiskTree, EntryKind, LoadError, LoadOptions, RelPath, Tree, TreeError, Workspace,
-};
+use raf_source::{DiskTree, EntryKind, LoadError, RelPath, Tree, TreeError, Workspace};
 
 use crate::record::RecordOptions;
 use crate::staged::Staged;
@@ -216,7 +214,6 @@ impl Error for GateError {
 pub struct Gate {
     dir: PathBuf,
     roots: Vec<String>,
-    load: LoadOptions,
     tracked: Option<Vec<RelPath>>,
     record: RecordOptions,
 }
@@ -243,7 +240,6 @@ impl Gate {
         Self {
             dir: dir.as_ref().to_path_buf(),
             roots: vec![".".to_string()],
-            load: LoadOptions::default(),
             tracked: None,
             record: RecordOptions::new(),
         }
@@ -268,22 +264,6 @@ impl Gate {
     pub fn source_roots(mut self, roots: &[&str]) -> Self {
         self.roots = roots.iter().map(|root| (*root).to_string()).collect();
         self
-    }
-
-    /// Load the source workspace under these limits instead of the defaults.
-    ///
-    /// Every limit of [`LoadOptions`] applies to the load and to each walk of
-    /// the index that the checks and the line report make after it. A load or
-    /// a walk that passes a limit is refused with a [`GateError::Source`] or a
-    /// finding that names the budget and the limit; nothing is truncated.
-    #[must_use]
-    pub fn source_options(mut self, options: LoadOptions) -> Self {
-        self.load = options;
-        self
-    }
-
-    pub(crate) fn load_options(&self) -> &LoadOptions {
-        &self.load
     }
 
     pub(crate) fn roots(&self) -> Vec<&str> {
@@ -320,12 +300,10 @@ impl Gate {
         })?;
         self.require_capabilities(&tree)?;
         let roots = self.roots();
-        let workspace = Workspace::load_with(&tree, &roots, &self.load).map_err(|source| {
-            GateError::Source {
-                dir: self.dir.clone(),
-                roots: self.roots.clone(),
-                source: Box::new(source),
-            }
+        let workspace = Workspace::load(&tree, &roots).map_err(|source| GateError::Source {
+            dir: self.dir.clone(),
+            roots: self.roots.clone(),
+            source: Box::new(source),
         })?;
         let tracked = self.tracked_list()?;
         let symlinks = tracked
