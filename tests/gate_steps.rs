@@ -120,6 +120,12 @@ const TABLE: &[(Steps, Commits)] = &[
     ),
     (Both, &[&[Move(WORKFLOW, "docs/ci.yaml")]]),
     (Both, &[&[Move(WORKFLOW, ".github/ci.yaml")]]),
+    // A candidate that changes workflow files alone, built on one that does not.
+    (Both, &[&[Write("src/lib.rs")], &[Write(WORKFLOW)]]),
+    (
+        Both,
+        &[&[Move(WORKFLOW, "docs/ci.yaml")], &[Write(WORKFLOW)]],
+    ),
 ];
 
 /// A command in the fixture that reads no Git setting from outside it.
@@ -278,21 +284,10 @@ impl Fixture {
 
 #[test]
 fn only_a_change_confined_to_workflow_files_leaves_out_the_long_steps() {
-    // A change that runs both steps runs them too when a later commit of the same
-    // candidate touches a workflow file alone, as in a batch of candidates.
-    let mut cases: Vec<(Steps, Vec<&[Change]>)> = Vec::new();
-    for (steps, commits) in TABLE {
-        cases.push((*steps, commits.to_vec()));
-        if *steps == Both && commits.iter().any(|changes| !changes.is_empty()) {
-            let mut batch = commits.to_vec();
-            batch.push(&[Write(".github/workflows/publish.yml")]);
-            cases.push((Both, batch));
-        }
-    }
-    let candidates: Vec<_> = cases.iter().map(|(_, commits)| commits.clone()).collect();
+    let candidates: Vec<_> = TABLE.iter().map(|(_, commits)| commits.to_vec()).collect();
     let fixture = Fixture::new("table", &candidates);
 
-    for ((steps, commits), tip) in cases.iter().zip(&fixture.tips) {
+    for ((steps, commits), tip) in TABLE.iter().zip(&fixture.tips) {
         let output = fixture.gate_steps(*tip);
         let paths: Vec<_> = commits
             .iter()

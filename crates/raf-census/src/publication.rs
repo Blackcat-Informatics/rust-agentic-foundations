@@ -314,6 +314,19 @@ mod tests {
     use std::fs::{self, File};
     use std::io::Write as _;
 
+    /// A scratch directory beside the test binary, which lives under the target directory.
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::unwrap_used,
+            reason = "a failed fixture operation is a test failure at the point of use"
+        )
+    )]
+    fn scratch() -> purrdf_testkit::TempDir {
+        let binary = std::env::current_exe().unwrap();
+        purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap()
+    }
+
     #[cfg_attr(
         test,
         expect(
@@ -346,7 +359,7 @@ mod tests {
         )
     )]
     fn a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open() {
-        let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+        let scratch = scratch();
         let tree = DiskTree::new(scratch.path()).unwrap();
         let held = Publication::acquire(&tree, Kind::Ledger).unwrap();
         let copy = held.directory.try_clone().unwrap();
@@ -370,7 +383,7 @@ mod tests {
     )]
     fn published_records_and_unowned_temporaries_survive_typed_finalization_failures() {
         for create in [true, false] {
-            let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+            let scratch = scratch();
             let tree = DiskTree::new(scratch.path()).unwrap();
             let kind = if create {
                 Kind::Embedded

@@ -7,7 +7,7 @@ subject: cap:workplan-generated-docs#contract
 inputs:
   - kind: section
     name: cap:workplan-generated-docs#contract
-    digest: 5e55d42dc692db279e66ca452595760c54952d0c2c95015bdbefe407219f76c3
+    digest: 68fac7e94c185f1ae38b9a8cd3f0b061896d13d3891ab498ce6b52ae344bb096
   - kind: symbol
     name: raf_workplan::SyncOptions
     digest: 63de6cced3b105868c1a9fbdf579fc889c530b0a18d5679990d1fcab5dc0ecab
@@ -31,7 +31,7 @@ inputs:
     digest: 8b5ee82c34b97a473a514834baa8318242b6e8423f72e1a1f094d4513427a8d0
   - kind: symbol
     name: raf_workplan::publication_io
-    digest: 7681d78d88c485d1fc8fbebaa284aa005caa530e373a289b72efd6b9c53d9462
+    digest: c053a139187a412fbf7ad42076ec6f49a9be6e1afe76b0ef5d8bb46cfa797058
 verdict: accepted
 by: agent
 ---

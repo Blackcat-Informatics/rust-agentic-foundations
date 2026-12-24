@@ -762,7 +762,7 @@ fn reseal(
         source: Box::new(source),
     })?;
     if args.in_place {
-        replace_ledger(&source, &text, &sealed)?;
+        replace_ledger(&source, &text, &sealed, MAX_LEDGER_BYTES)?;
     } else {
         write_report(root, &sealed, args.out.as_deref(), output)?;
     }
@@ -776,11 +776,11 @@ fn reseal(
 /// ledger that is a symbolic link is refused, so the link is never replaced by a
 /// file. A failure before the rename leaves the original ledger intact. An error
 /// from writing or syncing the sibling names the sibling file it left behind; a
-/// ledger that cannot be re-read within [`MAX_LEDGER_BYTES`], or has changed since
-/// the read, is refused and its sibling file is removed. When that removal fails
+/// ledger that cannot be re-read within `limit` bytes, or has changed since the
+/// read, is refused and its sibling file is removed. When that removal fails
 /// too, the [`Error::Compound`] keeps the refusal as its primary failure and names
 /// the sibling file left behind in its secondary one.
-fn replace_ledger(ledger: &Path, read: &str, sealed: &str) -> Result<(), Error> {
+fn replace_ledger(ledger: &Path, read: &str, sealed: &str, limit: usize) -> Result<(), Error> {
     let io_error = |file: &Path, source: std::io::Error| Error::Io {
         file: file.display().to_string(),
         source,
@@ -832,8 +832,7 @@ fn replace_ledger(ledger: &Path, read: &str, sealed: &str) -> Result<(), Error> 
     // A ledger that differs from the text this reseal read was changed by another
     // writer, so it is left as it is. This comparison is not a lock: an edit made
     // between it and the rename is still replaced.
-    let current =
-        self::read(ledger, MAX_LEDGER_BYTES).map_err(|refusal| discard_staged(&temp, refusal))?;
+    let current = self::read(ledger, limit).map_err(|refusal| discard_staged(&temp, refusal))?;
     if current != read {
         let refusal = io_error(
             ledger,
@@ -1137,26 +1136,16 @@ mod tests {
         let staged = dir
             .path()
             .join(format!("{}.reseal-tmp", raf_census::LEDGER_FILE));
-        let limit = u64::try_from(raf_census::MAX_LEDGER_BYTES).unwrap();
-        for oversized in [false, true] {
-            std::fs::write(&ledger, [0xff]).unwrap();
-            if oversized {
-                std::fs::File::options()
-                    .write(true)
-                    .open(&ledger)
-                    .unwrap()
-                    .set_len(limit + 1)
-                    .unwrap();
-            }
-            let length = std::fs::metadata(&ledger).unwrap().len();
-            let error =
-                super::replace_ledger(&ledger, "the text reseal read\n", "sealed\n").unwrap_err();
+        for (oversized, content) in [(false, [0xff].as_slice()), (true, b"12345")] {
+            std::fs::write(&ledger, content).unwrap();
+            let error = super::replace_ledger(&ledger, "the text reseal read\n", "sealed\n", 4)
+                .unwrap_err();
             let super::Error::Tree { file, source } = &error else {
                 panic!("the second read refuses the ledger: {error}");
             };
             assert_eq!(*file, ledger.display().to_string());
             assert_eq!(
-                matches!(source, raf_source::TreeError::TooLarge { limit: at, .. } if *at == limit),
+                matches!(source, raf_source::TreeError::TooLarge { limit: 4, .. }),
                 oversized,
                 "{error}"
             );
@@ -1165,7 +1154,7 @@ mod tests {
                 !oversized,
                 "{error}"
             );
-            assert_eq!(std::fs::metadata(&ledger).unwrap().len(), length);
+            assert_eq!(std::fs::read(&ledger).unwrap(), content);
             assert!(!staged.exists(), "the staged file is removed: {error}");
         }
     }
@@ -1207,7 +1196,7 @@ mod tests {
         let ledger = dir.path().join(raf_census::LEDGER_FILE);
         std::fs::write(&ledger, "edited by another writer\n").unwrap();
         let error =
-            super::replace_ledger(&ledger, "the text reseal read\n", "sealed\n").unwrap_err();
+            super::replace_ledger(&ledger, "the text reseal read\n", "sealed\n", 64).unwrap_err();
         assert!(
             error.to_string().contains("changed after reseal read it"),
             "{error}"

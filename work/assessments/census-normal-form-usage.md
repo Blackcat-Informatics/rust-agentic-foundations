@@ -7,7 +7,7 @@ subject: cap:census-normal-form#usage
 inputs:
   - kind: section
     name: cap:census-normal-form#usage
-    digest: dd23cef5a388a72d8b9b210c46c5c01f8165842e0cadeda3aa5fc36d8a1c46eb
+    digest: 542c83462f0212f2b1e5ddda16bde7ecd9d0455e86eb5268ff7b0238524fb16e
   - kind: symbol
     name: raf_census::Baseline::from_ntriples
     digest: 3d3d3fb2dfab3d7633af1135ed8520921e9ca26b02095d00e6267964ae215b69

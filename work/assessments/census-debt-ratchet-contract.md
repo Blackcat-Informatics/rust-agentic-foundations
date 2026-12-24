@@ -7,7 +7,7 @@ subject: cap:census-debt-ratchet#contract
 inputs:
   - kind: section
     name: cap:census-debt-ratchet#contract
-    digest: d444fbcb8e400c3cb19275f5ce9b96a33dd0f58057fa7726b3de8004e3639ea2
+    digest: 3e7976d0add081b1df167421edf81e56689197ab620331c42512c387fa86629b
   - kind: symbol
     name: raf_census::DEBT_FILE
     digest: 12ca19be3fbb9901282949df239635101deb59bd25e6d5092aa5492478c3ccbb
@@ -55,7 +55,7 @@ inputs:
     digest: 36e6eb156f338e4e47f59110e2db42163b1310898dd8e06a56c9c9e3a850b697
   - kind: symbol
     name: raf_census::publication
-    digest: e1269681b09d9a30b4d409b7cb55c179c5bc73feba47e89b140ff8393b243506
+    digest: 66d3f5fa4dfd37e9b5322bacc0542cd88938b14545b5dca0f2840cc39b5eb756
   - kind: symbol
     name: raf_census::report::debt
     digest: 0521dc2295afca0eff411a01c70179b2a57731d41700a0d50977f3187a1d8985

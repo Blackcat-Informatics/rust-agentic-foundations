@@ -809,12 +809,17 @@ mod tests {
     /// A second publication in one process must not be refused because a child
     /// that another thread started still holds a copy of the directory descriptor.
     #[test]
+    #[cfg_attr(
+        not(target_os = "linux"),
+        ignore = "locks through descriptor-relative publication, which only the Linux target provides"
+    )]
     #[expect(
         clippy::unwrap_used,
         reason = "a failed prerequisite or unexpected refusal fails this test at the point of use"
     )]
     fn a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open() {
-        let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+        let binary = std::env::current_exe().unwrap();
+        let scratch = purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
         let root = Root::open(scratch.path()).unwrap();
         let held = root.lock_lifecycle().unwrap();
         let copy = held.0.try_clone().unwrap();
