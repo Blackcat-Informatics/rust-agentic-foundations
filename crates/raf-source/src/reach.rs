@@ -1483,18 +1483,23 @@ fn format_references(
             let Some(arguments) = &call.arguments else {
                 continue;
             };
-            let scratch = Transient::new(meter);
-            if !identity.standard(
-                formats,
-                call,
-                index,
-                unit,
-                Steps::QueryAt {
-                    memory: &scratch,
-                    file: unit.file,
-                    line: Some(unit.line),
-                },
-            )? {
+            // The answer is one flag, so its scratch is released before the
+            // captures are resolved.
+            let standard = {
+                let scratch = Transient::new(meter);
+                identity.standard(
+                    formats,
+                    call,
+                    index,
+                    unit,
+                    Steps::QueryAt {
+                        memory: &scratch,
+                        file: unit.file,
+                        line: Some(unit.line),
+                    },
+                )?
+            };
+            if !standard {
                 continue;
             }
             let arguments = arguments
@@ -2503,6 +2508,17 @@ mod tests {
             walk_live(&source(100, &body.concat()))
         });
         assert_eq!(repeated[0], repeated[1]);
+        // A call is known to be the standard macro before its captures are
+        // resolved, and the scratch of that finished check is not held then:
+        // the capture's many answers set the peak, whatever the check read.
+        let checked = [5, 10].map(|mods| {
+            let globbed = "#[cfg(x)] mod a {}\n".repeat(mods);
+            let values = "#[cfg(x)] const V: u32 = 7;\n".repeat(400);
+            walk_live(&format!(
+                "{globbed}{values}pub fn f() {{ use crate::a::*; let _ = format!(\"{{V}}\"); }}\n"
+            ))
+        });
+        assert_eq!(checked[0], checked[1]);
     }
 
     #[test]
