@@ -49,7 +49,10 @@ pub struct LoadOptions {
     /// and trait-path traversal scratch, plus derived glob-fact construction.
     /// Also bounds
     /// transient selected-route determinacy proofs of each query after the
-    /// load, counted from zero and released before it returns. Defaults to
+    /// load, counted from zero and released before it returns, and, in a
+    /// walk of [`Workspace::reachable`](crate::Workspace::reachable), the
+    /// scratch of each query together with the nodes that one item or impl
+    /// block leads to, released when the walk has queued them. Defaults to
     /// the limit of [`Budget::GlobBytes`].
     pub max_glob_bytes: usize,
     /// The most import-settling and impl self-type and trait-path traversal
@@ -61,9 +64,12 @@ pub struct LoadOptions {
     /// load may make: a call of
     /// [`Workspace::resolve`](crate::Workspace::resolve), its variants or
     /// [`Workspace::exported_items_with`](crate::Workspace::exported_items_with),
-    /// each counted from zero. A query that passes it fails with
-    /// [`ResolveError::Budget`](crate::ResolveError::Budget) or
-    /// [`ExportError::Budget`](crate::ExportError::Budget), naming
+    /// or a whole walk of
+    /// [`Workspace::reachable`](crate::Workspace::reachable), each counted
+    /// from zero. A query that passes it fails with
+    /// [`ResolveError::Budget`](crate::ResolveError::Budget),
+    /// [`ExportError::Budget`](crate::ExportError::Budget) or
+    /// [`ReachError::Budget`](crate::ReachError::Budget), naming
     /// [`Budget::Work`] and this limit. Defaults to the limit of
     /// [`Budget::Work`].
     pub max_query_work: usize,
