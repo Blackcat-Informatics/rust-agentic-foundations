@@ -47,7 +47,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   When the command refuses during the writing, standard output holds an incomplete text; a
   file that `--out` created is removed.
 - The embedded analysis finds the same witnesses with less work. The complete report of this
-  repository needs about 14.1 billion units and 467 MB; it did not finish before. An alignment
+  repository needs about 14.2 billion units and 467 MB; it did not finish before. An alignment
   that is too small or too uniform to hold a witness is no longer a candidate. The default
   count limits are 1,000,000 postings and 10,000,000 seed pairs in place of 250,000 and
   1,000,000.

@@ -233,6 +233,7 @@ The collector decides each form that can declare a name in a body:
 The last row is the default. Syntax without a model never counts as proved, and it leaves the
 bodies of other functions compared. A file that the pinned parser cannot read, such as one with
 `super let`, stops the report, and the message names the file, the line and the column.
+A module in a block whose body is another file also stops the report.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning -->
 
 Code can be unproved as well as a name. An attribute that is neither inert nor decided
@@ -246,11 +247,13 @@ language reads it as an attribute. One in a local item, in the input of a macro 
 already unproved or left out adds no place. An ordinary comment is no part of the compared code.
 
 The report compares function bodies only. An expression outside every function body, such as the
-value of a constant or a static, is not compared, and no attribute inside it is judged. A
-function in a module of such an expression is indexed, so it is listed with its whole body
-unproved, also when a condition inside the expression or on an associated constant removes it.
-It has the prelude flags of the module that holds the expression. The source index lists no
-function that is written there directly, so the report does not count one.
+value of a constant or a static, is not compared. The report lists a function there only when the
+source index does: in a module inside the value of a constant, a static or an associated
+constant, or inside a const argument of the trait of an impl. Its whole body is then unproved,
+also when a condition inside the expression or on an associated constant removes it, and it has
+the prelude flags of the module that holds the expression. A predicate there that the source
+index cannot read refuses the load. A function in any other place outside every function body,
+such as one written in a value directly or in the length of an array type, is not counted.
 <!-- raf:tested-by raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant,raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
 
 The report states the number of unproved places for each function and for each reason, and
@@ -972,7 +975,7 @@ nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For
 at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are 19,302,182,119
 units, so a run there needs a higher limit. Collection, discovery, proof and reporting
 add their own work to these totals. The complete report of this repository needs about
-14.1 billion units and 467 MB of live storage, so a run here also needs a higher limit. A
+14.2 billion units and 467 MB of live storage, so a run here also needs a higher limit. A
 refusal cannot state the limit that would be enough, because the work stops where the
 limit ends. Live storage has its own
 limit, 536,870,912 bytes by default, which `--max-memory BYTES` sets as

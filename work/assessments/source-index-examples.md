@@ -19,7 +19,7 @@ inputs:
     digest: 3f2fbcbbb97d89f7aea7caec1851f3a6bbb48df41031d9997d97081373d9e413
   - kind: symbol
     name: raf_source::Tree
-    digest: 47e9968759c245bf187497fad588f8c41a39b2356fc4031b4082b1f8a3223d64
+    digest: 988818c7441186777c2c1ce0a8119183252d61d6bf84cc1f26449c3ade088d8d
   - kind: symbol
     name: raf_source::Tree::read_bytes
     digest: be62a987879e97b448aadd9b504c5f23f57218c5b7e0cdd361846c7144fc4438

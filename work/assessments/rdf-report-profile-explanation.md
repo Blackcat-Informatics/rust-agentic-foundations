@@ -7,7 +7,7 @@ subject: cap:rdf-report-profile#explanation
 inputs:
   - kind: section
     name: cap:rdf-report-profile#explanation
-    digest: b61f2b576d14a022b1933d74ec7d04f776fd7b7845a7bfe5fc9b1c7ed662e844
+    digest: 67195818f11e48c92a1b3da8107703ecdd18f735a1116bb3cd8cd928bf5650b3
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::result
     digest: d37bd6f018ed28f7a692ea9bcbce67a6769ecd6633606b307361dc52750160aa
@@ -112,7 +112,7 @@ inputs:
     digest: 0026d4964ba3d687594782f98f05a89b1cd7e9d29bd10a8a66c51a017a119ab3
   - kind: symbol
     name: raf_rdf::write
-    digest: 2f6ff13c17cb2c3cdddc90c486cf265433a3734dc502d265113052e81e871ff6
+    digest: 6f6c53be6e9825ad9f8eb0e9ce524d6f588ebeb3714b955a045550813ba5d2ac
   - kind: symbol
     name: raf_workplan::report
     digest: b805181ff1820f0a72658bac514b2ef17b8d88d5a158d24e9a053cbbae0ac84e

@@ -7,16 +7,16 @@ subject: cap:census-cli#constraints
 inputs:
   - kind: section
     name: cap:census-cli#constraints
-    digest: df7efbcc6841b2aa2be67652b9bf3b908c4591e2a41e0bb515e82caed528c53f
+    digest: 43d268e1542de1ac0bca685edfaa122d8510bcc7989a16f334fb2486ad08dd36
   - kind: symbol
     name: cargo_raf_census::bin_crate::cargo_raf_census::main
     digest: 9ad00c1e9220634d4a2b8f4bb1f4d6ac8a000b2a47e0bba5f0d8078638a1fc2e
   - kind: symbol
     name: cargo_raf_census::cli
-    digest: e7776f3bbc6210ae6331494f4fa1d382d566e94235e5ea753acca841b49f4afd
+    digest: 761027e1237f64a75664e16cbd532c5709de2c8e0ad01e13bb176a8aaa31c0eb
   - kind: symbol
     name: cargo_raf_census::command
-    digest: a5406013144de53317a679a965d2501fc7759395d65c1730fd3718c0fc6aaf21
+    digest: 0841eecb8a6d96a9827704ce2fcb5e61312a4075fa7d54a2f3bee5afeb180d74
   - kind: symbol
     name: cargo_raf_census::error
     digest: 66250fc905f5e18f258827ed0fc93e552fb3611d58b3206862e384b20f2fbea4
