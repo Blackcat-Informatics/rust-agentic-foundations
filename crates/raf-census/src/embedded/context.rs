@@ -37,10 +37,12 @@ pub(super) struct Policy {
 
 enum State {
     Waiting,
-    /// Collected under its inherited profile, with the range of its declarations in the
+    /// Collected under its effective profile, with the range of its declarations in the
     /// policy list.
     Collected {
         profile: Prelude,
+        /// The file disables its own prelude, whatever it inherits.
+        closed: bool,
         policies: Range<usize>,
     },
 }
@@ -224,10 +226,12 @@ impl<'source> Ancestry<'source> {
         &mut self.policies
     }
 
-    /// Close the policy range of a file after its collection succeeded.
-    pub(super) fn collected(&mut self, ready: &Ready<'source>) {
+    /// Close the policy range of a file after its collection succeeded. `closed` is true for
+    /// a file whose own attributes disable its prelude.
+    pub(super) fn collected(&mut self, ready: &Ready<'source>, closed: bool) {
         self.files[ready.step.file].state = State::Collected {
-            profile: ready.profile,
+            profile: ready.profile.closed_by(closed),
+            closed,
             policies: ready.first_policy..self.policies.len(),
         };
     }
@@ -342,12 +346,15 @@ impl<'source> Ancestry<'source> {
     }
 
     /// Every actual reach is evaluated independently. Shared source must agree on
-    /// its complete declared profile; a disabled prelude is never pooled by OR.
+    /// its complete effective profile; the flag of one declaration never applies to another.
     fn agree(&self, meter: &Meter) -> Result<(), SourceFailure<'source>> {
         for Entry { file, state } in &self.files {
             let at_file = |cause| located(&file.path, 0, cause);
             meter.work(1).map_err(at_file)?;
-            let State::Collected { profile, .. } = state else {
+            let State::Collected {
+                profile, closed, ..
+            } = state
+            else {
                 return Err(at_file(Refusal::Invariant(
                     "the module traversal lost a source file",
                 )));
@@ -358,9 +365,10 @@ impl<'source> Ancestry<'source> {
             }
             for reach in &file.reached {
                 let declaration = self.declaration(file, reach, meter).map_err(at_file)?;
-                if self.inherited(file, declaration, meter)? != *profile {
+                let inherited = self.inherited(file, declaration, meter)?;
+                if inherited.closed_by(*closed) != *profile {
                     return Err(at_file(Refusal::Unsupported(
-                        "source reaches disagree on their inherited prelude policy",
+                        "source reaches disagree on their effective prelude policy",
                     )));
                 }
             }

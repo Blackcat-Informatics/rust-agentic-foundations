@@ -128,14 +128,23 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
     )
 )]
 fn shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags() {
-    for (second_flag, admitted) in [("", false), ("#[no_implicit_prelude]", true)] {
+    const CLOSED: &str = "#[no_implicit_prelude]";
+    for (first_flag, second_flag, own_flag, admitted) in [
+        (CLOSED, "", "", false),
+        ("", CLOSED, "", false),
+        (CLOSED, CLOSED, "", true),
+        // A file that disables its own prelude has one policy on every path.
+        (CLOSED, "", "#![no_implicit_prelude]", true),
+        ("", CLOSED, "#![no_implicit_prelude]", true),
+    ] {
         let root = format!(
-            "#[no_implicit_prelude]\n#[path = \"shared.rs\"] mod first;\n{second_flag}\n#[path = \"shared.rs\"] mod second;"
+            "{first_flag}\n#[path = \"shared.rs\"] mod first;\n{second_flag}\n#[path = \"shared.rs\"] mod second;"
         );
+        let shared = format!("{own_flag}\nfn helper() {{}}");
         let tree = MemoryTree::from([
             ("Cargo.toml", MANIFEST),
             ("src/lib.rs", root.as_str()),
-            ("src/shared.rs", "fn helper() {}"),
+            ("src/shared.rs", shared.as_str()),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
         let result = collected(&workspace);
@@ -340,7 +349,7 @@ fn files_that_declare_each_other_through_two_targets_are_collected_when_their_pa
                 Err(SourceFailure::Located {
                     cause: Failure {
                         cause: Refusal::Unsupported(
-                            "source reaches disagree on their inherited prelude policy"
+                            "source reaches disagree on their effective prelude policy"
                         ),
                         ..
                     },

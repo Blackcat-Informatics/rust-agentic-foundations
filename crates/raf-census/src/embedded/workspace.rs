@@ -50,7 +50,8 @@ pub(super) fn collect(
     while let Some(ready) = ancestry.next(&analysis.meter)? {
         let (file, profile) = (ready.file, ready.profile);
         let policies = ancestry.policies();
-        (analysis, ()) =
+        let closed;
+        (analysis, closed) =
             analysis.inspect_source_with_tokens(file, move |analysis, syntax, original| {
                 let coordinates =
                     Coordinates::new(&file.text, syntax.shebang.as_deref(), &analysis.meter)
@@ -81,6 +82,7 @@ pub(super) fn collect(
                             cause,
                         });
                     })?;
+                    let closed = scopes.closes_prelude(&syntax.attrs)?;
                     let first = analysis.functions.len();
                     let mut walk = Walk {
                         workspace,
@@ -96,13 +98,14 @@ pub(super) fn collect(
                         .items(&syntax.items, &mut scopes)
                         .and_then(|()| walk.closed(first));
                     failure = walk.failure;
-                    result
+                    result.map(|()| closed)
                 })();
-                result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
+                let closed =
+                    result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
                 drop(coordinates);
-                Ok(())
+                Ok(closed)
             })?;
-        ancestry.collected(&ready);
+        ancestry.collected(&ready, closed);
     }
     ancestry.release(&analysis.meter);
     analysis.order_functions()?;

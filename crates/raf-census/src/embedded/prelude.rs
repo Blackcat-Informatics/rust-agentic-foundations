@@ -88,6 +88,14 @@ impl Prelude {
             ..self
         }
     }
+
+    /// The profile inside a file that disables its own prelude when `closed` is true.
+    pub(super) const fn closed_by(self, closed: bool) -> Self {
+        Self {
+            disabled: self.disabled || closed,
+            ..self
+        }
+    }
 }
 
 #[cfg(test)]
