@@ -239,17 +239,19 @@ function named through its type or `Self`. The return type is `Self` or a path t
 follows the rules of a declared field. An async function, a generic return type,
 an opaque type, and a function or impl block with an attribute other than an inert
 one supply no proof. A named return type in a method also requires an impl header
-that applies without generic inference. Attributes on an enclosing module are not
-read.
+that applies without generic inference.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
 A declared type behind a conditional, ambiguous or missing route supplies no proof
-and does not refuse the gate. An exhausted resource still refuses.
+and does not refuse the gate. A path read relative to a module under `cfg`
+has a conditional route. `Self` and a path from `crate` do not check the `cfg` of
+the module that holds the declaration. An exhausted resource still refuses.
 <!-- raf:tested-by raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field,raf_census::gate::patterns::paths::receivers::tests::a_field_keeps_a_resource_refusal_and_drops_an_undecided_type -->
 
 Census reads these declarations only when a selected method is called on the
-value. Each is parsed once in a run, on the bounded parse worker, and spends one
-step of the pattern budget per byte.
+value. A declaration is parsed once in a run. The header of an impl block is parsed
+once for each of its methods whose return type is read. Both use the bounded parse
+worker and spend one step of the pattern budget per byte.
 <!-- raf:tested-by raf_census::test_crate::census_gate::receiver_declarations_are_read_once_within_the_default_grant -->
 
 A simple unannotated local can take its receiver proof from a plain local
