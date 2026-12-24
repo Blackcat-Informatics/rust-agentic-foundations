@@ -6,8 +6,9 @@
 use std::fmt;
 
 use super::{
-    Candidate, Error, Options, OutputFailure, SyntaxExcess, Witness, debt, pairing, report,
-    resource, workspace,
+    Candidate, Error, Options, OutputFailure, SyntaxExcess, Witness, debt,
+    derives::{Configuration, Derives},
+    pairing, report, resource, workspace,
 };
 
 /// A successful static source-region analysis, independent of whole-body Census.
@@ -41,7 +42,12 @@ impl<'source> Run<'source> {
         source: &'source raf_source::Workspace,
         options: &Options,
     ) -> Result<Self, Error> {
-        let analysis = workspace::collect(source, options.max_work, options.max_memory_bytes)?;
+        let analysis = workspace::collect_with(
+            source,
+            options.max_work,
+            options.max_memory_bytes,
+            Derives::new(&options.implementations_only_derives),
+        )?;
         Ok(Self {
             matches: pairing::find(analysis, options.limits())?,
         })
@@ -69,10 +75,11 @@ impl<'source> Run<'source> {
         &self.matches.analysis.excesses
     }
     /// The declared configuration that decides `cfg`, `cfg_attr` and `test`: its target,
-    /// then each predicate that holds. Every other predicate is false.
+    /// then each predicate that holds. Every other predicate is false. The derives that the
+    /// caller declared follow.
     #[must_use]
     pub fn configuration(&self) -> impl fmt::Display {
-        crate::configuration::Stated(crate::configuration::TESTING)
+        Configuration(&self.matches.analysis.derives)
     }
     /// Files, items and parts of functions that the configuration leaves out. Nothing in
     /// them is compared.
@@ -124,12 +131,19 @@ impl<'source> Run<'source> {
         format: raf_rdf::Format,
         observe: impl for<'f> FnOnce(Result<Evidence<'run>, OutputFailure<'f>>) -> R,
     ) -> R {
-        report::Claims::from_text(text, format, self.matches.analysis.meter(), |result| {
-            observe(result.map(|claims| Evidence {
-                claims,
-                meter: self.matches.analysis.meter(),
-            }))
-        })
+        let analysis = &self.matches.analysis;
+        report::Claims::from_text(
+            text,
+            format,
+            analysis.meter(),
+            &analysis.derives,
+            |result| {
+                observe(result.map(|claims| Evidence {
+                    claims,
+                    meter: self.matches.analysis.meter(),
+                }))
+            },
+        )
     }
     /// Explicit initial allowance adoption. A publisher must require a new owned
     /// destination; existing debt is compared and shrunk instead of reset.
@@ -153,9 +167,14 @@ impl<'source> Run<'source> {
         format: raf_rdf::Format,
         observe: impl for<'f> FnOnce(Result<Debt<'run>, OutputFailure<'f>>) -> R,
     ) -> R {
-        debt::Record::from_text(text, format, self.matches.analysis.meter(), |result| {
-            observe(result.map(|record| Debt { record }))
-        })
+        let analysis = &self.matches.analysis;
+        debt::Record::from_text(
+            text,
+            format,
+            analysis.meter(),
+            &analysis.derives,
+            |result| observe(result.map(|record| Debt { record })),
+        )
     }
     /// Compare fresh verified pair counts with selected allowances.
     /// Observes another-run, growth and original-grant failures in their scope.

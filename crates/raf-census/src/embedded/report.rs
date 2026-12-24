@@ -7,6 +7,7 @@ mod read;
 mod write;
 
 use super::{
+    derives::Derives,
     output::OutputFailure,
     resource::{Meter, stream_admitted},
     schema::Graph,
@@ -27,16 +28,20 @@ impl<'m> Claims<'m> {
         observe: impl for<'f> FnOnce(Result<Self, OutputFailure<'f>>) -> R,
     ) -> R {
         write::graph(matches, |outcome| match outcome {
-            Ok(graph) => Self::from_graph(graph, matches.analysis.meter(), observe),
+            Ok(graph) => {
+                let analysis = &matches.analysis;
+                Self::from_graph(graph, analysis.meter(), &analysis.derives, observe)
+            }
             Err(cause) => observe(Err(cause)),
         })
     }
     pub(super) fn from_graph<R>(
         graph: Graph<'m>,
         meter: &'m Meter,
+        derives: &Derives,
         observe: impl for<'f> FnOnce(Result<Self, OutputFailure<'f>>) -> R,
     ) -> R {
-        match read::validate(&graph, meter) {
+        match read::validate(&graph, meter, derives) {
             Ok(()) => observe(Ok(Self { graph })),
             Err(cause) => observe(Err(OutputFailure::failure(&cause))),
         }
@@ -45,6 +50,7 @@ impl<'m> Claims<'m> {
         text: &str,
         format: raf_rdf::Format,
         meter: &'m Meter,
+        derives: &Derives,
         observe: impl for<'f> FnOnce(Result<Self, OutputFailure<'f>>) -> R,
     ) -> R {
         raf_rdf::AdmittedGraph::import_captured(
@@ -54,7 +60,7 @@ impl<'m> Claims<'m> {
             meter.progress(),
             meter.capture(),
             |outcome| match outcome {
-                Ok(graph) => Self::from_graph(graph, meter, observe),
+                Ok(graph) => Self::from_graph(graph, meter, derives, observe),
                 Err(cause) => observe(Err(OutputFailure::import(&cause))),
             },
         )

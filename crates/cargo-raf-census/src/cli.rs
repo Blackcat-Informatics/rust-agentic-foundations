@@ -341,6 +341,10 @@ pub(crate) struct EmbeddedArgs {
     /// Verified pairs, in place of the default 100000.
     #[arg(long, value_name = "COUNT", global = true)]
     pub(crate) max_verified_pairs: Option<usize>,
+    /// Declare that a derive macro adds implementations only: its path, then its helper
+    /// attributes, as in `serde::Serialize=serde`. Repeat the option for each macro.
+    #[arg(long, value_name = "PATH[=HELPER,...]", global = true)]
+    pub(crate) implementations_only_derive: Vec<raf_census::embedded::ImplementationsOnlyDerive>,
     #[command(subcommand)]
     pub(crate) command: EmbeddedCommand,
 }

@@ -186,12 +186,18 @@ fn imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support
     // The account of the run is the only bound on the size of an import.
     let canonical = graph.to_text(raf_rdf::Format::Turtle).unwrap();
     let meter = Meter::new(canonical.len(), 10_000_000);
-    Claims::from_text(&canonical, raf_rdf::Format::Turtle, &meter, |outcome| {
-        let Err(cause) = outcome else {
-            panic!("an import must refuse beyond its account")
-        };
-        assert!(cause.refusal().is_some(), "{cause}");
-    });
+    Claims::from_text(
+        &canonical,
+        raf_rdf::Format::Turtle,
+        &meter,
+        &crate::embedded::derives::NONE,
+        |outcome| {
+            let Err(cause) = outcome else {
+                panic!("an import must refuse beyond its account")
+            };
+            assert!(cause.refusal().is_some(), "{cause}");
+        },
+    );
     let witness = reference(graph.get("").unwrap(), "witness").unwrap();
     let left = reference(graph.get(witness).unwrap(), "left").unwrap();
     let candidate = reference(graph.get(witness).unwrap(), "candidate").unwrap();

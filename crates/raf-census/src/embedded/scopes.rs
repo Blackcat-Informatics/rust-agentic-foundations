@@ -18,6 +18,7 @@ use crate::syntax::item_attributes;
 
 use super::attributes::{self, Presence};
 use super::coordinates::Coordinates;
+use super::derives::{self, Derives};
 use super::names;
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal, Scratch, Text};
@@ -47,9 +48,15 @@ enum Kind {
     Fixed,
     Other,
     Forbidden,
-    Import,
+    /// Whether the written path names a derive that adds implementations only.
+    Import {
+        derive: bool,
+    },
     Macro,
+    /// A bare name in a derive list.
     Derive,
+    /// An attribute that a declared derive reads.
+    Helper,
     /// A pattern name whose own meaning is unproved, so its uses are too.
     Unproved(&'static str),
     Open {
@@ -105,6 +112,7 @@ enum Meaning {
     Unproved(&'static str),
 }
 
+const UNMODELED_DERIVE: &str = "derive contains an unmodeled macro that may declare values";
 const OPEN_IMPORT: &str = "an explicit import cannot establish whether this pattern binds a local";
 
 /// The path of the innermost inline module below the module of a file.
@@ -129,6 +137,7 @@ pub(super) struct Scopes<'source, 'meter> {
     frames: Scratch<'meter, Frame<'source>>,
     /// The loaded source that resolves the imports of this file.
     origin: Option<(&'source Workspace, &'source SourceFile)>,
+    derives: &'meter Derives,
     standard: Option<Prelude>,
     refusal_byte: std::cell::Cell<Option<usize>>,
 }
@@ -146,6 +155,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             entries: Scratch::new(meter),
             frames: Scratch::new(meter),
             origin: None,
+            derives: &derives::NONE,
             standard: None,
             refusal_byte: std::cell::Cell::new(None),
         }
@@ -436,6 +446,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         self.origin = Some((workspace, file));
     }
 
+    /// Take the caller's word on what these derives add.
+    pub(super) const fn declare(&mut self, derives: &'meter Derives) {
+        self.derives = derives;
+    }
+
     /// Only actual lexical locals yield IDs; fixed global names stay written.
     pub(super) fn value(&self, name: &str) -> Result<ValueMeaning, Refusal> {
         match self.lookup(name)? {
@@ -576,11 +591,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     Kind::Fixed => fixed = true,
                     Kind::Other => other = true,
                     Kind::Forbidden => forbidden = true,
-                    Kind::Import => {
+                    Kind::Import { .. } => {
                         uncertain |= imported;
                         imported = true;
                     }
-                    Kind::Macro | Kind::Derive => {}
+                    Kind::Macro | Kind::Derive | Kind::Helper => {}
                     Kind::Unproved(reason) => return Ok(Meaning::Unproved(reason)),
                     Kind::Open { .. } => unreachable!("open inventories were handled before names"),
                 }
@@ -654,7 +669,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             self.meter.work(1)?;
             for entry in &self.entries.as_slice()[frame.start..end] {
                 self.meter.work(1)?;
-                if matches!(entry.kind, Kind::Import) && self.same_name(entry.name, name)? {
+                if matches!(entry.kind, Kind::Import { .. }) && self.same_name(entry.name, name)? {
                     return Ok(true);
                 }
             }
@@ -742,7 +757,14 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             Position::Derivable if self.attribute_named(meta, "derive")? => {
                 return self.derive(meta);
             }
-            Position::Derivable => false,
+            Position::Derivable => {
+                if self.derives.helper(meta.path(), self.meter)?
+                    && let Some(name) = meta.path().get_ident()
+                {
+                    return self.named(name, Kind::Helper);
+                }
+                false
+            }
             // The built-in declares no value beside the function that it marks.
             Position::Other => self.attribute_named(meta, "test")?,
             Position::Module | Position::File => {
@@ -804,24 +826,14 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         for name in args.split_terminator(',') {
             self.meter.work(name.len())?;
             let name = name.trim_ascii();
-            if !matches!(
-                name,
-                "Clone"
-                    | "Copy"
-                    | "Debug"
-                    | "Default"
-                    | "Eq"
-                    | "Hash"
-                    | "Ord"
-                    | "PartialEq"
-                    | "PartialOrd"
-            ) {
-                return self.open(
-                    "derive contains an unmodeled macro that may declare values",
-                    false,
-                );
+            if !name.contains("::") {
+                self.entry(name, Kind::Derive)?;
+            } else if !self
+                .derives
+                .name(&name.trim_start_matches("::").rsplit("::"), self.meter)?
+            {
+                return self.open(UNMODELED_DERIVE, false);
             }
-            self.entry(name, Kind::Derive)?;
         }
         Ok(())
     }
@@ -835,31 +847,55 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             .last()
             .ok_or(Refusal::Invariant("missing derive frame"))?;
         let entries = &self.entries.as_slice()[frame.start..];
+        self.meter.work(entries.len())?;
+        // Every name of the module is open already, for the reason that is recorded there.
+        if entries.iter().any(|entry| {
+            matches!(
+                entry.kind,
+                Kind::Open {
+                    inherited: false,
+                    ..
+                }
+            )
+        }) {
+            return Ok(());
+        }
+        let prelude = !frame.closed_prelude && self.standard.is_some();
+        let mut open = None;
         for entry in entries {
             self.meter.work(1)?;
-            if !matches!(entry.kind, Kind::Derive) {
-                continue;
-            }
-            let mut shadowed = frame.closed_prelude || self.standard.is_none();
+            let helper = match entry.kind {
+                Kind::Derive => false,
+                Kind::Helper => true,
+                _ => continue,
+            };
+            let mut imported = false;
+            let mut shadowed = false;
             for candidate in entries {
                 self.meter.work(1)?;
-                shadowed |= matches!(
-                    candidate.kind,
-                    Kind::Open {
-                        inherited: false,
-                        ..
-                    }
-                ) || matches!(candidate.kind, Kind::Import | Kind::Macro)
-                    && self.same_name(candidate.name, entry.name)?;
+                let derive = match candidate.kind {
+                    Kind::Import { derive } => derive && !helper,
+                    Kind::Macro => false,
+                    _ => continue,
+                };
+                if self.same_name(candidate.name, entry.name)? {
+                    imported |= derive;
+                    shadowed |= !derive;
+                }
             }
-            if shadowed {
-                return self.open(
-                    "derive needs an unshadowed built-in macro from the standard prelude",
-                    false,
-                );
+            let known = helper || imported || prelude && derives::built_in(entry.name);
+            if shadowed || !known {
+                open = Some(if helper {
+                    "a helper attribute shares its name with another macro of the module"
+                } else if derives::built_in(entry.name) {
+                    "derive needs an unshadowed built-in macro from the standard prelude"
+                } else {
+                    UNMODELED_DERIVE
+                });
+                break;
             }
         }
-        Ok(())
+        open.map_or(Ok(()), |reason| self.open(reason, false))
     }
 
     fn named(&mut self, name: &syn::Ident, kind: Kind) -> Result<(), Refusal> {
@@ -893,7 +929,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 syn::Fields::Unnamed(_) => self.named(&item.ident, Kind::Forbidden),
                 syn::Fields::Named(_) => Ok(()),
             },
-            syn::Item::Use(item) => self.import(&item.tree, Kind::Import),
+            syn::Item::Use(item) => self.import(&item.tree),
             syn::Item::ForeignMod(item) => {
                 for item in &item.items {
                     self.meter.work(1)?;
@@ -941,45 +977,49 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         }
     }
 
-    fn import(&mut self, tree: &syn::UseTree, kind: Kind) -> Result<(), Refusal> {
+    fn import(&mut self, tree: &syn::UseTree) -> Result<(), Refusal> {
         // visit_import_paths owns an unmetered identifier-prefix Vec. This
-        // inventory needs aliases only, so it walks borrowed nodes instead.
+        // inventory walks borrowed nodes and links each prefix to its own.
+        let mut prefixes = Scratch::<(Option<usize>, &'source str)>::new(self.meter);
         let mut pending = Scratch::new(self.meter);
-        pending.push((tree, false))?;
-        while let Some((tree, prefixed)) = pending.pop()? {
+        pending.push((tree, None))?;
+        while let Some((tree, prefix)) = pending.pop()? {
             self.meter.work(1)?;
-            match tree {
+            let (written, name) = match tree {
                 syn::UseTree::Path(path) => {
-                    pending.push((path.tree.as_ref(), true))?;
+                    prefixes.push((prefix, self.ident(&path.ident)?))?;
+                    pending.push((path.tree.as_ref(), Some(prefixes.len() - 1)))?;
+                    continue;
                 }
                 syn::UseTree::Group(group) => {
                     for item in group.items.pairs().rev().map(Pair::into_value) {
-                        pending.push((item, prefixed))?;
+                        pending.push((item, prefix))?;
                     }
+                    continue;
                 }
                 syn::UseTree::Name(name) => {
                     let spelling = self.ident(&name.ident)?;
-                    if self.same_name(spelling, "self")? {
-                        // It binds in the type name space only, so it declares no value.
-                        if !prefixed {
-                            return Err(Refusal::Unsupported("a self import has no named prefix"));
-                        }
-                    } else {
-                        self.entry(spelling, kind)?;
-                    }
+                    (spelling, spelling)
                 }
                 syn::UseTree::Rename(rename) => {
-                    let spelling = self.ident(&rename.rename)?;
-                    // `self as name` binds in the type name space only.
-                    if !self.same_name(spelling, "_")?
-                        && !self.same_name(self.ident(&rename.ident)?, "self")?
-                    {
-                        self.entry(spelling, kind)?;
-                    }
+                    (self.ident(&rename.ident)?, self.ident(&rename.rename)?)
                 }
                 syn::UseTree::Glob(_) => {
                     self.open("an unresolved glob may introduce values", false)?;
+                    continue;
                 }
+            };
+            if self.same_name(written, "self")? {
+                // It binds in the type name space only, so it declares no value.
+                if prefix.is_none() {
+                    return Err(Refusal::Unsupported("a self import has no named prefix"));
+                }
+            } else if !self.same_name(name, "_")? {
+                let prefixes = prefixes.as_slice();
+                let above = std::iter::successors(prefix, |&at| prefixes[at].0);
+                let path = std::iter::once(written).chain(above.map(|at| prefixes[at].1));
+                let derive = self.derives.name(&path, self.meter)?;
+                self.entry(name, Kind::Import { derive })?;
             }
         }
         Ok(())

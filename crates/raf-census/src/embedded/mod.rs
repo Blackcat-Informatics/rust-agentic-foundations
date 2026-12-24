@@ -16,6 +16,7 @@ mod collect;
 mod context;
 mod coordinates;
 mod debt;
+mod derives;
 mod discovery;
 mod error;
 mod identity;
@@ -43,6 +44,7 @@ mod views;
 mod workspace;
 
 pub use analysis::SyntaxExcess;
+pub use derives::{ImplementationsOnlyDerive, InvalidDerive};
 pub use error::{Error, InspectionError, RefusalKind};
 pub use options::Options;
 pub use output::{DebtRefusal, OutputFailure, OutputFailureKind};

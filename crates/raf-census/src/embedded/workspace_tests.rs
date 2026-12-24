@@ -136,6 +136,83 @@ fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expans
     }
 }
 
+/// INVARIANT: a derive leaves the names of its module proved only when its written path, or
+/// the path of its import, is a built-in one or one that the caller declared.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_derive_is_known_by_the_path_of_its_import_or_its_own() {
+    let declared = ["serde::Serialize=serde".parse().unwrap()];
+    for (items, declarations, proved) in [
+        (
+            "use core::hash::{Hash, Hasher}; #[derive(Hash)] struct S;",
+            &[][..],
+            true,
+        ),
+        (
+            "use std::fmt::{self, Debug as D}; #[derive(D)] struct S;",
+            &[],
+            true,
+        ),
+        ("#[derive(std::fmt::Debug)] struct S;", &[], true),
+        (
+            "use other::hash::Hash; #[derive(Hash)] struct S;",
+            &[],
+            false,
+        ),
+        ("use std::Hash; #[derive(Hash)] struct S;", &[], false),
+        (
+            "use serde::Serialize; #[derive(Serialize)] struct S;",
+            &[],
+            false,
+        ),
+        (
+            "use serde::Serialize; #[derive(Debug, Serialize)] #[serde(default)] struct S;",
+            &declared,
+            true,
+        ),
+        ("#[derive(::serde::Serialize)] struct S;", &declared, true),
+        ("#[derive(Serialize)] struct S;", &declared, false),
+        (
+            "use other::Serialize; #[derive(Serialize)] struct S;",
+            &declared,
+            false,
+        ),
+        (
+            "use serde::Serialize; use a::serde; #[derive(Serialize)] #[serde(default)] struct S;",
+            &declared,
+            false,
+        ),
+        (
+            "use serde::Serialize; use a::*; #[derive(Serialize)] struct S;",
+            &declared,
+            false,
+        ),
+    ] {
+        let source = format!("{items} fn f() -> u8 {{ n }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect_with(
+            &workspace,
+            100_000_000,
+            10_000_000,
+            Derives::new(declarations),
+        )
+        .unwrap();
+        let unproved = &analysis.functions()[0].facts.unproved;
+        assert_eq!(unproved.is_empty(), proved, "{source}");
+    }
+    for text in ["Serialize", "serde::Serialize=", "serde::", "a::B=c-d", ""] {
+        assert!(
+            text.parse::<super::super::ImplementationsOnlyDerive>()
+                .is_err(),
+            "{text}"
+        );
+    }
+}
+
 /// Collect the last function of `items` and a body that holds `statements` before a proved
 /// region.
 #[expect(

@@ -90,21 +90,27 @@ pub(super) fn exhausted_report(matches: &pairing::Matches<'_>, limit: usize) {
 
 pub(super) fn roundtrip(text: &str, format: Format) -> Option<String> {
     let meter = Meter::new(100_000_000, 10_000_000);
-    Claims::from_text(text, format, &meter, |outcome| match outcome {
-        Ok(claims) => Some(text_of(&claims, format, &meter)),
-        Err(cause) => {
-            assert_eq!(
-                cause.kind(),
-                crate::embedded::OutputFailureKind::Domain,
-                "{cause}"
-            );
-            assert!(
-                cause.refusal().is_none(),
-                "a semantic fixture must not exhaust its grant: {cause}"
-            );
-            None
-        }
-    })
+    Claims::from_text(
+        text,
+        format,
+        &meter,
+        &crate::embedded::derives::NONE,
+        |outcome| match outcome {
+            Ok(claims) => Some(text_of(&claims, format, &meter)),
+            Err(cause) => {
+                assert_eq!(
+                    cause.kind(),
+                    crate::embedded::OutputFailureKind::Domain,
+                    "{cause}"
+                );
+                assert!(
+                    cause.refusal().is_none(),
+                    "a semantic fixture must not exhaust its grant: {cause}"
+                );
+                None
+            }
+        },
+    )
 }
 
 pub(super) fn property(field: &str) -> String {

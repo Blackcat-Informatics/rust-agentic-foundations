@@ -4130,6 +4130,41 @@ fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_modu
     );
 }
 
+/// INVARIANT: allowances recorded under one set of declared derives are not compared under
+/// another, and both records state the set.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+fn embedded_records_state_the_derives_that_the_caller_declared() {
+    const DECLARE: [&str; 3] = [
+        "embedded",
+        "--implementations-only-derive",
+        "serde::Serialize=serde",
+    ];
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    let with = |rest: &[&str]| run(root, &[&DECLARE, rest].concat());
+    let report = with(&["report"]);
+    assert!(report.status.success(), "{report:?}");
+    assert!(
+        String::from_utf8_lossy(&report.stdout)
+            .contains("; derives that add implementations only: serde::Serialize=serde")
+    );
+    let created = with(&["debt", "create"]);
+    assert!(created.status.success(), "{created:?}");
+    assert_eq!(with(&["check"]).status.code(), Some(0));
+    let other = run(root, &["embedded", "check"]);
+    assert_eq!(other.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&other.stderr)
+            .contains("[serde::Serialize=serde] and this run declares []"),
+        "{other:?}"
+    );
+}
+
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),

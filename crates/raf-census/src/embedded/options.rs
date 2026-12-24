@@ -13,7 +13,7 @@
 /// against the built tree. The parser work is charged before the parser runs by a
 /// bound counted from the tokens. These limits do not establish a total native heap
 /// or instruction guarantee.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Options {
     /// Cumulative metered source preparation, analysis and run-bound RDF work.
@@ -32,6 +32,9 @@ pub struct Options {
     pub max_regions: usize,
     /// Verified pairs, none of which contains another at the same alignment.
     pub max_verified_pairs: usize,
+    /// Derive macros that the caller declares to add implementations only. A module that uses
+    /// another one, apart from the built-in derives, leaves the meaning of its names open.
+    pub implementations_only_derives: Vec<super::ImplementationsOnlyDerive>,
 }
 
 impl Default for Options {
@@ -46,12 +49,13 @@ impl Default for Options {
             max_candidates: limits.candidates,
             max_regions: limits.regions,
             max_verified_pairs: limits.verified,
+            implementations_only_derives: Vec::new(),
         }
     }
 }
 
 impl Options {
-    pub(super) const fn limits(self) -> super::policy::Limits {
+    pub(super) const fn limits(&self) -> super::policy::Limits {
         super::policy::Limits {
             atoms: self.max_atoms,
             postings: self.max_postings,

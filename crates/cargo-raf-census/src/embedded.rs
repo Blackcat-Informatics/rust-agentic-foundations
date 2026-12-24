@@ -99,6 +99,9 @@ fn limits(args: &EmbeddedArgs) -> Options {
         *limit = declared.unwrap_or(*limit);
     }
     options
+        .implementations_only_derives
+        .clone_from(&args.implementations_only_derive);
+    options
 }
 
 /// State what the report does not compare.

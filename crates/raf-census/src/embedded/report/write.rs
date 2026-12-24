@@ -3,9 +3,9 @@
 
 //! Actual source provenance and stable candidate support in admitted native RDF.
 
+use super::super::derives::Configuration;
 use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
-use crate::configuration::{Stated, TESTING};
 use crate::embedded::{
     analysis::{Analysis, Function, Origin},
     collect::Span,
@@ -113,7 +113,7 @@ impl<'run> Writer<'_, '_, '_, 'run> {
     }
     /// The configuration, each function and every place that the configuration leaves out.
     fn analysis(&mut self, analysis: &Analysis<'_>) -> Result<(), BodyFailure<'run>> {
-        let configuration = Text::display(self.schema.meter, &Stated(TESTING))?;
+        let configuration = Text::display(self.schema.meter, &Configuration(&analysis.derives))?;
         self.emit.text("", "configuration", &configuration)?;
         for function in &analysis.functions {
             self.schema.meter.work(1)?;

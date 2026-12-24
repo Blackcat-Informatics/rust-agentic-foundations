@@ -3,9 +3,9 @@
 
 //! Closed admitted shapes and relationships of inert evidence claims.
 
+use super::super::derives::{Configuration, Derives};
 use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
-use crate::configuration::{Stated, TESTING};
 use crate::embedded::{
     discovery::GRAM,
     names,
@@ -20,6 +20,7 @@ const MANY: usize = usize::MAX;
 struct Reader<'a, 'm> {
     graph: &'a Graph<'m>,
     schema: Schema<'m>,
+    derives: &'a Derives,
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
@@ -145,7 +146,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         self.typed(self.schema.reference(node, field)?, expected)
     }
     fn root(&self, node: Node<'a>) -> Result<(), Failure<'m>> {
-        let configuration = Text::display(self.schema.meter, &Stated(TESTING))?;
+        let configuration = Text::display(self.schema.meter, &Configuration(self.derives))?;
         if self.schema.count(node, "reportForm")? != FORM
             || !self.eq(self.schema.text(node, "matchingProfile")?, policy::PROFILE)?
             || !self.eq(self.schema.text(node, "identifierProfile")?, names::PROFILE)?
@@ -666,9 +667,14 @@ struct Run {
 fn fits(start: usize, len: usize, end: usize) -> bool {
     start.checked_add(len).is_some_and(|limit| limit <= end)
 }
-pub(super) fn validate<'m>(graph: &Graph<'m>, meter: &'m Meter) -> Result<(), Failure<'m>> {
+pub(super) fn validate<'m>(
+    graph: &Graph<'m>,
+    meter: &'m Meter,
+    derives: &Derives,
+) -> Result<(), Failure<'m>> {
     Reader {
         graph,
+        derives,
         schema: Schema {
             meter,
             vocab: VOCAB,

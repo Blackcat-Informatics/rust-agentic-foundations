@@ -27,7 +27,8 @@ bindings:
     - raf_census::embedded::context::Ancestry
     - raf_census::embedded::coordinates::Coordinates
     - raf_census::embedded::native_spans
-    - raf_census::embedded::workspace::collect
+    - raf_census::embedded::workspace::collect_with
+    - raf_census::embedded::derives::ImplementationsOnlyDerive
     - raf_census::embedded::pairing::find
     - raf_census::embedded::policy::eligible
     - raf_census::embedded::proof::digest
@@ -89,6 +90,7 @@ bindings:
     - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours
     - raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
     - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute
+    - cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared
     - cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names
     - cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
@@ -122,6 +124,7 @@ bindings:
     - raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence
     - raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own
     - raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes
     - raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open
     - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
@@ -246,11 +249,24 @@ attributes, including `#[unsafe(no_mangle)]`. It also admits `ignore`, `should_p
 and `rustfmt::skip`, and `macro_use` on a module. A module struct, enum or union
 can derive `Clone`, `Copy`, `Debug`, `Default`, `Eq`, `Hash`, `Ord`, `PartialEq`
 and `PartialOrd` under the declared standard prelude. The parenthesized
-list contains bare names, commas and optional ASCII whitespace. All imports
+list contains names or paths, commas and optional ASCII whitespace. All imports
 and macro definitions in the module participate in the shadow check,
-including those below the declaration.
+including those below the declaration. An import does not shadow a built-in derive when its
+written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. Such a
+path always names the standard library.
 
-An unknown derive, a derive that another declaration can shadow and an unknown attribute on
+A caller can declare that another derive adds implementations and no other item:
+`--implementations-only-derive serde::Serialize=serde`, or
+`Options::implementations_only_derives`. The declaration is the written path of the macro in
+an import or a derive list, and then the names of its helper attributes. It is the caller's
+statement; the macro is never run. A bare name in a derive list needs an import with the
+declared path. A helper attribute is admitted on a module struct, enum or union unless an
+import or a macro definition of the module has its name. The report states the declarations
+in its configuration, and the debt record states them in `implementationsOnlyDerives` when
+there are some. A run with other declarations refuses to import either of them.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own,cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
+
+An undeclared derive, a derive that another declaration can shadow and an unknown attribute on
 an item can add declarations beside their item. They leave open the names of their own
 module, as an unexpanded item macro does, and no name of another module. An unknown
 attribute on a module or a file can replace everything in it. `macro_use` on an
@@ -2012,6 +2028,7 @@ retain exact occurrence multiplicity.
 | `cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
+| `cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
@@ -2082,6 +2099,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::tokens::tests::missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become_witnesses` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |

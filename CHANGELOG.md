@@ -13,6 +13,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
   and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
   option that raises its limit.
+- `cargo raf-census embedded --implementations-only-derive PATH[=HELPER,...]` declares that a
+  derive macro adds implementations only, so a module that uses it keeps its names proved.
+  `raf_census::embedded::Options::implementations_only_derives` does the same for a library
+  caller. The report and the debt record state the declarations.
 - `raf_source::Workspace::imported_value` states what a named import brings into the value name
   space. The embedded report uses it to prove a pattern that has an imported name.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
@@ -31,6 +35,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Changed
 
+- `raf_census::embedded::Options` is no longer `Copy`.
 - `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
   written as it is produced, and neither its text nor an imported report has a byte limit.
   When the command refuses during the writing, standard output holds an incomplete text; a

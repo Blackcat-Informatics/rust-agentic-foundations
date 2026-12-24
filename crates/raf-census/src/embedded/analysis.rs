@@ -86,6 +86,8 @@ pub(super) struct Function<'source> {
 pub(super) struct Analysis<'source> {
     pub(super) functions: Vec<Function<'source>>,
     pub(super) excesses: Vec<SyntaxExcess<'source>>,
+    /// The derives that the caller declared to add implementations only.
+    pub(super) derives: super::derives::Derives,
     /// The items and files that the declared configuration leaves out, in path order.
     pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,
     /// The files that the native registry can hold for the source under inspection.
@@ -229,12 +231,13 @@ struct PreparedInspection<'source> {
 }
 
 impl<'source> Analysis<'source> {
-    pub(super) const fn new(work_limit: usize, memory_limit: usize) -> Self {
+    pub(super) fn new(work_limit: usize, memory_limit: usize) -> Self {
         Self {
             functions: Vec::new(),
             excesses: Vec::new(),
             left_out: Vec::new(),
             registered: 0,
+            derives: super::derives::Derives::new(&[]),
             meter: Meter::new(work_limit, memory_limit),
         }
     }

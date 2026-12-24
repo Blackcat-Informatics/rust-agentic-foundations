@@ -12,6 +12,7 @@ use super::attributes::{self, Presence};
 use super::collect::{self, Failure};
 use super::context::{Ancestry, Policy, Records};
 use super::coordinates::Coordinates;
+use super::derives::Derives;
 use super::names;
 use super::native_spans;
 use super::resource::{Meter, Refusal};
@@ -41,12 +42,14 @@ impl Kind {
 
 /// Collect only original source data. Native parser/lexer storage still has
 /// its separate envelope; these limits cover retained facts and metered work.
-pub(super) fn collect(
+pub(super) fn collect_with(
     workspace: &Workspace,
     work_limit: usize,
     memory_limit: usize,
+    derives: Derives,
 ) -> Result<Analysis<'_>, SourceFailure<'_>> {
     let mut analysis = Analysis::new(work_limit, memory_limit);
+    analysis.derives = derives;
     let mut ancestry = Ancestry::new(workspace, &analysis.meter)?;
     while let Some(ready) = ancestry.next(&analysis.meter)? {
         let (file, profile) = (ready.file, ready.profile);
@@ -81,6 +84,7 @@ pub(super) fn collect(
                     let mut scopes =
                         Scopes::with_prelude(&file.text, &analysis.meter, profile, &coordinates);
                     scopes.resolve_imports(workspace, file);
+                    scopes.declare(&analysis.derives);
                     if !scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)? {
                         // The file's own attributes remove everything in it.
                         let whole = collect::Span {
@@ -471,6 +475,16 @@ fn eligible(item: &Item) -> bool {
                 | SymbolKind::TraitImplMethod
                 | SymbolKind::TraitDefaultMethod
         )
+}
+
+/// Collect without a declared derive.
+#[cfg(test)]
+pub(super) fn collect(
+    workspace: &Workspace,
+    work_limit: usize,
+    memory_limit: usize,
+) -> Result<Analysis<'_>, SourceFailure<'_>> {
+    collect_with(workspace, work_limit, memory_limit, Derives::new(&[]))
 }
 
 #[cfg(test)]
