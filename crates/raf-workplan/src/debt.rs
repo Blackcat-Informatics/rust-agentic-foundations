@@ -204,7 +204,8 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
     let record = plan.debt();
     let (invalid_rows, recorded) = record.map_or_else(Default::default, invalid);
     let mut out = Judged::default();
-    for owed in strict::owed(plan) {
+    let (owed, gaps_judged) = strict::owed(plan);
+    for owed in owed {
         let Some(key) = owed.key else {
             out.unheld.push(owed.finding.clone());
             out.reported.push(owed.finding);
@@ -236,7 +237,7 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
                 .findings
                 .iter()
                 .any(|key| (key.kind, key.subject.as_str()) == pair);
-            if !present {
+            if !present && judged(plan, row, gaps_judged) {
                 out.reported.push(Finding::new(
                     kind::DEBT_RESOLVED,
                     record.path(),
@@ -252,6 +253,21 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
     }
     out.reported.extend(resolved);
     out
+}
+
+/// Whether a present finding of `row` would have been raised. The gaps of a package are not
+/// judged while a capability document or the coverage record does not load, or while the
+/// surface of a package cannot be read. No rule judges a capability that does not load.
+fn judged(plan: &Workplan<'_>, row: &DebtFinding, gaps_judged: bool) -> bool {
+    let gap = matches!(
+        row.kind.as_str(),
+        kind::COVERAGE_ITEM_UNBOUND | kind::COVERAGE_REEXPORT_UNBOUND | kind::COVERAGE_TEST_UNBOUND
+    );
+    if gap {
+        return gaps_judged;
+    }
+    let capability = row.subject.split('#').next().unwrap_or(&row.subject);
+    !plan.unloaded().iter().any(|id| id == capability)
 }
 
 /// The fix of `debt-resolved`.

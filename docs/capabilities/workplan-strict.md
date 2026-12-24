@@ -158,6 +158,7 @@ bindings:
     - raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it
     - raf_workplan::test_crate::debt::a_repository_that_passes_has_no_finding_to_hold_and_the_write_records_nothing
     - raf_workplan::test_crate::debt::a_new_strict_finding_fails_and_the_write_refuses_and_writes_nothing
+    - raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid
     - raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt
     - raf_workplan::test_crate::debt::rewording_a_recorded_constraint_is_growth_beside_its_resolved_old_key
     - raf_workplan::test_crate::debt::two_writes_are_byte_identical_and_the_second_leaves_the_file_untouched
@@ -621,8 +622,12 @@ none repeats, the writer sorts the rows, and the body is empty.
 **Held findings.** Under [the debt ratchet](../architecture/debt-ratchet.md),
 a strict finding whose kind and subject a `findings` row records is not reported,
   and a `findings` row that no present finding matches is `debt-resolved` at
-  `findings`.
-<!-- raf:tested-by raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
+  `findings`. A row is resolved only when its rule judged its subject. A row of a
+  capability that does not load stands, and so does each coverage row while a capability
+  document or the coverage record does not load, or while the public surface of a package
+  that a binding reaches cannot be read. What does not load is its own finding, and the
+  write refuses while it stands.
+<!-- raf:tested-by raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid,raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
 
 **Line debt.** Orphan lines are debt per item, in a package that is over a ceiling of the coverage
   record. A package over a ceiling that has a `lines` row for one of its items is
@@ -964,6 +969,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_workplan::test_crate::claim_coverage::the_report_lists_every_claim_of_every_delivered_capability_sorted_and_the_same_each_run` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::complete::prospective_completion_refuses_missing_bindings_or_an_undone_item` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_count_back_under_the_ceiling_is_resolved_and_a_package_within_it_holds_no_debt` | test | [Contract](#contract) |
+| `raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_falling_count_fails_until_the_write_lowers_the_row` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_file_other_than_the_one_record_is_a_finding` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_finding_of_the_default_rules_stops_the_write` | test | [Contract](#contract) |

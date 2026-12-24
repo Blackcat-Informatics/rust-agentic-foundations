@@ -454,6 +454,63 @@ fn rewording_a_recorded_constraint_is_growth_beside_its_resolved_old_key() {
     }
 }
 
+/// INVARIANT: a row reads as paid only when the rule that raised it judged its subject. A
+/// document that does not load is the finding, and the rows that it leaves unjudged stand.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+#[expect(
+    clippy::expect_used,
+    reason = "a failed prerequisite must fail this test at the point of use"
+)]
+fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
+    let library = format!("{}\n/// Unbound.\npub fn extra() {{}}\n", strict::LIBRARY);
+    let repo = repository(
+        "debt-unloaded",
+        &thin(&["Examples", "Explanation"]),
+        &library,
+        &strict_record(),
+    );
+    let root = repo.path();
+    let written = fixture_gate(root)
+        .write_debt()
+        .expect("the adoption writes");
+    assert_eq!(written.findings(), 3, "{}", read(root, DEBT));
+    assert_eq!(found(root), []);
+    let paid = || {
+        found(root)
+            .into_iter()
+            .filter(|finding| finding.kind == "debt-resolved")
+            .map(|finding| finding.message)
+            .collect::<Vec<_>>()
+    };
+    let broken = strict::replaced(&strict::capability(), "id: cap:demo", "id: cap:other");
+    let broken = strict::replaced(&broken, "## Purpose", "## Reason");
+    put(root, "docs/capabilities/other.md", &broken);
+    assert!(!kinds(root).is_empty());
+    assert_eq!(paid(), [] as [String; 0], "another capability");
+    // A row of a capability that loads is judged beside it.
+    put(root, strict::CAPABILITY, &thin(&["Explanation"]));
+    let resolved = paid();
+    assert_eq!(resolved.len(), 1, "{resolved:#?}");
+    assert!(resolved[0].contains("`cap:demo#examples`"), "{resolved:#?}");
+    std::fs::remove_file(root.join("docs/capabilities/other.md")).expect("the document is removed");
+    let unread = strict::replaced(
+        &thin(&["Examples", "Explanation"]),
+        "## Purpose",
+        "## Reason",
+    );
+    put(root, strict::CAPABILITY, &unread);
+    assert!(!kinds(root).is_empty());
+    assert_eq!(paid(), [] as [String; 0], "the capability of the rows");
+    set(root, &thin(&["Examples", "Explanation"]));
+    put(root, strict::COVERAGE, "---\ntype: Coverage\n---\n");
+    assert!(!kinds(root).is_empty());
+    assert_eq!(paid(), [] as [String; 0], "the coverage record");
+}
+
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),

@@ -53,6 +53,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A debt, documentation or change-record publication releases its directory lock explicitly.
   A process that is just starting and holds a copy of the descriptor no longer makes the next
   publication refuse.
+- `raf-workplan` reports a recorded debt row as paid only when its rule judged the subject. A
+  capability document or a coverage record that does not load no longer marks the rows that it
+  hides as `debt-resolved`.
 
 ## [0.10.1] - 2026-12-23
 
