@@ -81,8 +81,13 @@ struct Pending<'source> {
 /// The binding of one pattern name, or the reason that its meaning is not proved.
 #[derive(Clone, Copy)]
 enum Pattern {
-    Binding { id: usize, explicit: bool },
+    Binding {
+        id: usize,
+        explicit: bool,
+    },
     Unproved(&'static str),
+    /// Code in the pattern that can bind any name. It has no name of its own.
+    Opens(&'static str),
 }
 
 impl Pattern {
@@ -502,6 +507,14 @@ impl<'source> Collector<'source, '_, '_> {
                     self.scopes.bind(binding.name, id, explicit)?;
                 }
                 Pattern::Unproved(reason) => self.scopes.unproved(binding.name, reason)?,
+                Pattern::Opens(_) => {}
+            }
+        }
+        // It can bind the names of its own pattern again, so it follows them.
+        for binding in pending.iter() {
+            self.meter.work(1)?;
+            if let Pattern::Opens(reason) = binding.meaning {
+                self.scopes.open(reason, false)?;
             }
         }
         Ok(())
@@ -708,13 +721,39 @@ impl<'source> Collector<'source, '_, '_> {
             | syn::Pat::Path(_)
             | syn::Pat::Range(_)
             | syn::Pat::Const(_) => {}
-            _ => {
-                return Err(Refusal::Unsupported(
-                    "pattern binding meaning is not modeled for this syntax",
-                ));
-            }
+            _ => self.opening_pattern(pattern, pending)?,
         }
         Ok(())
+    }
+
+    /// Keep a pattern that can bind names which the source does not show.
+    fn opening_pattern(
+        &mut self,
+        pattern: &syn::Pat,
+        pending: &mut Scratch<'_, Pending<'source>>,
+    ) -> Result<(), Refusal> {
+        let span = self.pattern_span(pattern)?;
+        let reason = if matches!(pattern, syn::Pat::Macro(_)) {
+            "an unexpanded pattern macro may bind names"
+        } else {
+            "a pattern without a modeled form may bind names"
+        };
+        if self.inside(span) {
+            self.unproved_at(span, reason)?;
+        }
+        pending.push(Pending {
+            name: "",
+            meaning: Pattern::Opens(reason),
+            mode: 0,
+        })
+    }
+
+    /// The reason that some alternative can bind names which the source does not show.
+    fn opened(pending: &[Pending<'source>]) -> Option<&'static str> {
+        pending.iter().find_map(|name| match name.meaning {
+            Pattern::Opens(reason) => Some(reason),
+            Pattern::Binding { .. } | Pattern::Unproved(_) => None,
+        })
     }
 
     fn pattern_fields(
@@ -800,9 +839,22 @@ impl<'source> Collector<'source, '_, '_> {
                     }
                 }
             }
-            found.ok_or(Refusal::Unsupported(
-                "or-pattern alternatives bind different names",
-            ))?
+            match (found, Self::opened(expected)) {
+                (Some(id), _) => id,
+                (None, Some(reason)) => {
+                    self.unproved(pattern.ident.span(), reason)?;
+                    return pending.push(Pending {
+                        name,
+                        meaning: Pattern::Unproved(reason),
+                        mode,
+                    });
+                }
+                (None, None) => {
+                    return Err(Refusal::Unsupported(
+                        "or-pattern alternatives bind different names",
+                    ));
+                }
+            }
         } else {
             self.declaration(pattern.ident.span(), Family::Value)?
         };
@@ -851,7 +903,9 @@ impl<'source> Collector<'source, '_, '_> {
                 self.meter.work(1)?;
                 wanted += usize::from(name.meaning.binds());
             }
-            if wanted != bound {
+            let shown = Self::opened(names.as_slice()).is_none()
+                && Self::opened(alternative.as_slice()).is_none();
+            if wanted != bound && shown {
                 return Err(Refusal::Unsupported(
                     "or-pattern alternatives bind different names",
                 ));

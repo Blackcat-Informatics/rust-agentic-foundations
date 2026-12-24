@@ -87,12 +87,7 @@ pub(super) fn find(analysis: Analysis<'_>, limits: Limits) -> Result<Matches<'_>
         let mut atoms = 0;
         for (function, input) in output.analysis.functions.iter().enumerate() {
             meter.work(1)?;
-            atoms = policy::add(
-                atoms,
-                input.tokens.atoms.len(),
-                limits.atoms,
-                "indexed atoms",
-            )?;
+            atoms = policy::add(atoms, input.tokens.atoms.len(), limits.atoms, policy::ATOMS)?;
             // Eligibility is monotone under taking subregions: a function
             // failing the complete floor cannot contain an eligible fragment.
             if !policy::eligible(&input.tokens.atoms, &input.facts.declarations, meter)? {
@@ -101,7 +96,7 @@ pub(super) fn find(analysis: Analysis<'_>, limits: Limits) -> Result<Matches<'_>
             let seeds = discovery::discover(&input.tokens.atoms, meter)?;
             for seed in seeds.iter() {
                 meter.work(1)?;
-                policy::add(postings.len(), 1, limits.postings, "seed postings")?;
+                policy::add(postings.len(), 1, limits.postings, policy::POSTINGS)?;
                 postings.push(Posting {
                     digest: seed.digest,
                     anchor: Anchor {
@@ -163,7 +158,7 @@ fn run(
             engine.counts.seed_pairs,
             group.members,
             limits.seed_pairs,
-            "matching-hash seed pairs",
+            policy::SEED_PAIRS,
         )?;
         links.push(group.last)?;
         let mut earlier = group.last;
@@ -447,7 +442,7 @@ impl Engine<'_, '_> {
             self.candidates.len(),
             1,
             self.limits.candidates,
-            "discovery candidates",
+            policy::CANDIDATES,
         )?;
         let candidate = self.candidates.len();
         self.meter.push_retained(
@@ -543,12 +538,8 @@ impl Engine<'_, '_> {
         candidate: usize,
         span: Span,
     ) -> Result<Proposal, Refusal> {
-        self.counts.regions = policy::add(
-            self.counts.regions,
-            1,
-            self.limits.regions,
-            "syntax-region proposals",
-        )?;
+        self.counts.regions =
+            policy::add(self.counts.regions, 1, self.limits.regions, policy::REGIONS)?;
         let functions = self.functions;
         let a = &functions[alignment.left.function];
         let b = &functions[alignment.right.function];
@@ -595,7 +586,7 @@ impl Engine<'_, '_> {
             self.counts.verified,
             1,
             self.limits.verified,
-            "verified region pairs",
+            policy::VERIFIED,
         )?;
         let digest = proof::digest(&left_region, self.meter)?;
         let left = site(a, alignment.left.function, &left, self.meter)?;

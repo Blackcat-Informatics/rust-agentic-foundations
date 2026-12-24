@@ -136,16 +136,50 @@ fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expans
     }
 }
 
-/// INVARIANT: a name without a proved meaning stays out of every region, together with its
-/// later uses, and a region beside it is still admitted.
-#[test]
+/// Collect the last function of `items` and a body that holds `statements` before a proved
+/// region.
 #[expect(
     clippy::unwrap_used,
     clippy::string_slice,
     reason = "fixture loading and collection must succeed"
 )]
-fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
+fn only_these_names_are_unproved(
+    items: &str,
+    parameter: &str,
+    statements: &str,
+    unproved: &[&str],
+) {
     const PROVED: &str = "sink(other + 1)";
+    let source = format!("{items} fn f({parameter}other: u8) {{ {statements} {PROVED} }}");
+    let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+    let function = analysis.functions().last().unwrap();
+    let names = function
+        .facts
+        .unproved
+        .iter()
+        .map(|name| &source[name.span.start..name.span.end])
+        .collect::<Vec<_>>();
+    assert_eq!(names, unproved, "{source}");
+    let meter = Meter::new(1_000_000, 1_000_000);
+    region(function, PROVED, &meter);
+    let body = regions::admit(
+        function.source,
+        &function.facts,
+        &function.tokens,
+        function.facts.body,
+        &meter,
+    )
+    .unwrap();
+    // An unexpanded macro is opaque by itself, and no case here holds only a macro.
+    assert_eq!(body.is_some(), unproved.is_empty(), "{source}");
+}
+
+/// INVARIANT: a name without a proved meaning stays out of every region, together with its
+/// later uses, and a region beside it is still admitted.
+#[test]
+fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
     // Items, the parameter, the statements, and the names that are not proved.
     for (items, parameter, statements, unproved) in [
         ("use a::n;", "", "let n = 1; sink(n);", &["n", "n"][..]),
@@ -166,31 +200,104 @@ fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
         ("use a::n;", "", "let mut n = 1; sink(n);", &[]),
         ("use a::n;", "", "let n @ 1 = 1; sink(n);", &[]),
         ("use a::n;", "", "let ref n = 1; sink(n);", &[]),
+        // A pattern macro can bind each name of its scope.
+        (
+            "",
+            "",
+            "if let m!(n) = 1 { sink(n) };",
+            &["m!(n)", "sink", "n"],
+        ),
+        ("", "", "if let m!(n) | n = 1 {};", &["m!(n)", "n"]),
+        ("", "", "if let Some(n) = 1 { sink(n) };", &[]),
     ] {
-        let source = format!("{items} fn f({parameter}other: u8) {{ {statements} {PROVED} }}");
-        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
-        let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
-        let function = &analysis.functions()[0];
-        let names = function
-            .facts
-            .unproved
-            .iter()
-            .map(|name| &source[name.span.start..name.span.end])
-            .collect::<Vec<_>>();
-        assert_eq!(names, unproved, "{source}");
-        let meter = Meter::new(1_000_000, 1_000_000);
-        region(function, PROVED, &meter);
-        let body = regions::admit(
-            function.source,
-            &function.facts,
-            &function.tokens,
-            function.facts.body,
-            &meter,
-        )
-        .unwrap();
-        // An unexpanded macro is opaque by itself, and no case here holds only a macro.
-        assert_eq!(body.is_some(), unproved.is_empty(), "{source}");
+        only_these_names_are_unproved(items, parameter, statements, unproved);
+    }
+}
+
+/// INVARIANT: the source index settles a pattern that has an imported name only when the text
+/// of the item's home module proves every value of that name.
+#[test]
+fn an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values() {
+    // Items, the parameter, the statements, and the names that are not proved.
+    for (items, parameter, statements, unproved) in [
+        // The index settles an import whose home module shows all of its values.
+        (
+            "mod m { pub fn n() {} } use m::n;",
+            "",
+            "let n = 1; sink(n);",
+            &[][..],
+        ),
+        (
+            "mod m { pub mod n {} } use m::n;",
+            "",
+            "let n = 1; sink(n);",
+            &[],
+        ),
+        (
+            "mod m { pub struct n; } use m::n;",
+            "",
+            "if let n = 1 {};",
+            &[],
+        ),
+        (
+            "mod m { #[derive(Debug)] pub struct S; pub const n: u8 = 1; } use m::n;",
+            "",
+            "if let n = 1 {};",
+            &[],
+        ),
+        (
+            "mod m { pub mod n {} } use m::n::{self};",
+            "",
+            "let n = 1;",
+            &[],
+        ),
+        ("use a::n::{self as n};", "", "let n = 1;", &[]),
+        (
+            "#[cfg(unix)] mod m { pub fn n() {} } #[cfg(windows)] mod m {} use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        // Each of these can declare another value of the name, or none at all.
+        (
+            "mod m { pub fn n() {} make!(); } use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { pub fn n() {} use a::*; } use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { #[cfg(windows)] pub fn n() {} } use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { #[derive(Other)] pub struct S; pub fn n() {} } use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { pub use k::n; pub mod k { pub fn n() {} } } use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        // The index has another item under the name of the block import.
+        (
+            "mod m { pub fn n() {} } mod k { pub const n: u8 = 1; } use m::n;",
+            "",
+            "use k::n; let n = 1;",
+            &["n"],
+        ),
+    ] {
+        only_these_names_are_unproved(items, parameter, statements, unproved);
     }
 }
 
@@ -470,6 +577,8 @@ fn empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_ow
         "#[allow(unused)] fn allowed<#[allow(unused)] T>() {}",
         "async fn empty() {}",
         "const fn empty() {}",
+        // The index holds the function of a block module; the body around it accounts for it.
+        "fn outer() { mod inner { pub fn local(n: u8) -> u8 { n + 1 } } }",
     ] {
         let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();

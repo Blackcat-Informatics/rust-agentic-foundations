@@ -111,6 +111,8 @@ bindings:
     - raf_source::Workspace::resolve_from_in
     - raf_source::Workspace::resolve_from_package_id
     - raf_source::Workspace::resolve_from_package_id_in
+    - raf_source::Workspace::imported_value
+    - raf_source::ImportedValue
     - raf_source::Workspace::dependency_declarations
     - raf_source::DependencyDeclaration
     - raf_source::DependencyKind
@@ -216,6 +218,7 @@ bindings:
   tests:
     - raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
+    - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
     - raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed
@@ -3221,6 +3224,16 @@ Selection does not fall back to another package with the same displayed crate
 name, and does not establish locked source correspondence or active configuration.
 <!-- raf:tested-by raf_source::test_crate::discovery_targets::relative_queries_select_the_reading_package_without_crossing_source_roots -->
 
+`imported_value(target, module, name)` states what the import of `name` in a module of one
+target brings into the value name space, with the usage of the query. `ImportedValue` is
+`Function`, `Constant` for a constant or a unit struct, `Absent` for a type, a trait or a
+module, and `Open` when the loaded source proves none of these. An answer other than `Open`
+needs one named import that reaches the item directly, one declaration of the home module,
+and no glob import, unexpanded macro, expanding attribute, other derive or condition there
+that can declare another value of the name. A query that exhausts its work or storage is a
+`ResolveError`, never `Open`.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values -->
+
 `Workspace::dependency_declarations(package)` returns the normal, development and
 build declarations of that exact package, including unevaluated target-table
 conditions. Each `DependencyDeclaration` retains its alias, kind and original
@@ -5539,6 +5552,7 @@ one-byte-short refusal.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope` | test | [Contract](#contract) |
 | `raf_source::Workspace::exported_items` | doctest | [Usage](#usage) |

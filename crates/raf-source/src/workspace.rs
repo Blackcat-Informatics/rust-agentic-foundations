@@ -987,6 +987,31 @@ impl Workspace {
         )
     }
 
+    /// What the import of `name` in the module `module` of `target` brings into the value
+    /// name space, with the usage of this query.
+    ///
+    /// An answer other than [`ImportedValue::Open`](crate::ImportedValue::Open)
+    /// needs one import that names an item directly, and a home module in which nothing
+    /// unexpanded, conditional or globbed can declare another value of that name. Built-in
+    /// derives declare none.
+    ///
+    /// # Errors
+    /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when the query runs out
+    /// of its resources. A module that is not indexed gives
+    /// [`ImportedValue::Open`](crate::ImportedValue::Open).
+    pub fn imported_value(
+        &self,
+        target: TargetId,
+        module: &str,
+        name: &str,
+    ) -> Result<(crate::ImportedValue, Usage), ResolveError> {
+        let meter = Meter::query(&self.options);
+        let value = self
+            .index
+            .imported_value(&self.files, target, module, name, &meter)?;
+        Ok((value, meter.usage()))
+    }
+
     /// [`Self::resolve_from_package_id`] in one name space.
     ///
     /// # Errors

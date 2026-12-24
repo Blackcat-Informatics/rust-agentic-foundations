@@ -170,6 +170,7 @@ mod facts;
 mod glob;
 mod glob_scope;
 mod impls;
+mod imported;
 mod index;
 mod intern;
 mod item;
@@ -204,6 +205,7 @@ pub use error::{LoadError, LoadErrorKind, Origin, TargetProblem, TreeError};
 pub use exports::{ExportError, ExportOptions, ExportedItem, Exports, Reexport, StandardType};
 pub use facts::visit_pattern_bindings;
 pub use facts::{FieldShape, SpanFact, TestRole, Vis};
+pub use imported::ImportedValue;
 pub use item::{
     DisabledSyntax, ImplBlock, ImplId, Item, ItemId, Namespace, SelfType, SharedStr, SymbolKind,
     TraitKey, Unexpanded, UnresolvedImpl,

@@ -89,6 +89,7 @@ bindings:
     - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours
     - raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
     - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute
+    - cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names
     - cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
@@ -120,6 +121,7 @@ bindings:
     - raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items
     - raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence
     - raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it
+    - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
     - raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes
     - raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open
     - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
@@ -172,19 +174,34 @@ declaration. A block import may leave an outer local visible, so the collector
 checks every enclosing frame up to that boundary.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence -->
 
+A function inside a body, also in a module of that body, is a local item. The collector compares the
+body around it and lists no function of its own for it.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
+
 **Unproved names.** The source can leave the meaning of a name open. A glob import, a
 statement or item macro can each declare a value that the source
-does not show. A bare pattern with an imported name binds a local or compares with an
-imported constant, and conflicting declarations leave the choice open. The collector
+does not show, and conflicting declarations leave the choice open. The collector
 records such a name with its reason and continues. No region that holds the name is
 admitted, so no proof compares it. The later uses of an unproved pattern name are
 unproved too. The pattern forms `mut`, `ref` and `@` always bind, because no accepted
 program writes them with the name of a constant. Alternatives of an or-pattern must
-agree on their proved names only. No declaration can be named `self`, so a receiver always
+agree on their proved names only. They may differ when one of them has an unmodeled form. No declaration can be named `self`, so a receiver always
 binds.
 
+A bare pattern with an imported name binds a local or compares with an imported constant.
+The source index settles which one, through the named import of the module and the home module
+of the item. A function, a type, a trait or a module lets the pattern bind; a constant or a
+unit struct makes it a comparison. The name stays unproved when the import passes through
+another import or a glob, when the import is inside a block, or when the home
+module can hold a value that its text does not prove. An unexpanded macro, a glob import, a
+derive other than the built-in ones, an attribute that can expand, and a condition on the
+item each do that. `self` in an import list names a module in the type name space, so it
+declares no value.
+
 A statement macro leaves open every name of its block that no inner block declares,
-because a macro that receives a name can bind that name again.
+because a macro that receives a name can bind that name again. A macro in a pattern, and a
+pattern form without a model, is one unproved place and leaves open the names of the scope
+that the pattern binds in.
 
 Code can be unproved as well as a name. An attribute that is neither inert nor decided
 by the declared configuration can replace the code that it marks, so that code is
@@ -193,7 +210,7 @@ recorded as one unproved place with its reason. For a function, the place is its
 The report states the number of unproved places for each function and for each reason, and
 the command writes the total to its diagnostics. A copy in an unproved place is
 not found, so an empty result covers the compared regions only.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
 
 **Declared configuration.** One fixed configuration decides every `cfg` and `cfg_attr` predicate.
 It is the target `x86_64-unknown-linux-gnu` with `test`, `unix`, `target_os = "linux"`,
@@ -871,8 +888,12 @@ add their own work to these totals. The complete report of this repository needs
 14.0 billion units and 466 MB of live storage, so a run here also needs a higher limit. A
 refusal cannot state the limit that would be enough, because the work stops where the
 limit ends. Live storage has its own
-limit, which has no command option: the reservation of the largest file here peaks at
-356,784,364 bytes, below the default of `Options::max_memory_bytes`.
+limit, 536,870,912 bytes by default, which `--max-memory BYTES` sets as
+`Options::max_memory_bytes` does. The reservation of the largest file here peaks at
+356,784,364 bytes. `--max-atoms`, `--max-postings`, `--max-seed-pairs`, `--max-candidates`,
+`--max-regions` and `--max-verified-pairs` set the count limits of the same names in
+`Options`. A refusal names the one option that raises its limit.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names -->
 
 A report is written while it is produced. When `report` refuses during that step,
 standard output can hold an incomplete text, and the exit status is not zero. A reader
@@ -1988,6 +2009,7 @@ retain exact occurrence multiplicity.
 | --- | --- | --- |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one` | test | [Usage](#usage) |
+| `cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
@@ -2065,6 +2087,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion` | test | [Contract](#contract) |

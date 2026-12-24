@@ -5,6 +5,7 @@
 
 use super::{
     analysis::SourceFailure,
+    policy,
     resource::{Refusal, TerminalAccount},
 };
 use purrdf_lex::allocation::StorageError;
@@ -78,15 +79,24 @@ impl From<Refusal> for RefusalKind {
 impl RefusalKind {
     /// Resource exhaustion names its remedy; the other refusals have none.
     fn hint(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if matches!(self, Self::Work { .. }) {
-            f.write_str("; reduce input or raise the work limit with Options::max_work, which is --max-work on the command line")?;
-        } else if matches!(
-            self,
-            Self::Count { .. } | Self::Memory { .. } | Self::SyntaxExcess { .. }
-        ) {
-            f.write_str("; reduce input or increase the selected resource limit")?;
-        }
-        Ok(())
+        let (field, option) = match self {
+            Self::Work { .. } => ("max_work", "max-work"),
+            Self::Memory { .. } | Self::SyntaxExcess { .. } => ("max_memory_bytes", "max-memory"),
+            Self::Count { resource, .. } => match *resource {
+                policy::ATOMS => ("max_atoms", "max-atoms"),
+                policy::POSTINGS => ("max_postings", "max-postings"),
+                policy::SEED_PAIRS => ("max_seed_pairs", "max-seed-pairs"),
+                policy::CANDIDATES => ("max_candidates", "max-candidates"),
+                policy::REGIONS => ("max_regions", "max-regions"),
+                policy::VERIFIED => ("max_verified_pairs", "max-verified-pairs"),
+                _ => return f.write_str("; reduce input"),
+            },
+            Self::Storage(_) | Self::Invariant(_) | Self::Unsupported(_) => return Ok(()),
+        };
+        write!(
+            f,
+            "; reduce input or raise Options::{field}, which is --{option} on the command line"
+        )
     }
 }
 

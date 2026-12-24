@@ -450,7 +450,7 @@ impl fmt::Display for ResolveError {
 impl Error for ResolveError {}
 
 impl ResolveError {
-    fn storage(error: LoadError) -> Self {
+    pub(crate) fn storage(error: LoadError) -> Self {
         let crate::error::LoadErrorKind::Budget { budget, limit } = error.kind else {
             return Self::Storage {
                 what: error.kind.to_string(),

@@ -11,6 +11,7 @@
 //! Name equality uses the admitted native canonical-equivalence profile while
 //! source spellings and locations remain unchanged.
 
+use raf_source::{ImportedValue, ResolveError, SourceFile, Workspace};
 use syn::punctuated::Pair;
 
 use crate::syntax::item_attributes;
@@ -19,7 +20,7 @@ use super::attributes::{self, Presence};
 use super::coordinates::Coordinates;
 use super::names;
 use super::prelude::Prelude;
-use super::resource::{Meter, Refusal, Scratch};
+use super::resource::{Meter, Refusal, Scratch, Text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PatternMeaning {
@@ -79,12 +80,14 @@ enum Position {
 }
 
 #[derive(Clone, Copy)]
-struct Frame {
+struct Frame<'source> {
     start: usize,
     kind: ScopeKind,
     closed_prelude: bool,
     no_std: bool,
     local_fence: bool,
+    /// The name of an inline module.
+    module: Option<&'source str>,
 }
 
 #[derive(Clone, Copy)]
@@ -94,9 +97,27 @@ enum Meaning {
     Fixed,
     Other,
     Forbidden,
-    Import,
+    /// The index does not hold an import inside a block.
+    Import {
+        indexed: bool,
+    },
     Absent,
     Unproved(&'static str),
+}
+
+const OPEN_IMPORT: &str = "an explicit import cannot establish whether this pattern binds a local";
+
+/// The path of the innermost inline module below the module of a file.
+struct Module<'a>(&'a str, &'a [Frame<'a>]);
+
+impl std::fmt::Display for Module<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0)?;
+        for name in self.1.iter().filter_map(|frame| frame.module) {
+            write!(formatter, "::{name}")?;
+        }
+        Ok(())
+    }
 }
 
 /// Original-source names and native-admitted typed lexical frames.
@@ -105,7 +126,9 @@ pub(super) struct Scopes<'source, 'meter> {
     coordinates: &'meter Coordinates<'source, 'meter>,
     meter: &'meter Meter,
     entries: Scratch<'meter, Entry<'source>>,
-    frames: Scratch<'meter, Frame>,
+    frames: Scratch<'meter, Frame<'source>>,
+    /// The loaded source that resolves the imports of this file.
+    origin: Option<(&'source Workspace, &'source SourceFile)>,
     standard: Option<Prelude>,
     refusal_byte: std::cell::Cell<Option<usize>>,
 }
@@ -122,6 +145,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             meter,
             entries: Scratch::new(meter),
             frames: Scratch::new(meter),
+            origin: None,
             standard: None,
             refusal_byte: std::cell::Cell::new(None),
         }
@@ -174,7 +198,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     pub(super) fn enter_declared_module(&mut self, module: &syn::ItemMod) -> Result<bool, Refusal> {
-        self.enter_module_at(
+        let name = self.ident(&module.ident)?;
+        let present = self.enter_module_at(
             module
                 .content
                 .as_ref()
@@ -182,7 +207,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             &module.attrs,
             true,
             false,
-        )
+        )?;
+        if let Some(frame) = self.frames.as_mut_slice().last_mut() {
+            frame.module = Some(name);
+        }
+        Ok(present)
     }
 
     fn enter_module_at(
@@ -231,6 +260,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             closed_prelude: closed,
             no_std,
             local_fence: false,
+            module: None,
         })?;
         let position = if declaration {
             Position::Module
@@ -280,6 +310,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             closed_prelude: false,
             no_std: false,
             local_fence: false,
+            module: None,
         })
     }
 
@@ -349,14 +380,60 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 PatternMeaning::Binding
             }
             Meaning::Fixed => PatternMeaning::Fixed,
-            Meaning::Import => PatternMeaning::Unproved(
-                "an explicit import cannot establish whether this pattern binds a local",
-            ),
+            Meaning::Import { indexed: true } => self.imported(name)?,
+            Meaning::Import { indexed: false } => PatternMeaning::Unproved(OPEN_IMPORT),
             Meaning::Forbidden => PatternMeaning::Unsupported(
                 "a static or non-unit constructor cannot be a bare pattern binding",
             ),
             Meaning::Unproved(reason) => PatternMeaning::Unproved(reason),
         })
+    }
+
+    /// The source index resolves an import of the module, in every module that the file is.
+    fn imported(&self, name: &str) -> Result<PatternMeaning, Refusal> {
+        const OPEN: PatternMeaning = PatternMeaning::Unproved(OPEN_IMPORT);
+        let Some((workspace, file)) = self.origin else {
+            return Ok(OPEN);
+        };
+        let mut agreed = None;
+        for reach in &file.reached {
+            self.meter.work(1)?;
+            let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
+            let (value, usage) = workspace
+                .imported_value(reach.target, &module, name)
+                .map_err(|error| match error {
+                    ResolveError::Budget { limit, .. } => Refusal::Count {
+                        resource: "steps of one import query",
+                        limit,
+                    },
+                    ResolveError::Storage { .. } => {
+                        Refusal::Unsupported("an import query could not hold its scratch storage")
+                    }
+                    _ => Refusal::Invariant("an import query failed without a resource refusal"),
+                })?;
+            self.meter.work(usage.work)?;
+            let meaning = match value {
+                ImportedValue::Function | ImportedValue::Absent => PatternMeaning::Binding,
+                ImportedValue::Constant => PatternMeaning::Fixed,
+                ImportedValue::Open => return Ok(OPEN),
+            };
+            if agreed
+                .replace(meaning)
+                .is_some_and(|other| other != meaning)
+            {
+                return Ok(OPEN);
+            }
+        }
+        Ok(agreed.unwrap_or(OPEN))
+    }
+
+    /// Resolve the imports of `file` through the workspace that loaded it.
+    pub(super) const fn resolve_imports(
+        &mut self,
+        workspace: &'source Workspace,
+        file: &'source SourceFile,
+    ) {
+        self.origin = Some((workspace, file));
     }
 
     /// Only actual lexical locals yield IDs; fixed global names stay written.
@@ -370,7 +447,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             | Meaning::Other
             | Meaning::Forbidden
             | Meaning::Absent
-            | Meaning::Import => Ok(ValueMeaning::Written),
+            | Meaning::Import { .. } => Ok(ValueMeaning::Written),
             Meaning::Unproved(reason) => Ok(ValueMeaning::Unproved(reason)),
         }
     }
@@ -450,7 +527,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         self.entries.push(Entry { name, kind })
     }
 
-    fn open(&mut self, reason: &'static str, inherited: bool) -> Result<(), Refusal> {
+    /// Leave open the meaning of every name in this frame.
+    pub(super) fn open(&mut self, reason: &'static str, inherited: bool) -> Result<(), Refusal> {
         self.entry(
             "",
             Kind::Open {
@@ -475,6 +553,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         let mut imported = false;
         for frame in self.frames.iter().rev() {
             self.meter.work(1)?;
+            let block_import = imported;
             let mut local = None;
             let mut fixed = false;
             let mut other = false;
@@ -518,7 +597,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             // A type-only block import could leave an outer local visible.
             // Continue looking for conflicts until the module boundary.
             if imported && matches!(frame.kind, ScopeKind::Module) {
-                return Ok(Meaning::Import);
+                return Ok(Meaning::Import {
+                    indexed: !block_import,
+                });
             }
             if let Some(id) = local {
                 return Ok(if blocked_locals {
@@ -864,24 +945,23 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         // visit_import_paths owns an unmetered identifier-prefix Vec. This
         // inventory needs aliases only, so it walks borrowed nodes instead.
         let mut pending = Scratch::new(self.meter);
-        pending.push((tree, None))?;
-        while let Some((tree, prefix)) = pending.pop()? {
+        pending.push((tree, false))?;
+        while let Some((tree, prefixed)) = pending.pop()? {
             self.meter.work(1)?;
             match tree {
                 syn::UseTree::Path(path) => {
-                    pending.push((path.tree.as_ref(), Some(&path.ident)))?;
+                    pending.push((path.tree.as_ref(), true))?;
                 }
                 syn::UseTree::Group(group) => {
                     for item in group.items.pairs().rev().map(Pair::into_value) {
-                        pending.push((item, prefix))?;
+                        pending.push((item, prefixed))?;
                     }
                 }
                 syn::UseTree::Name(name) => {
                     let spelling = self.ident(&name.ident)?;
                     if self.same_name(spelling, "self")? {
-                        if let Some(prefix) = prefix {
-                            self.named(prefix, kind)?;
-                        } else {
+                        // It binds in the type name space only, so it declares no value.
+                        if !prefixed {
                             return Err(Refusal::Unsupported("a self import has no named prefix"));
                         }
                     } else {
@@ -890,7 +970,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 }
                 syn::UseTree::Rename(rename) => {
                     let spelling = self.ident(&rename.rename)?;
-                    if !self.same_name(spelling, "_")? {
+                    // `self as name` binds in the type name space only.
+                    if !self.same_name(spelling, "_")?
+                        && !self.same_name(self.ident(&rename.ident)?, "self")?
+                    {
                         self.entry(spelling, kind)?;
                     }
                 }

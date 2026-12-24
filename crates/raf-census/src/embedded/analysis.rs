@@ -1825,7 +1825,7 @@ mod tests {
             &nodes.to_string(),
             &prepaid.to_string(),
             &held.to_string(),
-            "reduce input or increase the selected resource limit",
+            "--max-memory",
         ] {
             assert!(message.contains(part), "{part:?} missing from {message}");
         }
@@ -1937,7 +1937,7 @@ mod tests {
         ));
         let message = error.to_string();
         assert!(message.starts_with("src/lib.rs: byte 0: Memory { limit: "));
-        assert!(message.ends_with("; reduce input or increase the selected resource limit"));
+        assert!(message.ends_with("which is --max-memory on the command line"));
         let options = Options {
             max_memory_bytes: peak,
             ..Options::default()

@@ -4061,6 +4061,36 @@ fn an_embedded_report_that_is_cut_short_is_told_from_a_complete_one() {
     }
 }
 
+/// INVARIANT: a caller can declare every limit of the analysis, and each refusal names the
+/// one option that raises its limit.
+#[test]
+fn each_embedded_limit_has_an_option_that_its_refusal_names() {
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    for option in [
+        "--max-memory",
+        "--max-atoms",
+        "--max-postings",
+        "--max-seed-pairs",
+        "--max-candidates",
+        "--max-regions",
+        "--max-verified-pairs",
+    ] {
+        let refused = run(root, &["embedded", option, "0", "report"]);
+        assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+        assert!(refused.stdout.is_empty(), "{refused:?}");
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert_eq!(message.matches("--max-").count(), 1, "{message}");
+        assert!(
+            message.contains(&format!("which is {option} on")),
+            "{message}"
+        );
+        let admitted = run(root, &["embedded", option, "50000000", "report"]);
+        assert!(admitted.status.success(), "{admitted:?}");
+    }
+}
+
 /// INVARIANT: the command names on its diagnostics how much code it did not compare, and an
 /// unknown attribute of a module refuses at its position without a partial report.
 #[test]

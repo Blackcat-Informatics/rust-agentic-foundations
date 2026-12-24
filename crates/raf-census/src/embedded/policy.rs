@@ -9,6 +9,14 @@ use super::resource::{Meter, Refusal, Scratch};
 pub(super) const PROFILE: &str = "embedded-lexical-v1/k8-w4/lex24-info4-fixed2";
 pub(super) const MIN_LEXICAL: usize = 24;
 
+// The counted resources, as a refusal names them.
+pub(super) const ATOMS: &str = "indexed atoms";
+pub(super) const POSTINGS: &str = "seed postings";
+pub(super) const SEED_PAIRS: &str = "matching-hash seed pairs";
+pub(super) const CANDIDATES: &str = "discovery candidates";
+pub(super) const REGIONS: &str = "syntax-region proposals";
+pub(super) const VERIFIED: &str = "verified region pairs";
+
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
     pub(super) atoms: usize,

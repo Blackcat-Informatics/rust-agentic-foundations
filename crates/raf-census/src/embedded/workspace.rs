@@ -80,6 +80,7 @@ pub(super) fn collect(
                     // on every exit they must drop before that inventory.
                     let mut scopes =
                         Scopes::with_prelude(&file.text, &analysis.meter, profile, &coordinates);
+                    scopes.resolve_imports(workspace, file);
                     if !scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)? {
                         // The file's own attributes remove everything in it.
                         let whole = collect::Span {
@@ -417,6 +418,14 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         for item in self.workspace.items_in(&self.file.path) {
             self.meter.work(1)?;
             if !eligible(item) {
+                continue;
+            }
+            // A function of a block module is part of the body that holds it, as any local item.
+            self.meter.work(self.functions.len() - first)?;
+            if self.functions[first..]
+                .iter()
+                .any(|function| function.facts.body.holds(&item.span))
+            {
                 continue;
             }
             let mut count = 0_usize;

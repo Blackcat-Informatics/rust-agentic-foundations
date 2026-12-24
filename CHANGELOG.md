@@ -10,8 +10,11 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Added
 
-- `cargo raf-census embedded` accepts `--max-work UNITS` for `report`, `check` and
-  `debt`. It sets the work limit in place of the default, which is unchanged.
+- `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
+  and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
+  option that raises its limit.
+- `raf_source::Workspace::imported_value` states what a named import brings into the value name
+  space. The embedded report uses it to prove a pattern that has an imported name.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
   before it is lexed.
 - The embedded report states the names and code whose meaning the source does not prove, as a count
