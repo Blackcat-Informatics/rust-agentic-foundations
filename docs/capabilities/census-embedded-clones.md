@@ -179,7 +179,9 @@ syntax spans and the unique body files reached by the actual target. Inline
 ancestry follows lexical modules; outline ancestry follows Source's loaded
 reaches. Unconditional literal path attributes are admitted only on module
 declarations. Every shared-file reach must independently agree on its edition,
-disabled-prelude and crate `no_std` profile. Parent values are not inherited;
+disabled-prelude and crate `no_std` profile. The profiles are compared as they apply
+inside the file, so a file whose own attributes disable its prelude has the same
+disabled-prelude value on every path. Parent values are not inherited;
 unknown ancestor expansion remains a refusal even with the standard prelude
 disabled. Conditional module context and non-root `no_std` placement refuse.
 Each file is parsed once. A file is collected after the file that declares one
