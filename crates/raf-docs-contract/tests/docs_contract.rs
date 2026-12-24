@@ -88,7 +88,7 @@ const INVENTORY: Inventory = Inventory {
         ("census-cli", "delivered"),
         ("census-debt-ratchet", "delivered"),
         ("census-detectors", "delivered"),
-        ("census-embedded-clones", "implementing"),
+        ("census-embedded-clones", "delivered"),
         ("census-ledger", "delivered"),
         ("census-migration", "delivered"),
         ("census-normal-form", "delivered"),
@@ -119,10 +119,7 @@ const INVENTORY: Inventory = Inventory {
         ("workplan-strict", "delivered"),
         ("workplan-two-way-coverage", "delivered"),
     ],
-    changes: &[
-        ("embedded-clones-admission", &["census-embedded-clones"]),
-        ("rustdoc-assembly", &["workplan-rustdoc"]),
-    ],
+    changes: &[("rustdoc-assembly", &["workplan-rustdoc"])],
     architecture: &["debt-ratchet", "normal-form", "okf-profile"],
     records: &[
         "assessment:census-cli-constraints",

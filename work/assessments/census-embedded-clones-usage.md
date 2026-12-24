@@ -7,13 +7,13 @@ subject: cap:census-embedded-clones#usage
 inputs:
   - kind: section
     name: cap:census-embedded-clones#usage
-    digest: 20a98a9496579da268b484a105bb7ffaf7319726f86b2546c65dfc5233cade75
+    digest: 98d45114a5c7672bbb222ddc39514034bad41d1ce5403eb4addc99f8fe96129e
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: 17484aa9cd680d40d7c8487ab7c6a71510ba15ef20abfc011055dd7842f7fd5c
   - kind: symbol
     name: raf_census::embedded
-    digest: 7b23d524af90e38d4c46134928dcb01f06ef74609d463433a8b5f2f8e1fff21b
+    digest: ae3db9edfafa0a4343643552013e63af5e1898a9c3b0dad403361ac483887d7f
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: f4b3a6e4a11df3a07c9ea5dadafa8b9032c098efcdd6716be695a8a190a93cb7
@@ -49,7 +49,7 @@ inputs:
     digest: cd31a74a327a8e6f08e09888282f24449425002cc1889f7008fa2167cda4b069
   - kind: symbol
     name: raf_census::embedded::options::Options
-    digest: 5bbaf9b42eb28a92c2e73164da2b2ac3eaea95df65cf884bf14ff71793a5b86c
+    digest: 6bac5841a51b7ea2ee6a66015543ba9904563a9ce9349efd1412bfcf28b6d9b9
   - kind: symbol
     name: raf_census::embedded::pairing::find
     digest: 7bbd39ca20494ac105268e8ee1a0214615be0a9430ff8b65b6155446b3a32140

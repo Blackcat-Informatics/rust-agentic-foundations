@@ -9,6 +9,7 @@
 | [census-cli](./census-cli.md) | Native static Census reports, ledger inspection, migration and explicit debt publication. |  |
 | [census-debt-ratchet](./census-debt-ratchet.md) | An exact RDF record of duplication that can only shrink. |  |
 | [census-detectors](./census-detectors.md) | Twenty-one built-in detectors for recurring helpers, enum match arms, and RDF representation and structure, each with positive and negative fixtures. |  |
+| [census-embedded-clones](./census-embedded-clones.md) | Bounded candidate discovery and lexical correspondence for checked source regions under an independent matching policy. |  |
 | [census-ledger](./census-ledger.md) | Closed RDF policy declarations, exact sanctions, source classification and staleness. |  |
 | [census-migration](./census-migration.md) | Read-only fingerprint migration and foreign dialect import to one native RDF ledger. |  |
 | [census-normal-form](./census-normal-form.md) | How the RAF census normalises function bodies, fingerprints them with BLAKE3 and groups the duplicates. |  |
@@ -37,12 +38,6 @@
 | [workplan-rustdoc-observation](./workplan-rustdoc-observation.md) | Contained HTML identities from explicitly supplied metadata and message carriers. |  |
 | [workplan-strict](./workplan-strict.md) | The complete default policy for examples, claims, explained public items and lines, full sections, outcome reasons and a shrinking debt record. |  |
 | [workplan-two-way-coverage](./workplan-two-way-coverage.md) | Checks from code to documentation and from tests to claims, complementing the documentation-to-code and documentation-to-tests checks. |  |
-
-## Implementing
-
-| Capability | Description | Gaps |
-| --- | --- | --- |
-| [census-embedded-clones](./census-embedded-clones.md) | Bounded candidate discovery and lexical correspondence for checked source regions under an independent matching policy. |  |
 
 ## Designed
 
