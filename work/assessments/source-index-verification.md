@@ -7,10 +7,10 @@ subject: cap:source-index#verification
 inputs:
   - kind: section
     name: cap:source-index#verification
-    digest: a0c0c7e8268fb048a0f680c56421825e01bea12aedf8de5f31cedc61f52094fa
+    digest: 019ba7fd71450b185d7ca30da3c9f40e71ddf1d88b9b900164d1814d5edd68ce
   - kind: symbol
     name: raf_source::Budget
-    digest: eaf4b98235a1475e23571f116bcdbbbb184db7eece60705c87acbeec0929c8a7
+    digest: 0ab290cbfae53c84b4894b047b1de2b8cae7b73a14f0650c93d9d535230a8fee
   - kind: symbol
     name: raf_source::DiskTree
     digest: 5496855041cec7a22d2303a3eb9049dbcafa368c7a19589c040d0e13f752702f
@@ -79,7 +79,7 @@ inputs:
     digest: c86ad8e58151210ec1ffd4f0de601b6f82dd60eeccde1eb0b5d815a28ceec492
   - kind: symbol
     name: raf_source::Workspace
-    digest: 997d15987a66c6a472bd95c915b0a6e9de276de11b4f19ad6b2b01562a690b59
+    digest: 2b7028a0cda990ac387e40a8a69cc4c0e236b28672bfbe2e2cff484c80eebfe6
   - kind: symbol
     name: raf_source::Workspace::exported_items
     digest: 6d6c67ccd4ffe690cbccae92d1c8bcc8883b0d973853327c06917a60b6851de9
@@ -88,7 +88,7 @@ inputs:
     digest: bcc416debd7ae6ba8ec0973cb5c0567395dba19a04e8974c8b4f58abae34209b
   - kind: symbol
     name: raf_source::Workspace::reachable
-    digest: 3051902c7f4936bdad513b7d19838cd8e9368d013d83f73c91c8ae41090e74ac
+    digest: b23ed8292ac1247389e85183f82387baa5ac646c5ebdf0ba9993c6f3ba867ad1
   - kind: symbol
     name: raf_source::Workspace::resolve_from
     digest: 41700e2d5140b4a1d2f8eb3f78ccd123e3d488265e58e3560c909ad0ec3f948d

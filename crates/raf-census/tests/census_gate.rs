@@ -2159,7 +2159,7 @@ pub fn outside(mut value: Selected, other: home::Other) {
     }
     { let moved = (other); moved.run(); }
     { let mut moved: _ = value; moved.run(); }
-    { let value = &mut value; let moved = (value); moved.run(); }
+    { let value = &mut value; let moved = (value); moved.run(); } // hit
     { use crate::home::exported_value as value; let moved = (value); moved.run(); }
     { use opaque::*; let moved = (value); moved.run(); }
     { let mut moved = (#[cfg(feature = "alternate")] (value)); moved.run(); }
@@ -2167,6 +2167,244 @@ pub fn outside(mut value: Selected, other: home::Other) {
     value.run();
 }
 "#;
+
+const REFERENCE_RECEIVER_SOURCE: &str = r"
+pub mod home {
+    pub struct Banned {}
+    pub type Alias = Banned;
+    pub struct Other {}
+    impl Banned { pub fn run(&self) {} }
+    impl Other { pub fn run(&self) {} }
+    pub fn sanctioned(value: &Banned) { value.run(); }
+}
+pub use home as alias;
+pub struct Wrapper<T>(pub T);
+#[allow(clippy::disallowed_methods)]
+pub fn outside(shared: &home::Banned, unique: &mut home::Alias, twice: &&(home::Banned), other: &home::Other) {
+    shared.run(); // hit
+    unique.run(); // hit
+    twice.run(); // hit
+    other.run();
+    let held = home::Banned {};
+    let borrowed = &held;
+    borrowed.run(); // hit
+    let fresh = &mut (&home::Banned {});
+    fresh.run(); // hit
+    let clean = &other;
+    clean.run();
+    let _ = |shared: &home::Other| shared.run();
+    { let shared = &other; shared.run(); }
+}
+pub fn outside_scope(wrapped: &Wrapper<home::Banned>, boxed: Box<home::Banned>, slice: &[home::Banned]) {
+    wrapped.run();
+    boxed.run();
+    slice.run();
+}
+";
+
+const METHOD_RECEIVER_SOURCE: &str = r"
+pub mod home {
+    pub struct Banned {}
+    impl Banned { pub fn run(&self) {} }
+    pub fn sanctioned(value: Banned) { value.run(); }
+}
+pub use home as alias;
+pub struct Other {}
+pub struct Generic<T>(T);
+pub trait Act { fn act(&self); fn provided(&self) { self.run(); } fn run(&self) {} }
+#[allow(clippy::disallowed_methods)]
+impl home::Banned {
+    pub fn shared(&self) { self.run(); } // hit
+    pub fn unique(&mut self) { self.run(); } // hit
+    pub fn owned(self) { self.run(); } // hit
+    pub fn typed(self: &Self) { self.run(); } // hit
+    pub fn boxed(self: Box<Self>) { self.run(); }
+    pub fn peer(&self, other: &Self) { other.run(); } // hit
+    pub fn fresh() { let value = Self {}; value.run(); } // hit
+    pub fn captured(&self) { let call = || self.run(); call(); } // hit
+    pub fn moved(&self) { let value = self; value.run(); } // hit
+    pub fn hidden(&self, other: &Other) { let value = self; { let value = other; value.run(); } value.act(); }
+    pub fn nested(&self) {
+        struct Inner;
+        impl Inner { fn run(&self) {} fn call(&self) { self.run(); } }
+        Inner.call();
+        trait Local { fn run(&self) {} fn call(&self) { self.run(); } }
+    }
+}
+impl Act for home::Banned { fn act(&self) { self.run(); } } // hit
+impl Other { fn run(&self) {} pub fn shared(&self, other: &Self) { self.run(); other.run(); } }
+impl Act for Other { fn act(&self) { self.run(); } }
+impl<T> Generic<T> { fn run(&self) {} pub fn shared(&self) { self.run(); } }
+";
+
+const FIELD_RECEIVER_SOURCE: &str = r"
+pub mod home {
+    pub struct Banned {}
+    pub struct Other {}
+    impl Banned { pub fn run(&self) {} }
+    impl Other { pub fn run(&self) {} }
+    pub fn sanctioned(value: Banned) { value.run(); }
+}
+pub use home as alias;
+pub mod held {
+    use crate::home::{Banned as Kept, Other as Banned};
+    pub type Renamed = Kept;
+    #[derive(Clone)]
+    pub struct Holder<'a, T> {
+        /// The field's documentation does not change its type.
+        #[allow(dead_code)]
+        pub kept: Kept,
+        pub shared: &'a Renamed,
+        pub shadow: Banned,
+        pub boxed: Box<Kept>,
+        pub many: Vec<Kept>,
+        pub generic: T,
+        #[cfg(unix)]
+        pub either: Kept,
+        #[cfg(not(unix))]
+        pub either: Banned,
+    }
+    pub struct Outer<'a> { pub inner: Holder<'a, Kept>, pub pair: Pair, pub up: Option<&'a Self>, pub same: &'a Self }
+    pub struct Pair(pub Banned, pub Kept);
+    #[cfg(unix)]
+    pub struct Gated { pub kept: Kept }
+    pub struct Hidden<Kept> { pub kept: Kept }
+    #[rewrites]
+    pub struct Rewritten { pub kept: Kept }
+    /// The first place is absent, so the only field is the other type.
+    pub struct Shifted(#[cfg(any())] pub Kept, pub Banned);
+    /// A private field gives way to one behind a dereference outside this module.
+    pub struct Guarded { kept: Kept, pub(crate) open: Kept, pub(super) near: Kept }
+    pub enum Tree { Leaf, Node(Box<Self>) }
+    pub union Both { pub one: u8, pub same: &'static Self }
+    pub mod within { pub fn read(value: &super::Guarded) { value.kept.run(); } } // hit
+}
+pub struct Banned;
+#[allow(clippy::disallowed_methods)]
+pub fn outside(outer: &held::Outer<'_>, holder: held::Pair, hidden: held::Hidden, gated: held::Gated, rewritten: held::Rewritten, shifted: held::Shifted, guarded: held::Guarded) {
+    shifted.0.run();
+    guarded.kept.run();
+    guarded.open.run(); // hit
+    guarded.near.run(); // hit
+    holder.1.run(); // hit
+    holder.0.run();
+    (&holder.1).run(); // hit
+    let kept = &holder.1;
+    kept.run(); // hit
+    { let holder = home::Other {}; holder.run(); }
+    { let kept = &holder.0; kept.run(); }
+    hidden.kept.run();
+    gated.kept.run();
+    rewritten.kept.run();
+    let _ = |holder: home::Other| holder.1.run();
+    outer.pair.1.run();
+}
+impl held::Outer<'_> {
+    pub fn nested(&self) {
+        self.pair.1.run(); // hit
+        self.pair.0.run();
+        self.same.pair.1.run(); // hit
+        self.up.pair.1.run();
+        self.missing.run();
+        let pair = &self.pair;
+        pair.1.run(); // hit
+        let moved = (pair).1;
+        moved.run(); // hit
+        self.inner.kept.run();
+    }
+}
+impl<T> held::Holder<'_, T> {
+    pub fn each(&self) {
+        self.kept.run(); // hit
+        self.shared.run(); // hit
+        self.shadow.run();
+        self.boxed.run();
+        self.many.run();
+        self.generic.run();
+        self.either.run();
+    }
+}
+";
+
+const RETURNED_RECEIVER_SOURCE: &str = r"
+pub mod home {
+    pub struct Banned {}
+    pub struct Other {}
+    impl Banned { pub fn run(&self) {} }
+    impl Other { pub fn run(&self) {} }
+    pub fn sanctioned(value: Banned) { value.run(); }
+}
+pub use home as alias;
+pub mod make {
+    use crate::home::{Banned as Made, Other as Banned};
+    pub struct Factory { pub made: Made }
+    impl Factory {
+        pub const fn new() -> Self { loop {} }
+        pub fn made(&self) -> &Made { &self.made }
+        pub fn other() -> Banned { loop {} }
+    }
+    impl Made {
+        #[must_use]
+        pub fn fresh() -> Self { Self {} }
+        pub fn fallible() -> Option<Self> { None }
+        pub async fn eventual() -> Self { Self {} }
+        pub fn unit() {}
+    }
+    impl Default for Made { fn default() -> Self { Self {} } }
+    pub fn free() -> Made { loop {} }
+    pub fn hidden<Made>() -> Made { loop {} }
+    pub fn opaque() -> impl Sized {}
+    /// An absent function leaves its name to a glob import or to a trait.
+    #[cfg(any())]
+    pub fn absent() -> Made { loop {} }
+    #[cfg(any())]
+    impl Made { pub fn gated() -> Self { Self {} } }
+    #[rewrites]
+    pub fn rewritten() -> Made { loop {} }
+}
+use home::Banned;
+#[allow(clippy::disallowed_methods)]
+pub fn outside() {
+    let value = Banned::fresh();
+    value.run(); // hit
+    let value = Banned::default();
+    value.run(); // hit
+    let value = make::free();
+    value.run(); // hit
+    let value = &make::free();
+    value.run(); // hit
+    let factory = make::Factory::new();
+    factory.made.run(); // hit
+    let value = make::Factory::other();
+    value.run();
+    let value = Banned::fallible();
+    value.run();
+    let value = Banned::eventual();
+    value.run();
+    let value = Banned::unit();
+    value.run();
+    let value = make::hidden();
+    value.run();
+    let value = make::opaque();
+    value.run();
+    let value = make::absent();
+    value.run();
+    let value = Banned::gated();
+    value.run();
+    let value = make::rewritten();
+    value.run();
+    {
+        fn free() -> home::Other { loop {} }
+        let value = free();
+        value.run();
+    }
+    { let value = Banned::fresh(); { let value = home::Other {}; value.run(); } }
+}
+impl Banned {
+    pub fn again() { let value = Self::fresh(); value.run(); } // hit
+    pub fn absent() { let value = Self::missing(); value.run(); }
+}
+";
 
 const CONSTRUCTOR_RECEIVER_SOURCE: &str = r#"
 pub mod home {
@@ -2201,10 +2439,10 @@ pub fn outside() {
     { let mut value = (other::Banned {}); (value).run(); }
     { let mut value = (#[cfg(feature = "alternate")] (Constructor {})); (value).run(); }
     { let mut value = Constructor {}; (#[cfg(feature = "alternate")] (value)).run(); }
-    { let mut value = factory(); value.run(); }
+    { let mut value = factory(); value.run(); } // hit
     { let mut value: _ = Constructor {}; value.run(); }
     { let ref mut value = Constructor {}; value.run(); }
-    { let value = &mut Constructor {}; value.run(); }
+    { let value = &mut Constructor {}; value.run(); } // hit
     {
         #[cfg(any())] use crate::home::Banned as Choice;
         let mut value = Choice {};
@@ -2258,6 +2496,7 @@ pub fn outside() {
     let indirect = ((callable)(6));
     (indirect).run();
 }
+impl home::Banned { pub fn own() { let value = Self(7); value.run(); } } // hit
 ";
 
 const UNIT_RECEIVER_SOURCE: &str = r"
@@ -2295,7 +2534,116 @@ pub fn outside() {
         }
     }
 }
+impl home::Banned { pub fn own() { let value = Self; value.run(); } } // hit
 ";
+
+/// A field or return type behind a route that Source cannot decide proves nothing and
+/// does not refuse the gate.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field() {
+    let source = r"
+pub mod home {
+    pub struct Banned {}
+    impl Banned { pub fn run(&self) {} }
+    pub fn sanctioned(value: Banned) { value.run(); }
+}
+pub use home as alias;
+#[cfg(unix)] pub type Conditional = home::Banned;
+#[cfg(unix)] use home::Banned as Kept;
+type Imported = Kept;
+#[cfg(unix)] pub struct Twice;
+#[cfg(not(unix))] pub struct Twice;
+type Doubled = Twice;
+macro_rules! declare { () => { pub struct Generated; }; }
+declare!();
+type Expanded = crate::Generated;
+pub struct Holder {
+    conditional: Conditional,
+    imported: Imported,
+    doubled: Doubled,
+    expanded: Expanded,
+    decided: home::Banned,
+}
+fn make() -> Conditional { loop {} }
+impl Holder {
+    pub fn each(&self, below: Conditional) {
+        self.conditional.run();
+        self.imported.run();
+        self.doubled.run();
+        self.expanded.run();
+        below.held.run();
+        let made = make();
+        made.run();
+        self.decided.run(); // hit
+    }
+}
+";
+    let report = fixture_gate(".")
+        .check_tree(&lexical_pattern_tree(
+            source,
+            "methodOn",
+            "demo::home::Banned::run",
+        ))
+        .unwrap();
+    let line = 1 + source
+        .lines()
+        .position(|line| line.contains("// hit"))
+        .unwrap();
+    let hits: Vec<_> = report
+        .findings()
+        .iter()
+        .filter(|finding| finding.contains("rule approved-call"))
+        .collect();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert!(
+        hits[0].starts_with(&format!("src/lib.rs:{line}:")),
+        "{hits:?}"
+    );
+}
+
+/// Each declaration is charged once, and `self` costs no scan of the block.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn receiver_declarations_are_read_once_within_the_default_grant() {
+    use std::fmt::Write as _;
+
+    let documented = "x".repeat(12_000);
+    let calls = "self.held.run(); ".repeat(1_200);
+    let methods = (0..3_000).fold(String::new(), |mut text, index| {
+        writeln!(text, "fn m{index}(&self) {{}}").unwrap();
+        text
+    });
+    let source = format!(
+        "pub mod home {{ pub struct Banned {{}} impl Banned {{ pub fn run(&self) {{}} }}
+        pub fn sanctioned(value: Banned) {{ value.run(); }} }}
+        pub use home as alias;
+        pub struct Other {{}}
+        impl Other {{ pub fn run(&self) {{}} }}
+        pub struct Holder {{
+            /// {documented}
+            held: Other,
+            banned: home::Banned,
+        }}
+        impl Holder {{ pub fn each(&self) {{ {calls} }}
+        pub fn banned(&self) {{ self.banned.run(); }}
+        {methods} }}"
+    );
+    let report = fixture_gate(".")
+        .check_tree(&lexical_pattern_tree(
+            &source,
+            "methodOn",
+            "demo::home::Banned::run",
+        ))
+        .unwrap();
+    assert_eq!(report.jobs()[0].copies, 1, "{:?}", report.findings());
+}
 
 #[test]
 #[expect(
@@ -2307,11 +2655,16 @@ fn written_receiver_methods_keep_declaration_identity_and_runtime_shadowing() {
 
     // An alias retains its source's nominal identity, subject to the same
     // shadowing rules as written types and constructor initializers.
-    for source in [
-        WRITTEN_RECEIVER_SOURCE,
-        CONSTRUCTOR_RECEIVER_SOURCE,
-        TUPLE_RECEIVER_SOURCE,
-        UNIT_RECEIVER_SOURCE,
+    for (source, copies) in [
+        (WRITTEN_RECEIVER_SOURCE, 1),
+        (CONSTRUCTOR_RECEIVER_SOURCE, 1),
+        (TUPLE_RECEIVER_SOURCE, 2),
+        (UNIT_RECEIVER_SOURCE, 2),
+        (REFERENCE_RECEIVER_SOURCE, 1),
+        (FIELD_RECEIVER_SOURCE, 4),
+        (RETURNED_RECEIVER_SOURCE, 2),
+        // Each calling function is one copy.
+        (METHOD_RECEIVER_SOURCE, 9),
     ] {
         let report = fixture_gate(".")
             .check_tree(&lexical_pattern_tree(
@@ -2338,7 +2691,7 @@ fn written_receiver_methods_keep_declaration_identity_and_runtime_shadowing() {
                 .collect();
             assert_eq!(actual, expected, "{:?}", report.findings());
         }
-        assert_eq!(report.jobs()[0].copies, 1, "{:?}", report.findings());
+        assert_eq!(report.jobs()[0].copies, copies, "{:?}", report.findings());
     }
 }
 

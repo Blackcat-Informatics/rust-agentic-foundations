@@ -7,13 +7,13 @@ subject: cap:census-patterns#constraints
 inputs:
   - kind: section
     name: cap:census-patterns#constraints
-    digest: 42154cc0a96821dfafc77fbb2df202e05cf72d8109ce9d55141c1427098a2310
+    digest: e53475f40c24d5f5927fe81c9e834087e62b5efd1cdd1afc5c74e0ea3149314b
   - kind: symbol
     name: raf_census::Gate::matching_limits
     digest: 264abe8a43a7511903f480c35e0673792966da7f2e14df49225a9cd3429ff694
   - kind: symbol
     name: raf_census::gate::patterns
-    digest: 2e2353033f43f4c9ce0dc60f3d3ed3b80a475bfe1a605da6d98eededc7202415
+    digest: 7c93596f21d14f1ddcb3155740456d1119bc88caa660c8d45b1ce8e2abdac005
   - kind: symbol
     name: raf_census::gate::ratchet
     digest: b782facf176f9c9a3c102830ba607a7dcbd7c6f64a30909d7f5a6707cf533268
