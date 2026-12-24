@@ -78,12 +78,11 @@ impl From<Refusal> for RefusalKind {
 impl RefusalKind {
     /// Resource exhaustion names its remedy; the other refusals have none.
     fn hint(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if matches!(
+        if matches!(self, Self::Work { .. }) {
+            f.write_str("; reduce input or raise the work limit with Options::max_work, which is --max-work on the command line")?;
+        } else if matches!(
             self,
-            Self::Count { .. }
-                | Self::Work { .. }
-                | Self::Memory { .. }
-                | Self::SyntaxExcess { .. }
+            Self::Count { .. } | Self::Memory { .. } | Self::SyntaxExcess { .. }
         ) {
             f.write_str("; reduce input or increase the selected resource limit")?;
         }

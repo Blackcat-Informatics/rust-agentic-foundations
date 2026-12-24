@@ -66,6 +66,8 @@ pub(super) enum Previous {
         dynamic: bool,
     },
     Unsafe,
+    /// `extern`, which an ABI name can follow.
+    Extern,
     Other,
 }
 
@@ -86,13 +88,13 @@ const fn is_operator(char: char) -> bool {
     )
 }
 
-fn count(counter: &mut usize, amount: usize) -> Result<(), Refusal> {
+pub(super) fn count(counter: &mut usize, amount: usize) -> Result<(), Refusal> {
     *counter = counter.checked_add(amount).ok_or_else(overflow)?;
     Ok(())
 }
 
 /// The sum of each count times its units.
-fn weighted(terms: &[(usize, usize)]) -> Result<usize, Refusal> {
+pub(super) fn weighted(terms: &[(usize, usize)]) -> Result<usize, Refusal> {
     terms
         .iter()
         .try_fold(0_usize, |sum, (count, units)| {
@@ -172,6 +174,8 @@ impl Anchors {
             return Ok(Previous::Bounds { dynamic: true });
         } else if ident == "unsafe" {
             return Ok(Previous::Unsafe);
+        } else if ident == "extern" {
+            return Ok(Previous::Extern);
         }
         Ok(Previous::Other)
     }

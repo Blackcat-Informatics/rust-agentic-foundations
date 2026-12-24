@@ -187,6 +187,21 @@ impl Meter {
         Ok(left.cmp(right))
     }
 
+    /// Sort in place. The order charges what one comparison reads.
+    pub(super) fn sort<T>(
+        &self,
+        values: &mut [T],
+        mut order: impl FnMut(&T, &T) -> Result<Ordering, Refusal>,
+    ) -> Result<(), Refusal> {
+        // One initial movement allowance per slot plus comparisons and their
+        // bounded swaps in the allocation-free native partition/heap algorithm.
+        self.work(values.len())?;
+        purrdf_lex::walk::try_sort_unstable_by(values, |a, b| {
+            self.work(40)?;
+            order(a, b)
+        })
+    }
+
     /// Grow a retained analysis buffer through its original native account.
     /// Retained buffers must stay with the owning analysis until it ends.
     pub(super) fn push_retained<T>(&self, values: &mut Vec<T>, value: T) -> Result<(), Refusal> {

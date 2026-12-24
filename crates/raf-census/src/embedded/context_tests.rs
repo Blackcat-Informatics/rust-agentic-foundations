@@ -3,6 +3,8 @@
 
 //! Source text is controlled fixture data; no consumer program is executed.
 
+use super::super::analysis::{Analysis, Function, Origin};
+use super::super::workspace::collect;
 use super::*;
 use raf_source::MemoryTree;
 
@@ -15,15 +17,29 @@ const MANIFEST: &str = "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedit
         reason = "a failed fixture operation is a test failure at the point of use"
     )
 )]
-fn source<'workspace>(workspace: &'workspace Workspace, path: &str) -> &'workspace SourceFile {
-    workspace.file(&RelPath::new(path).unwrap()).unwrap()
+fn in_file<'a, 'source>(
+    analysis: &'a Analysis<'source>,
+    path: &str,
+) -> (&'a Function<'source>, Prelude) {
+    let function = analysis
+        .functions()
+        .iter()
+        .find(|function| function.origin.source().unwrap().0.path.as_str() == path)
+        .unwrap();
+    let Origin::Source { profile, .. } = &function.origin else {
+        unreachable!("the function has a source")
+    };
+    (function, *profile)
+}
+
+fn collected(workspace: &Workspace) -> Result<Analysis<'_>, SourceFailure<'_>> {
+    collect(workspace, 10_000_000, 1_000_000)
 }
 
 #[test]
 #[cfg_attr(
     test,
     expect(
-        clippy::panic,
         clippy::unwrap_used,
         reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
     )
@@ -63,16 +79,15 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
             (child_path, child),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let file = source(&workspace, child_path);
-        let (analysis, profile) =
-            for_file(Analysis::new(10_000_000, 1_000_000), &workspace, file).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        let (function, profile) = in_file(&analysis, child_path);
         assert_eq!(profile.flags(), (disabled, false));
         assert_eq!(profile.edition(), 2024);
         if child_path == "src/other.rs" {
             let (work, bytes) = analysis.meter().usage();
-            assert!(for_file(Analysis::new(work, bytes), &workspace, file).is_ok());
+            assert!(collect(&workspace, work, bytes).is_ok());
             assert!(matches!(
-                for_file(Analysis::new(work - 1, bytes), &workspace, file),
+                collect(&workspace, work - 1, bytes),
                 Err(SourceFailure::Located {
                     cause: Failure {
                         cause: Refusal::Work { .. },
@@ -82,7 +97,7 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
                 })
             ));
             assert!(matches!(
-                for_file(Analysis::new(work, bytes - 1), &workspace, file),
+                collect(&workspace, work, bytes - 1),
                 Err(SourceFailure::Located {
                     cause: Failure {
                         cause: Refusal::Memory { .. },
@@ -92,23 +107,6 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
                 })
             ));
         }
-        let (analysis, ()) = analysis
-            .inspect_source_with_tokens(file, move |analysis, syntax, original| {
-                let syn::Item::Fn(function) = &syntax.items[0] else {
-                    panic!("fixture function")
-                };
-                analysis.with_function(
-                    &file.text,
-                    &function.sig,
-                    &function.block,
-                    (syntax, original),
-                    Some(profile),
-                    |scopes| scopes.enter_module(&syntax.items, &syntax.attrs, false),
-                )?;
-                Ok(())
-            })
-            .unwrap();
-        let function = &analysis.functions()[0];
         let local = child.find("None =").unwrap();
         assert_eq!(
             function
@@ -140,13 +138,10 @@ fn shared_source_reaches_require_independent_agreement_instead_of_pooling_disabl
             ("src/shared.rs", "fn helper() {}"),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let result = for_file(
-            Analysis::new(10_000_000, 1_000_000),
-            &workspace,
-            source(&workspace, "src/shared.rs"),
-        );
+        let result = collected(&workspace);
         if admitted {
-            assert_eq!(result.unwrap().1.flags(), (true, false));
+            let analysis = result.unwrap();
+            assert_eq!(in_file(&analysis, "src/shared.rs").1.flags(), (true, false));
         } else {
             assert!(matches!(
                 result,
@@ -174,11 +169,7 @@ fn shared_source_reaches_require_independent_agreement_instead_of_pooling_disabl
     ]);
     let workspace = Workspace::load(&tree, &["."]).unwrap();
     assert!(matches!(
-        for_file(
-            Analysis::new(10_000_000, 1_000_000),
-            &workspace,
-            source(&workspace, "src/shared.rs")
-        ),
+        collected(&workspace),
         Err(SourceFailure::Located {
             cause: Failure {
                 cause: Refusal::Unsupported(_),
@@ -215,10 +206,10 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
             ("src/child.rs", "fn helper() {}"),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let file = source(&workspace, "src/child.rs");
-        let result = for_file(Analysis::new(10_000_000, 1_000_000), &workspace, file);
+        let result = collected(&workspace);
         if admitted {
-            let (_, profile) = result.unwrap();
+            let analysis = result.unwrap();
+            let (_, profile) = in_file(&analysis, "src/child.rs");
             assert_eq!(profile.flags(), (false, root.starts_with("#![no_std]")));
         } else {
             match result {
@@ -250,11 +241,7 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
         assert!(matches!(
-            for_file(
-                Analysis::new(10_000_000, 1_000_000),
-                &workspace,
-                source(&workspace, child_path)
-            ),
+            collected(&workspace),
             Err(SourceFailure::Located {
                 cause: Failure {
                     cause: Refusal::Unsupported(
@@ -266,4 +253,54 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
             })
         ));
     }
+}
+
+/// INVARIANT: a file is parsed once however many modules it declares and however deep they
+/// nest, and the functions keep the path order of their files.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order() {
+    // The parse of the parent text dominates every other charge of a small child.
+    let ballast = "x".repeat(50_000);
+    let work = |children: usize| {
+        let declarations = (0..children).fold(String::new(), |text, child| {
+            text + &format!("mod child{child};\n")
+        });
+        let root = format!("{declarations}//{ballast}\nfn root() {{}}\n");
+        let files = (0..children)
+            .map(|child| (format!("src/child{child}.rs"), "fn helper() {}"))
+            .collect::<Vec<_>>();
+        let tree = MemoryTree::from_iter(
+            [("Cargo.toml", MANIFEST), ("src/lib.rs", root.as_str())]
+                .into_iter()
+                .chain(files.iter().map(|(path, text)| (path.as_str(), *text))),
+        );
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 100_000_000).unwrap();
+        assert_eq!(analysis.functions().len(), children + 1);
+        analysis.meter().usage().0
+    };
+    let [alone, one, two] = [0, 1, 2].map(work);
+    assert!(two - one < alone / 4, "{alone} {one} {two}");
+
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", "mod outer; fn root() {}"),
+        ("src/outer.rs", "mod inner; fn first() {} fn second() {}"),
+        ("src/outer/inner.rs", "fn deepest() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let names = analysis
+        .functions()
+        .iter()
+        .map(|function| function.origin.source().unwrap().1[0].name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["root", "first", "second", "deepest"]);
 }

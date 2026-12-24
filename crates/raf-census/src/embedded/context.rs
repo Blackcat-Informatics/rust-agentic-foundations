@@ -2,16 +2,19 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! Join actual Source module declarations and body files into prelude policy.
+//!
+//! Every source file is parsed once. A file is collected after the files that declare
+//! its modules, and each declaration leaves its policy for the file that it names.
 
-use raf_source::{Item, RelPath, SourceFile, SymbolKind, TargetId, Workspace};
+use std::cmp::Ordering;
+use std::ops::Range;
 
-use super::analysis::{Analysis, SourceFailure};
-use super::collect::Failure;
-use super::names;
-use super::native_spans;
+use raf_source::{Item, Reach, RelPath, SourceFile, SymbolKind, TargetId, Workspace};
+
+use super::analysis::SourceFailure;
+use super::collect::{Failure, Span};
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal};
-use super::scopes::Scopes;
 
 fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
     SourceFailure::Located {
@@ -20,300 +23,363 @@ fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
     }
 }
 
-/// Every actual reach is evaluated independently. Shared source must agree on
-/// its complete declared profile; a disabled prelude is never pooled by OR.
-pub(super) fn for_file<'source>(
-    mut analysis: Analysis<'source>,
-    workspace: &'source Workspace,
+/// The prelude policy that one outline declaration passes to its body file.
+#[derive(Clone, Copy)]
+pub(super) struct Policy {
+    pub(super) declaration: Span,
+    pub(super) profile: Prelude,
+}
+
+enum State {
+    Waiting,
+    /// On the path from a requested file to the parents that it still needs.
+    Open {
+        next_reach: usize,
+    },
+    /// Collected, with the range of its declarations in the policy list.
+    Collected(Range<usize>),
+}
+
+struct Entry<'source> {
     file: &'source SourceFile,
-) -> Result<(Analysis<'source>, Prelude), SourceFailure<'source>> {
-    let at_file = |cause| located(&file.path, 0, cause);
-    let declared =
-        Prelude::declared_for_file(workspace, file, analysis.meter()).map_err(at_file)?;
-    let mut selected = None;
-    for reach in &file.reached {
-        analysis.meter().work(1).map_err(at_file)?;
-        if reach.predicate.is_some() {
-            return Err(at_file(Refusal::Unsupported(
-                "a conditional source reach needs admitted active selection",
-            )));
-        }
-        let target = workspace
-            .target(reach.target)
-            .ok_or_else(|| at_file(Refusal::Invariant("source reach lost its target")))?;
-        let mut current = root_file(
+    state: State,
+}
+
+/// The files of one workspace in the order that parents come first, and the policies
+/// that the collected files declare.
+pub(super) struct Ancestry<'source> {
+    workspace: &'source Workspace,
+    /// Every file in path order.
+    files: Vec<Entry<'source>>,
+    /// Every module declaration, ordered by target and path.
+    modules: Vec<&'source Item>,
+    /// The policies of each file are consecutive and ordered by position.
+    policies: Vec<Policy>,
+    open: Vec<usize>,
+    /// The first file that no traversal has requested yet.
+    requested: usize,
+}
+
+/// One file that is ready to collect.
+pub(super) struct Ready<'source> {
+    index: usize,
+    first_policy: usize,
+    pub(super) file: &'source SourceFile,
+    pub(super) profile: Prelude,
+}
+
+impl<'source> Ancestry<'source> {
+    pub(super) fn new(
+        workspace: &'source Workspace,
+        meter: &Meter,
+    ) -> Result<Self, SourceFailure<'source>> {
+        let mut ancestry = Self {
             workspace,
-            reach.target,
-            &target.crate_path,
-            analysis.meter(),
-            &file.path,
-        )?;
-        let mut profile;
-        let mut file_module = target.crate_path.as_str();
-        (analysis, profile) = inspect(analysis, current, None, declared, file_module, true)?;
-        let path = reach.module_path.as_str();
-        let suffix = reach_suffix(path, &target.crate_path, analysis.meter()).map_err(at_file)?;
-        let mut offset = path.len() - suffix.len();
-        while offset < path.len() {
-            let tail = path
-                .get(offset + 2..)
-                .ok_or_else(|| at_file(Refusal::Invariant("invalid source reach tail")))?;
-            analysis.meter().work(tail.len()).map_err(at_file)?;
-            let width = tail.find("::").unwrap_or(tail.len());
-            if width == 0 {
-                return Err(at_file(Refusal::Invariant(
-                    "source reach has an empty module segment",
+            files: Vec::new(),
+            modules: Vec::new(),
+            policies: Vec::new(),
+            open: Vec::new(),
+            requested: 0,
+        };
+        for file in workspace.files() {
+            let entry = Entry {
+                file,
+                state: State::Waiting,
+            };
+            meter
+                .push_retained(&mut ancestry.files, entry)
+                .map_err(|cause| located(&file.path, 0, cause))?;
+        }
+        for item in workspace.items() {
+            let at_item = |cause| located(&item.file, item.span.start_byte, cause);
+            meter.work(1).map_err(at_item)?;
+            if item.kind == SymbolKind::Mod {
+                meter
+                    .push_retained(&mut ancestry.modules, item)
+                    .map_err(at_item)?;
+            }
+        }
+        if let Some(first) = ancestry.modules.first().copied() {
+            meter
+                .sort(&mut ancestry.modules, |a, b| {
+                    meter.work(a.path.len().max(b.path.len()))?;
+                    Ok((a.target, a.path.as_str()).cmp(&(b.target, b.path.as_str())))
+                })
+                .map_err(|cause| located(&first.file, first.span.start_byte, cause))?;
+        }
+        ancestry.one_body_file_for_each_module(meter)?;
+        Ok(ancestry)
+    }
+
+    /// A module path of one target selects one body file.
+    fn one_body_file_for_each_module(&self, meter: &Meter) -> Result<(), SourceFailure<'source>> {
+        let mut bodies: Vec<(&'source SourceFile, &'source Reach)> = Vec::new();
+        for entry in &self.files {
+            for reach in &entry.file.reached {
+                meter
+                    .push_retained(&mut bodies, (entry.file, reach))
+                    .map_err(|cause| located(&entry.file.path, 0, cause))?;
+            }
+        }
+        let order = |(_, a): &(_, &Reach), (_, b): &(_, &Reach)| {
+            meter.work(a.module_path.len().max(b.module_path.len()))?;
+            Ok((a.target, a.module_path.as_str()).cmp(&(b.target, b.module_path.as_str())))
+        };
+        if let Some((first, _)) = bodies.first().copied() {
+            meter
+                .sort(&mut bodies, order)
+                .map_err(|cause| located(&first.path, 0, cause))?;
+        }
+        for pair in bodies.windows(2) {
+            let [first, second] = pair else { continue };
+            let at_file = |cause| located(&second.0.path, 0, cause);
+            if order(first, second).map_err(at_file)? == Ordering::Equal
+                && !std::ptr::eq(first.0, second.0)
+            {
+                return Err(at_file(Refusal::Unsupported(
+                    "a module has multiple actual body files",
                 )));
             }
-            offset += width + 2;
-            let prefix = path
-                .get(..offset)
-                .ok_or_else(|| at_file(Refusal::Invariant("invalid source reach prefix")))?;
-            let module =
-                declaration(workspace, reach.target, prefix, analysis.meter()).map_err(at_file)?;
-            if module.file != current.path {
-                return Err(located(
-                    &module.file,
-                    module.span.start_byte,
-                    Refusal::Invariant(
-                        "module declaration does not belong to its actual parent source",
-                    ),
-                ));
-            }
-            (analysis, profile) =
-                inspect(analysis, current, Some(module), profile, file_module, false)?;
-            if module.body.is_none() {
-                current = body_file(workspace, reach.target, prefix, analysis.meter())
-                    .map_err(|cause| located(&module.file, module.span.start_byte, cause))?;
-                file_module = prefix;
-                (analysis, profile) =
-                    inspect(analysis, current, None, profile, file_module, false)?;
-            }
         }
-        if !std::ptr::eq(current, file) {
-            return Err(at_file(Refusal::Invariant(
-                "module ancestry ended at a different actual source file",
-            )));
-        }
-        if selected.is_some_and(|known| known != profile) {
-            return Err(at_file(Refusal::Unsupported(
-                "source reaches disagree on their inherited prelude policy",
-            )));
-        }
-        selected = Some(profile);
+        meter.release_buffer(bodies);
+        Ok(())
     }
-    let profile =
-        selected.ok_or_else(|| at_file(Refusal::Invariant("source file has no actual reach")))?;
-    Ok((analysis, profile))
-}
 
-fn reach_suffix<'path>(path: &'path str, root: &str, meter: &Meter) -> Result<&'path str, Refusal> {
-    meter.work(path.len().max(root.len()))?;
-    path.strip_prefix(root)
-        .filter(|suffix| suffix.is_empty() || suffix.starts_with("::"))
-        .ok_or(Refusal::Invariant(
-            "source reach is outside its target root",
-        ))
-}
-
-fn root_file<'source>(
-    workspace: &'source Workspace,
-    target: TargetId,
-    path: &str,
-    meter: &Meter,
-    file: &'source RelPath,
-) -> Result<&'source SourceFile, SourceFailure<'source>> {
-    let root =
-        declaration(workspace, target, path, meter).map_err(|cause| located(file, 0, cause))?;
-    let current = workspace.file(&root.file).ok_or_else(|| {
-        located(
-            &root.file,
-            root.span.start_byte,
-            Refusal::Invariant("root declaration has no loaded source"),
-        )
-    })?;
-    let root_body =
-        body_file(workspace, target, path, meter).map_err(|cause| located(&root.file, 0, cause))?;
-    if !std::ptr::eq(current, root_body) {
-        return Err(located(
-            &root.file,
-            0,
-            Refusal::Invariant("root declaration and actual reach disagree"),
-        ));
-    }
-    Ok(current)
-}
-
-fn declaration<'source>(
-    workspace: &'source Workspace,
-    target: TargetId,
-    path: &str,
-    meter: &Meter,
-) -> Result<&'source Item, Refusal> {
-    let mut selected = None;
-    for item in workspace.items() {
-        meter.work(1)?;
-        if item.target != target || item.kind != SymbolKind::Mod {
-            continue;
+    /// The next file whose parents are all collected, with its inherited policy.
+    pub(super) fn next(
+        &mut self,
+        meter: &Meter,
+    ) -> Result<Option<Ready<'source>>, SourceFailure<'source>> {
+        loop {
+            let Some(&index) = self.open.last() else {
+                let Some(entry) = self.files.get(self.requested) else {
+                    return Ok(None);
+                };
+                let file = entry.file;
+                self.request(self.requested)
+                    .and_then(|index| match index {
+                        Some(index) => meter.push_retained(&mut self.open, index),
+                        None => meter.work(1),
+                    })
+                    .map_err(|cause| located(&file.path, 0, cause))?;
+                self.requested += 1;
+                continue;
+            };
+            let entry = &mut self.files[index];
+            let file = entry.file;
+            let at_file = |cause| located(&file.path, 0, cause);
+            let State::Open { next_reach } = &mut entry.state else {
+                return Err(at_file(Refusal::Invariant(
+                    "the module traversal lost its open source file",
+                )));
+            };
+            meter.work(1).map_err(at_file)?;
+            if let Some(reach) = file.reached.get(*next_reach) {
+                *next_reach += 1;
+                if let Some(declaration) = self.declaration(file, reach, meter).map_err(at_file)? {
+                    let at_declaration =
+                        |cause| located(&declaration.file, declaration.span.start_byte, cause);
+                    let parent = self
+                        .file_index(&declaration.file, meter)
+                        .map_err(at_declaration)?;
+                    if let Some(parent) = self.request(parent).map_err(at_declaration)? {
+                        meter
+                            .push_retained(&mut self.open, parent)
+                            .map_err(at_declaration)?;
+                    }
+                }
+                continue;
+            }
+            let profile = self.profile(file, meter)?;
+            self.open.pop();
+            return Ok(Some(Ready {
+                index,
+                first_policy: self.policies.len(),
+                file,
+                profile,
+            }));
         }
-        meter.work(path.len().max(item.path.len()))?;
-        if item.path.as_str() == path {
-            if selected.is_some() {
+    }
+
+    /// The list that the collection of a ready file extends in source order.
+    pub(super) const fn policies(&mut self) -> &mut Vec<Policy> {
+        &mut self.policies
+    }
+
+    /// Close the policy range of a file after its collection succeeded.
+    pub(super) fn collected(&mut self, ready: &Ready<'source>) {
+        self.files[ready.index].state = State::Collected(ready.first_policy..self.policies.len());
+    }
+
+    pub(super) fn release(self, meter: &Meter) {
+        meter.release_buffer(self.files);
+        meter.release_buffer(self.modules);
+        meter.release_buffer(self.policies);
+        meter.release_buffer(self.open);
+    }
+
+    /// Open a file that waits. Nothing is left to do for a collected one.
+    fn request(&mut self, index: usize) -> Result<Option<usize>, Refusal> {
+        match &mut self.files[index].state {
+            state @ State::Waiting => {
+                *state = State::Open { next_reach: 0 };
+                Ok(Some(index))
+            }
+            State::Collected(_) => Ok(None),
+            State::Open { .. } => Err(Refusal::Invariant(
+                "a source file is an ancestor of its own declaration",
+            )),
+        }
+    }
+
+    /// The outline declaration that reaches `file`, or nothing for a crate root.
+    fn declaration(
+        &self,
+        file: &SourceFile,
+        reach: &Reach,
+        meter: &Meter,
+    ) -> Result<Option<&'source Item>, Refusal> {
+        if reach.predicate.is_some() {
+            return Err(Refusal::Unsupported(
+                "a conditional source reach needs admitted active selection",
+            ));
+        }
+        let target = self
+            .workspace
+            .target(reach.target)
+            .ok_or(Refusal::Invariant("source reach lost its target"))?;
+        let module = self.module(reach.target, &reach.module_path, meter)?;
+        meter.work(reach.module_path.len().max(target.crate_path.len()))?;
+        if reach.module_path.as_str() == target.crate_path {
+            meter.work(module.file.as_str().len())?;
+            return if module.file == file.path {
+                Ok(None)
+            } else {
+                Err(Refusal::Invariant(
+                    "root declaration and actual reach disagree",
+                ))
+            };
+        }
+        if module.body.is_some() {
+            return Err(Refusal::Invariant(
+                "an inline module declaration reaches a separate source file",
+            ));
+        }
+        Ok(Some(module))
+    }
+
+    fn module(
+        &self,
+        target: TargetId,
+        path: &str,
+        meter: &Meter,
+    ) -> Result<&'source Item, Refusal> {
+        let order = |module: &Item| {
+            meter.work(path.len().max(module.path.len()).saturating_add(1))?;
+            Ok((module.target, module.path.as_str()).cmp(&(target, path)))
+        };
+        let at = search(&self.modules, |module| order(module))?.ok_or(Refusal::Invariant(
+            "an actual module reach has no indexed declaration",
+        ))?;
+        for neighbour in [at.checked_sub(1), at.checked_add(1)].into_iter().flatten() {
+            if let Some(module) = self.modules.get(neighbour)
+                && order(module)? == Ordering::Equal
+            {
                 return Err(Refusal::Unsupported(
                     "a module has multiple actual declarations; select an unambiguous context",
                 ));
             }
-            selected = Some(item);
         }
+        Ok(self.modules[at])
     }
-    selected.ok_or(Refusal::Invariant(
-        "an actual module reach has no indexed declaration",
-    ))
-}
 
-fn body_file<'source>(
-    workspace: &'source Workspace,
-    target: TargetId,
-    path: &str,
-    meter: &Meter,
-) -> Result<&'source SourceFile, Refusal> {
-    let mut selected: Option<&'source SourceFile> = None;
-    for file in workspace.files() {
-        meter.work(1)?;
-        for reach in &file.reached {
-            meter.work(1)?;
-            if reach.target != target {
-                continue;
-            }
-            meter.work(path.len().max(reach.module_path.len()))?;
-            if reach.module_path.as_str() != path {
-                continue;
-            }
-            if reach.predicate.is_some() {
-                return Err(Refusal::Unsupported(
-                    "a module body has conditional source identity",
-                ));
-            }
-            if selected.is_some_and(|known| !std::ptr::eq(known, file)) {
-                return Err(Refusal::Unsupported(
-                    "a module has multiple actual body files",
-                ));
-            }
-            selected = Some(file);
-        }
-    }
-    selected.ok_or(Refusal::Invariant(
-        "an outline module has no actual loaded body file",
-    ))
-}
-
-fn inspect<'source>(
-    analysis: Analysis<'source>,
-    file: &'source SourceFile,
-    module: Option<&'source Item>,
-    profile: Prelude,
-    file_module: &'source str,
-    crate_root: bool,
-) -> Result<(Analysis<'source>, Prelude), SourceFailure<'source>> {
-    analysis.inspect_source(file, move |analysis, syntax| {
-        let byte = module.map_or(0, |module| module.span.start_byte);
-        let coordinates = super::coordinates::Coordinates::new(
-            &file.text,
-            syntax.shebang.as_deref(),
-            analysis.meter(),
-        )
-        .map_err(|cause| Failure { byte, cause })?;
-        let mut scopes = Scopes::with_prelude(&file.text, analysis.meter(), profile, &coordinates);
-        let result = (|| {
-            if let Some(item) = module {
-                let module = syntax_module(
-                    syntax,
-                    &file.text,
-                    item,
-                    file_module,
-                    analysis.meter(),
-                    &coordinates,
-                )?;
-                scopes.enter_declared_module(module)?;
-            } else {
-                scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)?;
-            }
-            let (disabled, no_std) = scopes.descendant_prelude()?;
-            Ok(profile.with_flags(disabled, no_std))
-        })();
-        let byte = scopes.refusal_byte().unwrap_or(byte);
-        drop(scopes);
-        drop(coordinates);
-        let profile = result.map_err(|cause| Failure { byte, cause })?;
-        Ok(profile)
-    })
-}
-
-fn syntax_module<'syntax>(
-    syntax: &'syntax syn::File,
-    source: &str,
-    item: &Item,
-    file_module: &str,
-    meter: &Meter,
-    coordinates: &super::coordinates::Coordinates<'_, '_>,
-) -> Result<&'syntax syn::ItemMod, Refusal> {
-    meter.work(item.path.len().max(file_module.len()))?;
-    // Source's canonical path is the declared module ancestry. Independently
-    // follow that exact lexical nesting in the original AST, then require the
-    // exact indexed span. No allocating resolver or filename inference enters.
-    let suffix = item
-        .path
-        .strip_prefix(file_module)
-        .and_then(|tail| tail.strip_prefix("::"))
+    fn file_index(&self, path: &RelPath, meter: &Meter) -> Result<usize, Refusal> {
+        search(&self.files, |entry| {
+            let known = &entry.file.path;
+            meter.work(
+                known
+                    .as_str()
+                    .len()
+                    .max(path.as_str().len())
+                    .saturating_add(1),
+            )?;
+            Ok(known.cmp(path))
+        })?
         .ok_or(Refusal::Invariant(
-            "module declaration is outside its actual file module",
-        ))?;
-    let mut pieces = suffix.split("::").peekable();
-    let mut items = syntax.items.as_slice();
-    while let Some(piece) = pieces.next() {
-        let mut found = None;
-        for node in items {
-            meter.work(1)?;
-            let syn::Item::Mod(module) = node else {
-                continue;
-            };
-            let range = coordinates.range(module.ident.span())?;
-            let name = source
-                .get(range)
-                .ok_or(Refusal::Invariant("module name has no original UTF-8 span"))?;
-            if names::same(name.strip_prefix("r#").unwrap_or(name), piece, meter)? {
-                if found.is_some() {
-                    return Err(Refusal::Unsupported(
-                        "the original module context has multiple declarations of one name",
-                    ));
-                }
-                found = Some(module);
-            }
-        }
-        let module = found.ok_or(Refusal::Invariant(
-            "indexed module ancestry has no actual parsed declaration",
-        ))?;
-        if pieces.peek().is_none() {
-            let (first, last) = native_spans::module(module, meter)?;
-            let range = coordinates.between(first, last)?;
-            if range.start != item.span.start_byte || range.end != item.span.end_byte {
-                return Err(Refusal::Invariant(
-                    "parsed module and indexed declaration spans disagree",
-                ));
-            }
-            return Ok(module);
-        }
-        items = module
-            .content
-            .as_ref()
-            .map(|(_, items)| items.as_slice())
-            .ok_or(Refusal::Invariant(
-                "lexical module ancestry crosses an outline declaration",
-            ))?;
+            "a module declaration has no loaded source",
+        ))
     }
-    Err(Refusal::Invariant(
-        "module declaration has an empty relative path",
-    ))
+
+    /// Every actual reach is evaluated independently. Shared source must agree on
+    /// its complete declared profile; a disabled prelude is never pooled by OR.
+    fn profile(
+        &self,
+        file: &'source SourceFile,
+        meter: &Meter,
+    ) -> Result<Prelude, SourceFailure<'source>> {
+        let at_file = |cause| located(&file.path, 0, cause);
+        let declared = Prelude::declared_for_file(self.workspace, file, meter).map_err(at_file)?;
+        let mut selected = None;
+        for reach in &file.reached {
+            let profile = match self.declaration(file, reach, meter).map_err(at_file)? {
+                None => declared,
+                Some(declaration) => {
+                    let (disabled, no_std) = self
+                        .policy(declaration, meter)
+                        .map_err(|cause| {
+                            located(&declaration.file, declaration.span.start_byte, cause)
+                        })?
+                        .flags();
+                    declared.with_flags(disabled, no_std)
+                }
+            };
+            if selected.is_some_and(|known| known != profile) {
+                return Err(at_file(Refusal::Unsupported(
+                    "source reaches disagree on their inherited prelude policy",
+                )));
+            }
+            selected = Some(profile);
+        }
+        selected.ok_or_else(|| at_file(Refusal::Invariant("source file has no actual reach")))
+    }
+
+    /// The policy that the parsed declaration with this exact indexed span left.
+    fn policy(&self, declaration: &Item, meter: &Meter) -> Result<Prelude, Refusal> {
+        let parent = self.file_index(&declaration.file, meter)?;
+        let State::Collected(range) = &self.files[parent].state else {
+            return Err(Refusal::Invariant(
+                "a module was read before the file that declares it",
+            ));
+        };
+        let policies = &self.policies[range.clone()];
+        search(policies, |policy| {
+            meter.work(1)?;
+            Ok(policy.declaration.start.cmp(&declaration.span.start_byte))
+        })?
+        .map(|at| policies[at])
+        .filter(|policy| policy.declaration.end == declaration.span.end_byte)
+        .map(|policy| policy.profile)
+        .ok_or(Refusal::Invariant(
+            "parsed module and indexed declaration spans disagree",
+        ))
+    }
+}
+
+/// The position of an equal value in ordered values. The order charges each probe.
+fn search<T>(
+    values: &[T],
+    mut order: impl FnMut(&T) -> Result<Ordering, Refusal>,
+) -> Result<Option<usize>, Refusal> {
+    let mut range = 0..values.len();
+    while !range.is_empty() {
+        let middle = range.start.midpoint(range.end);
+        match order(&values[middle])? {
+            Ordering::Less => range.start = middle + 1,
+            Ordering::Equal => return Ok(Some(middle)),
+            Ordering::Greater => range.end = middle,
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]

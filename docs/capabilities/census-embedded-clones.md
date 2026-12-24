@@ -24,7 +24,7 @@ bindings:
     - raf_source::syntax_storage::syntax_held
     - raf_source::syntax_storage::SYNTAX_NODE_SIZES
     - raf_census::embedded::collect::function
-    - raf_census::embedded::context::for_file
+    - raf_census::embedded::context::Ancestry
     - raf_census::embedded::coordinates::Coordinates
     - raf_census::embedded::native_spans
     - raf_census::embedded::workspace::collect
@@ -51,7 +51,7 @@ bindings:
     - raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers
     - raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins
     - raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs
-    - raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below
+    - raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below
     - raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor
     - raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess
     - raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported
@@ -75,6 +75,7 @@ bindings:
     - raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings
     - raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags
     - raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation
+    - raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order
     - raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions
     - raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion
     - raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies
@@ -178,7 +179,11 @@ declarations. Every shared-file reach must independently agree on its edition,
 disabled-prelude and crate `no_std` profile. Parent values are not inherited;
 unknown ancestor expansion remains a refusal even with the standard prelude
 disabled. Conditional module context and non-root `no_std` placement refuse.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
+Each file is parsed once. A file is collected after the files that declare its
+modules, and the collection of a file records the prelude profile at each of its
+outline declarations for the file that the declaration reaches. The collected
+functions keep the path order of their files.
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -203,9 +208,9 @@ newline count, requested payload is bounded by
 `b + (3 * L + 4) * size_of::<usize>()`. Before vector growth, old capacity is
 less than `L` and new capacity is at most `max(2 * L, 4)`, covering old/new
 overlap. Initial line entries and cumulative
-relocation fit `3 * L + 4` elements. The preceding byte scan prepays `6 * b`
-work units for three predicates and three counter updates per byte: newlines,
-minus bytes and ASCII digit bytes. Native logical UTF-8 extent,
+relocation fit `3 * L + 4` elements. The preceding byte scan prepays `4 * b`
+work units for two predicates and two counter updates per byte: newlines, and
+the bytes that escaping can expand. Native logical UTF-8 extent,
 source copying, per-character count and newline predicates, and line writes or
 relocation prepay a further `4 * b + 3 * L + 4` work units. Padding preserves
 byte length and newline count; native registration precedes BOM stripping.
@@ -250,37 +255,40 @@ size_of::<BTreeMap<usize, usize>>() + 2 * size_of::<u32>() + 6 * (A_record - 1)`
 and four cover the outer record for the inspected compiler profiles. No private
 layout surrogate is constructed.
 
-Let `a` and `M` count original minus and ASCII digit bytes. Additional
-registrations number at most `A = 6 * a + 4 * M`. Successful negative literal
+The dummy and root records are reserved before lexing. The numeric registrations
+are reserved after the literal measurement, from the counted literals and before
+syntax parsing. Let `M_lit` count original numeric literals, and `a_num` those that
+directly follow `-`. Additional registrations number at most
+`A = 6 * a_num + 4 * M_lit`. Successful negative literal
 reconstruction can register once per original general-literal visit, at most
-six per original minus. Tuple-index splitting has at most `J <= 2 * M` parts;
+six per negated number. Tuple-index splitting has at most `2 * M_lit` parts;
 each part registers its input stream and at most one reconstructed negative
 Literal. Failed Index entries retain these registrations too. Other public
 string-parsing and literal-construction APIs are outside this file-grammar
 inspection route.
 
 The additional registered source-text lengths total at most
-`T = 8 * (b + a)`, or zero when `A` is zero. Only numeric spellings enter
-successful reconstruction. Their disjoint original spelling lengths sum to
-`S_num <= b`; documentation-generated string spellings do not enter this
-numeric projection. Original and generated negative helper inputs fit
-`7 * (S_num + a)`, and the outer Index stream inputs add at most
-`S_num + min(a, M)`. Unicode numeric suffixes contain no newline. Every extra
+`T = 8 * (S_num + a_num)`, where `S_num` sums the numeric spelling lengths. Only
+numeric spellings enter successful reconstruction; documentation-generated string
+spellings do not enter this numeric projection. Original and generated negative
+helper inputs fit `7 * (S_num + a_num)`, and the outer Index stream inputs add at
+most `S_num + a_num`. Unicode numeric suffixes contain no newline. Every extra
 registration therefore needs exactly one line offset.
 
-For `Q = A + 2` records, requested registry backing, additional text and the
-dummy and additional line vectors reserve
-`(3 * Q + 4) * F + T + (A + 1) * size_of::<usize>()` bytes. The registry growth
+The dummy and root records and the dummy line reserve
+`10 * F + size_of::<usize>()` bytes, and the additional registrations reserve
+`A * (3 * F + size_of::<usize>()) + T`. The registry growth
 allowance includes old/new overlap. Logical record construction, insertion and
-geometric relocation prepay `4 * Q * F` work units. The dummy-line write,
-additional UTF-8 extent, text copying, character count/predicates and line
-writes prepay another `1 + 4 * T + A`. Root text and root line offsets retain
-their separate allowance above. Both Source paths keep the combined
+geometric relocation prepay `4 * F` work units per record. The dummy-line write
+prepays one more, and the additional UTF-8 extent, text copying, character
+count/predicates and line writes prepay `4 * T + A`. Root text and root line offsets
+retain their separate allowance above. Both Source paths keep the combined
 reservation through worker and TLS teardown.
 
 The checked prospective position bound `1 + b + T + A` must fit `u32::MAX`,
-including each registration's separating position. An exhausted bound refuses
-as the named `native span positions` count before Source starts; reduce the
+including each registration's separating position. The bound `1 + b` is checked
+before Source starts and the whole bound before syntax parsing. An exhausted bound
+refuses as the named `native span positions` count; reduce the
 input to fit this fixed native domain. The inspection worker and its internal
 callbacks request no native byte-range or source-text lookup. Their lazy
 byte-offset maps remain empty. Other Source operations have independent
@@ -733,8 +741,9 @@ its original grant and exposes borrowed text, without detaching its payload.
 These report, import, comparison, shrink and serialization methods accept a
 scoped observer. Successful evidence, debt and text retain their original
 grants; an `OutputFailure` borrows the unchanged diagnostic only while the
-observer runs. Its layer and optional exact resource reason are separate typed
-data. `debt_refusal` retains machine-readable account mismatch, arithmetic
+observer runs. When a native layer reports only that its admission refused, the
+exhausted limit and its remedy follow the diagnostic. Its layer and optional exact
+resource reason are separate typed data. `debt_refusal` retains machine-readable account mismatch, arithmetic
 overflow and growth fields; growth borrows the original digest and descriptor
 hashes and copies the exact recorded and present counts. Work already consumed
 by one operation remains spent by the next.
@@ -748,6 +757,19 @@ whole-body Census gate. It accepts `--format ntriples|turtle` and an explicit
 `cargo raf-census embedded check` requires `census-embedded-debt.ttl` in the
 workspace root. It refuses growth and any unpublished shrink. Both commands
 inspect source as data without executing consumer targets.
+
+`--max-work UNITS` sets the cumulative work limit of `embedded report`,
+`embedded check` and `embedded debt` in place of the default of 2147483648 units, as
+`Options::max_work` does for a library caller. A run over the limit refuses with no
+partial result, states the limit and names this setting. The admission of source to
+the native parser is the first cost of a run. For this repository, with 710 files,
+12,422,060 source bytes and 1,983,123 token nodes, it is 1,939,329,970 units, below the
+default. For PurRDF at `842707f7`, with 3,866 files and 111,877,314 source bytes, it is
+19,302,182,119 units, so a run there needs a higher limit. Collection, discovery,
+proof and reporting add their own work to these totals. Live storage has its own
+limit, which has no command option: the reservation of the largest file here peaks at
+753,208,168 bytes, above the default of `Options::max_memory_bytes`.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
 On native Linux, `cargo raf-census embedded debt create` explicitly adopts fresh
 exact allowances only when the destination is absent. `debt shrink` requires
@@ -900,7 +922,7 @@ The work of each native parse in the embedded analysis is debited to the
 original work grant before the parser runs, in the same admission that prepays
 the syntax-tree bound. One walk of the token tree counts the tokens that can
 start each parser production, and the debit is the checked sum of these terms:
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
 
 | Work | Units |
 |---|---|
@@ -910,7 +932,7 @@ start each parser production, and the debit is the checked sum of these terms:
 | Identifier spelling reads | 32 for each identifier byte |
 | Syntax construction and drop | `16 * N` |
 | Copied forms | `V * (2 * N + 4 * B)` |
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
 
 `N` counts token-tree nodes, `G` groups, `K` brace groups, `I` identifiers and `L`
 literals. `B` counts the spelling bytes of identifiers and literals. `M` counts `;`,
@@ -922,7 +944,7 @@ and the first `:` or `.` of a joint run. `O` counts joint runs of the characters
 counts the forms whose tokens the parser copies again at every nesting level: `box`,
 `become`, `dyn *`, `unsafe <`, and `const` where a trait bound can start, except
 after the `=` of a trait alias, which cannot nest in one token range.
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
 
 The debit is cumulative with the other work charges of the run and is its last
 charge before the parser runs. When it does not fit, the file refuses with a
@@ -931,7 +953,7 @@ The unit costs are declared constants of the Census work scale. The largest numb
 of tests per token was counted by hand in the source of the pinned parser; it is
 neither measured nor mechanically proven. The debit counts parser steps, not
 allocator execution or machine instructions.
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 Similarity never authorizes a preferred provider, validates delegation or
 exempts debt. Embedded findings have explicit versioned adoption and exact
 shrink-only debt handling. Discovery cannot create an allowance or rewrite an
@@ -1334,16 +1356,42 @@ signature, explicit extern classifier and selected ABI parser, each with a
 predicate and an actual parse. Function ABIs and attribute-expression fallback
 need at most four visits; expression, generic-constant, pattern and integer
 member contexts need at most three. Floating member tokens need at most two.
+An attribute value that is the only token between the `=` after the attribute path
+and the end of its group has two visits, one predicate and one parse: the parser
+takes it without trying an expression, and it reads no attribute body in a
+speculative fork.
 Negative helpers inspect the same original token through these contexts.
 Generated integer-index parts retain their separate charge.
 
+The visit ceiling of a literal therefore follows from its position. Let `v` be six for
+a literal directly after `extern`, two for the only value of an attribute, and four
+for every other literal. Let `n` be its spelling length, and let `e` be `n + 1` when it
+directly follows `-` and `n` otherwise. Its conversion charge is the sum of the rows
+that apply:
+
+| Literal | Units |
+| --- | --- |
+| Every literal | `v * (28 * e + 24)` |
+| A numeric literal, or any literal after `-` | `v * (17 * e + 17)` |
+| A numeric literal | `35 * e + 38 + (v + 1) * (2 * n * n + 40 * n + 16 * e) + 64 * (v + 2)` |
+
+The first row holds decoder events `8 * e + 10`, decoder spans `6 * e + 12` and
+spelling copies `14 * e + 2` per visit. The second holds the numeric scans
+`16 * e + 17` and one float-validation span `e` per visit. The leading byte of a quoted
+literal selects its decoder, so only the negative helper passes a quoted spelling to
+the numeric converters. The third holds the parts of a tuple index: their scans and
+copies `31 * e + 38`, the outer clone and display pair `4 * e`, radix arithmetic and
+digit work over `v + 1` spellings, and reconstruction over `v + 1` spellings and
+`v + 2` calls. The paragraphs below derive these terms.
+
+The storage bound uses the ceiling of six visits for every literal.
 Let `S_lit` be the sum of original literal spelling lengths and `a_minus` the
-number of original minus punctuation tokens. Let `K_lit` count original
+number of original literals that directly follow `-`. Let `K_lit` count original
 literals, `M_lit` count original numeric literals, and `J_lit = 2 * M_lit`
 bound generated index parts. Across original and generated index visits,
 the sum of effective helper-input lengths is at most `7 * (S_lit + a_minus)`.
 The original visits contribute at most `6 * (S_lit + a_minus)`; attempted
-index parts contribute at most `S_lit + min(a_minus, M_lit)`. Splitting and removing
+index parts contribute at most `S_lit + a_num`. Splitting and removing
 a trailing dot do not increase length. The number of data-conversion visits
 is at most `6 * K_lit + J_lit`.
 
@@ -1369,7 +1417,7 @@ Summing visits gives requested payload at most
 `140 * (S_lit + a_minus) + (60 + B_lit) * (6 * K_lit + J_lit)`. The outer tuple-index
 operation additionally retains its token clone and displayed spelling while
 parsing borrowed parts; these add at most
-`2 * (S_lit + min(a_minus, M_lit)) + 8 * M_lit` bytes across calls. The original boxed
+`2 * (S_lit + a_num) + 8 * M_lit` bytes across calls. The original boxed
 float remains covered by its producing visit. Summing the visit ceilings keeps
 parent results admitted while nested classification runs. Other native reparse
 storage, thread-local state, span operations and AST literal clones remain
@@ -1398,15 +1446,19 @@ through explicit join. Native lexical or syntax failures retain their owned
 diagnostic transition, while measurement refusals use the ordinary located
 refusal and cleanup path.
 
-Measurement prepays `N * (4 * size_of::<TokenTree>() + 192) + 24 * b + 192`
-logical work events. Each shallow native vector is copied once; group copies
-share their child streams. Let `I` and `R` be ordinary identifier and literal
+Measurement prepays `N * (4 * size_of::<TokenTree>() + 128) + 64 * G + 8 * b +
+18 * x + 128` logical work events, where `N` and `G` are the prepared native node and
+group bounds and `x` counts the source bytes that escaping can expand: `"`, `\`, ASCII
+control bytes and bytes outside ASCII. Each shallow native vector is copied once; group
+copies share their child streams. Let `I` and `R` be ordinary identifier and literal
 spelling bytes, `C` documentation body bytes, and `d` documentation comments.
-These disjoint inputs satisfy `I + R + C + 3 * d <= b`. Documentation literal
-spellings total at most `10 * C + 2 * d`, and their synthesized `doc`
+These disjoint inputs satisfy `I + R + C + 3 * d <= b`. A documentation byte outside
+`x` is copied as itself, and one in `x` gives at most ten bytes. Documentation literal
+spellings therefore total at most `C + 9 * x + 2 * d`, and their synthesized `doc`
 identifiers add `3 * d`. Thus copied logical spelling lengths total
-`D <= I + R + 10 * C + 5 * d <= 10 * b`; copy reads and writes fit `20 * b`
-of the byte allowance. Cloning String and boxed string spellings copies length,
+`D <= I + R + C + 9 * x + 5 * d <= 2 * b + 9 * x`; copy reads and writes fit
+`4 * b + 18 * x` and the byte allowance retains `4 * b` additional events.
+Cloning String and boxed string spellings copies length,
 not spare capacity. The counting formatter inspects only chunk length and its
 first byte; it does not scan or retain displayed bodies.
 
@@ -1421,7 +1473,7 @@ formatter internals and machine instructions are outside these units. For
 | --- | --- | --- |
 | Stream setup and cleanup | `64 * S` | Stream acquisition and reference increment/overflow check; uniqueness checks; clone allocation and iterator setup; terminal probes; length publication; source reference release; owning iterator setup, remaining-slice cleanup and deallocation; wrapper dispatch and depth checks |
 | Native token operations | `32 * N` | Clone-loop iterator visits and progress; variant dispatch and payload allocation; group reference operations; owning iterator advance; token destruction or remaining-slice destruction; shared group-stream destructor |
-| Measurement updates | `96 * N` | Checked counters and numeric square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit and punctuation classification; keyword tests of the parser anchors |
+| Measurement updates | `96 * N` | Checked counters; the attribute position; the conversion charge of a literal with its square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit classification; keyword tests of the parser anchors |
 | Root and result state | `64` | Counter initialization, root invocation and result construction |
 
 The native-token row comprises four clone-loop enumerate/take/index events,
@@ -1442,15 +1494,15 @@ check (two); owning iterator field setup (seven); terminal advance routing and
 end test (six); cleanup guard, remaining view and deallocation request (three);
 and depth limit, addition and check (three). Their sum is
 `3 + 4 + 2 + 4 + 5 + 2 + 7 + 6 + 3 + 3 = 39 <= 64`.
-The fixed root/result allowance covers seven statistic initializations and
+The fixed root/result allowance covers the statistic initializations and
 the root clone/invocation and result checks and moves.
-A numeric literal uses seven
-checked updates and six statistic assignments. Its three spelling-state
+A negated numeric literal after its position test uses at most eleven counter updates and
+40 checked operations for its conversion charge. Its three spelling-state
 initializations, node-bound and formatting-result checks, at most six chunk
-measurement operations, two digit-classification operations and variant
-dispatch give at most 27 reader events, below its row ceiling. Other token
-kinds use fewer reader events. The metadata sum is at most
-`64 * (N + 1) + 32 * N + 96 * N + 64 = 192 * N + 128 <= 192 * (N + 1)`.
+measurement operations, the end-of-group probe, the attribute transition and variant
+dispatch bring its reader events below the row ceiling. An identifier uses at most
+eight keyword tests in their place. The metadata sum is at most
+`64 * (G + 1) + 32 * N + 96 * N + 64 = 128 * N + 64 * G + 128`.
 
 The inspected native `RcVec::make_owned` clones each shallow vector once. The
 generic slice clone visits each element once; the owning iterator moves each
@@ -1474,12 +1526,11 @@ work obligations.
 
 Integer arithmetic uses radix digits, including hexadecimal letters in a
 generated part such as `0xFFFF` from floating spelling `0.0xFFFF`. Original ASCII
-digit count alone does not bound this work. Let `S_num` sum original numeric
-spelling lengths and `Q_num` sum their squares. Six original visits and disjoint
-generated parts give total consumed-digit counts at most `7 * S_num` and
-squared counts at most `7 * Q_num`. With the local multiply/carry ceiling
-`2 * d * d + 4 * d`, aggregate arithmetic visits are at most
-`14 * Q_num + 28 * S_num`, coarsely `14 * b * b + 28 * b`. Scans, validation,
+digit count alone does not bound this work. For a numeric literal of `n` bytes, its
+`v` visits and its disjoint generated parts consume at most `(v + 1) * n` digits, with
+squares at most `(v + 1) * n * n`. With the local multiply/carry ceiling
+`2 * d * d + 4 * d`, its arithmetic visits are at most
+`(v + 1) * (2 * n * n + 4 * n)`. Scans, validation,
 allocation, formatting, decoding and other literal work remain separate.
 
 Literal conversion work also distinguishes explicit byte inspections, loop
@@ -1518,9 +1569,8 @@ separate physical read/write or relocation events.
 Only original nonnumeric literals reach these decoder families. Negative
 helpers call integer and float converters, including on failed nonnumeric
 trials; generated tuple-index parts contain numeric spelling and suffix data,
-not quoted bodies. Each original decoder spelling therefore has at most six
-visits. Both production inspection callers prepay
-`48 * S_lit + 60 * K_lit` decoder events alongside the separate radix arithmetic
+not quoted bodies. Both production inspection callers prepay `8 * e + 10` decoder
+events for each visit of each literal alongside the separate radix arithmetic
 charge, before syntax parsing starts. Counting numeric literals too is a
 conservative linear allowance; ordinary comments and identifier text are absent
 from these actual literal statistics. Documentation comments lower to string
@@ -1582,16 +1632,16 @@ boxed output shrinking together fit `3 * n`. The conversion may try integer
 and then float, so their combined listed linear components fit
 `16 * n + 36 * d + 17` per classification visit.
 
-Both production inspection paths prepay
-`112 * (S_lit + a_minus) + 252 * S_num + 17 * (6 * K_lit + J_lit)` for these
-components before syntax parsing. The weighted input ceiling is
-`7 * (S_lit + a_minus)`, while radix digits total at most `7 * S_num`.
+Both production inspection paths prepay `16 * e + 17` for these components in each
+visit of a numeric literal and of any literal after `-`, `16 * e + 34` for the at most
+two parts of a tuple index, and `36 * (v + 1) * n` for the radix digits of a numeric
+literal, before syntax parsing.
 The charge is zero when there are no literals. Failed negative probes before
 nonnumeric literals can still copy the full spelling in the float converter
-before header refusal. Their scan/copy allowance therefore uses all original
-literal spellings, rather than `S_num` alone. Only radix-derived work uses
-numeric spellings. Checked arithmetic combines this charge with the decoder
-and quadratic arithmetic allowances before charging the original work grant.
+before header refusal, so a quoted literal after `-` pays for its scans too. Only
+radix-derived work is limited to numeric spellings. Checked arithmetic combines this
+charge with the decoder and quadratic arithmetic allowances before charging the
+original work grant.
 This admits the listed logical components, without claiming delegated
 validation, kind dispatch, reconstruction, allocator or other native kernels.
 
@@ -1618,9 +1668,8 @@ float conversion validates the original buffer through `String::from_utf8`:
 [stable String](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/string.rs)
 and [nightly String](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/string.rs).
 
-The production charge adds `36 * S_lit + 72 * K_lit` for six decoder visits
-and `7 * (S_lit + a_minus)` for at most one float-validation span per
-classification visit. These units count logical scan spans, possible relocated
+The production charge adds `6 * e + 12` for each visit of each literal, and `e` for
+at most one float-validation span in each visit that the numeric scans charge. These units count logical scan spans, possible relocated
 or copied bytes, and the stated terminal writes. They do not bound physical
 machine reads, allocator execution, all kernel instructions, constructor
 dispatch or reconstruction. Checked arithmetic combines the spans with the
@@ -1641,12 +1690,12 @@ String growth has no existing payload to relocate. Sign insertion grows only
 when capacity equals length; its possible relocation therefore copies at most
 the old spelling length. Both named String implementations encode the inserted
 ASCII sign directly into its destination without a temporary encoding buffer.
-The weighted spelling and visit bounds give an admission charge of
-`98 * (S_lit + a_minus) + 2 * (6 * K_lit + J_lit)`.
+The admission charge is `14 * e + 2` for each visit of each literal, and
+`14 * e + 4` for the parts of a tuple index.
 
 The outer tuple-member operation clones the native float spelling and displays
 it before parsing its parts. That pair is additional to classification visits
-and costs at most `4 * (S_num + min(a_minus, M_lit))` read/write events.
+and costs at most `4 * e` read/write events for each numeric literal.
 The minus allowance is necessary for negative member spellings, even when the
 subsequent integer-index parse refuses. Production inspection checks and adds
 both copy charges before syntax parsing, retaining the zero-literal guard.
@@ -1681,13 +1730,12 @@ is at most `15 * n + 57 <= 16 * n + 64`.
 
 Only successful numeric conversions enter this reconstruction constructor.
 Nonnumeric negative probes therefore contribute no reconstruction inputs.
-Across original and generated parts, input lengths total at most
-`7 * (S_num + min(a_minus, M_lit))` and calls number at most `8 * M_lit`.
-Six original visits contribute six weighted numeric spellings; generated
-parts add one disjoint weighted spelling and at most two calls per original
-numeric literal. At most one original minus can prefix each such literal.
+For one numeric literal, input lengths total at most `(v + 1) * e` across original and
+generated parts, and calls number at most `v + 2`. Its visits contribute `v`
+spellings; generated parts add one disjoint spelling and at most two calls.
+At most one original minus can prefix each such literal.
 Production inspection prepays
-`112 * (S_num + min(a_minus, M_lit)) + 512 * M_lit` for these named events,
+`16 * (v + 1) * e + 64 * (v + 2)` per numeric literal for these named events,
 alongside the other conversion terms and before parsing. The weighted numeric
 spelling sum and every product and addition are checked before charging.
 This excludes source-map registrations and spelling copies already charged
@@ -1777,8 +1825,9 @@ work grant below the mistaken quadratic charge for those string digits alone.
 This intentionally compiler-invalid syntax is only data. A grant one unit below
 the measured work refuses the parser debit, the final work admission after
 lexing and literal conversion, before the syntax visitor can run.
-Token-stream fixtures for each kind of counted token admit the parser debit at their
-exact totals and refuse one unit below them with nothing reserved. Nests of each
+Token-stream fixtures for each kind of counted token and each literal position admit
+the conversion, registry and parser debits at their exact totals and refuse one unit
+below them with nothing reserved. Nests of each
 form that the parser copies grow the debit by the exact quadratic term for tokens
 and spelling bytes, ordinary nested types and constant blocks beside them add none,
 and each nest refuses one unit below its grant before the syntax visitor. Ordinary
@@ -1819,7 +1868,7 @@ retain exact occurrence multiplicity.
 | --- | --- | --- |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
-| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
+| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Usage](#usage), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported` | test | [Constraints](#constraints) |
@@ -1828,7 +1877,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers` | test | [Contract](#contract) |
 | `raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs` | test | [Constraints](#constraints) |
-| `raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
 | `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
@@ -1840,6 +1889,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |

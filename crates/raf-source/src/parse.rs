@@ -272,10 +272,10 @@ impl<'source> PreparedSource<'source> {
         memory: &mut Memory<'_, impl Admission + ?Sized>,
     ) -> Result<Self, LoadError> {
         let scan = prescan_file_with_memory(file, text, max_tokens, memory)?;
-        let native_bound = scan
-            .tokens
-            .checked_mul(3)
-            .and_then(|tokens| text.len().checked_mul(2).map(|bytes| tokens.min(bytes)))
+        let native_bound = text
+            .len()
+            .checked_mul(2)
+            .map(|bytes| scan.native_nodes.min(bytes))
             .ok_or_else(|| {
                 LoadError::new(
                     file,
@@ -307,12 +307,20 @@ impl<'source> PreparedSource<'source> {
 
     /// Upper bound on complete native token-tree nodes if lexing succeeds.
     ///
-    /// At most three native nodes arise per guard unit; source bytes separately
-    /// bound documentation lowering at twice their length. This is the smaller
-    /// checked bound and does not bound native AST storage or parser work.
+    /// The guard scan counts one node for a group, up to three for a numeric run,
+    /// and the lowered attribute of a documentation comment. Source bytes separately
+    /// bound that lowering at twice their length. This is the smaller checked bound
+    /// and does not bound native AST storage or parser work.
     #[must_use]
     pub const fn native_token_bound(&self) -> usize {
         self.native_bound
+    }
+
+    /// Upper bound on native groups if lexing succeeds: one for each opening
+    /// delimiter and one for the attribute of each documentation comment.
+    #[must_use]
+    pub const fn native_group_bound(&self) -> usize {
+        self.scan.native_groups
     }
 
     /// Lex on one scoped worker and lend a ticket before syntax parsing starts.

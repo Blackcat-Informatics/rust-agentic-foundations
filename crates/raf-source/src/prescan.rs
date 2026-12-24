@@ -513,12 +513,40 @@ impl<'a> Cursor<'a> {
 }
 
 /// What the pre-scan of one admitted file counted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Scan {
     /// Guard token units compared against the file-token limit.
     pub(crate) tokens: usize,
+    /// At least the native token-tree nodes of the text, if it lexes.
+    pub(crate) native_nodes: usize,
+    /// At least the native groups of the text, if it lexes.
+    pub(crate) native_groups: usize,
     /// The highest value the recursion counter reached.
     pub(crate) recursion: usize,
+}
+
+impl Scan {
+    /// Count a comment of `units` guard units, which is zero unless it documents.
+    /// The lowered attribute is one group whose closing bracket is not a node.
+    fn comment(&mut self, units: usize) {
+        self.tokens += units;
+        self.native_nodes += units.saturating_sub(1);
+        self.native_groups += usize::from(units > 0);
+    }
+
+    /// Count a token with the source text `lexed`. A group is one node with two
+    /// delimiters, and a file that lexes closes every group. A numeric run can fuse
+    /// three leaves, as `1e2.3` does.
+    fn token(&mut self, token: Token<'_>, lexed: &[u8]) {
+        let units = lexed_tokens(token, lexed);
+        self.tokens += units;
+        self.native_nodes += match token {
+            Token::CloseBrace | Token::CloseOther => 0,
+            _ if lexed.first().is_some_and(u8::is_ascii_digit) => 3,
+            _ => units,
+        };
+        self.native_groups += usize::from(matches!(token, Token::Open(_)));
+    }
 }
 
 /// The language-ignored first-line header, excluding an optional leading BOM
@@ -626,13 +654,12 @@ fn scan_tokens(
 ) -> Result<Scan, LoadError> {
     let mut cursor = Cursor::new(text);
     cursor.at = at;
-    let mut tokens = 0_usize;
+    let mut scan = Scan::default();
     let over = |budget: Budget, limit: usize, line: usize| {
         LoadError::new(file, Some(line), LoadErrorKind::Budget { budget, limit })
     };
-    let mut count = |added: usize, line: usize| {
-        tokens += added;
-        if tokens > max_tokens {
+    let within = |scan: &Scan, line: usize| {
+        if scan.tokens > max_tokens {
             Err(over(Budget::FileTokens, max_tokens, line))
         } else {
             Ok(())
@@ -654,12 +681,14 @@ fn scan_tokens(
             }
             b'/' => match cursor.peek(1) {
                 Some(b'/') => {
-                    count(cursor.doc_comment_tokens(), line)?;
+                    scan.comment(cursor.doc_comment_tokens());
+                    within(&scan, line)?;
                     cursor.skip_line_comment();
                     continue;
                 }
                 Some(b'*') => {
-                    count(cursor.doc_comment_tokens(), line)?;
+                    scan.comment(cursor.doc_comment_tokens());
+                    within(&scan, line)?;
                     cursor.skip_block_comment();
                     continue;
                 }
@@ -706,8 +735,8 @@ fn scan_tokens(
             }
             _ => punctuation(&mut cursor, byte),
         };
-        let added = lexed_tokens(token, &text.as_bytes()[start..cursor.at]);
-        count(added, line)?;
+        scan.token(token, &text.as_bytes()[start..cursor.at]);
+        within(&scan, line)?;
         if let Token::Open(_) = token {
             reserve_open(file, line, counters, recursion, memory)?;
         }
@@ -718,10 +747,8 @@ fn scan_tokens(
             return Err(over(Budget::Recursion, Budget::Recursion.limit(), line));
         }
     }
-    Ok(Scan {
-        tokens,
-        recursion: recursion.peak(),
-    })
+    scan.recursion = recursion.peak();
+    Ok(scan)
 }
 
 /// Guard units for `token`, whose text is `lexed`:

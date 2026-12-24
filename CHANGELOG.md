@@ -8,7 +8,17 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- `cargo raf-census embedded` accepts `--max-work UNITS` for `report`, `check` and
+  `debt`. It sets the work limit in place of the default, which is unchanged.
+- `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
+  before it is lexed.
+
 ### Fixed
+
+- A refusal while an embedded report or debt record is written names the exhausted
+  limit and how to raise it.
 
 - `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
   rename. When a refused replacement cannot remove its staged file, the error states both
@@ -23,7 +33,13 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   grant before the parser runs: token tests, re-scans, recovered errors, spelling
   reads and copies, syntax construction and buffer drops as well as the token buffer.
   A file whose parse exceeds the grant is refused at that file. The default limit is
-  unchanged, and a run reports more work than before.
+  unchanged.
+- The embedded analysis charges the work that it does before each parse. The native
+  node bound counts each kind of token in place of three nodes for every guard unit, a
+  literal is charged for its position and its kind, and span registrations are charged
+  for numeric literals only. A module's parent files are parsed once in a run, not again
+  for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
+  units.
 
 ## [0.10.1] - 2026-12-23
 

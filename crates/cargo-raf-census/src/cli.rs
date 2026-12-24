@@ -45,10 +45,7 @@ pub(crate) enum Command {
     /// Verify signed reader acceptance for exact committed Cap'n Proto payloads.
     CapnpReaderEvidence(Box<ReaderEvidenceArgs>),
     /// Inspect verified embedded source regions without running consumer code.
-    Embedded {
-        #[command(subcommand)]
-        command: EmbeddedCommand,
-    },
+    Embedded(EmbeddedArgs),
     /// Inspect declared native ledger policy without executing it.
     DumpLedger {
         /// Native RDF 1.2 report carrier.
@@ -316,6 +313,15 @@ impl PolicyArgs {
             gate
         }
     }
+}
+
+#[derive(ClapArgs)]
+pub(crate) struct EmbeddedArgs {
+    /// Cumulative work units that one analysis may use, in place of the default 2147483648.
+    #[arg(long, value_name = "UNITS", global = true)]
+    pub(crate) max_work: Option<usize>,
+    #[command(subcommand)]
+    pub(crate) command: EmbeddedCommand,
 }
 
 #[derive(Subcommand)]

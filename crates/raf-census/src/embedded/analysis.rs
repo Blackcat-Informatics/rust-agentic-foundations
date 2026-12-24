@@ -5,7 +5,8 @@
 
 use super::collect::{Facts, Failure};
 use super::error::InspectionError;
-use super::native_literals::Literals;
+use super::native_literals::{Literals, overflow};
+use super::parser_work::weighted;
 use super::resource::{Grant, Meter, Refusal, TerminalAccount, TerminalSlot};
 use super::tokens::Tokens;
 use raf_source::SyntaxBound;
@@ -280,6 +281,37 @@ impl<'source> Analysis<'source> {
         Ok(())
     }
 
+    /// Put the functions in file order. Files are collected after their parents, and the
+    /// functions of one file are already in source order.
+    pub(super) fn order_functions(&mut self) -> Result<(), SourceFailure<'source>> {
+        let Some((first, _)) = self.functions.first().and_then(|f| f.origin.source()) else {
+            return Ok(());
+        };
+        let meter = &self.meter;
+        meter
+            .sort(&mut self.functions, |a, b| {
+                let (Some((a, a_owners)), Some((b, b_owners))) =
+                    (a.origin.source(), b.origin.source())
+                else {
+                    return Err(Refusal::Invariant(
+                        "workspace function lost its actual source provenance",
+                    ));
+                };
+                if std::ptr::eq(a, b) {
+                    return Ok(a_owners[0]
+                        .span
+                        .start_byte
+                        .cmp(&b_owners[0].span.start_byte));
+                }
+                meter.work(a.path.as_str().len().max(b.path.as_str().len()))?;
+                Ok(a.path.cmp(&b.path))
+            })
+            .map_err(|cause| SourceFailure::Located {
+                file: &first.path,
+                cause: Failure { byte: 0, cause },
+            })
+    }
+
     pub(super) fn functions(&self) -> &[Function<'source>] {
         &self.functions
     }
@@ -290,6 +322,7 @@ impl<'source> Analysis<'source> {
 
     /// Lend the owner to Source's bounded worker until its explicit join.
     /// Native failure and panic cleanup finish before this account can drop.
+    #[cfg(test)]
     pub(super) fn inspect_source<R: Send>(
         self,
         file: &'source raf_source::SourceFile,
@@ -300,6 +333,7 @@ impl<'source> Analysis<'source> {
 
     /// [`Self::inspect_source`] under explicit syntax-bound terms; production
     /// passes the measured terms.
+    #[cfg(test)]
     pub(super) fn inspect_source_bounded<R: Send>(
         self,
         file: &'source raf_source::SourceFile,
@@ -378,10 +412,18 @@ impl<'source> Analysis<'source> {
     ) -> Result<(usize, usize), Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let measured = Literals::measure(tokens, max_nodes)?;
+        let (registrations, text) = measured.registrations()?;
+        Self::native_positions(text_bytes, registrations, text)?;
+        let (registry, registry_work) = Self::registry_records(registrations, text)?;
         let tree = bound.bytes(measured.nodes(), text_bytes).ok_or(overflow)?;
-        let bytes = measured.storage()?.checked_add(tree).ok_or(overflow)?;
+        let bytes = measured
+            .storage()?
+            .checked_add(tree)
+            .and_then(|n| n.checked_add(registry))
+            .ok_or(overflow)?;
         let combined = reserved.checked_add(bytes).ok_or(overflow)?;
-        self.meter.work(measured.conversion_work()?)?;
+        self.meter.work(measured.conversion_work())?;
+        self.meter.work(registry_work)?;
         // The parser's pass over the same stream is charged here, on the
         // original analysis meter, before any parser callback can run.
         self.meter.work(measured.parser_work()?)?;
@@ -404,7 +446,7 @@ impl<'source> Analysis<'source> {
                 file: &file.path,
                 cause: Failure { byte: 0, cause },
             })?;
-        let original = self.prepay_source(file)?;
+        let (original, escapes) = self.prepay_source(file)?;
         let source = match self.prescan_source(&file.path, &file.text) {
             Ok(Ok(source)) => source,
             Ok(Err(cause)) => {
@@ -423,7 +465,9 @@ impl<'source> Analysis<'source> {
             let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
             self.meter.work(Literals::measurement_work(
                 file.text.len(),
+                escapes,
                 source.native_token_bound(),
+                source.native_group_bound(),
             )?)?;
             let block = Self::tracking_block_bytes()?;
             let tracking = source
@@ -466,14 +510,15 @@ impl<'source> Analysis<'source> {
 
     /// Fund source preparation, lexer buffers and parser-input storage.
     /// A possible header is deliberately broader than Source's trivia grammar.
+    /// Returns the reserved bytes and the count of bytes that escaping can expand.
     fn prepay_source(
         &self,
         file: &'source raf_source::SourceFile,
-    ) -> Result<usize, SourceFailure<'source>> {
+    ) -> Result<(usize, usize), SourceFailure<'source>> {
         let reserve = || {
             let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
             let source = file.text.len();
-            let (lines, minuses, digits) = self.source_counts(&file.text)?;
+            let (lines, escapes) = self.source_counts(&file.text)?;
             // Initial line writes and geometric relocation share this ceiling.
             let slots = lines
                 .checked_mul(3)
@@ -484,8 +529,8 @@ impl<'source> Analysis<'source> {
                 .and_then(|bytes| bytes.checked_add(source))
                 .ok_or(overflow)?;
             let lexer = Self::original_lexer_bytes(source)?;
-            let parser_input = Self::parser_input_bytes(source, digits)?;
-            let (registry, registry_work) = Self::source_registry(source, minuses, digits)?;
+            let parser_input = Self::parser_input_bytes(source)?;
+            let (registry, registry_work) = Self::root_registry(source)?;
             // One diagnostic line search plus fixed search/span comparisons and
             // message-copy reads/writes. The two registry searches are below.
             let diagnostic_work = lines
@@ -493,7 +538,7 @@ impl<'source> Analysis<'source> {
                 .and_then(|n| n.checked_add(872))
                 .ok_or(overflow)?;
             // Logical UTF-8 extent, text copy, character count/predicate events,
-            // root line writes/relocation and registered numeric source payloads.
+            // root line writes/relocation and the root registration.
             // Allocator, stack/control and other native work remain separate.
             let work = source
                 .checked_mul(4)
@@ -523,7 +568,7 @@ impl<'source> Analysis<'source> {
                 .and_then(|n| n.checked_add(header))
                 .ok_or(overflow)?;
             self.meter.prepay_native(bytes)?;
-            Ok(bytes)
+            Ok((bytes, escapes))
         };
         reserve().map_err(|cause| SourceFailure::Located {
             file: &file.path,
@@ -531,96 +576,75 @@ impl<'source> Analysis<'source> {
         })
     }
 
-    fn source_counts(&self, text: &str) -> Result<(usize, usize, usize), Refusal> {
+    /// The lines of the text, and its bytes that escaping can expand.
+    fn source_counts(&self, text: &str) -> Result<(usize, usize), Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
-        // Three named byte predicates and three counter updates per byte.
+        // Two named byte predicates and two counter updates per byte.
         self.meter
-            .work(text.len().checked_mul(6).ok_or(overflow)?)?;
-        let (newlines, minuses, digits) = text.bytes().fold(
-            (0usize, 0usize, 0usize),
-            |(newlines, minuses, digits), byte| {
-                // Each counter is at most the number of visited source bytes.
-                (
-                    newlines + usize::from(byte == b'\n'),
-                    minuses + usize::from(byte == b'-'),
-                    digits + usize::from(byte.is_ascii_digit()),
-                )
-            },
-        );
-        Ok((newlines.checked_add(1).ok_or(overflow)?, minuses, digits))
+            .work(text.len().checked_mul(4).ok_or(overflow)?)?;
+        let (newlines, escapes) =
+            text.bytes()
+                .fold((0usize, 0usize), |(newlines, escapes), byte| {
+                    // Each counter is at most the number of visited source bytes.
+                    (
+                        newlines + usize::from(byte == b'\n'),
+                        escapes
+                            + usize::from(
+                                matches!(byte, b'"' | b'\\')
+                                    || byte.is_ascii_control()
+                                    || !byte.is_ascii(),
+                            ),
+                    )
+                });
+        Ok((newlines.checked_add(1).ok_or(overflow)?, escapes))
     }
 
-    /// Root and parser-created registrations on one fresh inspection worker.
-    fn source_registry(
-        source: usize,
-        minuses: usize,
-        digits: usize,
-    ) -> Result<(usize, usize), Refusal> {
-        let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
-        // Six original negative visits; each Index part can register its stream
-        // and one negative Literal. Index parts number at most twice digits.
-        let extra = minuses
-            .checked_mul(6)
-            .and_then(|n| digits.checked_mul(4).and_then(|m| n.checked_add(m)))
-            .ok_or(overflow)?;
-        // Only numeric spellings enter these reparses; they are disjoint source
-        // ranges. Documentation-generated string spellings are not numeric.
-        let text = if extra == 0 {
-            0
-        } else {
-            source
-                .checked_add(minuses)
-                .and_then(|n| n.checked_mul(8))
-                .ok_or(overflow)?
-        };
+    /// The registry of a fresh inspection worker: its dummy and root records.
+    fn root_registry(source: usize) -> Result<(usize, usize), Refusal> {
+        Self::native_positions(source, 0, 0)?;
+        let record = Self::source_map_record_bytes()?;
+        // Two records with geometric growth, and the dummy line. Root text and lines are
+        // funded separately. A diagnostic searches the registry twice, for one span join
+        // and one start, with at most sixteen visits per record.
+        Ok((
+            weighted(&[(record, 3 * 2 + 4), (size_of::<usize>(), 1)])?,
+            weighted(&[(record, 4 * 2), (1, 1 + 16 * 2)])?,
+        ))
+    }
+
+    /// The registrations that numeric reparses add to the registry.
+    fn registry_records(records: usize, text: usize) -> Result<(usize, usize), Refusal> {
+        let record = Self::source_map_record_bytes()?;
+        // Numeric registrations have no newlines and keep one line offset.
+        let line = size_of::<usize>();
+        // Record construction, insertion and geometric relocation, the numeric UTF-8
+        // extent, copy, count and predicate events, one line write and the two
+        // diagnostic searches.
+        Ok((
+            weighted(&[(records, weighted(&[(record, 3), (line, 1)])?), (text, 1)])?,
+            weighted(&[(records, weighted(&[(record, 4), (1, 1 + 16)])?), (text, 4)])?,
+        ))
+    }
+
+    /// Refuse a source whose text and registrations leave the native position domain.
+    /// Each registration also needs one position after its predecessor.
+    fn native_positions(source: usize, records: usize, text: usize) -> Result<(), Refusal> {
         let Ok(limit) = usize::try_from(u32::MAX) else {
-            return Err(overflow);
+            return Err(overflow());
         };
-        // Each registration also needs one position after its predecessor.
-        source
-            .checked_add(1)
-            .and_then(|n| n.checked_add(text))
-            .and_then(|n| n.checked_add(extra))
-            .filter(|n| *n <= limit)
+        weighted(&[(source, 1), (1, 1), (records, 1), (text, 1)])
+            .ok()
+            .filter(|positions| *positions <= limit)
+            .map(|_| ())
             .ok_or(Refusal::Count {
                 resource: "native span positions",
                 limit,
-            })?;
-        let records = extra.checked_add(2).ok_or(overflow)?;
-        let record = Self::source_map_record_bytes()?;
-        let registry = records
-            .checked_mul(3)
-            .and_then(|n| n.checked_add(4))
-            .and_then(|n| n.checked_mul(record))
-            .ok_or(overflow)?;
-        // Numeric registrations have no newlines and keep one line offset.
-        // Root text/lines are funded separately; include the dummy line here.
-        let lines = extra
-            .checked_add(1)
-            .and_then(|n| n.checked_mul(size_of::<usize>()))
-            .ok_or(overflow)?;
-        let bytes = registry
-            .checked_add(lines)
-            .and_then(|n| n.checked_add(text))
-            .ok_or(overflow)?;
-        // Record construction/insertion and geometric relocation, dummy line,
-        // numeric UTF-8 extent, copy, count/predicate events and line writes.
-        let work = records
-            .checked_mul(4)
-            .and_then(|n| n.checked_mul(record))
-            .and_then(|n| n.checked_add(1))
-            .and_then(|n| text.checked_mul(4).and_then(|m| n.checked_add(m)))
-            .and_then(|n| n.checked_add(extra))
-            // Error::span joins once; Source's located error calls start once.
-            // Their two registry searches need at most sixteen visits per row.
-            .and_then(|n| records.checked_mul(16).and_then(|m| n.checked_add(m)))
-            .ok_or(overflow)?;
-        Ok((bytes, work))
+            })
     }
 
     /// Syn's root input and its one possible live numeric Index input.
     /// This covers input storage alone; `parser_work` charges the parser's work.
-    fn parser_input_bytes(source: usize, digits: usize) -> Result<usize, Refusal> {
+    fn parser_input_bytes(source: usize) -> Result<usize, Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let entry = Self::token_buffer_entry_bytes()?;
         // One entry per original node, one End per group and one root End.
@@ -640,24 +664,20 @@ impl<'source> Analysis<'source> {
             .and_then(|n| n.checked_add(30))
             .and_then(|n| n.checked_mul(source))
             .ok_or(overflow)?;
-        let child = if digits == 0 {
-            0
-        } else {
-            // Index parsing cannot recurse into another Index root. Numeric
-            // parts have at most two leaves and no groups: at most three Entry
-            // slots, four native vector slots, one Rc block and b+1 leaf bytes.
-            let block = Self::stream_block_bytes()?;
-            let native = size_of::<proc_macro2::TokenTree>()
-                .checked_mul(4)
-                .and_then(|n| n.checked_add(source))
-                .and_then(|n| n.checked_add(1))
-                .and_then(|n| n.checked_add(block))
-                .ok_or(overflow)?;
-            entry
-                .checked_mul(13)
-                .and_then(|n| n.checked_add(native))
-                .ok_or(overflow)?
-        };
+        // Index parsing cannot recurse into another Index root. Numeric
+        // parts have at most two leaves and no groups: at most three Entry
+        // slots, four native vector slots, one Rc block and b+1 leaf bytes.
+        let block = Self::stream_block_bytes()?;
+        let native = size_of::<proc_macro2::TokenTree>()
+            .checked_mul(4)
+            .and_then(|n| n.checked_add(source))
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(block))
+            .ok_or(overflow)?;
+        let child = entry
+            .checked_mul(13)
+            .and_then(|n| n.checked_add(native))
+            .ok_or(overflow)?;
         root.checked_add(copies)
             .and_then(|n| n.checked_add(child))
             .ok_or(overflow)
@@ -1321,8 +1341,8 @@ mod tests {
         assert_eq!(neighbour.excesses.len(), 0);
     }
 
-    /// INVARIANT: the parser charge of each kind of token is admitted at its exact
-    /// grant and refused one unit below it, before any native bytes are reserved.
+    /// INVARIANT: the parser charge of each kind of token, and the conversion charge of each
+    /// literal by its position, are admitted at their exact grant and refused one unit below it, before any native bytes are reserved.
     #[test]
     #[cfg_attr(
         test,
@@ -1331,7 +1351,8 @@ mod tests {
             reason = "fixture prerequisites and required observations carry their assertion messages"
         )
     )]
-    fn the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below() {
+    fn the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below()
+     {
         // Totals are worked by hand from the token trees and the documented units.
         let cases = [
             ("", 1_064),           // the root buffer entry and the fixed root tests
@@ -1348,33 +1369,90 @@ mod tests {
         ];
         for (text, parser) in cases {
             let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");
-            let conversion = Literals::measure(&tokens, usize::MAX)
-                .and_then(|measured| measured.conversion_work())
-                .expect("the fixture is measured");
-            let admit = |work| {
-                let analysis = Analysis::new(work, AMPLE_BYTES);
-                let mut reserved = 0;
-                let admitted = analysis.admit_literals(
-                    &tokens,
-                    usize::MAX,
-                    (0, SyntaxBound::MEASURED),
-                    &mut reserved,
-                );
-                (admitted.map(|_| analysis.meter().usage().0), reserved)
-            };
-            let (exact, _) = admit(conversion + parser);
+            let measured = Literals::measure(&tokens, usize::MAX).expect("the fixture is measured");
             assert_eq!(
-                exact.expect("the exact grant admits the stream"),
-                conversion + parser,
+                measured.parser_work().expect("the parser charge fits"),
+                parser,
                 "charge for {text:?}"
             );
-            let (short, reserved) = admit(conversion + parser - 1);
-            assert!(
-                matches!(short, Err(Refusal::Work { .. })),
-                "one unit less must refuse {text:?}"
-            );
-            assert_eq!(reserved, 0, "a refusal reserves nothing for {text:?}");
+            assert_exact_admission(text, &tokens, &measured);
         }
+
+        // The conversion charge, the native registrations and their text bytes.
+        let literals = [
+            // Four visits of 28 units per byte and 24 more.
+            ("\"ab\"", 544, (0, 0)),
+            // An attribute value that ends its group has two visits.
+            ("#[a = \"b\"]", 216, (0, 0)),
+            ("#![a::b = \"b\"]", 216, (0, 0)),
+            // The neighbours of that form keep four.
+            ("#[a = \"b\" + c]", 432, (0, 0)),
+            ("#[a = b = \"b\"]", 432, (0, 0)),
+            ("#[a(b = \"b\")]", 432, (0, 0)),
+            ("[a = \"b\"]", 432, (0, 0)),
+            // An ABI name has six.
+            ("extern \"C\"", 648, (0, 0)),
+            // The integer and float trials read a number, and any spelling after `-`.
+            ("- \"a\"", 884, (0, 0)),
+            ("1", 1_091, (4, 8)),
+            ("- 1", 1_386, (10, 16)),
+            // Radix arithmetic grows with the square of the digits.
+            ("10", 1_616, (4, 16)),
+        ];
+        for (text, conversion, registrations) in literals {
+            let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");
+            let measured = Literals::measure(&tokens, usize::MAX).expect("the fixture is measured");
+            assert_eq!(
+                (
+                    measured.conversion_work(),
+                    measured.registrations().expect("the registrations fit"),
+                ),
+                (conversion, registrations),
+                "charge for {text:?}"
+            );
+            assert_exact_admission(text, &tokens, &measured);
+        }
+    }
+
+    /// The conversion, registry and parser charges together admit the stream at their exact
+    /// total, and one unit less refuses it before any native bytes are reserved.
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn assert_exact_admission(text: &str, tokens: &proc_macro2::TokenStream, measured: &Literals) {
+        let (registrations, bytes) = measured.registrations().expect("the registrations fit");
+        let (_, registry) =
+            Analysis::registry_records(registrations, bytes).expect("the registry charge fits");
+        let total = measured.conversion_work()
+            + registry
+            + measured.parser_work().expect("the parser charge fits");
+        let admit = |work| {
+            let analysis = Analysis::new(work, AMPLE_BYTES);
+            let mut reserved = 0;
+            let admitted = analysis.admit_literals(
+                tokens,
+                usize::MAX,
+                (0, SyntaxBound::MEASURED),
+                &mut reserved,
+            );
+            (admitted.map(|_| analysis.meter().usage().0), reserved)
+        };
+        let (exact, _) = admit(total);
+        assert_eq!(
+            exact.expect("the exact grant admits the stream"),
+            total,
+            "charge for {text:?}"
+        );
+        let (short, reserved) = admit(total - 1);
+        assert!(
+            matches!(short, Err(Refusal::Work { .. })),
+            "one unit less must refuse {text:?}"
+        );
+        assert_eq!(reserved, 0, "a refusal reserves nothing for {text:?}");
     }
 
     /// INVARIANT: a form whose tokens the parser copies again at every nesting level is
@@ -1982,12 +2060,12 @@ mod tests {
         // Exercise the fixed native address domain without allocating huge text.
         let limit = usize::try_from(u32::MAX).expect("native position limit");
         assert!(matches!(
-            Analysis::source_registry(limit, 0, 0),
+            Analysis::root_registry(limit),
             Err(Refusal::Count {
                 resource: "native span positions",
                 limit: actual,
             }) if actual == limit
         ));
-        assert!(Analysis::source_registry(limit - 1, 0, 0).is_ok());
+        assert!(Analysis::root_registry(limit - 1).is_ok());
     }
 }

@@ -164,6 +164,18 @@ fn run(root: &Path, words: &[&str]) -> Output {
     )
 }
 
+/// The caller sets the work limit. A run over it names the limit and the setting on the
+/// diagnostics stream and writes no report or record.
+fn refuses_over_the_limit(root: &Path, command: &[&str], limit: usize) {
+    let limit = limit.to_string();
+    let refused = run(root, &[command, &["--max-work", &limit]].concat());
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert_eq!(refused.stdout, [] as [u8; 0]);
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(message.contains(&format!("limit: {limit}")), "{message}");
+    assert!(message.contains("--max-work"), "{message}");
+}
+
 /// The starter enables the structural gate without granting any debt or replacing policy.
 #[test]
 #[cfg_attr(
@@ -3913,6 +3925,7 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
         raf_census::embedded::Run::analyze(&source, &raf_census::embedded::Options::default())
             .unwrap();
     assert!(analysis.witnesses().len() > 0);
+    let analyzed = analysis.usage().0;
     let expected = analysis.report(|outcome| {
         outcome
             .unwrap()
@@ -3921,6 +3934,15 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     let report = run(root, &["embedded", "report"]);
     assert!(report.status.success(), "{report:?}");
     assert_eq!(report.stdout, expected.as_bytes());
+    // The analysis alone uses `analyzed` units, so that limit refuses the output step.
+    refuses_over_the_limit(root, &["embedded", "report"], analyzed - 1);
+    refuses_over_the_limit(root, &["embedded", "report"], analyzed);
+    refuses_over_the_limit(root, &["embedded", "debt", "create"], analyzed);
+    let ample = raf_census::embedded::Options::default()
+        .max_work
+        .to_string();
+    let admitted = run(root, &["embedded", "--max-work", &ample, "report"]);
+    assert_eq!(admitted.stdout, expected.as_bytes());
     let missing = run(root, &["embedded", "check"]);
     assert_eq!(missing.status.code(), Some(1), "{missing:?}");
     assert_eq!(missing.stdout, [] as [u8; 0]);
@@ -3936,6 +3958,7 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     assert_eq!(fs::read_to_string(&debt_path).unwrap(), debt.as_str());
     let checked = run(root, &["embedded", "check"]);
     assert!(checked.status.success(), "{checked:?}");
+    refuses_over_the_limit(root, &["embedded", "check"], analyzed);
     embedded_source(root, 1);
     let stale = run(root, &["embedded", "check"]);
     assert_eq!(stale.status.code(), Some(1), "{stale:?}");

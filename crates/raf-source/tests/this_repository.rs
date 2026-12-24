@@ -85,15 +85,20 @@ fn lexed_source_keeps_admission_before_syntax() {
 }
 
 fn native_nodes(tokens: proc_macro2::TokenStream) -> usize {
+    native_counts(tokens).0
+}
+
+/// The native token-tree nodes of a stream, and the groups among them.
+fn native_counts(tokens: proc_macro2::TokenStream) -> (usize, usize) {
     tokens
         .into_iter()
-        .map(|token| {
-            1 + match token {
-                proc_macro2::TokenTree::Group(group) => native_nodes(group.stream()),
-                _ => 0,
+        .fold((0, 0), |(nodes, groups), token| match token {
+            proc_macro2::TokenTree::Group(group) => {
+                let (inner_nodes, inner_groups) = native_counts(group.stream());
+                (nodes + 1 + inner_nodes, groups + 1 + inner_groups)
             }
+            _ => (nodes + 1, groups),
         })
-        .sum()
 }
 
 #[expect(
@@ -137,15 +142,27 @@ fn prepared_source_keeps_counts_bound_to_its_input() {
             1
         );
     }
-    for text in [
-        "const X:f64=1e2.3;",
-        "\u{feff}#!data\n/// doc\nfn café<'a>() {}",
+    // The ceilings equal the native counts, except that each numeric run counts as the
+    // three leaves that it can fuse. The third number is that excess.
+    for (text, excess) in [
+        ("const X:f64=1e2.3;", 0),
+        ("const X:f64=1.5;", 2),
+        ("const X:[u8;2]=[1,0x2f];", 6),
+        ("\u{feff}#!data\n/// doc\nfn café<'a>() {}", 0),
+        ("//! doc\n/** doc */\n/*! inner */\nfn f() {}", 0),
+        (
+            "fn f(){ a::<B>(&&'c', b\"d\", r#\"e\"#, c\"f\", r#as)?; }",
+            0,
+        ),
     ] {
         let prepared = prepare_source(&path, text).expect("admitted source data");
-        let bound = prepared.native_token_bound();
+        let bound = (prepared.native_token_bound(), prepared.native_group_bound());
         prepared
-            .parse_with_tokens(|_, original| assert!(native_nodes(original) <= bound))
-            .expect("native nodes fit the prepared ceiling");
+            .with_lexed(|lexed| {
+                let (nodes, groups) = native_counts(lexed.tokens().clone());
+                assert_eq!(bound, (nodes + excess, groups), "{text:?}");
+            })
+            .expect("the fixture lexes");
     }
     let malformed = prepare_source(&path, "fn {").expect("guards are not syntax validation");
     assert!(matches!(

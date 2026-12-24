@@ -82,9 +82,7 @@ fn run_gate(
             )
         }
         Command::CapnpHistory(history) => compare_schema_history(&args.workspace, history, output),
-        Command::Embedded { command } => {
-            crate::embedded::run(&gate.root()?, command, output, diagnostics)
-        }
+        Command::Embedded(args) => crate::embedded::run(&gate.root()?, args, output, diagnostics),
         Command::SelfTest => self_test(&gate, output),
         Command::DumpLedger { format, out } => {
             dump_ledger(&gate.root()?, *format, out.as_deref(), output)?;
