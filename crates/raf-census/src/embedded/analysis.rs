@@ -619,7 +619,7 @@ impl<'source> Analysis<'source> {
     }
 
     /// Syn's root input and its one possible live numeric Index input.
-    /// AST, error and other parser storage/work retain separate obligations.
+    /// This covers input storage alone; `parser_work` charges the parser's work.
     fn parser_input_bytes(source: usize, digits: usize) -> Result<usize, Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let entry = Self::token_buffer_entry_bytes()?;
