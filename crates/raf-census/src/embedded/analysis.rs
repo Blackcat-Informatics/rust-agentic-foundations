@@ -304,8 +304,8 @@ impl<'source> Analysis<'source> {
         Ok(())
     }
 
-    /// Put the functions in file order. Files are collected after their parents, and the
-    /// functions of one file are already in source order.
+    /// Put the functions in the order of their files and of their positions in a file. Files
+    /// are collected after their parents, and unreached functions after the other ones.
     pub(super) fn order_functions(&mut self) -> Result<(), SourceFailure<'source>> {
         let Some((first, _)) = self.functions.first().and_then(|f| f.origin.source()) else {
             return Ok(());

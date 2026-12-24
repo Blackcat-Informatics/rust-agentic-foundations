@@ -1043,10 +1043,19 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     fn parameter(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
-        Ok(match self.presence(attrs)? {
+        Ok(match self.parameter_presence(attrs)? {
             Presence::LeftOut => Presence::Present,
             other => other,
         })
+    }
+
+    /// [`Self::presence`] for a parameter. A condition that cannot be decided leaves open
+    /// whether the parameter exists, so it leaves unproved each body that can use it.
+    pub(super) fn parameter_presence(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
+        match self.presence(attrs) {
+            Err(Refusal::Unsupported(reason)) => Ok(Presence::Unproved(reason)),
+            other => other,
+        }
     }
 
     /// Whether an attribute in this module is one that the caller declared, or a helper of one.

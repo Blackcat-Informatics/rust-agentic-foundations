@@ -119,6 +119,40 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
     }
 }
 
+/// INVARIANT: a function in the value of a constant has the prelude flags of the innermost
+/// module that holds the constant.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant() {
+    const VALUE: &str = "const _: () = { mod q { fn m() {} } };";
+    for (root, disabled) in [
+        (VALUE.to_owned(), false),
+        (format!("mod z {{ #![no_implicit_prelude] {VALUE} }}"), true),
+        (
+            format!("mod z {{ mod y {{ #![no_implicit_prelude] {VALUE} }} }}"),
+            true,
+        ),
+        (
+            format!("mod z {{ mod y {{ #![no_implicit_prelude] }} {VALUE} }}"),
+            false,
+        ),
+        (
+            format!("mod z {{ #![no_implicit_prelude] }} {VALUE}"),
+            false,
+        ),
+    ] {
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", root.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        let (function, profile) = in_file(&analysis, "src/lib.rs");
+        assert_eq!(profile.flags(), (disabled, false), "{root}");
+        assert_eq!(function.facts.unproved.len(), 1, "{root}");
+    }
+}
+
 #[test]
 #[cfg_attr(
     test,

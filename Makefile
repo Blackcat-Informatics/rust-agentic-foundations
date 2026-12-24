@@ -111,7 +111,7 @@ pins: ## Release gate: fail while a newer release of any dependency exists.
 	  held=$$(printf '%s\n' "$$report" | grep -E '^ *[A-Z][a-z]+ [^ ]+ v[0-9]'); \
 	  if test -n "$$held"; then \
 	    printf '%s\n' "$$held" >&2; \
-	    echo "make pins: $$manifest is behind; raise its requirements, run 'cargo update --manifest-path $$manifest' and qualify the result" >&2; exit 1; fi; \
+	    echo "make pins: $$manifest is behind; raise its requirements, run 'cargo update --manifest-path $$manifest' and qualify the result. A crate that another crate holds back needs a newer release of that crate" >&2; exit 1; fi; \
 	done
 
 reuse: ## REUSE compliance lint (needs uvx or reuse).

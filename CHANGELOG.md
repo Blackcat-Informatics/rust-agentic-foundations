@@ -39,14 +39,15 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Changed
 
 - The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.7`, and every
-  other dependency is at its newest release. A consumer must align its own requirements.
+  other dependency is at the newest release that the crates which use it allow. A consumer must
+  align its own requirements.
 - `raf_census::embedded::Options` is no longer `Copy`.
 - `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
   written as it is produced, and neither its text nor an imported report has a byte limit.
   When the command refuses during the writing, standard output holds an incomplete text; a
   file that `--out` created is removed.
 - The embedded analysis finds the same witnesses with less work. The complete report of this
-  repository needs about 14.0 billion units and 466 MB; it did not finish before. An alignment
+  repository needs about 14.1 billion units and 467 MB; it did not finish before. An alignment
   that is too small or too uniform to hold a witness is no longer a candidate. The default
   count limits are 1,000,000 postings and 10,000,000 seed pairs in place of 250,000 and
   1,000,000.
@@ -74,8 +75,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 - Syntax in a function that the embedded analysis does not model, such as a const closure, a
   yield expression or an unknown attribute on a parameter, leaves the body of that function
-  unproved. A documentation comment in a body and a function in the value of a constant are
-  one unproved place each. None of these refuses the report any longer.
+  unproved. So does a condition on a parameter that cannot be parsed. A documentation comment in
+  the compared code of a body is one unproved place, and a function in a module inside the value
+  of a constant is listed as unproved. None of these refuses the report any longer.
 - The embedded analysis no longer refuses a workspace for a name with an open meaning, such
   as a name below a glob import or beside an unexpanded macro. It compares no region that
   holds the name.

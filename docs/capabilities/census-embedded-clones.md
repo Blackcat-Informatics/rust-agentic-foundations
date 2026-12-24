@@ -136,6 +136,7 @@ bindings:
     - raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared
     - raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
+    - raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
     - raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse
     - raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length
@@ -240,10 +241,17 @@ recorded as one unproved place with its reason. For a function, the place is its
 and such an attribute on one of its parameters has the same effect. On the parameter of a
 closure or on a field of a pattern, the place is that pattern.
 
-A documentation comment in a body is one unproved place, because the language reads it as an
-attribute. An ordinary comment is no part of the compared code. A function in a module inside
-the value of a constant or a static is unproved.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
+A documentation comment in the compared code of a body is one unproved place, because the
+language reads it as an attribute. One in a local item, in the input of a macro or in code that is
+already unproved or left out adds no place. An ordinary comment is no part of the compared code.
+
+The report compares function bodies only. An expression outside every function body, such as the
+value of a constant or a static, is not compared, and no attribute inside it is judged. A
+function in a module of such an expression is indexed, so it is listed with its whole body
+unproved, also when a condition inside the expression or on an associated constant removes it.
+It has the prelude flags of the module that holds the expression. The source index lists no
+function that is written there directly, so the report does not count one.
+<!-- raf:tested-by raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant,raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
 
 The report states the number of unproved places for each function and for each reason, and
 the command writes the total to its diagnostics. A copy in an unproved place is
@@ -255,8 +263,9 @@ It is the target `x86_64-unknown-linux-gnu` with `test`, `unix`, `target_os = "l
 `target_family = "unix"`, `target_arch = "x86_64"`, `target_endian = "little"` and
 `target_pointer_width = "64"`. Every other predicate is false, each `feature` included. The
 configuration does not depend on the host, the environment or the workspace. A
-predicate that cannot be parsed leaves the body that holds it unproved, and it refuses the
-report on an item, a module or a file.
+predicate that cannot be parsed leaves unproved the body that holds it. On a parameter or a
+generic parameter it leaves unproved each body of that item, and on an item, a module or a file
+it refuses the report.
 
 The attributes that an active `cfg_attr` applies are judged as if they were written
 directly. Code that a false predicate removes is recorded as left out, and it is never
@@ -595,7 +604,8 @@ body spans, name and function kind to every compatible actual indexed owner.
 Every eligible indexed body is accounted for exactly once. Each retained
 function borrows its actual workspace, source file and every indexed owner,
 and retains the effective declared edition and prelude flags of its lexical
-module. Enclosing impl or trait generic frames do not hide that module policy.
+module, or for a function in an expression outside every body, of the module that holds the
+expression. Enclosing impl or trait generic frames do not hide that module policy.
 Joined original tokens are mandatory; raw-text ownership exists only in
 controlled fixtures. The collector carries enclosing impl and
 trait const parameters into method value scope. A receiver has its own original
@@ -962,7 +972,7 @@ nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For
 at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are 19,302,182,119
 units, so a run there needs a higher limit. Collection, discovery, proof and reporting
 add their own work to these totals. The complete report of this repository needs about
-14.0 billion units and 466 MB of live storage, so a run here also needs a higher limit. A
+14.1 billion units and 467 MB of live storage, so a run here also needs a higher limit. A
 refusal cannot state the limit that would be enough, because the work stops where the
 limit ends. Live storage has its own
 limit, 536,870,912 bytes by default, which `--max-memory BYTES` sets as
@@ -1058,7 +1068,7 @@ These private components do not establish classification of arbitrary Rust.
 Original work and live-storage grants cover retained facts, lexical inventory,
 join buffers and proof scratch, seed postings, candidates and witnesses. The default count
 limits admit 1,000,000 postings and 10,000,000 matching-hash seed pairs; this repository has
-488,490 and 4,009,158. A tree within these counts still refuses when it exceeds the
+about 490,000 and 4.05 million. A tree within these counts still refuses when it exceeds the
 storage limit. Explicit count limits
 bound all retained atoms, postings, matching-hash seed pairs, discovery
 candidates, unique syntax-region proposals and distinct verified pairs that no other
@@ -2113,6 +2123,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |

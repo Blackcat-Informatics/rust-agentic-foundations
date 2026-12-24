@@ -16,7 +16,7 @@ use super::derives::Derives;
 use super::names;
 use super::native_spans;
 use super::prelude::Prelude;
-use super::resource::{Meter, Refusal};
+use super::resource::{Meter, Refusal, Scratch};
 use super::scopes::Scopes;
 use super::tokens;
 use crate::syntax::item_attributes;
@@ -111,6 +111,7 @@ pub(super) fn collect_with(
                         file,
                         functions: &mut analysis.functions,
                         policies,
+                        modules: Scratch::new(&analysis.meter),
                         left_out,
                         meter: &analysis.meter,
                         original: original.as_slice(),
@@ -148,6 +149,8 @@ struct Walk<'source, 'borrow> {
     functions: &'borrow mut Vec<Function<'source>>,
     /// The prelude policy of each outline module, for the file that it declares.
     policies: &'borrow mut Vec<Policy>,
+    /// The prelude policy of each inline module, an outer one before the ones inside it.
+    modules: Scratch<'borrow, Policy>,
     /// The items that the declared configuration leaves out, in source order.
     left_out: &'borrow mut Vec<LeftOut<'source>>,
     meter: &'borrow Meter,
@@ -188,18 +191,19 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                     syn::Item::Mod(module) => {
                         scopes.enter_declared_module(module)?;
                         scopes.descendant_prelude()?;
+                        let (first, last) = native_spans::module(module, self.meter)?;
+                        let span = self.coordinates.between(first, last)?;
+                        let policy = Policy {
+                            declaration: collect::Span {
+                                start: span.start,
+                                end: span.end,
+                            },
+                            profile: scopes.profile()?,
+                        };
                         if let Some((_, items)) = &module.content {
+                            self.modules.push(policy)?;
                             self.items(items, scopes)?;
                         } else {
-                            let (first, last) = native_spans::module(module, self.meter)?;
-                            let span = self.coordinates.between(first, last)?;
-                            let policy = Policy {
-                                declaration: collect::Span {
-                                    start: span.start,
-                                    end: span.end,
-                                },
-                                profile: scopes.profile()?,
-                            };
                             self.meter.push_retained(self.policies, policy)?;
                         }
                         scopes.leave()?;
@@ -275,7 +279,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         for parameter in generics.params.pairs().map(Pair::into_value) {
             self.meter.work(1)?;
             // An unproved parameter leaves every body of the block unproved.
-            if scopes.presence(attributes::generic(parameter))? == Presence::LeftOut {
+            if scopes.parameter_presence(attributes::generic(parameter))? == Presence::LeftOut {
                 continue;
             }
             if let syn::GenericParam::Const(parameter) = parameter {
@@ -411,8 +415,8 @@ impl<'source, 'meter> Walk<'source, 'meter> {
     }
 
     /// The indexed bodies and traversed bodies must account for each other.
-    /// A body that the traversal does not reach is in a block module of a constant's value, and
-    /// it is recorded as unproved.
+    /// A body that the traversal does not reach is in a block module of an expression outside
+    /// every function body, such as the value of a constant. It is recorded as unproved.
     fn closed(
         &mut self,
         first: usize,
@@ -457,7 +461,16 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                 }
             }
             if count == 0 {
-                self.unreached(item, scopes.profile()?)?;
+                self.meter.work(self.modules.len())?;
+                let inner = self.modules.iter().rev();
+                let inner = inner
+                    .copied()
+                    .find(|module| module.declaration.holds(&item.span));
+                let profile = match inner {
+                    Some(module) => module.profile,
+                    None => scopes.profile()?,
+                };
+                self.unreached(item, profile)?;
                 continue;
             }
             if count != 1 {
@@ -487,7 +500,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                 start: body.start_byte,
                 end: body.end_byte,
             },
-            "a function in the value of a constant is not compared",
+            "a function in an expression outside every function body is not compared",
             self.meter,
         )?;
         let (tokens, _) = tokens::join(&self.file.text, &facts, self.original, self.meter)?;

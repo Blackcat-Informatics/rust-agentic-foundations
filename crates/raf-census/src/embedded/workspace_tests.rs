@@ -494,6 +494,12 @@ fn a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared(
             1,
         ),
         ("trait T { const A: () = { mod q { fn m() {} } }; }", 1),
+        // Unproved also where a condition removes the value, and not indexed without a module.
+        (
+            "struct S; impl S { #[cfg(windows)] const A: () = { mod q { fn m() {} } }; }",
+            1,
+        ),
+        ("const _: () = { fn m() {} };", 0),
     ] {
         let source = format!("{item} fn f(x: u8) {{ s(x); }}");
         let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
@@ -535,6 +541,22 @@ fn an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved() {
         ),
         (
             "#[wasm] impl<#[other] T> S<T> { fn f() { sink(1); } }",
+            &helper,
+            1,
+        ),
+        // The condition cannot be decided, so the parameter may exist or not.
+        (
+            "fn f(#[cfg(target(os = \"a\"))] a: u32) { sink(1); }",
+            &helper,
+            1,
+        ),
+        (
+            "fn f<#[cfg(target(os = \"a\"))] T>() { sink(1); }",
+            &helper,
+            1,
+        ),
+        (
+            "impl<#[cfg(target(os = \"a\"))] T> S<T> { fn f() { sink(1); } }",
             &helper,
             1,
         ),
