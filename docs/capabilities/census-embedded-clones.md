@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-embedded-clones
 title: Embedded structural clones
 description: Bounded candidate discovery and lexical correspondence for checked source regions under an independent matching policy.
-state: implementing
+state: delivered
 bindings:
   code:
     - raf_census::embedded
@@ -51,7 +51,8 @@ bindings:
     - raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers
     - raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins
     - raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs
-    - raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream
+    - raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below
+    - raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor
     - raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess
     - raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported
     - raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message
@@ -133,30 +134,33 @@ regions whose structure corresponds.
 
 ## Contract
 
-The private proof core compares fixed tokens in order and establishes a
+**Ordered proof.** The private proof core compares fixed tokens in order and establishes a
 bidirectional correspondence between already classified declarations. Repeated
 uses and distinct shadowing declarations retain their relationships. Captures
 remain distinct from declarations inside a fragment. One declaration table
 supplies immutable binding metadata. Fixed external names, operators, shorthand
 field names and control opcodes remain part of the comparison. A missing
 declaration or untyped control marker refuses.
+<!-- raf:tested-by raf_census::embedded::proof::tests::renamed_bindings_preserve_repeated_uses_and_distinct_shadowing_declarations,raf_census::embedded::proof::tests::captures_cannot_be_reclassified_as_internal_or_merge_distinct_variables,raf_census::embedded::proof::tests::fixed_names_operators_shorthand_fields_and_control_opcodes_are_retained,raf_census::embedded::proof::tests::missing_declaration_and_untyped_control_opcode_refuse_beside_valid_markers -->
 
-The private Source-backed collector records delayed local activation,
+**Lexical facts.** The private Source-backed collector records delayed local activation,
 shadowing, captures, or-pattern identities, shorthand field roles and lexical
 control destinations. Names use canonical Unicode equivalence through the
 native Unicode 17 decomposition API while retaining original source spelling.
 A declared standard-prelude profile uses actual target-edition metadata;
 unmodeled prelude, import and expansion context cannot prove binding absence.
+<!-- raf:tested-by raf_census::embedded::collect::tests::initializers_read_the_previous_binding_and_inner_shadowing_ends_with_its_block,raf_census::embedded::collect::tests::let_else_divergence_precedes_activation_and_closure_parameters_do_not_replace_captures,raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names,raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse,raf_census::embedded::names::tests::canonical_equivalence_uses_native_ordering_with_exact_work_and_storage_refusals,raf_census::embedded::prelude::tests::actual_default_inherited_and_unsupported_editions_control_the_declared_profile,raf_census::embedded::prelude::tests::disabled_preludes_have_no_fixed_variants_and_custom_or_malformed_flags_refuse,raf_census::embedded::prelude::tests::declared_standard_names_stay_fixed_without_mistaking_type_or_macro_names_for_values -->
 
-An unconditional explicit import preserves its written name in a value
+**Fixed imports.** An unconditional explicit import preserves its written name in a value
 expression when lookup through the enclosing module finds no conflicting
 declaration. A block import may leave an outer local visible, so the collector
 checks every enclosing frame up to that boundary. A bare pattern with an
 imported name still refuses because the import might supply a constant.
 Conditional and conflicting imports cannot establish a fixed value.
 Unresolved globs cannot establish binding absence.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence -->
 
-The collector admits inert documentation, lint, code generation and layout
+**Inert attributes and derives.** The collector admits inert documentation, lint, code generation and layout
 attributes, including `#[unsafe(no_mangle)]`. A module struct, enum or union
 can derive `Clone`, `Copy`, `Debug`, `Default`, `Eq`, `Hash`, `Ord`, `PartialEq`
 and `PartialOrd` under the declared standard prelude. The parenthesized
@@ -166,7 +170,7 @@ including those below the declaration. An unknown or potentially shadowed
 derive refuses at the attribute's original byte position.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
-File context joins actual indexed module declarations, their exact original
+**File context.** File context joins actual indexed module declarations, their exact original
 syntax spans and the unique body files reached by the actual target. Inline
 ancestry follows lexical modules; outline ancestry follows Source's loaded
 reaches. Unconditional literal path attributes are admitted only on module
@@ -174,8 +178,9 @@ declarations. Every shared-file reach must independently agree on its edition,
 disabled-prelude and crate `no_std` profile. Parent values are not inherited;
 unknown ancestor expansion remains a refusal even with the standard prelude
 disabled. Conditional module context and non-root `no_std` placement refuse.
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
 
-An owning analysis retains function facts and lexical output together with the
+**Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
 the complete analysis. The owner stays on the caller while the scoped parser
 worker borrows it. Source explicitly joins that worker before returning a
@@ -183,8 +188,9 @@ native failure or visitor result, or resuming a panic, so the account outlives
 worker cleanup and thread-local teardown. Facts borrow externally owned source,
 and parser-owned syntax and spans never escape their callback. This custody
 does not establish complete native allocation or work admission.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 
-The caller-thread Source guard scan takes one temporary grant from the original
+**Source preparation.** The caller-thread Source guard scan takes one temporary grant from the original
 analysis account for both delimiter stacks. Source admits the root entries and
 each live layout, including replacement overlap, and destroys both stacks
 before the grant returns to the analysis. Census releases that grant before
@@ -204,7 +210,9 @@ source copying, per-character count and newline predicates, and line writes or
 relocation prepay a further `4 * b + 3 * L + 4` work units. Padding preserves
 byte length and newline count; native registration precedes BOM stripping.
 The root text and line storage remain funded until worker and TLS teardown.
-The registry ceilings below require ownership of an initially fresh native
+<!-- raf:tested-by raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
+
+**Parser worker entry.** The registry ceilings below require ownership of an initially fresh native
 registry. Current standard thread creation does not establish that invariant:
 configured host spawn hooks can run child callbacks before RAF's worker body
 and initialize the parser's thread-local state. Those callbacks originate in
@@ -231,8 +239,9 @@ holds. Capacity that a host callback retained after releasing its own
 registrations is host-owned memory and cannot be observed; it can only avoid
 the growth requests below, never enlarge them, because a growth request occurs
 only when the length reaches the capacity and then at most doubles it.
+<!-- raf:tested-by raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers,raf_source::parse::entry::tests::a_worker_with_a_fresh_registry_parses_and_registers_its_source_first,raf_source::parse::entry::tests::claiming_a_populated_thread_refuses_and_a_fresh_thread_is_claimed,raf_source::parse::parallel::tests::a_parallel_worker_whose_registry_a_host_callback_populated_is_refused_before_it_parses,raf_source::parse::parallel::tests::a_parallel_worker_with_a_fresh_registry_parses -->
 
-Under that entry invariant, the inspection registry includes the dummy,
+**Registry, lexer and parser-input storage.** Under that entry invariant, the inspection registry includes the dummy,
 root and numeric parser-created registrations. Here `F` bounds the pinned private
 `FileInfo` from its actual field types:
 `size_of::<String>() + size_of::<Vec<usize>>() +
@@ -378,9 +387,8 @@ four native token-vector slots, one native Rc block of size `B`, and `b + 1`
 leaf spelling bytes. Conversion owns that stream uniquely and makes no further
 token-vector or spelling clone. Numeric registration storage retains its
 separate allowance above. These parser-input reservations remain live through
-the worker join. AST, errors, other parser storage and native work still need
-their separate admission, stated under Constraints; this is not a complete
-native parser bound.
+the worker join. The syntax tree and the parser work have their own admission,
+stated under Constraints; this reservation is not a complete native parser bound.
 
 The same reservation includes the possible retained shebang and padded
 lexical-input buffers from that same account. Five work units prepay at most
@@ -400,8 +408,9 @@ double, so cumulative relocation also fits the final capacity, giving the same
 ceiling for header, normalized-output and relocation copies. Formatter control,
 allocator execution, stack, lexer, parser, span and TLS obligations remain
 separate; this reservation is not complete native resource admission.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 
-The private workspace collector joins each physical function's exact item and
+**Function ownership.** The private workspace collector joins each physical function's exact item and
 body spans, name and function kind to every compatible actual indexed owner.
 Every eligible indexed body is accounted for exactly once. Each retained
 function borrows its actual workspace, source file and every indexed owner,
@@ -412,15 +421,17 @@ controlled fixtures. The collector carries enclosing impl and
 trait const parameters into method value scope. A receiver has its own original
 `self` declaration and retains that capture identity in the body. Owner and
 generic-parameter attributes are validated even for empty bodies.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions,raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies,raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
 
-Async functions, closures and blocks have distinct control identities. Their
+**Control destinations.** Async functions, closures and blocks have distinct control identities. Their
 syntax requires an actual declared edition of 2018, 2021 or 2024. Await targets
 the nearest async context and cannot cross an ordinary function, closure or
 const boundary. Return targets the nearest function, closure or async block;
 try blocks intercept `?` but not return or an enclosing loop destination.
 Loop transfers cannot escape a function, closure, async or const boundary.
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets,raf_census::embedded::boundaries_tests::try_scopes_intercept_question_marks_without_intercepting_return_or_loop_labels,raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations -->
 
-Const functions remain function-like. Inline const blocks and explicit const
+**Constant boundaries.** Const functions remain function-like. Inline const blocks and explicit const
 expression positions fence older dynamic locals while retaining const
 parameters, item names and their own local bindings. These positions include
 array lengths, repeat lengths, const generic arguments and range-pattern
@@ -431,8 +442,9 @@ Language feature declarations admit only inner crate-root lists containing
 Function parameter patterns supply declarations, while their signature-owned
 const and type syntax remains outside the body analysis. Closures and local
 patterns inside the body retain their embedded const and type boundaries.
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns,raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours -->
 
-The private token join checks original native lexical spans, keeps delimiters
+**Token join.** The private token join checks original native lexical spans, keeps delimiters
 and punctuation spacing, and requires each binding annotation to cover one
 original identifier. Stable marker ordering preserves traversal ties. Every
 control marker retains its owning source anchor. Region admission accepts a
@@ -464,8 +476,9 @@ their owning delimiter. Attribute selection spends the original work grant,
 and endpoint conversion does not introduce another native span-join search.
 Diagnostic starts for typed items, generic parameters, local bindings and field
 values also select stored tokens under the original work grant.
+<!-- raf:tested-by raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes,raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8,raf_census::embedded::tokens::tests::control_markers_keep_their_original_anchors_beside_adjacent_closure_and_return_regions,raf_census::embedded::tokens::tests::missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become_witnesses -->
 
-Expression regions, expression statements and closure or const entry anchors
+**Source endpoints.** Expression regions, expression statements and closure or const entry anchors
 use original source endpoints. First and last endpoint walks charge every
 visited expression and inspected attribute to the same original work grant.
 They follow stored tokens and child links without recursive calls or retained
@@ -529,17 +542,11 @@ retain their existing complete-root or child empty-emission behavior.
 
 This reservation covers the additional endpoint copy. Original Verbatim
 storage and construction, other parser and lexer storage, TLS ownership, native
-parsing work, errors and cleanup still require separate admission. Endpoint
+parsing work, errors and cleanup are separate from it. Endpoint
 extraction does not establish a complete native resource bound.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions,raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses -->
 
-Native parser dependency requirements pin Syn 3.0.8, proc-macro2 1.0.107 and
-quote 1.0.47, including when RAF is consumed without its repository lockfile.
-Resource audits apply to those implementations. Exact versions do not fix
-features unified by other consumers, compiler configuration or target layout,
-and do not establish complete native resource admission.
-
-Candidate discovery uses full BLAKE3 digests of eight-atom grams and windows of
+**Candidate discovery.** Candidate discovery uses full BLAKE3 digests of eight-atom grams and windows of
 four consecutive grams, selecting the rightmost minimum. UTF-8 text has an
 explicit little-endian u32 byte length, and token-role tags distinguish fixed
 tokens, declarations and uses. Each atom also encodes its native punctuation
@@ -548,8 +555,9 @@ spacing bit. The encoding domain is
 `rust-identifier-canonical-equivalence/unicode-17`. Discovery erases binding numbers and variable spellings;
 it retains fixed spellings and occurrence roles. Neither a seed nor its digest
 establishes a finding.
+<!-- raf:tested-by raf_census::embedded::discovery::tests::rightmost_ties_and_persistent_minima_keep_original_positions_without_duplicate_seeds,raf_census::embedded::discovery::tests::an_embedded_renamed_sequence_keeps_a_shared_seed_after_unrelated_prefix_atoms,raf_census::embedded::discovery::tests::colliding_candidate_hashes_do_not_establish_a_binding_correspondence,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause -->
 
-Pairing counts every unordered distinct matching-hash seed pair before any
+**Pairing.** Pairing counts every unordered distinct matching-hash seed pair before any
 coarse, overlap or proof rejection. Exact coarse comparison precedes expansion
 to a maximal identical coarse alignment. Every complete expression, body and
 consecutive same-block statement sequence inside that alignment is considered
@@ -557,8 +565,9 @@ independently. The admitted left atom range maps to the right; original lexical
 tokens supply its byte endpoints, and right-side admission must reproduce that
 exact atom range. A conflicting surrounding binding map cannot poison the
 fresh ordered proof of a smaller region.
+<!-- raf:tested-by raf_census::embedded::pairing::tests::an_embedded_helper_survives_unrelated_locals_and_a_conflicting_surrounding_binding_map,raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof,raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results -->
 
-The matching policy is `embedded-lexical-v1/k8-w4/lex24-info4-fixed2`.
+**Eligible regions.** The matching policy is `embedded-lexical-v1/k8-w4/lex24-info4-fixed2`.
 An eligible region has at least twenty-four original lexical tokens, excluding
 control markers, at least four distinct informative features and at least two
 distinct informative fixed spellings. Proven binding identities and fixed
@@ -574,8 +583,9 @@ and `unsafe`. Marker counts and punctuation spacing cannot inflate diversity.
 These are eligibility heuristics, not proof of useful abstraction or universal
 boilerplate exclusion. Every literal spelling, fixed name, operator and spacing
 distinction remains in proof; there is no enclosing-body literal tier.
+<!-- raf:tested-by raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty -->
 
-Witness endpoints are distinct, nonoverlapping physical source regions.
+**Verified occurrences.** Witness endpoints are distinct, nonoverlapping physical source regions.
 Different target reaches of one source function are not separate occurrences.
 Repeated regions retain distinct occurrence pairs. A verified pair is suppressed
 only by a policy-eligible verified pair containing both endpoints under the
@@ -586,8 +596,9 @@ the matching and identifier profiles. Binding IDs become first-occurrence ranks;
 the encoding retains declaration family, event, internal or captured status,
 fixed roles, native spacing and complete fixed token spelling. It never reuses
 a candidate hash as a witness identity or changes body/shim fingerprints.
+<!-- raf:tested-by raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty,raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof,raf_census::test_crate::embedded::copied_helper_pairs_with_larger_at_its_verified_spans,raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness -->
 
-The private RDF evidence uses the independent namespace
+**Evidence report.** The private RDF evidence uses the independent namespace
 `https://blackcatinformatics.ca/raf/census/embedded/1#` and report form one.
 The existing whole-unit report form is unchanged. Native shared RDF storage,
 canonical Turtle 1.2 and N-Triples output supply one serialization path.
@@ -605,8 +616,9 @@ source identities. A witness selects the smallest semantic name among actual
 supporting candidates, independently of traversal order. Region records may be
 shared by different physical occurrence pairs. Operational work and traversal
 counters are not part of canonical evidence identity.
+<!-- raf:tested-by raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering -->
 
-Imported reports are separate claims. Closed shapes validate profiles,
+**Imported evidence.** Imported reports are separate claims. Closed shapes validate profiles,
 cardinality, canonical names, range relationships, candidate support and
 reachability. Reading them never creates source-owned matches or establishes
 that their source, binding proof or digest is authentic. Load-local authority
@@ -633,8 +645,9 @@ and region bounds fit their source. A witness needs at least twenty-four total
 atoms, equal endpoint lengths and disjoint physical regions within its linked
 coarse alignment. This necessary atom floor does not establish the lexical or
 diversity floors without actual source proof. Unreferenced nodes refuse.
+<!-- raf:tested-by raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence,raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor -->
 
-Private debt adoption consumes source-owned verified matches. It counts retained
+**Debt descriptors.** Private debt adoption consumes source-owned verified matches. It counts retained
 physical occurrence pairs by the independent verified digest and the sorted
 stable descriptors of both endpoints. Each descriptor retains the file path,
 effective declared edition and prelude flags, and the complete sorted owner
@@ -649,24 +662,27 @@ counts under the declared descriptors, not persistent identities of individual
 physical occurrences. Equivalent replacements under the same descriptors may
 consume the same allowance. Reaches through multiple targets remain one physical
 endpoint with its full owner set; they do not multiply occurrence counts.
+<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases -->
 
-The first-party root is the caller's explicit local scope. Other roots require
+**Observed external sources.** The first-party root is the caller's explicit local scope. Other roots require
 an actual checked native source binding. Descriptors retain its configured or
 structural observation role, actual package name and version, complete source
 kind, repository, reference variant and value, and revision presence and value.
 Missing evidence refuses rather than persisting a catalog row or load-local
 authority number. This identifies declared observed sources; it does not
 authenticate an archive or grant provider authority.
+<!-- raf:tested-by raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse -->
 
-Initial adoption is explicit. Comparison recomputes present pairs from actual
+**Adoption and growth.** Initial adoption is explicit. Comparison recomputes present pairs from actual
 source matches; imported evidence claims cannot supply them. Every new key or
 increased positive pair count is growth and refuses. Shrinkage is a distinct
 result requiring an explicit record rewrite. Rewriting an existing record first
 checks the entire present bag for growth, then retains exactly the present
 counts, removing resolved allowances. Containment changes can expose different
 fragment digests; allowances never transfer between those keys.
+<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison -->
 
-Normative debt has its own namespace
+**Debt record.** Normative debt has its own namespace
 `https://blackcatinformatics.ca/raf/census/embedded-debt/1#` and form one.
 `EmbeddedDebt` binds `debtForm` and the matching, identifier and prelude profiles,
 with zero or more `pair` links. Each `PairDebt` has one verified `digest`, `left`
@@ -683,15 +699,17 @@ represent distinct native target identities with the same canonical path.
 The sixteen MiB serialized limit applies before import and before publication;
 it is not a native heap bound. Reading this normative allowance never creates
 source proof. Neither adoption nor comparison writes any file.
+<!-- raf:tested-by raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow,raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target,cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records -->
 
-The complete source collector establishes lexical declaration identities,
+**Positive classification.** The complete source collector establishes lexical declaration identities,
 activation, captures, shadowing and control destinations before candidate
 verification. Syntactically ambiguous pattern names require positive binding
 classification or closed absence of a constant or constructor. Missing
 resolution alone never proves a new binding. Unsupported required context
 refuses with its source location.
+<!-- raf:tested-by raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names,raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed -->
 
-Verified regions are complete expressions or contiguous complete statements
+**Region boundaries.** Verified regions are complete expressions or contiguous complete statements
 within one block. Their source authority, owner, half-open byte range and line
 range resolve to the actual loaded source. UTF-8 boundaries and containment
 are checked before a witness is exposed. Fixed literal values and structural
@@ -701,6 +719,7 @@ Minimum meaningful size, boilerplate, overlap and multiplicity rules form part
 of that policy. Empty or short inputs yield no clone, and repeated discovery
 windows never count as independent occurrences. Candidate collisions cannot
 produce a verified witness without ordered lexical correspondence.
+<!-- raf:tested-by raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8,raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty,raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof -->
 
 ## Usage
 
@@ -719,6 +738,9 @@ data. `debt_refusal` retains machine-readable account mismatch, arithmetic
 overflow and growth fields; growth borrows the original digest and descriptor
 hashes and copies the exact recorded and present counts. Work already consumed
 by one operation remains spent by the next.
+
+The example `raf_census::example_crate::embedded` analyzes a helper copied into a
+larger function and prints each verified pair with its original spans.
 
 `cargo raf-census embedded report` exports fresh evidence independently of the
 whole-body Census gate. It accepts `--format ntriples|turtle` and an explicit
@@ -766,6 +788,7 @@ or implicit native index construction. Failed construction and import retain
 the original diagnostic and its original owner through scoped observation.
 Raw metadata keeps its independent byte ceiling; that ceiling alone is not a
 native heap bound.
+<!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage -->
 
 Canonical rendering admits selection buffers, native term
 copies, ordering and digest work, and output growth before construction.
@@ -774,26 +797,31 @@ output overlap in the same aggregate limit. Embedded evidence output uses
 the same sixteen MiB ceiling as its importer. A rendering refusal exposes
 no partial text and preserves the original typed resource cause.
 <!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it -->
-Publication requires native Linux directory locking, hard-link creation for
-atomic initial adoption, and directory synchronization. Unsupported operations
-refuse without another protocol. Older file-lock writers do not coordinate with
-the directory lock. Advisory locking provides neither an immutable source
-snapshot nor authentication of arbitrary concurrent directory mutation.
-Imported text has a sixteen MiB input limit and RDF work and storage admission
-under the original account. This does not establish a total native resource
-guarantee: native parser work beyond the token-buffer construction and one
-cursor pass, and the heap behind the syntax types that the reconciliation does
-not list, remain outside it.
-Source collection refuses
-const closures, yield expressions, unmodeled syntax and simultaneous async and
-const function signatures. Declared prelude profiles require
-unambiguous actual source ancestry; unevaluated conditional or expanding
-ancestor context remains unsupported.
+
+- Publication requires native Linux directory locking, hard-link creation for
+  atomic initial adoption, and directory synchronization. Unsupported operations
+  refuse without another protocol. Older file-lock writers do not coordinate with
+  the directory lock. Advisory locking provides neither an immutable source
+  snapshot nor authentication of arbitrary concurrent directory mutation.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target,cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records -->
+
+- Imported text has a sixteen MiB input limit and RDF work and storage admission
+  under the original account. This does not establish a total native resource
+  guarantee: allocator execution, thread-local state and the heap behind the
+  syntax types that the reconciliation does not list remain outside it.
+<!-- raf:tested-by raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence -->
+
+- Source collection refuses const closures, yield expressions, unmodeled syntax and simultaneous async and
+  const function signatures. Declared prelude profiles require
+  unambiguous actual source ancestry; unevaluated conditional or expanding
+  ancestor context remains unsupported.
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
 
 The workspace collector refuses original syntax that disagrees with indexed
 source selection. It never restores a configured load's pruned function from
 the file's original text or returns a partial set of accepted bodies.
 These private components do not establish classification of arbitrary Rust.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
 
 Original work and live-storage grants cover retained facts, lexical inventory,
 join buffers and proof scratch, seed postings, candidates and witnesses. Explicit count limits
@@ -801,14 +829,14 @@ bound all retained atoms, postings, matching-hash seed pairs, discovery
 candidates, unique syntax-region proposals and distinct verified pairs before
 containment suppression. Every attempted comparison, including a rejected
 candidate, spends the original work grant. Exhaustion returns no partial
-analysis. Native parser and lexer storage still require a separately
-admitted envelope in the complete pipeline. The current counters do not claim
-a bound on the complete analysis heap.
+analysis. The counters do not claim a bound on the complete analysis heap.
+<!-- raf:tested-by raf_census::embedded::proof::tests::exact_shared_work_and_storage_grants_succeed_and_one_unit_short_refuses,raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause,raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results -->
 
-The winnowing guarantee concerns identical contiguous coarse sequences of at
-least eleven atoms. It does not cover arbitrary padding, reordered statements,
-different binding relationships or semantic equivalence. Binding erasure makes
-discovery permissive; verification must still reject incompatible relationships.
+- The winnowing guarantee concerns identical contiguous coarse sequences of at
+  least eleven atoms. It does not cover arbitrary padding, reordered statements,
+  different binding relationships or semantic equivalence. Binding erasure makes
+  discovery permissive; verification must still reject incompatible relationships.
+<!-- raf:tested-by raf_census::embedded::discovery::tests::rightmost_ties_and_persistent_minima_keep_original_positions_without_duplicate_seeds,raf_census::embedded::discovery::tests::an_embedded_renamed_sequence_keeps_a_shared_seed_after_unrelated_prefix_atoms -->
 
 Indexed tokens, retained postings, candidate pairs, verification work and
 resident storage have explicit bounds, including repetitive inputs. Exhaustion
@@ -817,6 +845,7 @@ the stages that charge the original account: discovery, proof, reporting and
 adoption. Source lexing, parser input, span storage and the parsed syntax tree charge the
 original account under the worker-entry registry boundary above: every parser
 worker refuses an occupied registry before it registers source.
+<!-- raf:tested-by raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause,raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers -->
 
 The syntax tree that a native parse returns, the value `syn::parse2` builds in
 the parse step of `raf-source`, is charged by a bound computed before the
@@ -847,6 +876,7 @@ reallocation as growth in place: the statement list at its doubling peaks at
 twice its final capacity, and the replaced block is not counted beside the
 new one. An allocator that moves the block holds both during the copy, which
 the constants do not cover.
+<!-- raf:tested-by raf_source::test_crate::syntax_storage::syntax_tree_peak_storage_stays_within_the_per_node_and_per_byte_bound,raf_source::test_crate::syntax_storage::syntax_tree_storage_bound_covers_every_source_of_this_repository,raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs -->
 
 Right after the parse and before any analysis, one walk of the tree sums the
 size of each `Expr`, `Stmt`, `Item`, `Pat`, `Type`, `ImplItem`, `TraitItem`,
@@ -866,29 +896,52 @@ detection. The excess is reported after its allocation happened, so only the
 bound computed before the parse refuses in advance.
 <!-- raf:tested-by raf_source::test_crate::syntax_storage::syntax_tree_peak_storage_stays_within_the_per_node_and_per_byte_bound,raf_source::test_crate::syntax_storage::syntax_node_bound_is_at_least_two_vec_elements_of_every_counted_enum,raf_source::test_crate::syntax_storage::syntax_tree_storage_bound_covers_every_source_of_this_repository,raf_source::test_crate::syntax_storage::a_byte_dense_shape_just_above_the_floor_holds_its_bound,raf_source::test_crate::syntax_storage::the_byte_ratio_rounds_up_and_an_overflow_refuses,raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs,raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess,raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported,raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message,raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none,raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers,raf_source::parse::entry::tests::a_worker_with_a_fresh_registry_parses_and_registers_its_source_first,raf_source::parse::entry::tests::claiming_a_populated_thread_refuses_and_a_fresh_thread_is_claimed,raf_source::parse::parallel::tests::a_parallel_worker_whose_registry_a_host_callback_populated_is_refused_before_it_parses,raf_source::parse::parallel::tests::a_parallel_worker_with_a_fresh_registry_parses -->
 
-The token-buffer construction and one cursor pass of each native parse in the
-embedded analysis are debited to the original work grant before the parser
-runs, in the same admission that prepays the syntax-tree bound. Syn builds
-`N + G + 1` buffer entries for `N` token-tree nodes and `G` groups, one per
-leaf, two per group and one root end entry. Each entry costs 20 work units:
-16 for its construction and 4 for one cursor pass that peeks at it and
-advances past it. Both factors are declared cost constants of the Census work
-scale, not measured or proven parser step counts. The debit is cumulative
-with the other work charges of the run and is its last charge before the
-parser runs. When it does not fit, the file refuses with a located work
-refusal before any parser callback. All other native parser work remains
-unmetered: repeated lookahead peeks at one position, fork re-scans described
-under Explanation, the buffers of nested parser entries, syntax-tree and error
-construction, and the drop of the buffer.
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
+The work of each native parse in the embedded analysis is debited to the
+original work grant before the parser runs, in the same admission that prepays
+the syntax-tree bound. One walk of the token tree counts the tokens that can
+start each parser production, and the debit is the checked sum of these terms:
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
+
+| Work | Units |
+|---|---|
+| Token buffer | 24 for each of the `N + G + 1` entries: 16 to build it, 4 for one cursor pass and 4 to drop it |
+| Token tests and re-scans | `8 * N + 144 * Z + 128 * I + 202 * O + 32 * G + 416 * K + 288 * M + 32 * C + 24 * H + 16 * L + 1024` |
+| Recovered errors | 16 for each of at most `4 * Z + 3 * O + 2 * K + M + 1` |
+| Identifier spelling reads | 32 for each identifier byte |
+| Syntax construction and drop | `16 * N` |
+| Copied forms | `V * (2 * N + 4 * B)` |
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
+
+`N` counts token-tree nodes, `G` groups, `K` brace groups, `I` identifiers and `L`
+literals. `B` counts the spelling bytes of identifiers and literals. `M` counts `;`,
+`H` counts `#` and `C` counts the first `:` of each joint run. `Z` counts tokens
+that can start an operand, a type or a pattern: every group and literal, each
+identifier that follows neither a single `.` nor `::`, each of `& * ! - < | # ' ?`,
+and the first `:` or `.` of a joint run. `O` counts joint runs of the characters
+`+ - * / % ^ & | < > = !`, each `?` and `as`, and the first `.` of a joint run. `V`
+counts the forms whose tokens the parser copies again at every nesting level: `box`,
+`become`, `dyn *`, `unsafe <`, and `const` where a trait bound can start, except
+after the `=` of a trait alias, which cannot nest in one token range.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor -->
+
+The debit is cumulative with the other work charges of the run and is its last
+charge before the parser runs. When it does not fit, the file refuses with a
+located work refusal before any parser callback, and no partial result remains.
+The unit costs are declared constants of the Census work scale. The largest number
+of tests per token was counted by hand in the source of the pinned parser; it is
+neither measured nor mechanically proven. The debit counts parser steps, not
+allocator execution or machine instructions.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor,raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins -->
 Similarity never authorizes a preferred provider, validates delegation or
 exempts debt. Embedded findings have explicit versioned adoption and exact
 shrink-only debt handling. Discovery cannot create an allowance or rewrite an
 existing debt record. Existing normal form 1 fingerprints and debt meaning
 remain unchanged; any change to those meanings requires explicit migration.
+<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison -->
 
 Analysis remains static and process-free. It runs no consumer program, test,
 example, compiler or command, and changes no inspected source or Git state.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
 ## Explanation
 
@@ -898,6 +951,12 @@ enclosing body. A fragment instead needs its own lexical identities and literal
 policy. The shared native BLAKE3 and allocation primitives provide hashing and
 fallible physical storage; RAF owns the matching policy and original work and
 live-storage grants.
+
+Native parser dependency requirements pin Syn 3.0.8, proc-macro2 1.0.107 and
+quote 1.0.47, including when RAF is consumed without its repository lockfile.
+Resource audits apply to those implementations. Exact versions do not fix
+features unified by other consumers, compiler configuration or target layout,
+and do not establish complete native resource admission.
 
 Native parser accounting includes speculative traversals. In the pinned
 parser, each primitive peek invokes its selected token predicate at most once.
@@ -1038,6 +1097,38 @@ chain visits, including cleanup, rather than allocator execution or all native
 instructions. Cell layouts, other parser and lexer storage, other work and
 cleanup retain separate obligations. These traversal bounds do not establish
 complete native admission.
+
+The work debit that Constraints states follows from which token each production
+consumes. An operand, a type and a pattern each consume a first token or end the
+parse with an error, and none is parsed again as another kind, so together they
+number at most `Z`. An operator, a range and a cast each consume a distinct operator
+token, so the precedence passes and their operator probes number at most a fixed
+multiple of `Z` and `O`. A statement starts at the start of a block, after `;` or
+after a brace group, which gives at most `2 * K + M + 1` statements. An item ends in
+`;` or in a brace group, which bounds items by the same tokens. Path segments, named
+fields, generic parameters and bounds each hold an identifier, and an unnamed field
+starts with a type or an index literal; a `where` predicate holds a `:` and an
+attribute a `#`. The units of each token kind are the largest sum of tests over the
+productions that one such token can start, with the extra steps of its forks. The
+leading path of a statement and the path of a restricted visibility are walked
+twice, and the units of an identifier include both walks. The body of a macro call
+or of an attribute written as a list is moved as one group, without a test per
+token. The value of a name-value attribute is parsed as an expression and counted
+like one.
+
+Five productions keep their source tokens as an unparsed copy and can contain
+themselves directly: a `box` pattern, a `become` expression, a `dyn *` type, an
+`unsafe` binder type and a `const` trait bound. Each level copies the tokens of all
+levels inside it with their spellings, so a nest of `k` levels copies on the order
+of `k * k` tokens, and one long spelling inside it `k` times. No charge linear in
+`N` or in the source bytes bounds that. The term for copied forms does: each such
+form copies at most every token of the file, the enclosing expression can walk that
+range once more, and each spelling byte is read and written. The other unparsed
+copies do not nest within one token range and fit the units of each node. The count
+of `V` errs upward, because it does not check that the form is well formed.
+
+The debit rests on one premise about the lexer: tokens read from source text
+contain no invisible group.
 
 Lookahead comparison lists have their own bounds. The full file grammar reaches
 37 constructor sites, each at most `N + 1` times, so the number of instances
@@ -1307,7 +1398,7 @@ through explicit join. Native lexical or syntax failures retain their owned
 diagnostic transition, while measurement refusals use the ordinary located
 refusal and cleanup path.
 
-Measurement prepays `N * (4 * size_of::<TokenTree>() + 128) + 24 * b + 128`
+Measurement prepays `N * (4 * size_of::<TokenTree>() + 192) + 24 * b + 192`
 logical work events. Each shallow native vector is copied once; group copies
 share their child streams. Let `I` and `R` be ordinary identifier and literal
 spelling bytes, `C` documentation body bytes, and `d` documentation comments.
@@ -1330,7 +1421,7 @@ formatter internals and machine instructions are outside these units. For
 | --- | --- | --- |
 | Stream setup and cleanup | `64 * S` | Stream acquisition and reference increment/overflow check; uniqueness checks; clone allocation and iterator setup; terminal probes; length publication; source reference release; owning iterator setup, remaining-slice cleanup and deallocation; wrapper dispatch and depth checks |
 | Native token operations | `32 * N` | Clone-loop iterator visits and progress; variant dispatch and payload allocation; group reference operations; owning iterator advance; token destruction or remaining-slice destruction; shared group-stream destructor |
-| Measurement updates | `32 * N` | Checked counters and numeric square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit and punctuation classification |
+| Measurement updates | `96 * N` | Checked counters and numeric square; assignments; spelling-state initialization; node-bound check; formatting result; chunk length/first-byte capture; digit and punctuation classification; keyword tests of the parser anchors |
 | Root and result state | `64` | Counter initialization, root invocation and result construction |
 
 The native-token row comprises four clone-loop enumerate/take/index events,
@@ -1359,7 +1450,7 @@ initializations, node-bound and formatting-result checks, at most six chunk
 measurement operations, two digit-classification operations and variant
 dispatch give at most 27 reader events, below its row ceiling. Other token
 kinds use fewer reader events. The metadata sum is at most
-`64 * (N + 1) + 32 * N + 32 * N + 64 = 128 * N + 128`.
+`64 * (N + 1) + 32 * N + 96 * N + 64 = 192 * N + 128 <= 192 * (N + 1)`.
 
 The inspected native `RcVec::make_owned` clones each shallow vector once. The
 generic slice clone visits each element once; the owning iterator moves each
@@ -1684,12 +1775,14 @@ callbacks and refuses an exhausted shared grant. No fixture program is executed.
 The preparation fixture keeps a negated string containing 256 digits within a
 work grant below the mistaken quadratic charge for those string digits alone.
 This intentionally compiler-invalid syntax is only data. A grant one unit below
-the measured work refuses the parser-pass debit, the final work admission after
+the measured work refuses the parser debit, the final work admission after
 lexing and literal conversion, before the syntax visitor can run.
-Token-stream fixtures with no group, one group and nested groups pin the
-parser-pass debit at twenty work units for each of the `N + G + 1` token-buffer
-entries. Ordinary negative numeric syntax remains an
-admitted neighbouring case.
+Token-stream fixtures for each kind of counted token admit the parser debit at their
+exact totals and refuse one unit below them with nothing reserved. Nests of each
+form that the parser copies grow the debit by the exact quadratic term for tokens
+and spelling bytes, ordinary nested types and constant blocks beside them add none,
+and each nest refuses one unit below its grant before the syntax visitor. Ordinary
+negative numeric syntax remains an admitted neighbouring case.
 Cooked and raw C strings, a Unicode C-string escape and a raw byte string in
 that same fixture exercise the terminal and moved-buffer paths without running
 the represented program.
@@ -1720,3 +1813,89 @@ changes produce identical canonical reports. Adversarial repetition refuses
 actionably beside an admitted neighbour. Existing fingerprint goldens remain
 unchanged. Explicit adoption and subsequent debt comparison reject growth and
 retain exact occurrence multiplicity.
+
+<!-- raf:generated:verification-matrix -->
+| Item | Kind | Section |
+| --- | --- | --- |
+| `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
+| `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
+| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::embedded_run_refuses_a_syntax_tree_over_the_memory_limit_with_an_actionable_message` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::retained_functions_share_the_original_grant_across_parser_workers` | test | [Contract](#contract) |
+| `raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
+| `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
+| `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |
+| `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity` | test | [Verification](#verification) |
+| `raf_census::embedded::boundaries_tests::try_scopes_intercept_question_marks_without_intercepting_return_or_loop_labels` | test | [Contract](#contract) |
+| `raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses` | test | [Contract](#contract) |
+| `raf_census::embedded::collect::tests::initializers_read_the_previous_binding_and_inner_shadowing_ends_with_its_block` | test | [Contract](#contract) |
+| `raf_census::embedded::collect::tests::let_else_divergence_precedes_activation_and_closure_parameters_do_not_replace_captures` | test | [Contract](#contract) |
+| `raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names` | test | [Contract](#contract) |
+| `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
+| `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow` | test | [Contract](#contract) |
+| `raf_census::embedded::discovery::tests::an_embedded_renamed_sequence_keeps_a_shared_seed_after_unrelated_prefix_atoms` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::discovery::tests::colliding_candidate_hashes_do_not_establish_a_binding_correspondence` | test | [Contract](#contract) |
+| `raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::discovery::tests::rightmost_ties_and_persistent_minima_keep_original_positions_without_duplicate_seeds` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::names::tests::canonical_equivalence_uses_native_ordering_with_exact_work_and_storage_refusals` | test | [Contract](#contract) |
+| `raf_census::embedded::names::tests::native_unicode_seventeen_decompositions_fit_the_admitted_scalar_work_certificate` | test | [Verification](#verification) |
+| `raf_census::embedded::pairing::tests::an_embedded_helper_survives_unrelated_locals_and_a_conflicting_surrounding_binding_map` | test | [Contract](#contract) |
+| `raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty` | test | [Contract](#contract) |
+| `raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof` | test | [Contract](#contract) |
+| `raf_census::embedded::prelude::tests::actual_default_inherited_and_unsupported_editions_control_the_declared_profile` | test | [Contract](#contract) |
+| `raf_census::embedded::prelude::tests::declared_standard_names_stay_fixed_without_mistaking_type_or_macro_names_for_values` | test | [Contract](#contract) |
+| `raf_census::embedded::prelude::tests::disabled_preludes_have_no_fixed_variants_and_custom_or_malformed_flags_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::proof::tests::captures_cannot_be_reclassified_as_internal_or_merge_distinct_variables` | test | [Contract](#contract) |
+| `raf_census::embedded::proof::tests::exact_shared_work_and_storage_grants_succeed_and_one_unit_short_refuses` | test | [Constraints](#constraints) |
+| `raf_census::embedded::proof::tests::fixed_names_operators_shorthand_fields_and_control_opcodes_are_retained` | test | [Contract](#contract) |
+| `raf_census::embedded::proof::tests::missing_declaration_and_untyped_control_opcode_refuse_beside_valid_markers` | test | [Contract](#contract) |
+| `raf_census::embedded::proof::tests::renamed_bindings_preserve_repeated_uses_and_distinct_shadowing_declarations` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it` | test | [Constraints](#constraints) |
+| `raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation` | test | [Constraints](#constraints) |
+| `raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items` | test | [Contract](#contract) |
+| `raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence` | test | [Contract](#contract) |
+| `raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names` | test | [Contract](#contract) |
+| `raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed` | test | [Contract](#contract) |
+| `raf_census::embedded::tokens::tests::control_markers_keep_their_original_anchors_beside_adjacent_closure_and_return_regions` | test | [Contract](#contract) |
+| `raf_census::embedded::tokens::tests::missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become_witnesses` | test | [Contract](#contract) |
+| `raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes` | test | [Contract](#contract) |
+| `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion` | test | [Contract](#contract) |
+| `raf_census::example_crate::embedded` | example target | [Usage](#usage) |
+| `raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness` | test | [Contract](#contract) |
+| `raf_census::test_crate::embedded::copied_helper_pairs_with_larger_at_its_verified_spans` | test | [Contract](#contract) |
+| `raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::parse::entry::tests::a_worker_with_a_fresh_registry_parses_and_registers_its_source_first` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::parse::entry::tests::claiming_a_populated_thread_refuses_and_a_fresh_thread_is_claimed` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::parse::parallel::tests::a_parallel_worker_whose_registry_a_host_callback_populated_is_refused_before_it_parses` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::parse::parallel::tests::a_parallel_worker_with_a_fresh_registry_parses` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_source::test_crate::syntax_storage::a_byte_dense_shape_just_above_the_floor_holds_its_bound` | test | [Constraints](#constraints) |
+| `raf_source::test_crate::syntax_storage::syntax_held_names_the_dominant_kind_of_a_statement_dense_body` | test | [Verification](#verification) |
+| `raf_source::test_crate::syntax_storage::syntax_node_bound_is_at_least_two_vec_elements_of_every_counted_enum` | test | [Constraints](#constraints) |
+| `raf_source::test_crate::syntax_storage::syntax_tree_peak_storage_stays_within_the_per_node_and_per_byte_bound` | test | [Constraints](#constraints) |
+| `raf_source::test_crate::syntax_storage::syntax_tree_storage_bound_covers_every_source_of_this_repository` | test | [Constraints](#constraints) |
+| `raf_source::test_crate::syntax_storage::the_byte_ratio_rounds_up_and_an_overflow_refuses` | test | [Constraints](#constraints) |
+<!-- raf:generated:end -->

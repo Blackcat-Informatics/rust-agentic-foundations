@@ -26,6 +26,7 @@ mod native_spans;
 mod options;
 mod output;
 mod pairing;
+mod parser_work;
 mod policy;
 mod prelude;
 mod proof;

@@ -10,8 +10,9 @@
 /// Source header preparation, original lexer buffers through cleanup and Syn
 /// parser-input storage and the parsed syntax tree share these original grants.
 /// The tree is charged by a bound measured over a reference table and checked
-/// against the built tree; native parser work remains unmetered, and these
-/// limits do not establish a total native heap or work guarantee.
+/// against the built tree. The parser work is charged before the parser runs by a
+/// bound counted from the tokens. These limits do not establish a total native heap
+/// or instruction guarantee.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct Options {

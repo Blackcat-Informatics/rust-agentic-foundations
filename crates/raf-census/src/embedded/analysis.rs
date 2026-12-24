@@ -619,7 +619,7 @@ impl<'source> Analysis<'source> {
     }
 
     /// Syn's root input and its one possible live numeric Index input.
-    /// AST, error and other parser storage/work retain separate obligations.
+    /// This covers input storage alone; `parser_work` charges the parser's work.
     fn parser_input_bytes(source: usize, digits: usize) -> Result<usize, Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let entry = Self::token_buffer_entry_bytes()?;
@@ -1321,8 +1321,8 @@ mod tests {
         assert_eq!(neighbour.excesses.len(), 0);
     }
 
-    /// INVARIANT: the parser debit of a stream is exactly 20 work units per
-    /// `syn` token-buffer entry, `N + G + 1` entries for `N` nodes and `G` groups.
+    /// INVARIANT: the parser charge of each kind of token is admitted at its exact
+    /// grant and refused one unit below it, before any native bytes are reserved.
     #[test]
     #[cfg_attr(
         test,
@@ -1331,35 +1331,132 @@ mod tests {
             reason = "fixture prerequisites and required observations carry their assertion messages"
         )
     )]
-    fn the_buffer_construction_debit_matches_the_entries_syn_builds_for_each_stream() {
-        // Entries are counted by hand from the token trees, not by the helper:
-        // a leaf is one entry, a group is two (its `Group` and `End`), and the
-        // root `End` is one. Each case below is `N + G + 1` with N nodes and G
-        // groups, charged 20 units per entry: 16 for construction and 4 for one cursor pass.
+    fn the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below() {
+        // Totals are worked by hand from the token trees and the documented units.
         let cases = [
-            ("", 1),        // no nodes, no groups: the root End alone
-            ("a ;", 3),     // N = 2, G = 0
-            ("(a)", 4),     // N = 2, G = 1
-            ("(a (b))", 7), // N = 4, G = 2
+            ("", 1_064),           // the root buffer entry and the fixed root tests
+            ("a ;", 1_832),        // a statement end
+            ("(a (b))", 2_520),    // nested groups: two buffer entries each
+            ("a . b", 2_194),      // the member name starts no operand
+            ("a::b", 2_024),       // the continued path name starts no operand
+            ("a >>= b", 2_290),    // one joint operator
+            ("a > > = b", 2_790),  // the same characters as three operators
+            ("#[a]{}", 2_832),     // an attribute and a brace group
+            ("1", 1_336),          // a literal, without its conversion charge
+            ("box box a", 2_508),  // two forms that copy their tokens and spellings again
+            ("box \"ab\"", 1_848), // one such form over a literal spelling
         ];
-        for (text, entries) in cases {
-            let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture parses");
-            let analysis = Analysis::new(AMPLE_WORK, AMPLE_BYTES);
-            let before = analysis.meter().usage().0;
-            let mut reserved = 0;
-            analysis
-                .admit_literals(
+        for (text, parser) in cases {
+            let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");
+            let conversion = Literals::measure(&tokens, usize::MAX)
+                .and_then(|measured| measured.conversion_work())
+                .expect("the fixture is measured");
+            let admit = |work| {
+                let analysis = Analysis::new(work, AMPLE_BYTES);
+                let mut reserved = 0;
+                let admitted = analysis.admit_literals(
                     &tokens,
                     usize::MAX,
                     (0, SyntaxBound::MEASURED),
                     &mut reserved,
-                )
-                .expect("an ample grant admits the stream");
+                );
+                (admitted.map(|_| analysis.meter().usage().0), reserved)
+            };
+            let (exact, _) = admit(conversion + parser);
             assert_eq!(
-                analysis.meter().usage().0 - before,
-                entries * 20,
-                "debit for {text:?}"
+                exact.expect("the exact grant admits the stream"),
+                conversion + parser,
+                "charge for {text:?}"
             );
+            let (short, reserved) = admit(conversion + parser - 1);
+            assert!(
+                matches!(short, Err(Refusal::Work { .. })),
+                "one unit less must refuse {text:?}"
+            );
+            assert_eq!(reserved, 0, "a refusal reserves nothing for {text:?}");
+        }
+    }
+
+    /// INVARIANT: a form whose tokens the parser copies again at every nesting level is
+    /// charged quadratically in its depth, an ordinary nested form linearly, and the
+    /// production path refuses one unit below the exact grant before the visitor.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            clippy::panic,
+            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        )
+    )]
+    fn nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor()
+     {
+        const STEP: usize = 16;
+        // Text before the nest, one level's opening and closing text, the text after
+        // the nest, and the tokens and spelling bytes per level that the parser copies.
+        let cases = [
+            ("fn f() { let ", "box ", "", "_ = 0; }", (1, 3)),
+            ("fn f() { ", "become ", "", "x; }", (1, 6)),
+            ("type T = ", "dyn *F< ", " >", ";", (5, 4)),
+            ("type T = ", "unsafe<> ", "", "U;", (3, 6)),
+            ("type T = ", "impl const F< ", " >", ";", (5, 10)),
+            ("type T = ", "impl [const] F< ", " >", ";", (6, 10)),
+            ("type T = ", "impl U + const F< ", " >", ";", (7, 11)),
+            ("type T = ", "impl for<'a> const F< ", " >", ";", (10, 14)),
+            ("type T = impl F<A: ", "const F<A: ", " >", ">;", (6, 7)),
+            // An ordinary type and a constant block are not copied.
+            ("type T = ", "&", "", "U;", (0, 0)),
+            ("type T = ", "dyn F< ", " >", ";", (0, 0)),
+            ("fn f() { ", "let _ = const {}; ", "", "}", (0, 0)),
+        ];
+        for (before, open, close, after, (tokens, bytes)) in cases {
+            let nested = |depth: usize| {
+                text_workspace(&format!(
+                    "{before}{}{}{after}\n",
+                    open.repeat(depth),
+                    close.repeat(depth)
+                ))
+            };
+            let charge = |depth| {
+                let workspace = nested(depth);
+                let (analysis, ()) = Analysis::new(AMPLE_WORK, AMPLE_BYTES)
+                    .inspect_source(library(&workspace), |_, _| Ok(()))
+                    .expect("an ample grant admits the nest");
+                analysis.meter().usage()
+            };
+            let [low, middle, high] = [STEP, 2 * STEP, 3 * STEP].map(charge);
+            // The linear charges cancel in the second difference. The copies leave four
+            // units per token and eight per spelling byte for each squared step.
+            assert_eq!(
+                high.0 + low.0 - 2 * middle.0,
+                (4 * tokens + 8 * bytes) * STEP * STEP,
+                "growth of {open:?}"
+            );
+
+            let workspace = nested(3 * STEP);
+            let file = library(&workspace);
+            let short = Analysis::new(high.0 - 1, AMPLE_BYTES).inspect_source(
+                file,
+                |_, _| -> Result<(), Failure> {
+                    panic!("the work refusal must precede the visitor")
+                },
+            );
+            assert!(
+                matches!(
+                    short,
+                    Err(SourceFailure::Located {
+                        cause: Failure {
+                            cause: Refusal::Work { .. },
+                            byte: 0
+                        },
+                        ..
+                    })
+                ),
+                "one unit less must refuse {open:?}"
+            );
+            Analysis::new(high.0, AMPLE_BYTES)
+                .inspect_source(file, |_, _| Ok(()))
+                .expect("the exact grant admits the nest");
         }
     }
 

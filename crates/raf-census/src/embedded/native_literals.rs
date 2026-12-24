@@ -5,12 +5,14 @@
 
 use std::fmt::{self, Write};
 
-use super::resource::Refusal;
+use super::{
+    parser_work::{Anchors, Previous},
+    resource::Refusal,
+};
 
 #[derive(Default)]
 pub(super) struct Literals {
-    nodes: usize,
-    groups: usize,
+    anchors: Anchors,
     count: usize,
     bytes: usize,
     numbers: usize,
@@ -19,19 +21,7 @@ pub(super) struct Literals {
     minuses: usize,
 }
 
-/// Work units charged per token-buffer entry that the pinned `syn` parser builds.
-/// This is a declared cost constant of the Census work scale, not a value
-/// derived from a measured or proven parser step count.
-const BUFFER_UNITS_PER_ENTRY: usize = 16;
-
-/// Work units charged per token-buffer entry for the cursor steps of one parse
-/// pass over that buffer: each entry is reached by a cursor advance, and the
-/// parser peeks at it before advancing. A declared cost constant, not a measured
-/// step count. The parser work that neither constant charges is listed in the
-/// Constraints section of the embedded-clones capability.
-const CURSOR_UNITS_PER_ENTRY: usize = 4;
-
-fn overflow() -> Refusal {
+pub(super) fn overflow() -> Refusal {
     Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow)
 }
 
@@ -43,51 +33,28 @@ impl Literals {
     /// including documentation escaping and synthesized `doc` identifiers.
     /// Their copy reads/writes fit twenty; the byte allowance retains four
     /// additional events. Native spare capacity is not copied by `String::clone`.
-    /// Stream setup/cleanup uses at most 64 events per stream; token operations
-    /// and measurement updates each use at most 32 per node. There are at most
-    /// nodes + 1 streams; 64 root/result events give 128 * (nodes + 1).
+    /// Stream setup/cleanup uses at most 64 events per stream, token operations at
+    /// most 32 per node, and measurement updates with the keyword tests of the parser
+    /// anchors at most 96. There are at most nodes + 1 streams; 64 root/result events
+    /// give at most 192 * (nodes + 1).
     pub(super) fn measurement_work(bytes: usize, nodes: usize) -> Result<usize, Refusal> {
         let per_node = size_of::<proc_macro2::TokenTree>()
             .checked_mul(4)
-            .and_then(|n| n.checked_add(128))
+            .and_then(|n| n.checked_add(192))
             .ok_or_else(overflow)?;
         nodes
             .checked_mul(per_node)
             .and_then(|n| bytes.checked_mul(24).and_then(|b| n.checked_add(b)))
-            .and_then(|n| n.checked_add(128))
+            .and_then(|n| n.checked_add(192))
             .ok_or_else(overflow)
     }
 
-    /// Buffer entries that `syn` 3.0.8 builds for this stream.
-    ///
-    /// `TokenBuffer::new2` pushes one entry per leaf token (ident, punct,
-    /// literal), two entries per group (its `Group` entry and the `End` entry
-    /// after its contents), and one root `End`. With `N` token-tree nodes
-    /// including groups and `G` groups, that is `(N - G) + 2G + 1 = N + G + 1`
-    /// entries; an empty stream has one.
-    pub(super) fn buffer_entries(&self) -> Result<usize, Refusal> {
-        self.nodes
-            .checked_add(self.groups)
-            .and_then(|n| n.checked_add(1))
-            .ok_or_else(overflow)
-    }
-
-    /// Work units for the native `syn` buffer construction and one cursor pass
-    /// over this stream.
-    ///
-    /// Each buffer entry is charged [`BUFFER_UNITS_PER_ENTRY`] units for its
-    /// construction and [`CURSOR_UNITS_PER_ENTRY`] units for the cursor steps of
-    /// one pass. Both are declared cost constants of this crate's work scale, not
-    /// derived from a measured or proven parser step count. The charge is
-    /// cumulative like every other work charge of the load.
+    /// Work units for the whole native parse of the measured stream.
     ///
     /// # Errors
-    /// Returns a size-overflow storage refusal when the entry count or the
-    /// product does not fit `usize`.
+    /// Returns a size-overflow storage refusal when the total does not fit `usize`.
     pub(super) fn parser_work(&self) -> Result<usize, Refusal> {
-        self.buffer_entries()?
-            .checked_mul(BUFFER_UNITS_PER_ENTRY + CURSOR_UNITS_PER_ENTRY)
-            .ok_or_else(overflow)
+        self.anchors.work()
     }
 
     pub(super) fn measure(
@@ -95,7 +62,7 @@ impl Literals {
         max_nodes: usize,
     ) -> Result<Self, Refusal> {
         let mut measured = Self::default();
-        measured.walk(tokens.clone(), max_nodes, 0)?;
+        measured.walk(tokens.clone(), max_nodes, 0, Previous::default())?;
         Ok(measured)
     }
 
@@ -104,6 +71,7 @@ impl Literals {
         tokens: proc_macro2::TokenStream,
         max_nodes: usize,
         depth: usize,
+        mut previous: Previous,
     ) -> Result<(), Refusal> {
         let limit = raf_source::Budget::Delimiters
             .limit()
@@ -115,25 +83,24 @@ impl Literals {
             ));
         }
         for token in tokens {
-            self.nodes = self.nodes.checked_add(1).ok_or_else(overflow)?;
-            if self.nodes > max_nodes {
+            let spelling = match &token {
+                proc_macro2::TokenTree::Ident(ident) => Spelling::of(ident)?,
+                proc_macro2::TokenTree::Literal(literal) => Spelling::of(literal)?,
+                _ => Spelling::default(),
+            };
+            previous = self.anchors.observe(&token, spelling.bytes, previous)?;
+            if self.anchors.nodes() > max_nodes {
                 return Err(Refusal::Invariant(
                     "native token nodes exceeded the prepared source bound",
                 ));
             }
             match token {
                 proc_macro2::TokenTree::Group(group) => {
-                    self.groups = self.groups.checked_add(1).ok_or_else(overflow)?;
                     let depth = depth.checked_add(1).ok_or_else(overflow)?;
-                    self.walk(group.stream(), max_nodes, depth)?;
+                    let inside = Previous::inside(group.delimiter());
+                    self.walk(group.stream(), max_nodes, depth, inside)?;
                 }
-                proc_macro2::TokenTree::Literal(literal) => {
-                    let mut spelling = Spelling::default();
-                    if write!(&mut spelling, "{literal}").is_err() {
-                        return Err(spelling.failure.unwrap_or(Refusal::Invariant(
-                            "native literal formatting failed without a measurement refusal",
-                        )));
-                    }
+                proc_macro2::TokenTree::Literal(_) => {
                     self.count = self.count.checked_add(1).ok_or_else(overflow)?;
                     self.bytes = self
                         .bytes
@@ -166,7 +133,7 @@ impl Literals {
 
     /// The exact native token-tree node count of the measured stream.
     pub(super) const fn nodes(&self) -> usize {
-        self.nodes
+        self.anchors.nodes()
     }
 
     pub(super) fn storage(&self) -> Result<usize, Refusal> {
@@ -304,6 +271,19 @@ struct Spelling {
     first: Option<u8>,
     bytes: usize,
     failure: Option<Refusal>,
+}
+
+impl Spelling {
+    /// Measure the native spelling of an identifier or a literal.
+    fn of(token: &impl fmt::Display) -> Result<Self, Refusal> {
+        let mut spelling = Self::default();
+        if write!(&mut spelling, "{token}").is_err() {
+            return Err(spelling.failure.unwrap_or(Refusal::Invariant(
+                "native token formatting failed without a measurement refusal",
+            )));
+        }
+        Ok(spelling)
+    }
 }
 
 impl Write for Spelling {
