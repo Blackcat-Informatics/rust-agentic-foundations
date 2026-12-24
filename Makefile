@@ -29,6 +29,8 @@ RAW_TARGET := $(or $(CARGO_TARGET_DIR),$(CURDIR)/target)
 ABS_TARGET := $(if $(filter /%,$(RAW_TARGET)),$(RAW_TARGET),$(CURDIR)/$(RAW_TARGET))
 # The pinned cargo-fuzz used by the local instrumented gate.
 CARGO_FUZZ_VERSION ?= 0.13.2
+# The target that cargo-fuzz builds for; its programs lie below this name.
+FUZZ_TRIPLE ?= x86_64-unknown-linux-gnu
 FUZZ_RUNS ?= 5000
 FUZZ_SEED ?= 1
 # Inputs are cut to this length, which every corpus file fits, so a run reaches
@@ -123,17 +125,25 @@ fuzz-check: ## Fuzz harness lint and dependency policy.
 	$(MAKE) clippy-fuzz
 	cd '$(ROOT)/fuzz' && cargo deny --locked check
 
-fuzz-run: ## Run each instrumented target over its corpus and bounded mutations.
+# One build compiles the targets together. `cargo fuzz run` would compile the harness again
+# for each target, so the built programs start directly, with the sanitizer option and the
+# artifact directory that it sets.
+fuzz-run: ## Build the instrumented targets, then run each over its corpus and bounded mutations.
 	@command -v cargo-fuzz >/dev/null 2>&1 || { \
 	  echo "make fuzz: required tool 'cargo-fuzz' not found; install it with 'cargo install --locked cargo-fuzz@$(CARGO_FUZZ_VERSION)'" >&2; exit 1; }
 	@work=$$(mktemp -d) && trap 'rm -rf "$$work"' EXIT && \
 	  RAF_FUZZ_CARGO=$$(command -v cargo) && export RAF_FUZZ_CARGO && \
 	  export PATH='$(CURDIR)/fuzz/tools/locked-cargo':"$$PATH" && \
+	  cargo-fuzz fuzz build --no-cfg-fuzzing --codegen-units 16 --target $(FUZZ_TRIPLE) && \
+	  export ASAN_OPTIONS="$${ASAN_OPTIONS:+$$ASAN_OPTIONS:}detect_odr_violation=0" && \
 	  for target in parse-source parse-document load-workspace census-normalize census-report-read; do \
-	    mkdir "$$work/$$target" && \
-	    cargo-fuzz fuzz run --no-cfg-fuzzing --codegen-units 16 "$$target" "$$work/$$target" "fuzz/corpus/$$target" -- \
+	    mkdir -p "$$work/$$target" "fuzz/artifacts/$$target" && \
+	    "$${CARGO_TARGET_DIR:-fuzz/target}/$(FUZZ_TRIPLE)/release/$$target" \
+	      "-artifact_prefix=$(CURDIR)/fuzz/artifacts/$$target/" \
 	      -runs=$(FUZZ_RUNS) -seed=$(FUZZ_SEED) -max_len=$(FUZZ_MAX_LEN) \
-	      -rss_limit_mb=$(FUZZ_RSS_LIMIT_MB) -malloc_limit_mb=$(FUZZ_MALLOC_LIMIT_MB) || exit 1; \
+	      -rss_limit_mb=$(FUZZ_RSS_LIMIT_MB) -malloc_limit_mb=$(FUZZ_MALLOC_LIMIT_MB) \
+	      "$$work/$$target" "fuzz/corpus/$$target" || { \
+	        echo "make fuzz: $$target failed; its input is below fuzz/artifacts/$$target" >&2; exit 1; }; \
 	  done
 
 licenses: ## Verify the Mulan text digests and the zh-Hans source fingerprint.
