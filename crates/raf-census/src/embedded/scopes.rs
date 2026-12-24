@@ -95,6 +95,8 @@ struct Frame<'source> {
     closed_prelude: bool,
     no_std: bool,
     local_fence: bool,
+    /// Which of [`attributes::PRELUDE_MACROS`] mark an item of this frame.
+    marked: [bool; attributes::PRELUDE_MACROS.len()],
     /// The name of an inline module.
     module: Option<&'source str>,
 }
@@ -207,31 +209,27 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         attrs: &[syn::Attribute],
         crate_root: bool,
     ) -> Result<bool, Refusal> {
-        self.enter_module_at(items, attrs, false, crate_root)
+        self.enter_module_at(items, attrs, None, crate_root)
     }
 
     pub(super) fn enter_declared_module(&mut self, module: &syn::ItemMod) -> Result<bool, Refusal> {
         let name = self.ident(&module.ident)?;
-        let present = self.enter_module_at(
+        self.enter_module_at(
             module
                 .content
                 .as_ref()
                 .map_or(&[], |(_, items)| items.as_slice()),
             &module.attrs,
-            true,
+            Some(name),
             false,
-        )?;
-        if let Some(frame) = self.frames.as_mut_slice().last_mut() {
-            frame.module = Some(name);
-        }
-        Ok(present)
+        )
     }
 
     fn enter_module_at(
         &mut self,
         items: &[syn::Item],
         attrs: &[syn::Attribute],
-        declaration: bool,
+        declared: Option<&'source str>,
         crate_root: bool,
     ) -> Result<bool, Refusal> {
         let (mut closed, mut no_std) = self.inherited_prelude()?;
@@ -273,9 +271,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             closed_prelude: closed,
             no_std,
             local_fence: false,
-            module: None,
+            marked: Default::default(),
+            module: declared,
         })?;
-        let position = if declaration {
+        let position = if declared.is_some() {
             Position::Module
         } else {
             Position::File
@@ -286,7 +285,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         for item in items {
             self.item(item)?;
         }
-        self.check_derives()?;
+        self.check_macros()?;
         Ok(true)
     }
 
@@ -296,21 +295,18 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             self.meter.work(1)?;
             match attributes::statement(statement, self.coordinates)? {
                 Presence::LeftOut => continue,
-                Presence::Unproved(reason) => self.open(reason, false)?,
+                Presence::Unproved(reason) => self.open(reason)?,
                 Presence::Present => {}
             }
             match statement {
                 syn::Stmt::Item(item) => self.item(item)?,
                 syn::Stmt::Macro(_) => {
-                    self.open(
-                        "an unexpanded block macro may introduce lexical values",
-                        false,
-                    )?;
+                    self.open("an unexpanded block macro may introduce lexical values")?;
                 }
                 syn::Stmt::Local(_) | syn::Stmt::Expr(_, _) => {}
             }
         }
-        Ok(())
+        self.check_macros()
     }
 
     pub(super) fn enter_values(&mut self) -> Result<(), Refusal> {
@@ -323,6 +319,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             closed_prelude: false,
             no_std: false,
             local_fence: false,
+            marked: Default::default(),
             module: None,
         })
     }
@@ -426,7 +423,13 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 })?;
             self.meter.work(usage.work)?;
             let meaning = match value {
-                ImportedValue::Function | ImportedValue::Absent => PatternMeaning::Binding,
+                ImportedValue::Function => PatternMeaning::Binding,
+                // The name still reaches the prelude, which can hold a value of it.
+                ImportedValue::Absent => match self.prelude(name)? {
+                    Meaning::Fixed => PatternMeaning::Fixed,
+                    Meaning::Unproved(reason) => PatternMeaning::Unproved(reason),
+                    _ => PatternMeaning::Binding,
+                },
                 ImportedValue::Constant => PatternMeaning::Fixed,
                 ImportedValue::Open => return Ok(OPEN),
             };
@@ -546,12 +549,12 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     /// Leave open the meaning of every name in this frame.
-    pub(super) fn open(&mut self, reason: &'static str, inherited: bool) -> Result<(), Refusal> {
+    pub(super) fn open(&mut self, reason: &'static str) -> Result<(), Refusal> {
         self.entry(
             "",
             Kind::Open {
                 reason,
-                inherited,
+                inherited: false,
                 byte: None,
             },
         )
@@ -636,22 +639,33 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 return Ok(Meaning::Other);
             }
             if matches!(frame.kind, ScopeKind::Module) {
-                return Ok(if frame.closed_prelude {
-                    Meaning::Absent
-                } else if self.standard.is_some() {
-                    if Prelude::fixed(name, self.meter)? {
-                        Meaning::Fixed
-                    } else {
-                        Meaning::Absent
-                    }
-                } else {
-                    Meaning::Unproved("the implicit prelude has no admitted value inventory")
-                });
+                return self.prelude(name);
             }
             blocked_locals |= frame.local_fence;
             end = frame.start;
         }
         Err(Refusal::Invariant("lexical frames have no module boundary"))
+    }
+
+    /// The meaning of a name that the innermost module declares no value for.
+    fn prelude(&self, name: &str) -> Result<Meaning, Refusal> {
+        let mut closed = false;
+        for frame in self.frames.iter().rev() {
+            self.meter.work(1)?;
+            if matches!(frame.kind, ScopeKind::Module) {
+                closed = frame.closed_prelude;
+                break;
+            }
+        }
+        Ok(if closed {
+            Meaning::Absent
+        } else if self.standard.is_none() {
+            Meaning::Unproved("the implicit prelude has no admitted value inventory")
+        } else if Prelude::fixed(name, self.meter)? {
+            Meaning::Fixed
+        } else {
+            Meaning::Absent
+        })
     }
 
     /// Whether attributes that [`Self::enter_module`] accepted disable the prelude.
@@ -664,15 +678,18 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         Ok(closed)
     }
 
-    /// Whether a written import in this module or an open scope of it brings in `name`.
-    /// A glob import is not resolved, so it does not count.
-    pub(super) fn imports(&self, name: &str) -> Result<bool, Refusal> {
+    /// Whether a written import in this module or an open scope of it replaces the prelude
+    /// macro `name` by one that the caller did not declare. A glob import is not resolved, so
+    /// it does not count.
+    fn shadowed(&self, name: &str) -> Result<bool, Refusal> {
         let mut end = self.entries.len();
         for frame in self.frames.iter().rev() {
             self.meter.work(1)?;
             for entry in &self.entries.as_slice()[frame.start..end] {
                 self.meter.work(1)?;
-                if matches!(entry.kind, Kind::Import { .. }) && self.same_name(entry.name, name)? {
+                if matches!(entry.kind, Kind::Import { declared: false })
+                    && self.same_name(entry.name, name)?
+                {
                     return Ok(true);
                 }
             }
@@ -682,6 +699,37 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             end = frame.start;
         }
         Err(Refusal::Invariant("lexical frames have no module boundary"))
+    }
+
+    /// Whether nothing in the loaded source stands for `name` at the start of a path in this
+    /// module, in every module that the file is.
+    fn unclaimed(&self, name: &str) -> Result<bool, Refusal> {
+        let Some((workspace, file)) = self.origin else {
+            return Ok(false);
+        };
+        for reach in &file.reached {
+            self.meter.work(name.len().saturating_add(1))?;
+            let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
+            if !workspace.name_is_unclaimed(reach.target, &module, name) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether a written path, its last segment first, names a macro that adds
+    /// implementations only.
+    fn implements_only<'a>(
+        &self,
+        path: &(impl Iterator<Item = &'a str> + Clone),
+    ) -> Result<bool, Refusal> {
+        if self.derives.declares(path, self.meter)? {
+            return Ok(true);
+        }
+        match derives::built_in_path(path, self.meter)? {
+            Some(root) => self.unclaimed(root),
+            None => Ok(false),
+        }
     }
 
     fn attribute_named(&self, meta: &syn::Meta, name: &str) -> Result<bool, Refusal> {
@@ -758,11 +806,21 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     ) -> Result<(), Refusal> {
         let known = match position {
             Position::Derivable if self.attribute_named(meta, "derive")? => {
+                self.mark("derive")?;
                 return self.derive(meta);
             }
             Position::Derivable => false,
-            // The built-in declares no value beside the function that it marks.
-            Position::Other => self.attribute_named(meta, "test")?,
+            // The built-in ones declare no value beside the item that they mark.
+            Position::Other => {
+                let mut known = false;
+                for name in ["test", "global_allocator"] {
+                    if self.attribute_named(meta, name)? {
+                        self.mark(name)?;
+                        known = true;
+                    }
+                }
+                known
+            }
             Position::Module | Position::File => {
                 self.attribute_named(meta, "no_implicit_prelude")?
                     || self.attribute_named(meta, "no_std")?
@@ -770,7 +828,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     || matches!(position, Position::Module) && self.module_attribute(meta)?
             }
         };
-        if known || attributes::inert(meta, self.coordinates)? {
+        // The index holds no item of a block, so the tool is not proved there.
+        let inert = attributes::inert(meta, self.coordinates)?
+            && (!attributes::is_rustfmt_skip(meta.path())
+                || self.in_module() && self.unclaimed("rustfmt")?);
+        if known || inert {
             return Ok(());
         }
         let reason = UNMODELED_ATTRIBUTE;
@@ -789,21 +851,36 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 if self.declared_path(meta.path())? {
                     return Ok(());
                 }
-                let in_module = self
-                    .frames
-                    .as_slice()
-                    .last()
-                    .is_some_and(|frame| matches!(frame.kind, ScopeKind::Module));
                 match meta.path().get_ident() {
                     // An import below the item can declare it.
-                    Some(name) if in_module && !self.derives.is_empty() => {
+                    Some(name) if self.in_module() && !self.derives.is_empty() => {
                         let helper = self.derives.helper(meta.path(), self.meter)?;
                         self.named(name, Kind::Attribute { helper })
                     }
-                    _ => self.open(reason, false),
+                    _ => self.open(reason),
                 }
             }
         }
+    }
+
+    fn in_module(&self) -> bool {
+        self.frames
+            .as_slice()
+            .last()
+            .is_some_and(|frame| matches!(frame.kind, ScopeKind::Module))
+    }
+
+    /// Record a prelude macro that marks an item of this frame, for [`Self::check_macros`].
+    fn mark(&mut self, name: &str) -> Result<(), Refusal> {
+        let frame = self
+            .frames
+            .as_mut_slice()
+            .last_mut()
+            .ok_or(Refusal::Invariant("an attribute has no lexical frame"))?;
+        for (marked, known) in frame.marked.iter_mut().zip(attributes::PRELUDE_MACROS) {
+            *marked |= known == name;
+        }
+        Ok(())
     }
 
     /// An attribute that names a module's file, or keeps its `macro_rules!` names in scope.
@@ -830,10 +907,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
 
     fn derive(&mut self, meta: &syn::Meta) -> Result<(), Refusal> {
         let Some(args) = self.coordinates.arguments(meta)? else {
-            return self.open(
-                "derive requires a parenthesized list of built-in names",
-                false,
-            );
+            return self.open("derive requires a parenthesized list of built-in names");
         };
         self.meter.work(args.len())?;
         for name in args.split_terminator(',') {
@@ -841,11 +915,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             let name = name.trim_ascii();
             if !name.contains("::") {
                 self.entry(name, Kind::Derive)?;
-            } else if !self
-                .derives
-                .name(&name.trim_start_matches("::").rsplit("::"), self.meter)?
-            {
-                return self.open(UNMODELED_DERIVE, false);
+            } else if !self.implements_only(&name.trim_start_matches("::").rsplit("::"))? {
+                return self.open(UNMODELED_DERIVE);
             }
         }
         Ok(())
@@ -859,12 +930,55 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         for segment in path.segments.pairs().rev().map(Pair::into_value) {
             written.push(self.ident(&segment.ident)?)?;
         }
-        self.derives.name(&written.iter().copied(), self.meter)
+        self.derives.declares(&written.iter().copied(), self.meter)
     }
 
     /// What the attributes of a function or of its block decide about the body.
     pub(super) fn presence(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
-        attributes::list_with(attrs, self.coordinates, &|path| self.keeps(path))
+        attributes::list_with(attrs, self.coordinates, &|path, inert| {
+            for name in ["test", "global_allocator"] {
+                self.meter.work(name.len())?;
+                if path.is_ident(name) {
+                    return Ok(!self.shadowed(name)?);
+                }
+            }
+            if inert && attributes::is_rustfmt_skip(path) {
+                return self.unclaimed("rustfmt");
+            }
+            Ok(inert || self.keeps(path)?)
+        })
+    }
+
+    /// What the attributes on the parameters of a function decide about its body. Only the
+    /// parameter itself is left out by its own condition.
+    pub(super) fn parameters(&self, signature: &syn::Signature) -> Result<Presence, Refusal> {
+        let mut presence = self.generic_parameters(&signature.generics)?;
+        for argument in signature.inputs.pairs().map(Pair::into_value) {
+            self.meter.work(1)?;
+            let attrs = match argument {
+                syn::FnArg::Typed(argument) => &argument.attrs,
+                syn::FnArg::Receiver(receiver) => &receiver.attrs,
+            };
+            presence = presence.and(self.parameter(attrs)?);
+        }
+        Ok(presence)
+    }
+
+    /// [`Self::parameters`] for the generic parameters of any item.
+    pub(super) fn generic_parameters(&self, generics: &syn::Generics) -> Result<Presence, Refusal> {
+        let mut presence = Presence::Present;
+        for parameter in generics.params.pairs().map(Pair::into_value) {
+            self.meter.work(1)?;
+            presence = presence.and(self.parameter(attributes::generic(parameter))?);
+        }
+        Ok(presence)
+    }
+
+    fn parameter(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
+        Ok(match self.presence(attrs)? {
+            Presence::LeftOut => Presence::Present,
+            other => other,
+        })
     }
 
     /// Whether an attribute in this module is one that the caller declared, or a helper of one.
@@ -908,13 +1022,14 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     /// Import scope covers even declarations preceding the import. Check the
-    /// complete frame before treating any bare derive as a prelude macro.
-    fn check_derives(&mut self) -> Result<(), Refusal> {
+    /// complete frame before treating any bare name as a prelude macro.
+    fn check_macros(&mut self) -> Result<(), Refusal> {
         let frame = self
             .frames
             .as_slice()
             .last()
             .ok_or(Refusal::Invariant("missing derive frame"))?;
+        let marked = frame.marked;
         let entries = &self.entries.as_slice()[frame.start..];
         self.meter.work(entries.len())?;
         // Every name of the module is open already, for the reason that is recorded there.
@@ -928,6 +1043,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             )
         }) {
             return Ok(());
+        }
+        for (marked, name) in marked.into_iter().zip(attributes::PRELUDE_MACROS) {
+            if marked && self.shadowed(name)? {
+                return self.open(UNMODELED_ATTRIBUTE);
+            }
         }
         let prelude = !frame.closed_prelude && self.standard.is_some();
         let mut open = None;
@@ -962,7 +1082,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 break;
             }
         }
-        open.map_or(Ok(()), |reason| self.open(reason, false))
+        open.map_or(Ok(()), |reason| self.open(reason))
     }
 
     fn named(&mut self, name: &syn::Ident, kind: Kind) -> Result<(), Refusal> {
@@ -972,14 +1092,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
 
     fn item(&mut self, item: &syn::Item) -> Result<(), Refusal> {
         self.meter.work(1)?;
-        let in_module = self
-            .frames
-            .as_slice()
-            .last()
-            .is_some_and(|frame| matches!(frame.kind, ScopeKind::Module));
         let position = match item {
             syn::Item::Mod(_) => Position::Module,
-            syn::Item::Enum(_) | syn::Item::Struct(_) | syn::Item::Union(_) if in_module => {
+            syn::Item::Enum(_) | syn::Item::Struct(_) | syn::Item::Union(_) if self.in_module() => {
                 Position::Derivable
             }
             _ => Position::Other,
@@ -1014,7 +1129,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         syn::ForeignItem::Type(item) => {
                             self.attributes(&item.attrs, Position::Other)?;
                         }
-                        _ => self.open("an unexpanded foreign item may introduce values", true)?,
+                        _ => self.open("an unexpanded foreign item may introduce values")?,
                     }
                 }
                 Ok(())
@@ -1026,10 +1141,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     self.named(name, Kind::Macro)
                 } else {
                     // A module below this one inherits neither value names nor attributes.
-                    self.open(
-                        "an unexpanded item macro may introduce value declarations",
-                        false,
-                    )
+                    self.open("an unexpanded item macro may introduce value declarations")
                 }
             }
             syn::Item::Enum(_)
@@ -1040,7 +1152,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             | syn::Item::Impl(_)
             | syn::Item::Mod(_)
             | syn::Item::ExternCrate(_) => Ok(()),
-            _ => self.open("an unexpanded item may introduce value declarations", true),
+            _ => self.open("an unexpanded item may introduce value declarations"),
         }
     }
 
@@ -1072,7 +1184,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     (self.ident(&rename.ident)?, self.ident(&rename.rename)?)
                 }
                 syn::UseTree::Glob(_) => {
-                    self.open("an unresolved glob may introduce values", false)?;
+                    self.open("an unresolved glob may introduce values")?;
                     continue;
                 }
             };
@@ -1085,7 +1197,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 let prefixes = prefixes.as_slice();
                 let above = std::iter::successors(prefix, |&at| prefixes[at].0);
                 let path = std::iter::once(written).chain(above.map(|at| prefixes[at].1));
-                let declared = self.derives.name(&path, self.meter)?;
+                let declared = self.implements_only(&path)?;
                 self.entry(name, Kind::Import { declared })?;
             }
         }

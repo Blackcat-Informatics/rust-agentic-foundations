@@ -112,6 +112,7 @@ bindings:
     - raf_source::Workspace::resolve_from_package_id
     - raf_source::Workspace::resolve_from_package_id_in
     - raf_source::Workspace::imported_value
+    - raf_source::Workspace::name_is_unclaimed
     - raf_source::ImportedValue
     - raf_source::Workspace::dependency_declarations
     - raf_source::DependencyDeclaration
@@ -219,6 +220,7 @@ bindings:
     - raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
     - raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed
@@ -3234,6 +3236,14 @@ that can declare another value of the name. A query that exhausts its work or st
 `ResolveError`, never `Open`.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values -->
 
+`name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
+module of one target can only start at a crate or a tool that the toolchain supplies, such as
+`core` or `rustfmt`. An item of the type name space or an import of the module, an
+`extern crate` alias of the crate root and a dependency each claim their name, whatever
+condition is on them. In edition 2015 every item of the crate root does. The answer does
+not consider glob imports and unexpanded macros, and it is false for a module that is not indexed.
+<!-- raf:tested-by raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it -->
+
 `Workspace::dependency_declarations(package)` returns the normal, development and
 build declarations of that exact package, including unevaluated target-table
 conditions. Each `DependencyDeclaration` retains its alias, kind and original
@@ -6198,6 +6208,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_module_of_a_crate_name_two_libraries_share_is_ambiguous_to_a_reader_as_to_a_resolve` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_module_that_is_not_in_the_workspace_and_a_text_that_is_no_path_are_refused` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_name_found_through_a_glob_beside_a_glob_that_names_nothing_fails` | test | [Verification](#verification) |
+| `raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_path_keyword_in_any_position_is_invalid_beside_the_canonical_path` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_ambiguous_in_every_order` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_one_module_still_resolves_in_every_order` | test | [Contract](#contract) |

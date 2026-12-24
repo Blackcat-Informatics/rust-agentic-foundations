@@ -20,6 +20,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   caller. The report and the debt record state the declarations.
 - `raf_source::Workspace::imported_value` states what a named import brings into the value name
   space. The embedded report uses it to prove a pattern that has an imported name.
+- `raf_source::Workspace::name_is_unclaimed` states whether a path in a module that starts at a
+  name such as `core` can only start at a crate or a tool that the toolchain supplies.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
   before it is lexed.
 - The embedded report states the names and code whose meaning the source does not prove, as a count

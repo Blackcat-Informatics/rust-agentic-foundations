@@ -106,24 +106,12 @@ impl Derives {
         self.0.is_empty()
     }
 
-    /// Whether a written path, its last segment first, names a built-in derive or a declared macro.
-    pub(super) fn name<'a>(
+    /// Whether a written path, its last segment first, is one that the caller declared.
+    pub(super) fn declares<'a>(
         &self,
         path: &(impl Iterator<Item = &'a str> + Clone),
         meter: &Meter,
     ) -> Result<bool, Refusal> {
-        for known in BUILT_IN {
-            meter.work(known.len())?;
-            let mut written = path.clone();
-            if known
-                .rsplit("::")
-                .all(|segment| written.next() == Some(segment))
-                && matches!(written.next(), Some("std" | "core"))
-                && written.next().is_none()
-            {
-                return Ok(true);
-            }
-        }
         for declared in &self.0 {
             meter.work(declared.path.len())?;
             if path.clone().eq(declared.path.rsplit("::")) {
@@ -143,6 +131,26 @@ impl Derives {
         }
         Ok(false)
     }
+}
+
+/// The crate that a written path of a built-in derive starts at, its last segment first.
+pub(super) fn built_in_path<'a>(
+    path: &(impl Iterator<Item = &'a str> + Clone),
+    meter: &Meter,
+) -> Result<Option<&'a str>, Refusal> {
+    for known in BUILT_IN {
+        meter.work(known.len())?;
+        let mut written = path.clone();
+        if known
+            .rsplit("::")
+            .all(|segment| written.next() == Some(segment))
+            && let Some(root @ ("std" | "core")) = written.next()
+            && written.next().is_none()
+        {
+            return Ok(Some(root));
+        }
+    }
+    Ok(None)
 }
 
 pub(super) fn built_in(name: &str) -> bool {

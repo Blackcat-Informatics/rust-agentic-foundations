@@ -100,6 +100,7 @@ fn inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expans
         "#[derive(Debug, Unknown)] struct S;",
         "#![no_implicit_prelude]\n#[derive(Debug)] struct S;",
         "#[unknown] struct S;",
+        "extern \"C\" { made!(); }",
     ] {
         let source =
             format!("{items} fn open() -> u8 {{ n }} mod beside {{ fn closed() -> u8 {{ n }} }}");
@@ -209,7 +210,57 @@ fn a_derive_is_known_by_the_path_of_its_import_or_its_own() {
             false,
         ),
     ] {
-        let source = format!("{items} fn f() -> u8 {{ n }}");
+        assert_eq!(names_are_proved(items, declarations), proved, "{items}");
+    }
+    for text in ["Serialize", "serde::Serialize=", "serde::", "a::B=c-d", ""] {
+        assert!(
+            text.parse::<super::super::ImplementationsOnlyMacro>()
+                .is_err(),
+            "{text}"
+        );
+    }
+}
+
+/// INVARIANT: an attribute on a parameter is the caller's helper or leaves the body unproved.
+/// It never refuses the report, because another function can still be compared.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved() {
+    let helper = ["w::wasm=wasm".parse().unwrap()];
+    let bare = ["w::wasm".parse().unwrap()];
+    for (function, declarations, unproved) in [
+        ("fn empty<#[unknown] T>() {}", &helper, 1),
+        ("fn empty<#[unknown] 'a>() {}", &helper, 1),
+        ("fn empty<#[allow(unused)] T>() {}", &helper, 0),
+        ("#[wasm] fn f(#[wasm(x)] a: u32) { a; }", &helper, 0),
+        ("#[wasm] fn f(#[other(x)] a: u32) { a; }", &helper, 1),
+        ("#[wasm] fn f<#[other] const A: u32>() { A; }", &helper, 1),
+        (
+            "#[wasm] fn f(#[cfg(windows)] a: u32) { sink(1); }",
+            &helper,
+            0,
+        ),
+        (
+            "#[wasm] impl<#[other] T> S<T> { fn f() { sink(1); } }",
+            &helper,
+            1,
+        ),
+        (
+            "#[wasm] impl<#[wasm] T> S<T> { fn f() { sink(1); } }",
+            &helper,
+            0,
+        ),
+        // The field and the later use of the name that it can bind.
+        ("fn f(s: S) { let S { #[other] a } = s; a; }", &helper, 2),
+        ("fn f(s: S) { let S { a } = s; a; }", &helper, 0),
+        // The path matches, and its import gives the helper the same name.
+        ("#[wasm] fn f(#[wasm(x)] a: u32) { a; }", &bare, 0),
+        ("#[wasm] fn f(#[wasm_x] a: u32) { a; }", &bare, 1),
+    ] {
+        let source = format!("use w::wasm; {function}");
         let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
         let analysis = collect_with(
@@ -219,15 +270,108 @@ fn a_derive_is_known_by_the_path_of_its_import_or_its_own() {
             Derives::new(declarations),
         )
         .unwrap();
-        let unproved = &analysis.functions()[0].facts.unproved;
-        assert_eq!(unproved.is_empty(), proved, "{source}");
+        let facts = &analysis.functions()[0].facts;
+        assert_eq!(facts.unproved.len(), unproved, "{source}");
     }
-    for text in ["Serialize", "serde::Serialize=", "serde::", "a::B=c-d", ""] {
-        assert!(
-            text.parse::<super::super::ImplementationsOnlyMacro>()
-                .is_err(),
-            "{text}"
-        );
+}
+
+/// INVARIANT: an import that brings in no value leaves a prelude constant of the name in
+/// scope, so a pattern of that name compares and binds nothing.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_type_import_does_not_hide_a_prelude_constant_from_a_pattern() {
+    for (items, binds) in [
+        ("", false),
+        (
+            "mod kinds { pub struct None { pub a: u8 } } use kinds::None;",
+            false,
+        ),
+        (
+            "mod kinds { pub mod None {} } use kinds::None::{self};",
+            false,
+        ),
+        ("mod kinds { pub fn None() {} } use kinds::None;", true),
+        (
+            "#![no_implicit_prelude] mod kinds { pub struct None { pub a: u8 } } use kinds::None;",
+            true,
+        ),
+    ] {
+        let source = format!("{items} fn f() {{ match 1 {{ None => 1, _ => 2 }}; }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let facts = &analysis.functions().last().unwrap().facts;
+        assert!(facts.unproved.is_empty(), "{source}");
+        // The function itself is the first declaration.
+        assert_eq!(facts.declarations.len() > 1, binds, "{source}");
+    }
+}
+
+/// Whether every name is proved in a function of the crate root beside `items`.
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn names_are_proved(items: &str, declarations: &[super::super::ImplementationsOnlyMacro]) -> bool {
+    let source = format!("{items} fn f() -> u8 {{ n }}");
+    let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let derives = Derives::new(declarations);
+    let analysis = collect_with(&workspace, 100_000_000, 10_000_000, derives).unwrap();
+    let function = analysis.functions().last().unwrap();
+    function.facts.unproved.is_empty()
+}
+
+/// INVARIANT: a macro is taken as a built-in one only when nothing in the source replaces its
+/// name or the crate that its path starts at. A replaced one can declare names beside its item.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the declaration must parse")]
+fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
+    let test = ["other::test".parse().unwrap()];
+    for (items, declarations, proved) in [
+        // Another item can stand where the path of a built-in macro starts.
+        (
+            "mod core { pub mod hash { pub use evil::Hash; } } #[derive(core::hash::Hash)] struct S;",
+            &[][..],
+            false,
+        ),
+        (
+            "mod core { pub mod hash { pub use evil::Hash; } } use core::hash::Hash; #[derive(Hash)] struct S;",
+            &[],
+            false,
+        ),
+        (
+            "extern crate evil as core; #[derive(core::hash::Hash)] struct S;",
+            &[],
+            false,
+        ),
+        (
+            "extern crate core; #[derive(core::hash::Hash)] struct S;",
+            &[],
+            true,
+        ),
+        (
+            "mod rustfmt { pub use evil::skip; } #[rustfmt::skip] struct S;",
+            &[],
+            false,
+        ),
+        ("#[rustfmt::skip] struct S;", &[], true),
+        // An import replaces a macro of the prelude for every item of its module.
+        ("use other::test; #[test] fn a() {}", &[], false),
+        ("use other::test; #[test] fn a() {}", &test, true),
+        ("mod m { use other::test; } #[test] fn a() {}", &[], true),
+        (
+            "use other::global_allocator; #[global_allocator] static A: u8 = 1;",
+            &[],
+            false,
+        ),
+        ("#[global_allocator] static A: u8 = 1;", &[], true),
+        ("use other::derive; #[derive(Clone)] struct S;", &[], false),
+    ] {
+        assert_eq!(names_are_proved(items, declarations), proved, "{items}");
     }
 }
 
@@ -371,6 +515,18 @@ fn an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_value
             "",
             "let n = 1;",
             &["n"],
+        ),
+        (
+            "mod m { use other::test; #[test] fn a() {} pub fn n() {} } use m::n;",
+            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { #[test] fn a() {} pub fn n() {} } use m::n;",
+            "",
+            "let n = 1;",
+            &[],
         ),
         (
             "mod m { #[derive(Other)] pub struct S; pub fn n() {} } use m::n;",
@@ -684,23 +840,6 @@ fn empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_ow
                 .len(),
             1
         );
-    }
-    for source in [
-        "fn empty<#[unknown] T>() {}",
-        "fn empty<#[unknown] 'a>() {}",
-    ] {
-        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
-        let workspace = Workspace::load(&tree, &["."]).unwrap();
-        assert!(matches!(
-            collect(&workspace, 100_000_000, 10_000_000),
-            Err(SourceFailure::Located {
-                cause: Failure {
-                    cause: Refusal::Unsupported(_),
-                    ..
-                },
-                ..
-            })
-        ));
     }
     // The load prunes both functions. The census leaves the first out too, but keeps the
     // second, which then has no indexed owner.

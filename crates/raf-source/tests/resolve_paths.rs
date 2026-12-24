@@ -839,3 +839,43 @@ fn two_different_modules_of_one_name_stay_ambiguous_beside_the_cfg_alternatives_
     assert_eq!(found, vec![both; reads.len()]);
     assert_eq!(loads, 6 * 2);
 }
+
+/// INVARIANT: a path starts at a crate of the toolchain only when nothing that the module can
+/// see stands for its first name, whatever condition is on it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading must succeed and the crate must have one target"
+)]
+fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
+    for (edition, dependencies, root, unclaimed) in [
+        ("2024", "", "mod m {}", true),
+        ("2024", "", "extern crate core; mod m {}", true),
+        ("2024", "", "mod m { use core::{self}; }", true),
+        ("2024", "", "mod m { fn core() {} }", true),
+        ("2024", "", "mod m { mod core {} }", false),
+        ("2024", "", "mod m { #[cfg(windows)] mod core {} }", false),
+        ("2024", "", "mod m { use a::core; }", false),
+        ("2024", "", "mod m { use a::b as core; }", false),
+        // The root of the crate is not in scope below it, apart from its extern crates.
+        ("2024", "", "mod core {} mod m {}", true),
+        ("2024", "", "extern crate a as core; mod m {}", false),
+        ("2015", "", "mod core {} mod m {}", false),
+        (
+            "2024",
+            "core = { package = \"a\", version = \"1\" }",
+            "mod m {}",
+            false,
+        ),
+    ] {
+        let manifest = format!(
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\n{dependencies}\n"
+        );
+        let tree = MemoryTree::from([("Cargo.toml", manifest.as_str()), ("src/lib.rs", root)]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace.target_ids().next().unwrap();
+        let found = workspace.name_is_unclaimed(target, "x::m", "core");
+        assert_eq!(found, unclaimed, "{edition} {dependencies} {root}");
+        assert!(!workspace.name_is_unclaimed(target, "x::absent", "core"));
+    }
+}

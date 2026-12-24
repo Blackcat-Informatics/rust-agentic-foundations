@@ -12,6 +12,7 @@ use crate::meter::{Meter, Steps};
 use crate::modtree::TargetId;
 use crate::path::RelPath;
 use crate::resolve::{Heads, Resolution, ResolveError};
+use crate::settle::slot;
 use crate::workspace::SourceFile;
 
 /// The value that a named import brings into its module.
@@ -66,6 +67,39 @@ impl Index {
             }
         }
         Ok(ImportedValue::Open)
+    }
+
+    /// Whether a path in the module `module` that starts at `name` can only start outside the
+    /// loaded source: at a crate or a tool that the toolchain itself supplies.
+    pub(crate) fn name_is_unclaimed(&self, target: TargetId, module: &str, name: &str) -> bool {
+        self.target_roots
+            .get(target.index())
+            .and_then(|&root| self.module_by_path.get(&(root, module.into())))
+            .is_some_and(|&module| self.unclaimed(module, name))
+    }
+
+    fn unclaimed(&self, module: usize, name: &str) -> bool {
+        let root = self.modules[module].root;
+        // An item of the crate root is in scope below it as an extern crate, or in a `use` of
+        // edition 2015.
+        let claims = |home: usize, crates_only: bool| {
+            let items = self.scopes[home].get(name).is_some_and(|entry| {
+                entry.defs[slot(Namespace::Type)].keys().any(|id| {
+                    self.extern_names
+                        .get(id)
+                        .map_or(!crates_only, |real| real.as_ref() != name)
+                })
+            });
+            let imports = !crates_only
+                && self.imports_of(home, name).iter().any(|&import| {
+                    !matches!(&self.uses[import].kind, UseKind::Named { segs, .. }
+                        if matches!(segs.as_slice(), [only] if only == name))
+                });
+            items || imports
+        };
+        self.extern_name(module, name, true).is_none()
+            && !claims(module, false)
+            && !claims(root, self.edition(module) != 2015)
     }
 
     fn proved(
@@ -151,12 +185,12 @@ impl Index {
             .map(|fact| &fact.attrs)
             .chain(body.mods.iter().map(|fact| &fact.attrs));
         let standard = |name: &str| {
-            !self.scopes[home].contains_key("std")
-                && !self.scopes[home].contains_key("core")
-                && self.imports_of(home, name).iter().all(|&import| {
-                    matches!(&self.uses[import].kind, UseKind::Named { segs, .. }
-                        if segs.first().is_some_and(|first| first == "std" || first == "core"))
-                })
+            self.imports_of(home, name).iter().all(|&import| {
+                matches!(&self.uses[import].kind, UseKind::Named { segs, .. }
+                if segs.first().is_some_and(|first| {
+                    (first == "std" || first == "core") && self.unclaimed(home, first)
+                }))
+            })
         };
         Ok(!crate::facts::has_expansion_attributes(file_attrs)
             && !body.expansion_attributes
@@ -200,6 +234,10 @@ fn written_body<'a>(
 /// derive name can only be the built-in one.
 fn declares(attrs: &[AttrFact], standard: &impl Fn(&str) -> bool) -> bool {
     attrs.iter().any(|attr| {
+        // These two are macros of the prelude, so an import of the name replaces them.
+        if matches!(attr.path.as_str(), "derive" | "test") && !standard(&attr.path) {
+            return true;
+        }
         if attr.path != "derive" {
             return crate::facts::has_expansion_attributes(std::slice::from_ref(attr));
         }

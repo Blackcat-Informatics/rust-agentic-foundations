@@ -204,8 +204,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Impl(block) => {
-                        let presence = scopes.presence(&block.attrs)?;
-                        self.generics(&block.generics, scopes)?;
+                        let presence = self.block(&block.attrs, &block.generics, scopes)?;
                         let kind = if block.trait_.is_some() {
                             Kind::TraitImpl
                         } else {
@@ -228,8 +227,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Trait(block) => {
-                        let presence = scopes.presence(&block.attrs)?;
-                        self.generics(&block.generics, scopes)?;
+                        let presence = self.block(&block.attrs, &block.generics, scopes)?;
                         for item in &block.items {
                             self.meter.work(1)?;
                             if let syn::TraitItem::Fn(function) = item
@@ -261,27 +259,29 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         Ok(())
     }
 
-    fn generics(
+    /// Enter the generic parameters of an impl or a trait. The result is what its attributes
+    /// and those of the parameters decide about each body in it.
+    fn block(
         &self,
+        attrs: &[syn::Attribute],
         generics: &syn::Generics,
         scopes: &mut Scopes<'source, 'meter>,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Presence, Refusal> {
+        let presence = scopes
+            .presence(attrs)?
+            .and(scopes.generic_parameters(generics)?);
         scopes.enter_values()?;
         for parameter in generics.params.pairs().map(Pair::into_value) {
             self.meter.work(1)?;
-            let attrs = match parameter {
-                syn::GenericParam::Const(parameter) => &parameter.attrs,
-                syn::GenericParam::Type(parameter) => &parameter.attrs,
-                syn::GenericParam::Lifetime(parameter) => &parameter.attrs,
-            };
-            if !attributes::list(attrs, self.coordinates)?.admitted()? {
+            // An unproved parameter leaves every body of the block unproved.
+            if scopes.presence(attributes::generic(parameter))? == Presence::LeftOut {
                 continue;
             }
             if let syn::GenericParam::Const(parameter) = parameter {
                 scopes.constant(scopes.ident(&parameter.ident)?)?;
             }
         }
-        Ok(())
+        Ok(presence)
     }
 
     fn leave_out(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
@@ -297,29 +297,6 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                 span,
             },
         )
-    }
-
-    /// What the attributes of a function decide about its body, inside a block whose own
-    /// attributes decided `enclosing`.
-    fn presence(
-        &self,
-        attrs: &[syn::Attribute],
-        enclosing: Presence,
-        scopes: &Scopes<'source, 'meter>,
-    ) -> Result<Presence, Refusal> {
-        let mut marked = false;
-        attributes::applied(attrs, self.coordinates, &mut |meta, _| {
-            marked |= meta.path().is_ident("test");
-            Ok(())
-        })?;
-        let own = scopes.presence(attrs)?.and(enclosing);
-        Ok(if marked && scopes.imports("test")? {
-            own.and(Presence::Unproved(
-                "an import named `test` can replace the built-in attribute",
-            ))
-        } else {
-            own
-        })
     }
 
     #[expect(
@@ -339,8 +316,9 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         // Attribute safety is unconditional, including empty functions whose
         // collection performs no value-name lookup.
         let span = self.coordinates.between(native_span.0, native_span.1)?;
-        let presence = self
-            .presence(attrs, enclosing, scopes)
+        let presence = scopes
+            .presence(attrs)
+            .map(|own| own.and(enclosing))
             .inspect_err(|&cause| {
                 self.failure.get_or_insert(Failure {
                     byte: span.start,
@@ -350,6 +328,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         if presence == Presence::LeftOut {
             return self.leave_out(native_span);
         }
+        let presence = presence.and(scopes.parameters(signature)?);
         // Block::span prints all statements merely to recover this same
         // stored group span. Keep endpoint lookup independent of body size.
         let body_span = self.coordinates.range(body.brace_token.span.join())?;

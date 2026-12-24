@@ -47,6 +47,16 @@ impl Presence {
     }
 }
 
+/// Macros of the prelude that keep their item as written. An import of the name replaces
+/// each one; no declaration can replace an attribute of [`inert`].
+pub(super) const PRELUDE_MACROS: [&str; 3] = ["test", "global_allocator", "derive"];
+
+pub(super) fn is_rustfmt_skip(path: &syn::Path) -> bool {
+    let mut path = path.segments.iter();
+    matches!((path.next(), path.next(), path.next()), (Some(tool), Some(name), None)
+        if tool.ident == "rustfmt" && name.ident == "skip")
+}
+
 /// These built-ins cannot add value declarations or select a different body.
 /// The caller accounts for the path and its source spelling first.
 pub(super) fn inert(meta: &syn::Meta, coordinates: &Coordinates<'_, '_>) -> Result<bool, Refusal> {
@@ -68,7 +78,6 @@ pub(super) fn inert(meta: &syn::Meta, coordinates: &Coordinates<'_, '_>) -> Resu
         "ignore",
         "should_panic",
         "target_feature",
-        "global_allocator",
         "macro_export",
         "link",
         "no_main",
@@ -80,9 +89,8 @@ pub(super) fn inert(meta: &syn::Meta, coordinates: &Coordinates<'_, '_>) -> Resu
         }
     }
     coordinates.work("unsafe".len() + "rustfmt".len() + "skip".len())?;
-    let mut path = meta.path().segments.iter();
-    if let (Some(tool), Some(name), None) = (path.next(), path.next(), path.next()) {
-        return Ok(tool.ident == "rustfmt" && name.ident == "skip");
+    if is_rustfmt_skip(meta.path()) {
+        return Ok(true);
     }
     Ok(meta.path().is_ident("unsafe") && coordinates.arguments(meta)? == Some("no_mangle"))
 }
@@ -118,7 +126,8 @@ fn admit<'meter>(
     // Each atom is compared with the declared set as well as parsed.
     coordinates.work(units.saturating_mul(TESTING.atoms().len().saturating_add(16)))?;
     let mut grant = Grant::new(coordinates.meter());
-    grant.reserve_native(units.saturating_mul(PARSED_BYTE))?;
+    // An empty list still allocates while it is parsed.
+    grant.reserve_native(units.saturating_add(1).saturating_mul(PARSED_BYTE))?;
     Ok(grant)
 }
 
@@ -174,30 +183,37 @@ fn apply(
     Ok(true)
 }
 
-/// What a whole attribute list decides. `test` is the built-in here; a function also needs
-/// [`super::scopes::Scopes::imports`] to exclude an import of that name.
+/// What a whole attribute list decides in a place that accepts no attribute macro.
 pub(super) fn list<'attrs>(
     attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
     coordinates: &Coordinates<'_, '_>,
 ) -> Result<Presence, Refusal> {
-    list_with(attrs, coordinates, &|_| Ok(false))
+    list_with(attrs, coordinates, &|_, inert| Ok(inert))
 }
 
-/// [`list`], where `declared` tells whether the caller declared an attribute to keep its code.
+/// [`list`], where `keeps` tells whether an attribute keeps its code, from its path and
+/// whether its spelling is an inert one.
 pub(super) fn list_with<'attrs>(
     attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
     coordinates: &Coordinates<'_, '_>,
-    declared: &dyn Fn(&syn::Path) -> Result<bool, Refusal>,
+    keeps: &dyn Fn(&syn::Path, bool) -> Result<bool, Refusal>,
 ) -> Result<Presence, Refusal> {
     let mut unproved = Presence::Present;
     let present = applied(attrs, coordinates, &mut |meta, _| {
-        coordinates.work("test".len())?;
-        if !meta.path().is_ident("test") && !inert(meta, coordinates)? && !declared(meta.path())? {
+        if !keeps(meta.path(), inert(meta, coordinates)?)? {
             unproved = unproved.and(Presence::Unproved(UNEXPANDED));
         }
         Ok(())
     })?;
     Ok(if present { unproved } else { Presence::LeftOut })
+}
+
+pub(super) fn generic(parameter: &syn::GenericParam) -> &[syn::Attribute] {
+    match parameter {
+        syn::GenericParam::Const(parameter) => &parameter.attrs,
+        syn::GenericParam::Type(parameter) => &parameter.attrs,
+        syn::GenericParam::Lifetime(parameter) => &parameter.attrs,
+    }
 }
 
 /// A statement is removed as a whole. The parser keeps its attributes on the leftmost

@@ -128,6 +128,9 @@ bindings:
     - raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes
     - raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open
     - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
+    - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
+    - raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved
+    - raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
     - raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse
@@ -193,8 +196,9 @@ binds.
 
 A bare pattern with an imported name binds a local or compares with an imported constant.
 The source index settles which one, through the named import of the module and the home module
-of the item. A function, a type, a trait or a module lets the pattern bind; a constant or a
-unit struct makes it a comparison. The name stays unproved when the import passes through
+of the item. A function lets the pattern bind; a constant or a unit struct makes it a
+comparison. An import of a type, a trait or a module declares no value, so the pattern has the
+meaning that the prelude gives to its name: `None` still compares. The name stays unproved when the import passes through
 another import or a glob, when the import is inside a block, or when the home
 module can hold a value that its text does not prove. An unexpanded macro, a glob import, a
 derive other than the built-in ones, an attribute that can expand, and a condition on the
@@ -208,12 +212,13 @@ that the pattern binds in.
 
 Code can be unproved as well as a name. An attribute that is neither inert nor decided
 by the declared configuration can replace the code that it marks, so that code is
-recorded as one unproved place with its reason. For a function, the place is its whole body.
+recorded as one unproved place with its reason. For a function, the place is its whole body,
+and such an attribute on one of its parameters has the same effect.
 
 The report states the number of unproved places for each function and for each reason, and
 the command writes the total to its diagnostics. A copy in an unproved place is
 not found, so an empty result covers the compared regions only.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern,raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
 
 **Declared configuration.** One fixed configuration decides every `cfg` and `cfg_attr` predicate.
 It is the target `x86_64-unknown-linux-gnu` with `test`, `unix`, `target_os = "linux"`,
@@ -235,13 +240,15 @@ agree. A file with no selected path is recorded whole as left out. A module path
 a `cfg_attr` sets refuses.
 
 `#[test]` is the built-in attribute, and the body of a marked function is compared. An import
-named `test` in the scope of the function can replace the built-in, so that body is unproved.
+named `test` in the scope of the function replaces the built-in, so that body is unproved and
+the names of the module stay open, unless the caller declared the imported macro. The same
+holds for `global_allocator` and `derive`, the other macros that the prelude supplies.
 A macro named `test` that only a glob import brings in is taken as the built-in, as the
 source index does.
 
 The report root states the configuration, and links each place that was left out. The
 command writes the number of those places to its diagnostics with the configuration.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes,raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared,raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own,raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes,raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared,raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved,raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own,raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute -->
 
 **Inert attributes and derives.** The collector admits inert documentation, lint, code generation and layout
 attributes, including `#[unsafe(no_mangle)]`. It also admits `ignore`, `should_panic`,
@@ -252,8 +259,10 @@ and `PartialOrd` under the declared standard prelude. The parenthesized
 list contains names or paths, commas and optional ASCII whitespace. All imports
 and macro definitions in the module participate in the shadow check,
 including those below the declaration. An import does not shadow a built-in derive when its
-written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. Such a
-path always names the standard library.
+written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. The path
+names the standard library only when the source index shows that no item, import, `extern crate`
+alias or dependency claims its first name. `rustfmt::skip` has the same condition, and it is
+not admitted on an item inside a body.
 
 A caller can declare that another derive or attribute macro keeps the item that it marks as
 written, and adds implementations and no other item:
@@ -267,7 +276,7 @@ or a macro definition of the module has its name. On a function or its block, a 
 an unexpanded item macro of the module excludes it too. The report states the declarations
 in its configuration, and the debt record states them in `implementationsOnlyMacros` when
 there are some. A run with other declarations refuses to import either of them.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own,cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own,raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item,cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
 
 An undeclared derive, a derive that another declaration can shadow and an undeclared attribute on
 an item can add declarations beside their item. They leave open the names of their own
@@ -1003,8 +1012,8 @@ limits admit 1,000,000 postings and 10,000,000 matching-hash seed pairs; this re
 488,490 and 4,009,158. A tree within these counts still refuses when it exceeds the
 storage limit. Explicit count limits
 bound all retained atoms, postings, matching-hash seed pairs, discovery
-candidates, unique syntax-region proposals and distinct verified pairs before
-containment suppression. Every attempted comparison, including a rejected
+candidates, unique syntax-region proposals and distinct verified pairs that no other
+pair contains. Every attempted comparison, including a rejected
 candidate, spends the original work grant. Exhaustion returns no partial
 analysis. The counters do not claim a bound on the complete analysis heap.
 <!-- raf:tested-by raf_census::embedded::proof::tests::exact_shared_work_and_storage_grants_succeed_and_one_unit_short_refuses,raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause,raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results -->
@@ -1032,8 +1041,7 @@ SYNTAX_BYTES_PER_BYTE_DEN)`, in checked integer arithmetic that refuses an
 overflow (978, and the ratio 417/100). `nodes` is the exact native token-tree node count that the literal
 measurement already counts, and `text_bytes` is the source length. The bound is
 added to the one prepaid receipt, so exhaustion refuses before the tree exists
-with a located memory refusal and the remedy to reduce input or increase the
-selected resource limit, and the joined worker refunds it. The two constants are
+with a located memory refusal that names `Options::max_memory_bytes` and `--max-memory`, and the joined worker refunds it. The two constants are
 measured, not proven: they are the peak of the parse alone over a closed reference table of shapes (statement
 runs that double their vector, items, members, arms, tuples, generic
 comparisons, attributes, macros, numeric fields, documentation items and
@@ -2105,10 +2113,13 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion` | test | [Contract](#contract) |

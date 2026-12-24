@@ -295,12 +295,10 @@ impl<'source> Collector<'source, '_, '_> {
         let first = super::native_spans::generic_start(parameter, self.meter)?;
         let byte = self.scopes.range(first)?.start;
         self.meter.work(1)?;
-        let attrs = match parameter {
-            syn::GenericParam::Const(parameter) => &parameter.attrs,
-            syn::GenericParam::Type(parameter) => &parameter.attrs,
-            syn::GenericParam::Lifetime(parameter) => &parameter.attrs,
-        };
-        let present = attributes::list(attrs, self.scopes.coordinates())
+        let attrs = attributes::generic(parameter);
+        let present = self
+            .scopes
+            .presence(attrs)
             .and_then(Presence::admitted)
             .inspect_err(|&cause| self.record(byte, cause))?;
         if !present {
@@ -364,7 +362,7 @@ impl<'source> Collector<'source, '_, '_> {
             self.meter.work(1)?;
             match argument {
                 syn::FnArg::Typed(argument) => {
-                    if !attributes::list(&argument.attrs, self.scopes.coordinates())?.admitted()? {
+                    if !self.scopes.presence(&argument.attrs)?.admitted()? {
                         let last =
                             super::native_spans::ty::end(&argument.ty, self.scopes.coordinates())?
                                 .unwrap_or_else(proc_macro2::Span::call_site);
@@ -374,7 +372,7 @@ impl<'source> Collector<'source, '_, '_> {
                     self.pattern(&argument.pat, &mut pending, None, None)?;
                 }
                 syn::FnArg::Receiver(receiver) => {
-                    if !attributes::list(&receiver.attrs, self.scopes.coordinates())?.admitted()? {
+                    if !self.scopes.presence(&receiver.attrs)?.admitted()? {
                         return Err(Refusal::Unsupported(
                             "a method receiver that the configuration leaves out has no profile",
                         ));
@@ -514,7 +512,7 @@ impl<'source> Collector<'source, '_, '_> {
         for binding in pending.iter() {
             self.meter.work(1)?;
             if let Pattern::Opens(reason) = binding.meaning {
-                self.scopes.open(reason, false)?;
+                self.scopes.open(reason)?;
             }
         }
         Ok(())
@@ -721,7 +719,16 @@ impl<'source> Collector<'source, '_, '_> {
             | syn::Pat::Path(_)
             | syn::Pat::Range(_)
             | syn::Pat::Const(_) => {}
-            _ => self.opening_pattern(pattern, pending)?,
+            syn::Pat::Macro(_) => self.opening_pattern(
+                pattern,
+                "an unexpanded pattern macro may bind names",
+                pending,
+            )?,
+            _ => self.opening_pattern(
+                pattern,
+                "a pattern without a modeled form may bind names",
+                pending,
+            )?,
         }
         Ok(())
     }
@@ -730,14 +737,10 @@ impl<'source> Collector<'source, '_, '_> {
     fn opening_pattern(
         &mut self,
         pattern: &syn::Pat,
+        reason: &'static str,
         pending: &mut Scratch<'_, Pending<'source>>,
     ) -> Result<(), Refusal> {
         let span = self.pattern_span(pattern)?;
-        let reason = if matches!(pattern, syn::Pat::Macro(_)) {
-            "an unexpanded pattern macro may bind names"
-        } else {
-            "a pattern without a modeled form may bind names"
-        };
         if self.inside(span) {
             self.unproved_at(span, reason)?;
         }
@@ -763,12 +766,19 @@ impl<'source> Collector<'source, '_, '_> {
         expected: Option<&[Pending<'source>]>,
     ) -> Result<(), Refusal> {
         for member in pattern.fields.pairs().map(Pair::into_value) {
-            if !attributes::list(&member.attrs, self.scopes.coordinates())?.admitted()? {
-                let last =
-                    super::native_spans::pattern::ends(&member.pat, self.scopes.coordinates())?
-                        .map_or_else(proc_macro2::Span::call_site, |ends| ends.1);
-                self.leave_out_attributed(&member.attrs, last)?;
-                continue;
+            match self.scopes.presence(&member.attrs)? {
+                Presence::Present => {}
+                Presence::LeftOut => {
+                    let last =
+                        super::native_spans::pattern::ends(&member.pat, self.scopes.coordinates())?
+                            .map_or_else(proc_macro2::Span::call_site, |ends| ends.1);
+                    self.leave_out_attributed(&member.attrs, last)?;
+                    continue;
+                }
+                Presence::Unproved(reason) => {
+                    self.opening_pattern(&member.pat, reason, pending)?;
+                    continue;
+                }
             }
             let fixed = self.shorthand(member)?;
             self.pattern(&member.pat, pending, expected, fixed)?;
