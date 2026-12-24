@@ -363,19 +363,30 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             ));
         }
         let profile = scopes.profile()?;
+        let whole = collect::Span {
+            start: body_span.start,
+            end: body_span.end,
+        };
         let facts = if let Presence::Unproved(reason) = presence {
-            let body = collect::Span {
-                start: body_span.start,
-                end: body_span.end,
-            };
-            collect::unproved(body, reason, self.meter)?
+            collect::unproved(whole, reason, self.meter)?
         } else {
-            collect::function(&self.file.text, signature, body, scopes, self.meter).map_err(
-                |failure| {
+            let depth = scopes.depth();
+            match collect::function(&self.file.text, signature, body, scopes, self.meter) {
+                Ok(facts) => facts,
+                // Syntax that the collector does not model leaves this body unproved. It never
+                // refuses the report, because every other function can still be compared.
+                Err(Failure {
+                    cause: Refusal::Unsupported(reason),
+                    ..
+                }) => {
+                    scopes.leave_to(depth)?;
+                    collect::unproved(whole, reason, self.meter)?
+                }
+                Err(failure) => {
                     self.failure.get_or_insert(failure);
-                    failure.cause
-                },
-            )?
+                    return Err(failure.cause);
+                }
+            }
         };
         let line = self.coordinates.line(body.brace_token.span.open())?;
         let tokens = tokens::join(&self.file.text, &facts, self.original, self.meter)?;

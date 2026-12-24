@@ -47,17 +47,21 @@ impl Presence {
     }
 }
 
-/// Macros of the prelude that keep their item as written. An import of the name replaces
-/// each one; no declaration can replace an attribute of [`inert`].
-pub(super) const PRELUDE_MACROS: [&str; 3] = ["test", "global_allocator", "derive"];
+/// Names that keep their item as written unless the source replaces them: macros of the
+/// prelude, which an import replaces, and the tool [`RUSTFMT`].
+pub(super) const REPLACEABLE: [&str; 4] = ["test", "global_allocator", "derive", RUSTFMT];
+
+/// A tool, which any item or import of its name replaces.
+pub(super) const RUSTFMT: &str = "rustfmt";
 
 pub(super) fn is_rustfmt_skip(path: &syn::Path) -> bool {
     let mut path = path.segments.iter();
     matches!((path.next(), path.next(), path.next()), (Some(tool), Some(name), None)
-        if tool.ident == "rustfmt" && name.ident == "skip")
+        if tool.ident == RUSTFMT && name.ident == "skip")
 }
 
-/// These built-ins cannot add value declarations or select a different body.
+/// These built-ins cannot add value declarations or select a different body. No declaration can
+/// replace one, apart from the tool of `rustfmt::skip`.
 /// The caller accounts for the path and its source spelling first.
 pub(super) fn inert(meta: &syn::Meta, coordinates: &Coordinates<'_, '_>) -> Result<bool, Refusal> {
     for name in [
@@ -183,24 +187,40 @@ fn apply(
     Ok(true)
 }
 
+/// Whether an attribute keeps its code, from its path and whether its spelling is inert.
+pub(super) type Keeps<'a> = &'a dyn Fn(&syn::Path, bool) -> Result<bool, Refusal>;
+
 /// What a whole attribute list decides in a place that accepts no attribute macro.
 pub(super) fn list<'attrs>(
     attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
     coordinates: &Coordinates<'_, '_>,
 ) -> Result<Presence, Refusal> {
-    list_with(attrs, coordinates, &|_, inert| Ok(inert))
+    judged(attrs, coordinates, None)
 }
 
-/// [`list`], where `keeps` tells whether an attribute keeps its code, from its path and
-/// whether its spelling is an inert one.
+/// [`list`] with another judge of what keeps its code.
 pub(super) fn list_with<'attrs>(
     attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
     coordinates: &Coordinates<'_, '_>,
-    keeps: &dyn Fn(&syn::Path, bool) -> Result<bool, Refusal>,
+    keeps: Keeps<'_>,
+) -> Result<Presence, Refusal> {
+    judged(attrs, coordinates, Some(keeps))
+}
+
+/// Without a judge, an attribute keeps its code when its spelling is inert.
+fn judged<'attrs>(
+    attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
+    coordinates: &Coordinates<'_, '_>,
+    keeps: Option<Keeps<'_>>,
 ) -> Result<Presence, Refusal> {
     let mut unproved = Presence::Present;
     let present = applied(attrs, coordinates, &mut |meta, _| {
-        if !keeps(meta.path(), inert(meta, coordinates)?)? {
+        let inert = inert(meta, coordinates)?;
+        let kept = match keeps {
+            Some(keeps) => keeps(meta.path(), inert)?,
+            None => inert,
+        };
+        if !kept {
             unproved = unproved.and(Presence::Unproved(UNEXPANDED));
         }
         Ok(())
@@ -257,8 +277,12 @@ pub(super) fn expression(
 pub(super) fn pattern(
     node: &syn::Pat,
     coordinates: &Coordinates<'_, '_>,
+    keeps: Keeps<'_>,
 ) -> Result<Presence, Refusal> {
-    let mut inspect = Direct::new(coordinates);
+    let mut inspect = Direct {
+        keeps: Some(keeps),
+        ..Direct::new(coordinates)
+    };
     syn::visit::visit_pat(&mut inspect, node);
     inspect.finish()
 }
@@ -273,6 +297,7 @@ pub(super) fn ty(node: &syn::Type, coordinates: &Coordinates<'_, '_>) -> Result<
 /// collector reaches it; the children that it never reaches must be present as written.
 struct Direct<'m, 'source> {
     coordinates: &'m Coordinates<'source, 'm>,
+    keeps: Option<Keeps<'m>>,
     presence: Presence,
     failure: Option<Refusal>,
 }
@@ -281,6 +306,7 @@ impl<'m, 'source> Direct<'m, 'source> {
     const fn new(coordinates: &'m Coordinates<'source, 'm>) -> Self {
         Self {
             coordinates,
+            keeps: None,
             presence: Presence::Present,
             failure: None,
         }
@@ -294,7 +320,7 @@ impl<'m, 'source> Direct<'m, 'source> {
         if self.failure.is_some() || attrs.is_empty() {
             return;
         }
-        match list(attrs, self.coordinates) {
+        match judged(attrs, self.coordinates, self.keeps) {
             Ok(Presence::LeftOut) if child => {
                 self.presence = self.presence.and(Presence::Unproved(
                     "a conditional part of a type or closure header is not compared",

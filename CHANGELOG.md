@@ -38,6 +38,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Changed
 
+- The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.7`, and every
+  other dependency is at its newest release. A consumer must align its own requirements.
 - `raf_census::embedded::Options` is no longer `Copy`.
 - `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
   written as it is produced, and neither its text nor an imported report has a byte limit.
@@ -70,6 +72,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
   units.
 
+- Syntax in a function that the embedded analysis does not model, such as a const closure, a
+  yield expression or an unknown attribute on a parameter, leaves the body of that function
+  unproved. It no longer refuses the report.
 - The embedded analysis no longer refuses a workspace for a name with an open meaning, such
   as a name below a glob import or beside an unexpanded macro. It compares no region that
   holds the name.

@@ -221,6 +221,213 @@ fn a_derive_is_known_by_the_path_of_its_import_or_its_own() {
     }
 }
 
+/// What the census decides about the last use of `x` in the last function of a source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Decided {
+    /// A binding of the function.
+    Local,
+    /// Not a binding: the written name is compared.
+    Written,
+    /// The name is unproved, or it is in a place that is.
+    Unproved,
+    /// The whole body is unproved.
+    Body,
+    /// The configuration removes the function.
+    LeftOut,
+    /// The whole report refuses.
+    Refused,
+}
+
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a fixture must load, and a resource or invariant failure must fail its test"
+)]
+fn decided(source: &str) -> Decided {
+    let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = match collect(&workspace, 100_000_000, 10_000_000) {
+        Ok(analysis) => analysis,
+        Err(SourceFailure::Located {
+            cause:
+                Failure {
+                    cause: Refusal::Unsupported(_),
+                    ..
+                },
+            ..
+        }) => return Decided::Refused,
+        Err(failure) => panic!("{source}: {failure:?}"),
+    };
+    let Some(function) = analysis.functions().last() else {
+        return Decided::LeftOut;
+    };
+    let facts = &function.facts;
+    if facts.unproved.iter().any(|code| code.span == facts.body) {
+        return Decided::Body;
+    }
+    let used = source.rfind("x)").unwrap();
+    if facts
+        .unproved
+        .iter()
+        .any(|code| code.span.start <= used && used < code.span.end)
+    {
+        return Decided::Unproved;
+    }
+    if facts
+        .annotations
+        .iter()
+        .any(|name| !name.marker && name.span.start == used)
+    {
+        Decided::Local
+    } else {
+        Decided::Written
+    }
+}
+
+/// INVARIANT: each form that can declare a name in a body is a local, a fixed name or unproved,
+/// and a form that the collector does not model leaves its body unproved.
+#[test]
+fn every_form_that_declares_a_name_has_a_decided_meaning() {
+    use Decided::{Body, Local, Unproved, Written};
+    for (source, expected) in [
+        // Parameters.
+        ("fn f(x: u8) { s(x); }", Local),
+        ("fn f(mut x: u8) { s(x); }", Local),
+        ("fn f((x, _): (u8, u8)) { s(x); }", Local),
+        ("struct S; impl S { fn f(&self, x: u8) { s(x); } }", Local),
+        ("trait T { fn f(&self, x: u8) { s(x); } }", Local),
+        ("unsafe extern \"C\" fn f(x: ...) { s(x); }", Local),
+        ("unsafe extern \"C\" fn f(_: ...) { s(x); }", Written),
+        ("async fn f(x: u8) { s(x); }", Local),
+        ("const fn f(x: u8) { s(x); }", Local),
+        ("fn f<const x: u8>() { s(x); }", Written),
+        ("impl<const x: u8> S<x> { fn f() { s(x); } }", Written),
+        ("trait T<const x: u8> { fn f() { s(x); } }", Written),
+        // Patterns.
+        ("fn f() { let x = 1; s(x); }", Local),
+        ("fn f() { let x: u8; s(x); }", Local),
+        ("fn f() { let ref mut x = 1; s(x); }", Local),
+        ("fn f() { let x @ 1 = 1; s(x); }", Local),
+        (
+            "fn f() { let Some(x) = g() else { return; }; s(x); }",
+            Local,
+        ),
+        ("fn f() { let (Ok(x) | Err(x)) = g(); s(x); }", Local),
+        ("fn f() { let S { x } = g(); s(x); }", Local),
+        ("fn f() { let S { y: x, .. } = g(); s(x); }", Local),
+        ("fn f() { let S { x: _ } = g(); s(x); }", Written),
+        ("fn f() { let [x, ..] = g(); s(x); }", Local),
+        ("fn f() { let [x @ ..] = g(); s(x); }", Local),
+        ("fn f() { let &x = g(); s(x); }", Local),
+        ("fn f() { let m!(y) = g(); s(x); }", Unproved),
+        ("fn f() { if let Some(x) = g() { s(x); } }", Local),
+        ("fn f() { if g() && let Some(x) = g() { s(x); } }", Local),
+        ("fn f() { while let Some(x) = g() { s(x); } }", Local),
+        ("fn f() { for x in g() { s(x); } }", Local),
+        ("fn f() { match g() { x => s(x), } }", Local),
+        ("fn f() { match g() { x if s(x) => {} _ => {} } }", Local),
+        (
+            "fn f() { match g() { y if let Some(x) = y => s(x), _ => {} } }",
+            Local,
+        ),
+        // Closures.
+        ("fn f() { |x: u8| s(x); }", Local),
+        ("fn f() { move |x| s(x); }", Local),
+        ("fn f() { async |x: u8| s(x); }", Local),
+        ("fn f() { for<'a> |x: &'a u8| -> u8 { s(x) }; }", Local),
+        // Items, imports and macros of a block.
+        ("fn f() { const x: u8 = 1; s(x); }", Written),
+        ("fn f() { static x: u8 = 1; s(x); }", Written),
+        ("fn f() { fn x() {} s(x); }", Written),
+        ("fn f() { struct x; s(x); }", Written),
+        ("fn f() { struct x(u8); s(x); }", Written),
+        ("fn f() { mod x {} s(x); }", Written),
+        ("fn f() { use a::x; s(x); }", Written),
+        ("fn f() { use a::*; s(x); }", Unproved),
+        ("fn f() { m!(); s(x); }", Unproved),
+        ("fn f() { extern \"C\" { m!(); } s(x); }", Unproved),
+        // A name of a label or a lifetime is no value.
+        ("fn f<'x>() { 'x: loop { break 'x; } s(x); }", Written),
+        // Syntax that the collector does not model.
+        ("fn f() { yield 1; s(x); }", Body),
+        ("fn f() { const |y: u8| y; s(x); }", Body),
+        ("const async fn f() { s(x); }", Body),
+    ] {
+        assert_eq!(decided(source), expected, "{source}");
+    }
+}
+
+/// INVARIANT: an attribute that is not expanded leaves unproved what it can change. Only a
+/// module, a file and the crate-wide attributes refuse the report. A false condition removes
+/// its own code.
+#[test]
+fn every_place_of_an_attribute_has_a_decided_meaning() {
+    use Decided::{Body, LeftOut, Local, Refused, Unproved, Written};
+    // The source around the attribute, and the result for an unknown one and for a false `cfg`.
+    for (source, unknown, removed) in [
+        ("A fn f(x: u8) { s(x); }", Body, LeftOut),
+        (
+            "struct S; impl S { A fn f(x: u8) { s(x); } }",
+            Body,
+            LeftOut,
+        ),
+        ("trait T { A fn f(x: u8) { s(x); } }", Body, LeftOut),
+        (
+            "struct S; A impl S { fn f(x: u8) { s(x); } }",
+            Body,
+            LeftOut,
+        ),
+        ("A trait T { fn f(x: u8) { s(x); } }", Body, LeftOut),
+        ("A struct S; fn f() { s(x); }", Unproved, Written),
+        ("A use a::b; fn f() { s(x); }", Unproved, Written),
+        (
+            "extern \"C\" { A fn g(); } fn f() { s(x); }",
+            Unproved,
+            Written,
+        ),
+        ("A mod m { fn f() { s(x); } }", Refused, LeftOut),
+        // Only a derive or an attribute of the item itself reads these.
+        ("struct S { A y: u8 } fn f() { s(x); }", Written, Written),
+        ("enum E { A Y } fn f() { s(x); }", Written, Written),
+        ("fn f(A y: u8, x: u8) { s(x); }", Body, Local),
+        ("fn f(A x: u8) { s(x); }", Body, Written),
+        (
+            "struct S; impl S { fn f(A &self, x: u8) { s(x); } }",
+            Body,
+            Body,
+        ),
+        (
+            "unsafe extern \"C\" fn f(A x: ...) { s(x); }",
+            Body,
+            Written,
+        ),
+        ("fn f<A T>(x: u8) { s(x); }", Body, Local),
+        (
+            "struct S; impl<A T> S { fn f(x: u8) { s(x); } }",
+            Body,
+            Local,
+        ),
+        ("trait T<A U> { fn f(x: u8) { s(x); } }", Body, Local),
+        ("fn f() { |A x: u8| s(x); }", Unproved, Written),
+        ("fn f(x: u8) { A let y = 1; s(x); }", Unproved, Local),
+        ("fn f(x: u8) { A g(); s(x); }", Unproved, Local),
+        ("fn f(x: u8) { A const Y: u8 = 1; s(x); }", Unproved, Local),
+        (
+            "fn f(x: u8) { match g() { A 1 => {} _ => s(x), } }",
+            Local,
+            Local,
+        ),
+        ("fn f(x: u8) { S { A y: 1, z: s(x) }; }", Local, Local),
+        ("fn f() { let S { A x } = g(); s(x); }", Unproved, Written),
+        ("fn f(x: u8) { g(A 1); s(x); }", Local, Local),
+    ] {
+        let unknown_attribute = source.replacen('A', "#[other]", 1);
+        assert_eq!(decided(&unknown_attribute), unknown, "{unknown_attribute}");
+        let condition = source.replacen('A', "#[cfg(windows)]", 1);
+        assert_eq!(decided(&condition), removed, "{condition}");
+    }
+}
+
 /// INVARIANT: an attribute on a parameter is the caller's helper or leaves the body unproved.
 /// It never refuses the report, because another function can still be compared.
 #[test]
@@ -256,6 +463,40 @@ fn an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved() {
         // The field and the later use of the name that it can bind.
         ("fn f(s: S) { let S { #[other] a } = s; a; }", &helper, 2),
         ("fn f(s: S) { let S { a } = s; a; }", &helper, 0),
+        (
+            "#[wasm] unsafe extern \"C\" fn f(#[other] _: ...) { sink(1); }",
+            &helper,
+            1,
+        ),
+        (
+            "#[wasm] unsafe extern \"C\" fn f(#[wasm] _: ...) { sink(1); }",
+            &helper,
+            0,
+        ),
+        // The parameter of a closure and the use of the name that it can bind.
+        ("fn f() { (|#[other] a: u8| a)(7); }", &helper, 2),
+        ("fn f() { (|#[wasm] a: u8| a)(7); }", &helper, 0),
+        (
+            "fn f() { (|#[cfg(windows)] a: u8, b: u8| b)(7); }",
+            &helper,
+            0,
+        ),
+        // A block can declare the tool, also after its use.
+        (
+            "fn f() { #[rustfmt::skip] const T: u8 = 1; let a = 2; }",
+            &helper,
+            0,
+        ),
+        (
+            "fn f() { { #[rustfmt::skip] const T: u8 = 1; let a = 2; } use a::rustfmt; }",
+            &helper,
+            1,
+        ),
+        (
+            "fn f() { #[rustfmt::skip] const T: u8 = 1; let a = 2; mod rustfmt {} }",
+            &helper,
+            1,
+        ),
         // The path matches, and its import gives the helper the same name.
         ("#[wasm] fn f(#[wasm(x)] a: u32) { a; }", &bare, 0),
         ("#[wasm] fn f(#[wasm_x] a: u32) { a; }", &bare, 1),
@@ -359,10 +600,17 @@ fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
             false,
         ),
         ("#[rustfmt::skip] struct S;", &[], true),
+        // The attribute of a module is read around the module, not inside it.
+        ("#[rustfmt::skip] mod t { pub mod rustfmt {} }", &[], true),
         // An import replaces a macro of the prelude for every item of its module.
         ("use other::test; #[test] fn a() {}", &[], false),
         ("use other::test; #[test] fn a() {}", &test, true),
         ("mod m { use other::test; } #[test] fn a() {}", &[], true),
+        (
+            "use other::test; #[cfg(windows)] #[test] fn a() {}",
+            &[],
+            true,
+        ),
         (
             "use other::global_allocator; #[global_allocator] static A: u8 = 1;",
             &[],
@@ -454,101 +702,93 @@ fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
 }
 
 /// INVARIANT: the source index settles a pattern that has an imported name only when the text
-/// of the item's home module proves every value of that name.
+/// of the item's home module proves every value of that name. A case has the items, the
+/// statements, and the names that are not proved.
 #[test]
 fn an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values() {
-    // Items, the parameter, the statements, and the names that are not proved.
-    for (items, parameter, statements, unproved) in [
+    for (items, statements, unproved) in [
         // The index settles an import whose home module shows all of its values.
         (
             "mod m { pub fn n() {} } use m::n;",
-            "",
             "let n = 1; sink(n);",
             &[][..],
         ),
         (
             "mod m { pub mod n {} } use m::n;",
-            "",
             "let n = 1; sink(n);",
             &[],
         ),
-        (
-            "mod m { pub struct n; } use m::n;",
-            "",
-            "if let n = 1 {};",
-            &[],
-        ),
+        ("mod m { pub struct n; } use m::n;", "if let n = 1 {};", &[]),
         (
             "mod m { #[derive(Debug)] pub struct S; pub const n: u8 = 1; } use m::n;",
-            "",
             "if let n = 1 {};",
             &[],
         ),
         (
             "mod m { pub mod n {} } use m::n::{self};",
-            "",
             "let n = 1;",
             &[],
         ),
-        ("use a::n::{self as n};", "", "let n = 1;", &[]),
+        ("use a::n::{self as n};", "let n = 1;", &[]),
         (
             "#[cfg(unix)] mod m { pub fn n() {} } #[cfg(windows)] mod m {} use m::n;",
-            "",
             "let n = 1;",
             &["n"],
         ),
         // Each of these can declare another value of the name, or none at all.
         (
             "mod m { pub fn n() {} make!(); } use m::n;",
-            "",
             "let n = 1;",
             &["n"],
         ),
         (
             "mod m { pub fn n() {} use a::*; } use m::n;",
-            "",
             "let n = 1;",
             &["n"],
         ),
         (
             "mod m { #[cfg(windows)] pub fn n() {} } use m::n;",
-            "",
             "let n = 1;",
             &["n"],
         ),
         (
             "mod m { use other::test; #[test] fn a() {} pub fn n() {} } use m::n;",
-            "",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { use other::derive; #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            "let n = 1;",
+            &["n"],
+        ),
+        (
+            "mod m { mod core {} use core::fmt::Debug; #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
             "let n = 1;",
             &["n"],
         ),
         (
             "mod m { #[test] fn a() {} pub fn n() {} } use m::n;",
-            "",
             "let n = 1;",
             &[],
         ),
         (
             "mod m { #[derive(Other)] pub struct S; pub fn n() {} } use m::n;",
-            "",
             "let n = 1;",
             &["n"],
         ),
         (
             "mod m { pub use k::n; pub mod k { pub fn n() {} } } use m::n;",
-            "",
             "let n = 1;",
             &["n"],
         ),
         // The index has another item under the name of the block import.
         (
             "mod m { pub fn n() {} } mod k { pub const n: u8 = 1; } use m::n;",
-            "",
             "use k::n; let n = 1;",
             &["n"],
         ),
     ] {
-        only_these_names_are_unproved(items, parameter, statements, unproved);
+        only_these_names_are_unproved(items, "", statements, unproved);
     }
 }
 

@@ -87,7 +87,7 @@ bindings:
     - raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets
     - raf_census::embedded::boundaries_tests::try_scopes_intercept_question_marks_without_intercepting_return_or_loop_labels
     - raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns
-    - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours
+    - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours
     - raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
     - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute
     - cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared
@@ -130,6 +130,8 @@ bindings:
     - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
     - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
     - raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved
+    - raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning
+    - raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning
     - raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
@@ -210,10 +212,30 @@ because a macro that receives a name can bind that name again. A macro in a patt
 pattern form without a model, is one unproved place and leaves open the names of the scope
 that the pattern binds in.
 
+The collector decides each form that can declare a name in a body:
+
+| Form | Meaning of the name |
+|---|---|
+| Parameter of a function, a method or a closure, `self` and a named C-variadic parameter | local |
+| Pattern of `let`, `let` with `else`, `if let`, `while let`, `for` and a match arm, with its guard | local, or a fixed name when a constant has it |
+| Const parameter of a function, an impl or a trait | fixed |
+| Constant, static, function, type or module of a block | fixed |
+| Named import of a block | fixed in an expression; a pattern with the name is proved only by the source index |
+| Glob import, statement macro, item macro and foreign macro | unproved |
+| Pattern macro, and a pattern without a modeled form | unproved, with every name of its scope |
+| Label, lifetime and generic type | no value |
+| Any other syntax that parses | the whole body is unproved |
+
+The last row is the default. Syntax without a model never counts as proved, and it leaves the
+bodies of other functions compared. A file that the pinned parser cannot read, such as one with
+`super let`, stops the report, and the message names the file, the line and the column.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning -->
+
 Code can be unproved as well as a name. An attribute that is neither inert nor decided
 by the declared configuration can replace the code that it marks, so that code is
 recorded as one unproved place with its reason. For a function, the place is its whole body,
-and such an attribute on one of its parameters has the same effect.
+and such an attribute on one of its parameters has the same effect. On the parameter of a
+closure or on a field of a pattern, the place is that pattern.
 
 The report states the number of unproved places for each function and for each reason, and
 the command writes the total to its diagnostics. A copy in an unproved place is
@@ -261,8 +283,8 @@ and macro definitions in the module participate in the shadow check,
 including those below the declaration. An import does not shadow a built-in derive when its
 written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. The path
 names the standard library only when the source index shows that no item, import, `extern crate`
-alias or dependency claims its first name. `rustfmt::skip` has the same condition, and it is
-not admitted on an item inside a body.
+alias or dependency claims its first name. `rustfmt::skip` has the same condition, and
+no block around the item can declare that name.
 
 A caller can declare that another derive or attribute macro keeps the item that it marks as
 written, and adds implementations and no other item:
@@ -277,6 +299,19 @@ an unexpanded item macro of the module excludes it too. The report states the de
 in its configuration, and the debt record states them in `implementationsOnlyMacros` when
 there are some. A run with other declarations refuses to import either of them.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own,raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item,cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
+
+An attribute that is neither built in nor declared has one of these results:
+
+| Place of the attribute | Result |
+|---|---|
+| Function, method, impl or trait, and a parameter or generic parameter of one | each body in it is unproved |
+| Struct, enum, union, import, foreign item and any other item | the names of the module or block are unproved |
+| Statement | the names of its block are unproved |
+| Closure parameter and field of a pattern | that pattern is unproved, with every name of its scope |
+| Other expression, match arm and field of a value | that code is unproved |
+| Field or variant of a type | none, because only a macro on the type reads it |
+| Module or file, and `macro_use` or `prelude_import` anywhere | the report refuses |
+<!-- raf:tested-by raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning -->
 
 An undeclared derive, a derive that another declaration can shadow and an undeclared attribute on
 an item can add declarations beside their item. They leave open the names of their own
@@ -574,7 +609,7 @@ Language feature declarations admit only inner crate-root lists containing
 Function parameter patterns supply declarations, while their signature-owned
 const and type syntax remains outside the body analysis. Closures and local
 patterns inside the body retain their embedded const and type boundaries.
-<!-- raf:tested-by raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns,raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours -->
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns,raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours -->
 
 **Token join.** The private token join checks original native lexical spans, keeps delimiters
 and punctuation spacing, and requires each binding annotation to cover one
@@ -636,7 +671,7 @@ select their first stored token through these same endpoint helpers.
 Pattern extents and match-arm diagnostic starts use the same original source
 fields and metered traversal. Range and guard patterns borrow expression
 endpoints; type ascriptions borrow type endpoints without cloning alias nodes.
-The binding model retains its existing refusals for unsupported patterns.
+A pattern without a modeled form is one unproved place.
 Local, item and macro statement extents end at their stored semicolon or real
 delimiter. Tuple-struct extents include the trailing where clause and semicolon.
 Opaque item and macro endpoints are cached before recording their regions.
@@ -994,11 +1029,11 @@ a resource refusal keeps its original typed cause.
   syntax types that the reconciliation does not list remain outside it.
 <!-- raf:tested-by raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence -->
 
-- Source collection refuses const closures, yield expressions, unmodeled syntax and simultaneous async and
-  const function signatures. Declared prelude profiles require
+- Const closures, yield expressions, modifiers, unmodeled syntax and simultaneous async and
+  const function signatures leave the body of their function unproved. Declared prelude profiles require
   unambiguous actual source ancestry; a module path set by a `cfg_attr` and an expanding
   ancestor context remain unsupported.
-<!-- raf:tested-by raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
 
 The workspace collector refuses original syntax that disagrees with indexed
 source selection. It never restores a configured load's pruned function from
@@ -1955,8 +1990,8 @@ result.
 Boundary fixtures cover async function, closure and block destinations, nested
 try destinations, const functions, const-local shadowing and retained generic
 parameters. Invalid dynamic captures, outward control transfers, unavailable
-async edition profiles and unsupported feature declarations refuse beside
-valid lexical neighbours. Explicit type and generic const positions retain
+async edition profiles leave their body unproved, and unsupported feature declarations
+refuse, beside valid lexical neighbours. Explicit type and generic const positions retain
 their own boundaries. Fixture acceptance makes no compiler-validity claim.
 Public collection diagnostics escape untrusted path spellings, including
 newlines, terminal escapes and bidi controls, while preserving typed source
@@ -2055,7 +2090,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |
-| `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity` | test | [Verification](#verification) |
 | `raf_census::embedded::boundaries_tests::try_scopes_intercept_question_marks_without_intercepting_return_or_loop_labels` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses` | test | [Contract](#contract) |
@@ -2122,6 +2157,8 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion` | test | [Contract](#contract) |
 | `raf_census::example_crate::embedded` | example target | [Usage](#usage) |
 | `raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness` | test | [Contract](#contract) |

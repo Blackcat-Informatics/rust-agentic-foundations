@@ -3238,7 +3238,8 @@ that can declare another value of the name. A query that exhausts its work or st
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
 module of one target can only start at a crate or a tool that the toolchain supplies, such as
-`core` or `rustfmt`. An item of the type name space or an import of the module, an
+`core` or `rustfmt`. An item of the type name space or an import of the module, other than an
+import of that name alone such as `use core;`, an
 `extern crate` alias of the crate root and a dependency each claim their name, whatever
 condition is on them. In edition 2015 every item of the crate root does. The answer does
 not consider glob imports and unexpanded macros, and it is false for a module that is not indexed.

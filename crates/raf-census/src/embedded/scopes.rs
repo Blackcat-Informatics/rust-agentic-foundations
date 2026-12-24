@@ -21,7 +21,7 @@ use super::coordinates::Coordinates;
 use super::derives::{self, Derives};
 use super::names;
 use super::prelude::Prelude;
-use super::resource::{Meter, Refusal, Scratch, Text};
+use super::resource::{Grant, Meter, Refusal, Scratch, Text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PatternMeaning {
@@ -77,7 +77,11 @@ struct Entry<'source> {
 #[derive(Clone, Copy)]
 enum ScopeKind {
     Module,
-    Lexical,
+    Lexical {
+        /// Whether an item or an import of the block has the name of the tool. The index
+        /// holds those of a module.
+        claims_tool: bool,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -95,8 +99,8 @@ struct Frame<'source> {
     closed_prelude: bool,
     no_std: bool,
     local_fence: bool,
-    /// Which of [`attributes::PRELUDE_MACROS`] mark an item of this frame.
-    marked: [bool; attributes::PRELUDE_MACROS.len()],
+    /// Which of [`attributes::REPLACEABLE`] mark an item of this frame.
+    marked: [bool; attributes::REPLACEABLE.len()],
     /// The name of an inline module.
     module: Option<&'source str>,
 }
@@ -315,7 +319,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         }
         self.frames.push(Frame {
             start: self.entries.len(),
-            kind: ScopeKind::Lexical,
+            kind: ScopeKind::Lexical { claims_tool: false },
             closed_prelude: false,
             no_std: false,
             local_fence: false,
@@ -346,6 +350,18 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             .ok_or(Refusal::Invariant("cannot leave an absent lexical frame"))?;
         self.entries.truncate(frame.start)?;
         let _ = self.frames.pop()?;
+        Ok(())
+    }
+
+    pub(super) fn depth(&self) -> usize {
+        self.frames.len()
+    }
+
+    /// Leave every frame that an abandoned traversal entered above `depth`.
+    pub(super) fn leave_to(&mut self, depth: usize) -> Result<(), Refusal> {
+        while self.frames.len() > depth {
+            self.leave()?;
+        }
         Ok(())
     }
 
@@ -417,7 +433,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         limit,
                     },
                     ResolveError::Storage { .. } => {
-                        Refusal::Unsupported("an import query could not hold its scratch storage")
+                        Refusal::Storage(purrdf_lex::allocation::StorageError::AllocationFailed)
                     }
                     _ => Refusal::Invariant("an import query failed without a resource refusal"),
                 })?;
@@ -708,8 +724,12 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             return Ok(false);
         };
         for reach in &file.reached {
-            self.meter.work(name.len().saturating_add(1))?;
             let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
+            // The query holds one more copy of the path, and compares it in one ordered map.
+            self.meter
+                .work(name.len().saturating_add(module.len().saturating_mul(2)))?;
+            let mut copy = Grant::new(self.meter);
+            copy.reserve_native(module.len())?;
             if !workspace.name_is_unclaimed(reach.target, &module, name) {
                 return Ok(false);
             }
@@ -789,11 +809,15 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         position: Position,
     ) -> Result<bool, Refusal> {
         let first = self.entries.len();
+        let marked = self.frames.as_slice().last().map(|frame| frame.marked);
         let present = attributes::applied(attrs, self.coordinates, &mut |meta, written| {
             self.attribute(meta, written, position)
         })?;
         if !present {
             self.entries.truncate(first)?;
+            if let (Some(frame), Some(marked)) = (self.frames.as_mut_slice().last_mut(), marked) {
+                frame.marked = marked;
+            }
         }
         Ok(present)
     }
@@ -828,11 +852,15 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     || matches!(position, Position::Module) && self.module_attribute(meta)?
             }
         };
-        // The index holds no item of a block, so the tool is not proved there.
-        let inert = attributes::inert(meta, self.coordinates)?
-            && (!attributes::is_rustfmt_skip(meta.path())
-                || self.in_module() && self.unclaimed("rustfmt")?);
-        if known || inert {
+        if known {
+            return Ok(());
+        }
+        if attributes::inert(meta, self.coordinates)? {
+            // The frame of a declared module is its inside. The scope around it judged the
+            // attributes of the declaration.
+            if attributes::is_rustfmt_skip(meta.path()) && !matches!(position, Position::Module) {
+                self.mark(attributes::RUSTFMT)?;
+            }
             return Ok(());
         }
         let reason = UNMODELED_ATTRIBUTE;
@@ -870,14 +898,40 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             .is_some_and(|frame| matches!(frame.kind, ScopeKind::Module))
     }
 
-    /// Record a prelude macro that marks an item of this frame, for [`Self::check_macros`].
+    /// Whether the source replaces one of [`attributes::REPLACEABLE`] in the innermost scope.
+    fn replaced(&self, name: &str) -> Result<bool, Refusal> {
+        if name != attributes::RUSTFMT {
+            return self.shadowed(name);
+        }
+        for frame in self.frames.iter().rev() {
+            self.meter.work(1)?;
+            match frame.kind {
+                ScopeKind::Lexical { claims_tool: true } => return Ok(true),
+                ScopeKind::Lexical { claims_tool: false } => {}
+                ScopeKind::Module => break,
+            }
+        }
+        Ok(!self.unclaimed(name)?)
+    }
+
+    /// Record that this block declares `name` in the type name space.
+    fn claim(&mut self, name: &str) {
+        if name == attributes::RUSTFMT
+            && let Some(frame) = self.frames.as_mut_slice().last_mut()
+            && let ScopeKind::Lexical { claims_tool } = &mut frame.kind
+        {
+            *claims_tool = true;
+        }
+    }
+
+    /// Record a name that marks an item of this frame, for [`Self::check_macros`].
     fn mark(&mut self, name: &str) -> Result<(), Refusal> {
         let frame = self
             .frames
             .as_mut_slice()
             .last_mut()
             .ok_or(Refusal::Invariant("an attribute has no lexical frame"))?;
-        for (marked, known) in frame.marked.iter_mut().zip(attributes::PRELUDE_MACROS) {
+        for (marked, known) in frame.marked.iter_mut().zip(attributes::REPLACEABLE) {
             *marked |= known == name;
         }
         Ok(())
@@ -936,17 +990,28 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     /// What the attributes of a function or of its block decide about the body.
     pub(super) fn presence(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
         attributes::list_with(attrs, self.coordinates, &|path, inert| {
-            for name in ["test", "global_allocator"] {
-                self.meter.work(name.len())?;
-                if path.is_ident(name) {
-                    return Ok(!self.shadowed(name)?);
-                }
-            }
-            if inert && attributes::is_rustfmt_skip(path) {
-                return self.unclaimed("rustfmt");
-            }
-            Ok(inert || self.keeps(path)?)
+            self.keeps_code(path, inert)
         })
+    }
+
+    /// [`Self::presence`] for the attributes of a pattern.
+    pub(super) fn pattern_presence(&self, pattern: &syn::Pat) -> Result<Presence, Refusal> {
+        attributes::pattern(pattern, self.coordinates, &|path, inert| {
+            self.keeps_code(path, inert)
+        })
+    }
+
+    fn keeps_code(&self, path: &syn::Path, inert: bool) -> Result<bool, Refusal> {
+        for name in ["test", "global_allocator"] {
+            self.meter.work(name.len())?;
+            if path.is_ident(name) {
+                return Ok(!self.replaced(name)?);
+            }
+        }
+        if inert && attributes::is_rustfmt_skip(path) {
+            return Ok(!self.replaced(attributes::RUSTFMT)?);
+        }
+        Ok(inert || self.keeps(path)?)
     }
 
     /// What the attributes on the parameters of a function decide about its body. Only the
@@ -960,6 +1025,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 syn::FnArg::Receiver(receiver) => &receiver.attrs,
             };
             presence = presence.and(self.parameter(attrs)?);
+        }
+        if let Some(variadic) = &signature.variadic {
+            presence = presence.and(self.parameter(&variadic.attrs)?);
         }
         Ok(presence)
     }
@@ -1044,8 +1112,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         }) {
             return Ok(());
         }
-        for (marked, name) in marked.into_iter().zip(attributes::PRELUDE_MACROS) {
-            if marked && self.shadowed(name)? {
+        for (marked, name) in marked.into_iter().zip(attributes::REPLACEABLE) {
+            if marked && self.replaced(name)? {
                 return self.open(UNMODELED_ATTRIBUTE);
             }
         }
@@ -1101,6 +1169,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         };
         if !self.attributes(item_attributes(item), position)? {
             return Ok(());
+        }
+        if let Some(name) = type_name(item) {
+            let name = self.ident(name)?;
+            self.claim(name);
         }
         match item {
             syn::Item::Const(item) => self.named(&item.ident, Kind::Fixed),
@@ -1193,15 +1265,39 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 if prefix.is_none() {
                     return Err(Refusal::Unsupported("a self import has no named prefix"));
                 }
+                let bound = match (tree, prefix) {
+                    (syn::UseTree::Name(_), Some(at)) => prefixes.as_slice()[at].1,
+                    _ => name,
+                };
+                self.claim(bound);
             } else if !self.same_name(name, "_")? {
                 let prefixes = prefixes.as_slice();
                 let above = std::iter::successors(prefix, |&at| prefixes[at].0);
                 let path = std::iter::once(written).chain(above.map(|at| prefixes[at].1));
                 let declared = self.implements_only(&path)?;
+                self.claim(name);
                 self.entry(name, Kind::Import { declared })?;
             }
         }
         Ok(())
+    }
+}
+
+/// The name that an item declares in the type name space.
+const fn type_name(item: &syn::Item) -> Option<&syn::Ident> {
+    match item {
+        syn::Item::Mod(item) => Some(&item.ident),
+        syn::Item::Struct(item) => Some(&item.ident),
+        syn::Item::Enum(item) => Some(&item.ident),
+        syn::Item::Union(item) => Some(&item.ident),
+        syn::Item::Type(item) => Some(&item.ident),
+        syn::Item::Trait(item) => Some(&item.ident),
+        syn::Item::TraitAlias(item) => Some(&item.ident),
+        syn::Item::ExternCrate(item) => match &item.rename {
+            Some((_, name)) => Some(name),
+            None => Some(&item.ident),
+        },
+        _ => None,
     }
 }
 

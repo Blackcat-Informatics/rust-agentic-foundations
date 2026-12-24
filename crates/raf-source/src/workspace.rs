@@ -1015,8 +1015,9 @@ impl Workspace {
     /// Whether a path in the module `module` of `target` that starts at `name` can only start
     /// at a crate or a tool that the toolchain supplies, such as `core` or `rustfmt`.
     ///
-    /// An item, an import, an `extern crate` alias or a dependency of that name makes the
-    /// answer false, whatever condition is on it, and so does a module that is not indexed.
+    /// An item of the type name space, an import of another path, an `extern crate` alias or a
+    /// dependency of that name makes the answer false, whatever condition is on it, and so does
+    /// a module that is not indexed.
     /// Glob imports and unexpanded macros of the module are not considered.
     #[must_use]
     pub fn name_is_unclaimed(&self, target: TargetId, module: &str, name: &str) -> bool {

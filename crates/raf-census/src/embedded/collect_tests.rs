@@ -233,11 +233,9 @@ fn shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_ref
         assert_eq!(declared.fixed, Some("value"));
         assert_eq!(used.fixed, Some("value"));
     });
-    for source in [
-        "#![no_implicit_prelude]\nfn helper(input: i32) { |#[unknown] value: i32| input; }",
+    inspect(
         "#![no_implicit_prelude]\nfn helper(input: i32) { async { input }; }",
-    ] {
-        inspect(source, |result| {
+        |result| {
             assert!(matches!(
                 result,
                 Err(Failure {
@@ -245,8 +243,8 @@ fn shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_ref
                     ..
                 })
             ));
-        });
-    }
+        },
+    );
     inspect(
         "#![no_implicit_prelude]\nfn helper(input: i32) { #[allow(unused)] { input; } }",
         |result| {
