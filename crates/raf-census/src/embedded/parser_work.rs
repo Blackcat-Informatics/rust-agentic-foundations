@@ -35,6 +35,7 @@ pub(super) struct Anchors {
     literals: usize,
     idents: usize,
     ident_bytes: usize,
+    literal_bytes: usize,
     /// Tokens that can start an expression operand, a type or a pattern.
     entries: usize,
     /// Joint runs of operator characters, `as`, `?`, and `.` or the start of `..`.
@@ -109,11 +110,11 @@ impl Anchors {
     }
 
     /// Count `token`, which follows `previous`, and return the state for the next token
-    /// of the same group. `ident_bytes` is the spelling length of an identifier.
+    /// of the same group. `spelling` is the byte length of an identifier or a literal.
     pub(super) fn observe(
         &mut self,
         token: &TokenTree,
-        ident_bytes: usize,
+        spelling: usize,
         previous: Previous,
     ) -> Result<Previous, Refusal> {
         count(&mut self.nodes, 1)?;
@@ -128,11 +129,12 @@ impl Anchors {
             }
             TokenTree::Literal(_) => {
                 count(&mut self.literals, 1)?;
+                count(&mut self.literal_bytes, spelling)?;
                 count(&mut self.entries, 1)?;
                 Ok(Previous::Other)
             }
             TokenTree::Ident(ident) => {
-                count(&mut self.ident_bytes, ident_bytes)?;
+                count(&mut self.ident_bytes, spelling)?;
                 self.ident(ident, previous)
             }
             TokenTree::Punct(punct) => {
@@ -243,11 +245,13 @@ impl Anchors {
             (self.literals, 16),
             (1, 1024),
         ])?;
-        // Each copied form can copy every token of the file, and its caller once more.
-        let copies = self
-            .copied_forms
-            .checked_mul(self.nodes)
-            .ok_or_else(overflow)?;
+        // Each copied form can copy every token of the file with its spelling, and its
+        // caller once more. A spelling copy reads and writes each byte.
+        let copied = weighted(&[
+            (self.nodes, 2),
+            (self.ident_bytes, 4),
+            (self.literal_bytes, 4),
+        ])?;
         weighted(&[
             (
                 self.buffer_entries()?,
@@ -257,7 +261,7 @@ impl Anchors {
             (errors, RECORD_UNITS),
             (self.ident_bytes, SPELLING_READS),
             (self.nodes, RECORD_UNITS),
-            (copies, 2),
+            (self.copied_forms, copied),
         ])
     }
 }

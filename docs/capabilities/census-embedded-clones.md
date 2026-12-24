@@ -874,17 +874,18 @@ start each parser production, and the debit is the checked sum of these terms:
 | Recovered errors | 16 for each of at most `4 * Z + 3 * O + 2 * K + M + 1` |
 | Identifier spelling reads | 32 for each identifier byte |
 | Syntax construction and drop | `16 * N` |
-| Copied forms | `2 * V * N` |
+| Copied forms | `V * (2 * N + 4 * B)` |
 
-`N` counts token-tree nodes, `G` groups, `K` brace groups, `I` identifiers and
-`L` literals. `M` counts `;`, `H` counts `#` and `C` counts the first `:` of each
-joint run. `Z` counts tokens that can start an operand, a type or a pattern: every
-group and literal, each identifier that follows neither a single `.` nor `::`,
-each of `& * ! - < | # ' ?`, and the first `:` or `.` of a joint run. `O` counts
-joint runs of the characters `+ - * / % ^ & | < > = !`, each `?` and `as`, and
-the first `.` of a joint run. `V` counts the forms whose tokens the parser copies again at every
-nesting level: `box`, `become`, `dyn *`, `unsafe <`, and `const` where a trait
-bound can start.
+`N` counts token-tree nodes, `G` groups, `K` brace groups, `I` identifiers and `L`
+literals. `B` counts the spelling bytes of identifiers and literals. `M` counts `;`,
+`H` counts `#` and `C` counts the first `:` of each joint run. `Z` counts tokens
+that can start an operand, a type or a pattern: every group and literal, each
+identifier that follows neither a single `.` nor `::`, each of `& * ! - < | # ' ?`,
+and the first `:` or `.` of a joint run. `O` counts joint runs of the characters
+`+ - * / % ^ & | < > = !`, each `?` and `as`, and the first `.` of a joint run. `V`
+counts the forms whose tokens the parser copies again at every nesting level: `box`,
+`become`, `dyn *`, `unsafe <`, and `const` where a trait bound can start, except
+after the `=` of a trait alias, which cannot nest in one token range.
 
 The debit is cumulative with the other work charges of the run and is its last
 charge before the parser runs. When it does not fit, the file refuses with a
@@ -1055,28 +1056,31 @@ complete native admission.
 The work debit that Constraints states follows from which token each production
 consumes. An operand, a type and a pattern each consume a first token or end the
 parse with an error, and none is parsed again as another kind, so together they
-number at most `Z`. An operator, a range and a cast each consume a distinct
-operator token, so the precedence passes and their operator probes number at most a
-fixed multiple of `Z` and `O`. A statement starts at the start of a block, after
-`;` or after a brace group, which gives at most `2 * K + M + 1` statements. An
-item ends in `;` or in a brace group, which bounds items by the same tokens.
-Path segments, fields, generic parameters and bounds each hold an identifier; a
-`where` predicate holds a `:` and an attribute a `#`. The units of each token kind
-are the largest sum of tests over the productions that one such token can start,
-with the extra steps of its forks. The leading path of a statement and the path of a
-restricted visibility are walked twice, and the units of an identifier include
-both walks. The body of a macro call or an attribute is moved as one group,
-without a test per token.
+number at most `Z`. An operator, a range and a cast each consume a distinct operator
+token, so the precedence passes and their operator probes number at most a fixed
+multiple of `Z` and `O`. A statement starts at the start of a block, after `;` or
+after a brace group, which gives at most `2 * K + M + 1` statements. An item ends in
+`;` or in a brace group, which bounds items by the same tokens. Path segments, named
+fields, generic parameters and bounds each hold an identifier, and an unnamed field
+starts with a type or an index literal; a `where` predicate holds a `:` and an
+attribute a `#`. The units of each token kind are the largest sum of tests over the
+productions that one such token can start, with the extra steps of its forks. The
+leading path of a statement and the path of a restricted visibility are walked
+twice, and the units of an identifier include both walks. The body of a macro call
+or of an attribute written as a list is moved as one group, without a test per
+token. The value of a name-value attribute is parsed as an expression and counted
+like one.
 
 Five productions keep their source tokens as an unparsed copy and can contain
 themselves directly: a `box` pattern, a `become` expression, a `dyn *` type, an
 `unsafe` binder type and a `const` trait bound. Each level copies the tokens of all
-levels inside it, so a nest of `k` levels copies on the order of `k * k` tokens, and
-no charge linear in `N` bounds it. The term `2 * V * N` does: each such form copies
-at most every token of the file, and the enclosing expression can walk that range
-once more. The other unparsed copies do not nest within one token range and fit
-the units of each node. The count of `V` errs upward, because it does not check that
-the form is well formed.
+levels inside it with their spellings, so a nest of `k` levels copies on the order
+of `k * k` tokens, and one long spelling inside it `k` times. No charge linear in
+`N` or in the source bytes bounds that. The term for copied forms does: each such
+form copies at most every token of the file, the enclosing expression can walk that
+range once more, and each spelling byte is read and written. The other unparsed
+copies do not nest within one token range and fit the units of each node. The count
+of `V` errs upward, because it does not check that the form is well formed.
 
 The debit rests on one premise about the lexer: tokens read from source text
 contain no invisible group.
@@ -1728,12 +1732,12 @@ work grant below the mistaken quadratic charge for those string digits alone.
 This intentionally compiler-invalid syntax is only data. A grant one unit below
 the measured work refuses the parser debit, the final work admission after
 lexing and literal conversion, before the syntax visitor can run.
-Token-stream fixtures for each kind of counted token admit the parser debit at
-their exact totals and refuse one unit below them with nothing reserved. Nests of each
-form that the parser copies grow the debit by the exact quadratic term, ordinary
-nested types beside them add none, and each nest refuses one unit below its
-grant before the syntax visitor. Ordinary negative numeric syntax remains an
-admitted neighbouring case.
+Token-stream fixtures for each kind of counted token admit the parser debit at their
+exact totals and refuse one unit below them with nothing reserved. Nests of each
+form that the parser copies grow the debit by the exact quadratic term for tokens
+and spelling bytes, ordinary nested types and constant blocks beside them add none,
+and each nest refuses one unit below its grant before the syntax visitor. Ordinary
+negative numeric syntax remains an admitted neighbouring case.
 Cooked and raw C strings, a Unicode C-string escape and a raw byte string in
 that same fixture exercise the terminal and moved-buffer paths without running
 the represented program.

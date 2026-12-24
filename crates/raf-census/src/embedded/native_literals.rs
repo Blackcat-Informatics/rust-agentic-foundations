@@ -83,11 +83,12 @@ impl Literals {
             ));
         }
         for token in tokens {
-            let ident_bytes = match &token {
-                proc_macro2::TokenTree::Ident(ident) => Spelling::of(ident)?.bytes,
-                _ => 0,
+            let spelling = match &token {
+                proc_macro2::TokenTree::Ident(ident) => Spelling::of(ident)?,
+                proc_macro2::TokenTree::Literal(literal) => Spelling::of(literal)?,
+                _ => Spelling::default(),
             };
-            previous = self.anchors.observe(&token, ident_bytes, previous)?;
+            previous = self.anchors.observe(&token, spelling.bytes, previous)?;
             if self.anchors.nodes() > max_nodes {
                 return Err(Refusal::Invariant(
                     "native token nodes exceeded the prepared source bound",
@@ -99,8 +100,7 @@ impl Literals {
                     let inside = Previous::inside(group.delimiter());
                     self.walk(group.stream(), max_nodes, depth, inside)?;
                 }
-                proc_macro2::TokenTree::Literal(literal) => {
-                    let spelling = Spelling::of(&literal)?;
+                proc_macro2::TokenTree::Literal(_) => {
                     self.count = self.count.checked_add(1).ok_or_else(overflow)?;
                     self.bytes = self
                         .bytes

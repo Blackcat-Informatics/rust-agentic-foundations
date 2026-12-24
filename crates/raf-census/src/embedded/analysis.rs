@@ -1334,16 +1334,17 @@ mod tests {
     fn the_parser_charge_of_each_token_kind_is_admitted_exactly_and_refused_one_unit_below() {
         // Totals are worked by hand from the token trees and the documented units.
         let cases = [
-            ("", 1_064),          // the root buffer entry and the fixed root tests
-            ("a ;", 1_832),       // a statement end
-            ("(a (b))", 2_520),   // nested groups: two buffer entries each
-            ("a . b", 2_194),     // the member name starts no operand
-            ("a::b", 2_024),      // the continued path name starts no operand
-            ("a >>= b", 2_290),   // one joint operator
-            ("a > > = b", 2_790), // the same characters as three operators
-            ("#[a]{}", 2_832),    // an attribute and a brace group
-            ("1", 1_336),         // a literal, without its conversion charge
-            ("box box a", 2_452), // two forms that copy their tokens again
+            ("", 1_064),           // the root buffer entry and the fixed root tests
+            ("a ;", 1_832),        // a statement end
+            ("(a (b))", 2_520),    // nested groups: two buffer entries each
+            ("a . b", 2_194),      // the member name starts no operand
+            ("a::b", 2_024),       // the continued path name starts no operand
+            ("a >>= b", 2_290),    // one joint operator
+            ("a > > = b", 2_790),  // the same characters as three operators
+            ("#[a]{}", 2_832),     // an attribute and a brace group
+            ("1", 1_336),          // a literal, without its conversion charge
+            ("box box a", 2_508),  // two forms that copy their tokens and spellings again
+            ("box \"ab\"", 1_848), // one such form over a literal spelling
         ];
         for (text, parser) in cases {
             let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");
@@ -1392,17 +1393,23 @@ mod tests {
      {
         const STEP: usize = 16;
         // Text before the nest, one level's opening and closing text, the text after
-        // the nest, and the tokens per level that the parser copies again.
+        // the nest, and the tokens and spelling bytes per level that the parser copies.
         let cases = [
-            ("fn f() { let ", "box ", "", "_ = 0; }", 1),
-            ("fn f() { ", "become ", "", "x; }", 1),
-            ("type T = ", "dyn *F< ", " >", ";", 5),
-            ("type T = ", "unsafe<> ", "", "U;", 3),
-            ("type T = ", "impl const F< ", " >", ";", 5),
-            ("type T = ", "&", "", "U;", 0),
-            ("type T = ", "dyn F< ", " >", ";", 0),
+            ("fn f() { let ", "box ", "", "_ = 0; }", (1, 3)),
+            ("fn f() { ", "become ", "", "x; }", (1, 6)),
+            ("type T = ", "dyn *F< ", " >", ";", (5, 4)),
+            ("type T = ", "unsafe<> ", "", "U;", (3, 6)),
+            ("type T = ", "impl const F< ", " >", ";", (5, 10)),
+            ("type T = ", "impl [const] F< ", " >", ";", (6, 10)),
+            ("type T = ", "impl U + const F< ", " >", ";", (7, 11)),
+            ("type T = ", "impl for<'a> const F< ", " >", ";", (10, 14)),
+            ("type T = impl F<A: ", "const F<A: ", " >", ">;", (6, 7)),
+            // An ordinary type and a constant block are not copied.
+            ("type T = ", "&", "", "U;", (0, 0)),
+            ("type T = ", "dyn F< ", " >", ";", (0, 0)),
+            ("fn f() { ", "let _ = const {}; ", "", "}", (0, 0)),
         ];
-        for (before, open, close, after, copied) in cases {
+        for (before, open, close, after, (tokens, bytes)) in cases {
             let nested = |depth: usize| {
                 text_workspace(&format!(
                     "{before}{}{}{after}\n",
@@ -1418,11 +1425,11 @@ mod tests {
                 analysis.meter().usage()
             };
             let [low, middle, high] = [STEP, 2 * STEP, 3 * STEP].map(charge);
-            // The linear charges cancel in the second difference; `2 * forms * nodes`
-            // leaves four units per copied token and squared step.
+            // The linear charges cancel in the second difference. The copies leave four
+            // units per token and eight per spelling byte for each squared step.
             assert_eq!(
                 high.0 + low.0 - 2 * middle.0,
-                4 * copied * STEP * STEP,
+                (4 * tokens + 8 * bytes) * STEP * STEP,
                 "growth of {open:?}"
             );
 
