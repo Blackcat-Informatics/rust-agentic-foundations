@@ -138,9 +138,9 @@ pub struct Workspace {
     usage: Usage,
     #[cfg(target_os = "linux")]
     parallel_usage: Option<crate::ParallelUsage>,
-    /// The options of the load, whose item-bytes budget also bounds what a
-    /// query such as [`Workspace::exported_items`] holds.
-    options: LoadOptions,
+    /// The options of the load, whose budgets also bound what a query such
+    /// as [`Workspace::exported_items`] or [`Workspace::reachable`] holds.
+    pub(crate) options: LoadOptions,
 }
 
 impl PartialEq for Workspace {
@@ -1173,7 +1173,9 @@ impl Workspace {
     /// node of this one at that place), [`ReachError::Source`] when a file
     /// does not lex, which a file the load parsed does not do, or the thread
     /// that lexes it cannot start, and [`ReachError::Budget`] when what the
-    /// walk holds passes the item-bytes budget.
+    /// walk holds passes the item-bytes budget, when the scratch of a query
+    /// and the nodes that one item or block leads to pass the glob-bytes
+    /// budget together, or when the walk passes the query-work limit.
     pub fn reachable(&self, roots: &[Node]) -> Result<Reachability, ReachError> {
         reach::reachable(
             &self.index,
