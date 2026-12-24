@@ -53,6 +53,7 @@ bindings:
     - raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs
     - raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below
     - raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below
+    - raf_census::embedded::analysis::tests::the_measuring_walk_refuses_more_nodes_or_groups_than_the_prepared_source_admits
     - raf_census::embedded::analysis::tests::nested_forms_that_the_parser_copies_are_charged_quadratically_and_refused_before_the_visitor
     - raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess
     - raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported
@@ -181,8 +182,8 @@ declarations. Every shared-file reach must independently agree on its edition,
 disabled-prelude and crate `no_std` profile. Parent values are not inherited;
 unknown ancestor expansion remains a refusal even with the standard prelude
 disabled. Conditional module context and non-root `no_std` placement refuse.
-Each file is parsed once. A file is collected after the file that declares its first
-module path in Source's order, and its other module paths must agree when every file is
+Each file is parsed once. A file is collected after the file that declares one
+of its module paths, and its other module paths must agree when every file is
 collected. Files can therefore declare each other through different targets. The
 collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
@@ -768,9 +769,10 @@ inspect source as data without executing consumer targets.
 partial result, states the limit and names this setting. The index of files and
 modules and the admission of source to the native parser are the first costs of a run. For
 this repository at `a6df09ac`, with 710 files, 12,410,392 source bytes and 1,980,347 token
-nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For PurRDF at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are
-19,302,182,119 units, so a run there needs a higher limit. Collection, discovery,
-proof and reporting add their own work to these totals. Live storage has its own
+nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For PurRDF
+at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are 19,302,182,119
+units, so a run there needs a higher limit. Collection, discovery, proof and reporting
+add their own work to these totals. Live storage has its own
 limit, which has no command option: the reservation of the largest file here peaks at
 753,208,168 bytes, above the default of `Options::max_memory_bytes`.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
@@ -1453,8 +1455,8 @@ refusal and cleanup path.
 Measurement prepays `N * (4 * size_of::<TokenTree>() + 128) + 64 * G + 8 * b +
 18 * x + 128` logical work events, where `N` and `G` are the prepared native node and
 group bounds, which the measuring walk refuses to exceed, and `x` counts the source
-bytes that escaping can expand: `"`, `\`, ASCII control bytes and bytes outside ASCII. Each shallow native vector is copied once; group
-copies share their child streams. Let `I` and `R` be ordinary identifier and literal
+bytes that escaping can expand: `"`, `\`, ASCII control bytes and bytes outside ASCII.
+Each shallow native vector is copied once; group copies share their child streams. Let `I` and `R` be ordinary identifier and literal
 spelling bytes, `C` documentation body bytes, and `d` documentation comments.
 These disjoint inputs satisfy `I + R + C + 3 * d <= b`. A documentation byte outside
 `x` is copied as itself, and one in `x` gives at most ten bytes. Documentation literal
@@ -1507,7 +1509,7 @@ measurement operations, the end-of-group probe, the attribute transition and var
 dispatch bring its reader events below the row ceiling. An identifier uses at most
 eight keyword tests in their place. The metadata sum is at most
 `64 * (G + 1) + 32 * N + 96 * N + 64 = 128 * N + 64 * G + 128`.
-<!-- raf:tested-by raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below -->
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below,raf_census::embedded::analysis::tests::the_measuring_walk_refuses_more_nodes_or_groups_than_the_prepared_source_admits -->
 
 The inspected native `RcVec::make_owned` clones each shallow vector once. The
 generic slice clone visits each element once; the owning iterator moves each
@@ -1884,6 +1886,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::analysis::tests::source_preparation_grants_precede_parsing_and_survive_until_each_worker_joins` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::syntax_tree_grant_is_prepaid_before_the_parser_runs` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
+| `raf_census::embedded::analysis::tests::the_measuring_walk_refuses_more_nodes_or_groups_than_the_prepared_source_admits` | test | [Explanation](#explanation) |
 | `raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below` | test | [Explanation](#explanation) |
 | `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |

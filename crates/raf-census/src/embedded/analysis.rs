@@ -1342,7 +1342,8 @@ mod tests {
     }
 
     /// INVARIANT: the parser charge of each kind of token, and the conversion charge of each
-    /// literal by its position, are admitted at their exact grant and refused one unit below it, before any native bytes are reserved.
+    /// literal by its position, are admitted at their exact grant and refused one unit below
+    /// it, before any native bytes are reserved.
     #[test]
     #[cfg_attr(
         test,
@@ -1472,6 +1473,25 @@ mod tests {
                     ..
                 })
             ));
+        }
+    }
+
+    /// INVARIANT: the measuring walk refuses a stream with more nodes or groups than its
+    /// charge covers, and admits the exact counts.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn the_measuring_walk_refuses_more_nodes_or_groups_than_the_prepared_source_admits() {
+        let tokens: proc_macro2::TokenStream = "a (b)".parse().expect("the fixture lexes");
+        for (nodes, groups, admitted) in [(3, 1, true), (2, 1, false), (3, 0, false)] {
+            let measured = Literals::measure(&tokens, Bounds { nodes, groups });
+            assert_eq!(measured.is_ok(), admitted, "{nodes} nodes, {groups} groups");
+            assert!(matches!(measured, Ok(_) | Err(Refusal::Invariant(_))));
         }
     }
 

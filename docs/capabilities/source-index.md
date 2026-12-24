@@ -2105,10 +2105,10 @@ units for every other token. `native_token_bound` is the checked smaller value o
 that count and twice the input byte length. `native_group_bound` counts each
 opening delimiter and each documentation comment. Both are at least the native counts
 of a text that lexes. They equal them when it has no numeric run and no `(/*ERROR*/)`,
-which the lexer reads as one literal. The scan ends each token where the native lexer
-ends it: a quoted literal includes the identifier directly after it as its suffix, and
-the name of a lifetime is lexed again as a new token after its quote. Unicode whitespace, including the two directional
-marks, separates guard words, lifetimes and numeric runs just as it does native
+which the lexer reads as one literal. The scan ends quoted literals and lifetimes where
+the native lexer does: a quoted literal includes the identifier directly after it as its
+suffix, and the name of a lifetime is lexed again as a new token after its quote.
+Unicode whitespace, including the two directional marks, separates guard words, lifetimes and numeric runs just as it does native
 tokens; it cannot conceal recursion keywords. Other non-ASCII characters
 remain native identifier data or cause native lex refusal before Syn parsing.
 These counters do not establish a complete native allocation or work bound.

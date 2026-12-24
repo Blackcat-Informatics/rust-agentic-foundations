@@ -308,8 +308,8 @@ impl<'source> PreparedSource<'source> {
     /// Upper bound on complete native token-tree nodes if lexing succeeds.
     ///
     /// The guard scan counts one node for a group, up to three for a numeric run,
-    /// and the lowered attribute of a documentation comment. It ends each token where the
-    /// native lexer ends it, literal suffixes included. Source bytes separately
+    /// and the lowered attribute of a documentation comment. It ends quoted literals
+    /// and lifetimes where the native lexer does, suffixes included. Source bytes separately
     /// bound that lowering at twice their length. This is the smaller checked bound
     /// and does not bound native AST storage or parser work.
     #[must_use]
