@@ -3,6 +3,7 @@
 
 //! Bounded source syntax traversal with explicit lexical scopes.
 
+use super::declared::Declarations;
 use super::receivers::{self, ReceiverBinding, ReceiverPath};
 use super::{
     Compiled, CrossPackagePaths, Found, Role, Scopes, Site, VISIBILITY, cross_package_uses, matches,
@@ -81,6 +82,7 @@ pub(in crate::gate) fn functions(
         enum_hits: None,
         impl_blocks: &[],
         owners: super::OwnerCache::default(),
+        declarations: Declarations::default(),
     };
     visitor.visit_file(syntax);
     visitor.error.map_or(Ok(()), Err)
@@ -124,7 +126,7 @@ pub(super) fn collect<'p, 'w>(
     code: &CodeResolver<'_>,
     (file, context): (&'w SourceFile, &FileCtx),
     syntax: &syn::File,
-    limits: &mut MatchLimits,
+    (limits, declarations): (&mut MatchLimits, &mut Declarations),
 ) -> Result<Vec<Found<'p, 'w>>, Error> {
     let receiver_matcher = compiled.iter().find(|pattern| pattern.method.is_some());
     let mut visitor = Paths {
@@ -148,8 +150,10 @@ pub(super) fn collect<'p, 'w>(
         enum_hits: None,
         impl_blocks: &[],
         owners: super::OwnerCache::default(),
+        declarations: std::mem::take(declarations),
     };
     visitor.visit_file(syntax);
+    *declarations = visitor.declarations;
     if let Some(error) = visitor.error {
         return Err(error);
     }
@@ -190,6 +194,7 @@ pub(in crate::gate) fn references(
         enum_hits: None,
         impl_blocks: &[],
         owners: super::OwnerCache::one_occurrence(),
+        declarations: Declarations::default(),
     };
     visitor.visit_file(syntax);
     visitor.error.map_or(Ok(()), Err)
@@ -240,6 +245,7 @@ pub(in crate::gate) fn enum_inventory<'w>(
         }),
         impl_blocks: &[],
         owners: super::OwnerCache::one_occurrence(),
+        declarations: Declarations::default(),
     };
     visitor.visit_file(syntax);
     if let Some(error) = visitor.error {
@@ -421,6 +427,7 @@ struct Paths<'a, 'p, 'w, 'c> {
     enum_hits: Option<EnumInventory<'a, 'w>>,
     impl_blocks: &'w [ImplBlock],
     owners: super::OwnerCache<'w>,
+    declarations: Declarations,
 }
 
 impl<'p> Paths<'_, 'p, '_, '_> {
@@ -991,7 +998,7 @@ impl<'p> Paths<'_, 'p, '_, '_> {
                 (&self.scopes, binding_frame, std::slice::from_ref(&name)),
                 &site,
                 owners,
-                self.limits,
+                (self.limits, &mut self.declarations),
             )?;
             if !reaches.is_empty() {
                 super::super::retain(
@@ -2005,6 +2012,7 @@ pub(in crate::gate) fn numeric_calls(
         enum_hits: None,
         impl_blocks: &[],
         owners: super::OwnerCache::one_occurrence(),
+        declarations: Declarations::default(),
     };
     visitor.visit_file(syntax);
     visitor.error.map_or(Ok(()), Err)

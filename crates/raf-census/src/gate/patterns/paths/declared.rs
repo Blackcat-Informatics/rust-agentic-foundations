@@ -6,20 +6,50 @@
 //! The binding fixes the origin while its scopes are open. The declarations are read
 //! only when a selected method is called on the value.
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+
 use purrdf_jsonschema::ecma::MatchLimits;
 use raf_source::{
-    CodeResolveError, Item, ItemId, Namespace, ResolveError, SourceAuthorityId, SymbolKind,
-    Workspace,
+    CodeResolveError, ImplBlock, Item, ItemId, Namespace, ResolveError, SourceAuthorityId,
+    SymbolKind, Workspace,
 };
 use syn::ext::IdentExt;
 
 use super::receivers::referenced;
-use super::{Lookup, charge, first_party_nominal, path_text, query_error, segments};
+use super::{Lookup, PathOwner, charge, first_party_nominal, path_text, query_error, segments};
 use crate::Error;
 use crate::syntax::inert_attributes_with;
 
 /// Attributes that leave the written fields of a declaration unchanged.
 const DECLARATION: &[&str] = &["cfg", "derive", "non_exhaustive", "repr"];
+
+/// The declarations that one pattern run has read. Each is parsed once.
+#[derive(Default)]
+pub(super) struct Declarations {
+    fields: BTreeMap<ItemId, BTreeMap<String, Field>>,
+    returns: BTreeMap<ItemId, Option<ItemId>>,
+}
+
+struct Field {
+    scope: FieldScope,
+    target: Target,
+}
+
+/// The type of a field, resolved the first time it is asked for.
+enum Target {
+    Written(Written),
+    Resolved(Option<ItemId>),
+}
+
+/// Where a field can be named. A form that is not modeled reads as `Module`.
+#[derive(Clone, Copy)]
+enum FieldScope {
+    Public,
+    Crate,
+    Parent,
+    Module,
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Origin {
@@ -71,16 +101,26 @@ impl Derivation {
         lookup: &Lookup<'_, '_>,
         workspace: &Workspace,
         limits: &mut MatchLimits,
+        declarations: &mut Declarations,
     ) -> Result<Option<ItemId>, Error> {
         let mut reached = match self.origin {
             Origin::Nominal(id) => Some(id),
-            Origin::Returned(function) => returned(lookup, workspace, function, limits)?,
+            Origin::Returned(function) => {
+                charge(lookup.label, limits, 1)?;
+                if let Some(known) = declarations.returns.get(&function) {
+                    *known
+                } else {
+                    let target = returned(lookup, workspace, function, limits)?;
+                    declarations.returns.insert(function, target);
+                    target
+                }
+            }
         };
         for field in &self.fields {
             let Some(owner) = reached else {
                 return Ok(None);
             };
-            reached = field_type(lookup, workspace, owner, field, limits)?;
+            reached = field_type(lookup, workspace, (owner, field), limits, declarations)?;
         }
         Ok(reached)
     }
@@ -107,13 +147,7 @@ pub(super) fn associated(
             [id] => Some(*id),
             _ => None,
         }),
-        Err(CodeResolveError::Resolve(
-            ResolveError::NotFound(_)
-            | ResolveError::Ambiguous(_)
-            | ResolveError::Cyclic(_)
-            | ResolveError::IndeterminateImport { .. },
-        )) => Ok(None),
-        Err(error) => Err(query_error(lookup.label, lookup.site, error)),
+        Err(error) => undecided(lookup, error),
     }
 }
 
@@ -159,58 +193,115 @@ fn returned(
     })?;
     match written {
         None => Ok(None),
-        Some(Written::Implementing) => Ok(implementing(workspace, item)),
+        Some(Written::Implementing) => implementing(
+            workspace,
+            workspace.impls_in(&item.file),
+            item,
+            lookup.label,
+            limits,
+        ),
         Some(Written::Path(path)) => {
             // The parameters of an impl header can hide a type name of the module.
-            if item.kind != SymbolKind::Fn {
-                match lookup.code.require_unconditional_inherent_method(function) {
-                    Ok(()) => {}
-                    Err(CodeResolveError::MethodApplicability(_)) => return Ok(None),
-                    Err(error) => return Err(query_error(lookup.label, lookup.site, error)),
-                }
+            if item.kind != SymbolKind::Fn
+                && let Err(error) = lookup.code.require_unconditional_inherent_method(function)
+            {
+                return undecided(lookup, error);
             }
             named(lookup, workspace, item, &path, limits)
         }
     }
 }
 
-fn implementing(workspace: &Workspace, method: &Item) -> Option<ItemId> {
-    let blocks = workspace.impls_in(&method.file);
-    let end = blocks.partition_point(|block| block.span.start_byte <= method.span.start_byte);
-    // Indexed impl blocks do not nest: the blocks that reach past the method's start
+/// The one nominal type of the block, among `blocks`, that holds the method.
+///
+/// The blocks are in source order, as are the members of each.
+pub(super) fn implementing(
+    workspace: &Workspace,
+    blocks: &[ImplBlock],
+    method: &Item,
+    label: &str,
+    limits: &mut MatchLimits,
+) -> Result<Option<ItemId>, Error> {
+    let start = method.span.start_byte;
+    let end = blocks.partition_point(|block| block.span.start_byte <= start);
+    // Indexed impl blocks do not nest: the last ones that start before the method
     // are the reaches of the one that holds it.
-    let block = blocks[..end]
+    for block in blocks[..end]
         .iter()
         .rev()
-        .take_while(|block| method.span.start_byte < block.span.end_byte)
-        .find(|block| block.members.contains(&method.id))?;
-    match block.self_items.as_slice() {
-        [id] => Some(*id),
-        _ => None,
+        .take_while(|block| start < block.span.end_byte)
+    {
+        charge(
+            label,
+            limits,
+            u64::from(block.members.len().bit_width()) + 1,
+        )?;
+        let begins = |id: ItemId| workspace.item(id).map_or(0, |item| item.span.start_byte);
+        let first = block.members.partition_point(|&id| begins(id) < start);
+        if block.members[first..]
+            .iter()
+            .take_while(|&&id| begins(id) == start)
+            .any(|&id| id == method.id)
+        {
+            return Ok(match block.self_items.as_slice() {
+                [id] => Some(*id),
+                _ => None,
+            });
+        }
     }
+    Ok(None)
 }
 
 fn field_type(
     lookup: &Lookup<'_, '_>,
     workspace: &Workspace,
-    owner: ItemId,
-    field: &str,
+    (owner, name): (ItemId, &str),
     limits: &mut MatchLimits,
+    declarations: &mut Declarations,
 ) -> Result<Option<ItemId>, Error> {
-    let Some(item) = workspace.item(owner).filter(|item| {
-        first_party_nominal(item) && matches!(item.kind, SymbolKind::Struct | SymbolKind::Union)
-    }) else {
+    let Some(item) = workspace.item(owner) else {
         return Ok(None);
     };
+    charge(lookup.label, limits, units(name.len()))?;
+    let fields = match declarations.fields.entry(owner) {
+        Entry::Occupied(known) => known.into_mut(),
+        Entry::Vacant(slot) => slot.insert(fields(lookup.label, workspace, item, limits)?),
+    };
+    let Some(field) = fields.get_mut(name) else {
+        return Ok(None);
+    };
+    // A field that the call cannot name is skipped for one behind a dereference.
+    if !visible(lookup, item, field.scope)? {
+        return Ok(None);
+    }
+    let target = match &field.target {
+        Target::Resolved(known) => return Ok(*known),
+        Target::Written(Written::Implementing) => Some(owner),
+        Target::Written(Written::Path(path)) => named(lookup, workspace, item, path, limits)?,
+    };
+    field.target = Target::Resolved(target);
+    Ok(target)
+}
+
+/// The fields of a declaration whose place and type hold in every configuration.
+fn fields(
+    label: &str,
+    workspace: &Workspace,
+    item: &Item,
+    limits: &mut MatchLimits,
+) -> Result<BTreeMap<String, Field>, Error> {
+    if !first_party_nominal(item) || !matches!(item.kind, SymbolKind::Struct | SymbolKind::Union) {
+        return Ok(BTreeMap::new());
+    }
     let Some(text) = workspace
         .source(&item.file)
         .and_then(|source| source.get(item.span.start_byte..item.span.end_byte))
     else {
-        return Ok(None);
+        return Ok(BTreeMap::new());
     };
-    charge(lookup.label, limits, units(text.len()))?;
-    let written = read(item, text, |declaration| {
-        let (attributes, generics, fields) = match declaration {
+    charge(label, limits, units(text.len()))?;
+    let read = read(item, text, |declaration| {
+        let (attributes, generics, declared) = match declaration {
             syn::Item::Struct(item) => (&item.attrs, &item.generics, item.fields.iter()),
             syn::Item::Union(item) => (&item.attrs, &item.generics, item.fields.named.iter()),
             _ => return Ok(None),
@@ -218,32 +309,104 @@ fn field_type(
         if !inert_attributes_with(attributes, DECLARATION) {
             return Ok(None);
         }
-        let mut declared = fields.enumerate().filter(|(index, declared)| {
-            declared
+        let mut fields = BTreeMap::new();
+        for (index, field) in declared.enumerate() {
+            let conditional = field.attrs.iter().any(|attribute| {
+                attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr")
+            });
+            if conditional {
+                // An absent field moves the later places of a tuple. An absent named
+                // field leaves its name to a type behind a dereference.
+                if field.ident.is_none() {
+                    break;
+                }
+                continue;
+            }
+            let Some(written) = stated(&field.ty, generics, label, limits)? else {
+                continue;
+            };
+            let name = field
                 .ident
                 .as_ref()
-                .map_or_else(|| index.to_string() == field, |name| name.unraw() == field)
-        });
-        // Alternatives of one field under different configurations prove no type.
-        let (Some((_, declared)), None) = (declared.next(), declared.next()) else {
-            return Ok(None);
-        };
-        stated(&declared.ty, generics, lookup.label, limits)
+                .map_or_else(|| index.to_string(), |name| name.unraw().to_string());
+            let scope = match &field.vis {
+                syn::Visibility::Public(_) => FieldScope::Public,
+                syn::Visibility::Restricted(vis) if vis.path.is_ident("crate") => FieldScope::Crate,
+                syn::Visibility::Restricted(vis) if vis.path.is_ident("super") => {
+                    FieldScope::Parent
+                }
+                _ => FieldScope::Module,
+            };
+            fields.insert(
+                name,
+                Field {
+                    scope,
+                    target: Target::Written(written),
+                },
+            );
+        }
+        Ok(Some(fields))
     })?;
-    match written {
-        None => Ok(None),
-        Some(Written::Implementing) => Ok(Some(owner)),
-        Some(Written::Path(path)) => named(lookup, workspace, item, &path, limits),
+    Ok(read.unwrap_or_default())
+}
+
+fn visible(lookup: &Lookup<'_, '_>, declaration: &Item, scope: FieldScope) -> Result<bool, Error> {
+    let PathOwner::Item(owner) = lookup.owner else {
+        return Ok(false);
+    };
+    if matches!(scope, FieldScope::Public) {
+        return Ok(true);
+    }
+    let module = |id, byte| {
+        lookup
+            .code
+            .reading_module(id, byte)
+            .map_err(|error| query_error(lookup.label, lookup.site, error))
+    };
+    let shares_crate = lookup
+        .receiver_workspace
+        .and_then(|workspace| workspace.item(owner))
+        .is_some_and(|item| item.target == declaration.target);
+    if !shares_crate || matches!(scope, FieldScope::Crate) {
+        return Ok(shares_crate);
+    }
+    let home = module(declaration.id, declaration.span.start_byte)?;
+    let home = if matches!(scope, FieldScope::Parent) {
+        home.rsplit_once("::").map_or(home, |(parent, _)| parent)
+    } else {
+        home
+    };
+    Ok(module(owner, lookup.site.byte)?
+        .strip_prefix(home)
+        .is_some_and(|below| below.is_empty() || below.starts_with("::")))
+}
+
+/// A route that Source cannot decide supplies no type; a resource refusal stays one.
+fn undecided<T>(lookup: &Lookup<'_, '_>, error: CodeResolveError) -> Result<Option<T>, Error> {
+    match error {
+        CodeResolveError::AliasMember { .. }
+        | CodeResolveError::MethodApplicability(_)
+        | CodeResolveError::MacroDefinition(_)
+        | CodeResolveError::MissingContext(_) => Ok(None),
+        CodeResolveError::Resolve(ref cause)
+            if !matches!(
+                cause,
+                ResolveError::Budget { .. } | ResolveError::Storage { .. }
+            ) =>
+        {
+            Ok(None)
+        }
+        error => Err(query_error(lookup.label, lookup.site, error)),
     }
 }
 
 /// Read one declaration on the bounded parse worker. A macro body that is no
 /// declaration by itself states no type.
-fn read(
+fn read<T: Send>(
     item: &Item,
     text: &str,
-    inspect: impl FnOnce(&syn::Item) -> Result<Option<Written>, Error> + Send,
-) -> Result<Option<Written>, Error> {
+    inspect: impl FnOnce(&syn::Item) -> Result<Option<T>, Error> + Send,
+) -> Result<Option<T>, Error> {
     match raf_source::parse_source(&item.file, text, |file| match file.items.as_slice() {
         [declaration] => inspect(declaration),
         _ => Ok(None),
@@ -296,17 +459,28 @@ fn named(
     limits: &mut MatchLimits,
 ) -> Result<Option<ItemId>, Error> {
     charge(lookup.label, limits, units(path.len()))?;
-    let found = lookup
-        .code
-        .unconditional_type_from_item_at(declaration.id, declaration.span.start_byte, path, false)
-        .map_err(|error| query_error(lookup.label, lookup.site, error))?;
+    let found = match lookup.code.unconditional_type_from_item_at(
+        declaration.id,
+        declaration.span.start_byte,
+        path,
+        false,
+    ) {
+        Ok(found) => found,
+        Err(error) => return undecided(lookup, error),
+    };
     let Some(item) = found.and_then(|id| workspace.item(id)) else {
         return Ok(None);
     };
     let target = if item.kind == SymbolKind::TypeAlias
         && item.file.authority() == SourceAuthorityId::FIRST_PARTY
     {
-        lookup.nominal_alias(item.id, limits)?
+        match lookup.code.unconditional_nominal_alias(item.id) {
+            Ok((target, usage)) => {
+                charge(lookup.label, limits, units(usage.work))?;
+                target
+            }
+            Err(error) => return undecided(lookup, error),
+        }
     } else {
         Some(item.id)
     };

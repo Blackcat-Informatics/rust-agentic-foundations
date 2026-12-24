@@ -43,6 +43,8 @@ bindings:
     - raf_census::test_crate::census_gate::macro_type_hits_use_the_scope_of_the_reach_that_resolves_the_type
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
     - raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing
+    - raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field
+    - raf_census::test_crate::census_gate::receiver_declarations_are_read_once_within_the_default_grant
     - raf_census::test_crate::census_gate::written_receiver_alias_keeps_a_native_refusal_at_the_first_matching_method
     - raf_census::test_crate::census_gate::written_receiver_method_scope_keeps_the_matching_reach_of_a_shared_file
     - raf_census::test_crate::census_gate::written_receiver_method_selector_refuses_non_nominal_and_malformed_paths
@@ -220,10 +222,14 @@ carries only inert attributes.
 A field takes the type that its struct or union declares. The declared path has
 plain segments and is read in the module of the declaration, where it must reach
 one first-party nominal type through unconditional imports and aliases. The type
-of the base must be proved first. A field supplies no proof when its type names a
-generic parameter, when the declaration writes the field more than once, or when
-the declaration carries an attribute other than an inert one, `cfg`, `derive`,
-`repr` or `non_exhaustive`.
+of the base must be proved first. A field supplies no proof in these cases:
+
+- Its type names a generic parameter.
+- It carries `cfg` or `cfg_attr`, or it is a tuple field after one that does.
+- The call cannot name it. A private field gives way to a field behind a
+  dereference. A `pub(in path)` field counts as private to its own module.
+- The declaration carries an attribute other than an inert one, `cfg`, `derive`,
+  `repr` or `non_exhaustive`.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
 A local initialized by a call takes the return type that the signature of the
@@ -232,12 +238,18 @@ function named through its type or `Self`. The return type is `Self` or a path t
 follows the rules of a declared field. An async function, a generic return type,
 an opaque type and a function with an attribute other than an inert one or `cfg`
 supply no proof. A named return type in a method also requires an impl header that
-applies without generic inference.
+applies without generic inference. Attributes on an enclosing impl block or module
+are not read.
 <!-- raf:tested-by raf_census::test_crate::census_gate::written_receiver_methods_keep_declaration_identity_and_runtime_shadowing -->
 
+A declared type behind a conditional, ambiguous or missing route supplies no proof
+and does not refuse the gate. An exhausted resource still refuses.
+<!-- raf:tested-by raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field -->
+
 Census reads these declarations only when a selected method is called on the
-value. Each read parses the declaration on the bounded parse worker and spends
-one step of the pattern budget per byte.
+value. Each is parsed once in a run, on the bounded parse worker, and spends one
+step of the pattern budget per byte.
+<!-- raf:tested-by raf_census::test_crate::census_gate::receiver_declarations_are_read_once_within_the_default_grant -->
 
 A simple unannotated local can take its receiver proof from a plain local
 initializer, including one wrapped in inert parentheses. Lookup uses the
@@ -538,6 +550,7 @@ method's line.
 | `raf_census::test_crate::census_gate::ratchet::shipping_scope_follows_the_test_role_of_a_module_level_macro_invocation` | test | [Contract](#contract), [Examples](#examples) |
 | `raf_census::test_crate::census_gate::ratchet::shipping_scope_hits_a_library_and_stays_silent_in_tests_test_modules_and_build_scripts` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::ratchet::target_kind_scope_includes_and_excludes_kinds_beside_unscoped_hits` | test | [Contract](#contract) |
+| `raf_census::test_crate::census_gate::receiver_declarations_are_read_once_within_the_default_grant` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::reference_witness_spend_never_shrinks_the_grant_a_tokens_file_is_normalized_with` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::same_head_imports_keep_distinct_type_and_value_bindings` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::token_patterns_include_file_level_macro_arguments_without_renaming_item_names` | test | [Contract](#contract) |
@@ -545,6 +558,7 @@ method's line.
 | `raf_census::test_crate::census_gate::token_patterns_normalize_body_local_declarations_without_renaming_module_items` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::transitive_block_imports_classify_their_expanded_namespace` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::type_patterns_follow_aliases_without_capturing_generic_or_module_shadows` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::test_crate::census_gate::undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::workspace_call_patterns_follow_cross_crate_reexports_through_actual_source_sites` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints), [Explanation](#explanation) |
 | `raf_census::test_crate::census_gate::written_receiver_alias_keeps_a_native_refusal_at_the_first_matching_method` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::written_receiver_method_scope_keeps_the_matching_reach_of_a_shared_file` | test | [Contract](#contract) |

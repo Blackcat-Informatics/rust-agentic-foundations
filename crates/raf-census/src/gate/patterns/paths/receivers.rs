@@ -14,7 +14,7 @@ use raf_source::{
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 
-use super::declared::{self, Derivation, Origin};
+use super::declared::{self, Declarations, Derivation, Origin};
 use super::{
     Compiled, Lookup, OwnerCache, PathOwner, Role, Scopes, Site, charge, first_party_nominal,
     indexed_definitions,
@@ -58,9 +58,9 @@ impl ReceiverProof {
         fields: &[String],
         label: &str,
         limits: &mut MatchLimits,
-    ) -> Result<Self, Error> {
+    ) -> Result<Option<Self>, Error> {
         if fields.is_empty() {
-            return Ok(self.clone());
+            return Ok(Some(self.clone()));
         }
         let copied = Derivation::width(fields);
         let derivation = match self {
@@ -73,9 +73,10 @@ impl ReceiverProof {
                 charge(label, limits, copied.try_into().unwrap_or(u64::MAX))?;
                 base.project(fields)
             }
-            Self::Refused(_) => return Ok(self.clone()),
+            // The refusal answers for the value itself, not for what lies below it.
+            Self::Refused(_) => return Ok(None),
         };
-        derived(derivation)
+        derived(derivation).map(Some)
     }
 }
 
@@ -147,10 +148,12 @@ impl ReceiverBinding {
             .reserve(&mut reaches, self.0.len())
             .map_err(|source| Error::PatternIndexStorage { source })?;
         for reach in &self.0 {
-            reaches.push(ReceiverReach {
-                owner: reach.owner,
-                proof: reach.proof.project(fields, label, limits)?,
-            });
+            if let Some(proof) = reach.proof.project(fields, label, limits)? {
+                reaches.push(ReceiverReach {
+                    owner: reach.owner,
+                    proof,
+                });
+            }
         }
         Ok(Self(reaches))
     }
@@ -216,7 +219,7 @@ impl ReceiverBinding {
                     && let Some(reach) = binding.0.iter().find(|reach| reach.owner == owner.id)
                     && lookup.receiver_reaches_binding(scopes, name, *frame, limits)?
                 {
-                    return reach.proof.project(fields, label, limits).map(Some);
+                    return reach.proof.project(fields, label, limits);
                 }
                 if matches!(receiver, ReceiverPath::Field(_)) {
                     return Ok(None);
@@ -259,7 +262,7 @@ impl ReceiverBinding {
         binding: (&Scopes, usize, &[String]),
         site: &Site<'_>,
         owners: &[&Item],
-        limits: &mut MatchLimits,
+        (limits, declarations): (&mut MatchLimits, &mut Declarations),
     ) -> Result<Vec<ItemId>, Error> {
         let Some(types) = pattern.sites.get(&Namespace::Type) else {
             return Ok(Vec::new());
@@ -298,7 +301,7 @@ impl ReceiverBinding {
                     continue;
                 }
                 ReceiverProof::Derived(derivation) => {
-                    match derivation.nominal(&lookup, workspace, limits) {
+                    match derivation.nominal(&lookup, workspace, limits, declarations) {
                         Ok(id) => {
                             if id.is_some_and(|id| types.contains(&id)) {
                                 matched.push(reach.owner);
@@ -347,7 +350,7 @@ fn nominal(
             .map(ReceiverProof::Nominal)
     };
     if receiver.implementing() {
-        return implementing_type(lookup, blocks, limits).map(admitted);
+        return implementing_type(lookup, workspace, blocks, limits).map(admitted);
     }
     let Some(path) = receiver.path() else {
         return Ok(None);
@@ -359,7 +362,7 @@ fn nominal(
         && implementing.is_some_and(|segment| segment.ident == "Self")
         && let Some(function) = function
     {
-        let Some(owner) = implementing_type(lookup, blocks, limits)? else {
+        let Some(owner) = implementing_type(lookup, workspace, blocks, limits)? else {
             return Ok(None);
         };
         let name = function.ident.unraw().to_string();
@@ -413,28 +416,17 @@ fn derived(derivation: Derivation) -> Result<ReceiverProof, Error> {
 /// in a function body, which the index does not hold, supplies none.
 fn implementing_type(
     lookup: &Lookup<'_, '_>,
+    workspace: &Workspace,
     blocks: &[ImplBlock],
     limits: &mut MatchLimits,
 ) -> Result<Option<ItemId>, Error> {
     let PathOwner::Item(owner) = lookup.owner else {
         return Ok(None);
     };
-    for block in blocks {
-        charge(
-            lookup.label,
-            limits,
-            u64::try_from(block.members.len())
-                .unwrap_or(u64::MAX)
-                .saturating_add(1),
-        )?;
-        if block.members.contains(&owner) {
-            return Ok(match block.self_items.as_slice() {
-                [id] => Some(*id),
-                _ => None,
-            });
-        }
-    }
-    Ok(None)
+    let Some(method) = workspace.item(owner) else {
+        return Ok(None);
+    };
+    declared::implementing(workspace, blocks, method, lookup.label, limits)
 }
 
 /// The path of a written type below any references: a method call reaches the methods

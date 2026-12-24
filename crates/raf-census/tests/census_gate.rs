@@ -2212,6 +2212,7 @@ pub use home as alias;
 pub struct Other {}
 pub struct Generic<T>(T);
 pub trait Act { fn act(&self); fn provided(&self) { self.run(); } fn run(&self) {} }
+#[allow(clippy::disallowed_methods)]
 impl home::Banned {
     pub fn shared(&self) { self.run(); } // hit
     pub fn unique(&mut self) { self.run(); } // hit
@@ -2268,10 +2269,21 @@ pub mod held {
     pub struct Hidden<Kept> { pub kept: Kept }
     #[rewrites]
     pub struct Rewritten { pub kept: Kept }
+    /// The first place is absent, so the only field is the other type.
+    pub struct Shifted(#[cfg(any())] pub Kept, pub Banned);
+    /// A private field gives way to one behind a dereference outside this module.
+    pub struct Guarded { kept: Kept, pub(crate) open: Kept, pub(super) near: Kept }
+    pub enum Tree { Leaf, Node(Box<Self>) }
+    pub union Both { pub one: u8, pub same: &'static Self }
+    pub mod within { pub fn read(value: &super::Guarded) { value.kept.run(); } } // hit
 }
 pub struct Banned;
 #[allow(clippy::disallowed_methods)]
-pub fn outside(outer: &held::Outer<'_>, holder: held::Pair, hidden: held::Hidden, rewritten: held::Rewritten) {
+pub fn outside(outer: &held::Outer<'_>, holder: held::Pair, hidden: held::Hidden, rewritten: held::Rewritten, shifted: held::Shifted, guarded: held::Guarded) {
+    shifted.0.run();
+    guarded.kept.run();
+    guarded.open.run(); // hit
+    guarded.near.run(); // hit
     holder.1.run(); // hit
     holder.0.run();
     (&holder.1).run(); // hit
@@ -2513,6 +2525,114 @@ pub fn outside() {
 impl home::Banned { pub fn own() { let value = Self; value.run(); } } // hit
 ";
 
+/// A field or return type behind a route that Source cannot decide proves nothing and
+/// does not refuse the gate.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn undecided_declared_types_supply_no_receiver_proof_beside_a_decided_field() {
+    let source = r"
+pub mod home {
+    pub struct Banned {}
+    impl Banned { pub fn run(&self) {} }
+    pub fn sanctioned(value: Banned) { value.run(); }
+}
+pub use home as alias;
+#[cfg(unix)] pub type Conditional = home::Banned;
+#[cfg(unix)] use home::Banned as Kept;
+type Imported = Kept;
+#[cfg(unix)] pub struct Twice;
+#[cfg(not(unix))] pub struct Twice;
+type Doubled = Twice;
+macro_rules! declare { () => { pub struct Generated; }; }
+declare!();
+type Expanded = crate::Generated;
+pub struct Holder {
+    conditional: Conditional,
+    imported: Imported,
+    doubled: Doubled,
+    expanded: Expanded,
+    decided: home::Banned,
+}
+fn make() -> Conditional { loop {} }
+impl Holder {
+    pub fn each(&self, below: Conditional) {
+        self.conditional.run();
+        self.imported.run();
+        self.doubled.run();
+        self.expanded.run();
+        below.held.run();
+        let made = make();
+        made.run();
+        self.decided.run(); // hit
+    }
+}
+";
+    let report = fixture_gate(".")
+        .check_tree(&lexical_pattern_tree(
+            source,
+            "methodOn",
+            "demo::home::Banned::run",
+        ))
+        .unwrap();
+    let line = 1 + source
+        .lines()
+        .position(|line| line.contains("// hit"))
+        .unwrap();
+    let hits: Vec<_> = report
+        .findings()
+        .iter()
+        .filter(|finding| finding.contains("rule approved-call"))
+        .collect();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert!(
+        hits[0].starts_with(&format!("src/lib.rs:{line}:")),
+        "{hits:?}"
+    );
+}
+
+/// Each declaration is charged once, and `self` costs no scan of the block.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn receiver_declarations_are_read_once_within_the_default_grant() {
+    use std::fmt::Write as _;
+
+    let documented = "x".repeat(12_000);
+    let calls = "self.held.run(); ".repeat(1_200);
+    let methods = (0..3_000).fold(String::new(), |mut text, index| {
+        writeln!(text, "fn m{index}(&self) {{}}").unwrap();
+        text
+    });
+    let source = format!(
+        "pub mod home {{ pub struct Banned {{}} impl Banned {{ pub fn run(&self) {{}} }}
+        pub fn sanctioned(value: Banned) {{ value.run(); }} }}
+        pub use home as alias;
+        pub struct Other {{}}
+        impl Other {{ pub fn run(&self) {{}} }}
+        pub struct Holder {{
+            /// {documented}
+            held: Other,
+            banned: home::Banned,
+        }}
+        impl Holder {{ pub fn each(&self) {{ {calls} }}
+        pub fn banned(&self) {{ self.banned.run(); }}
+        {methods} }}"
+    );
+    let report = fixture_gate(".")
+        .check_tree(&lexical_pattern_tree(
+            &source,
+            "methodOn",
+            "demo::home::Banned::run",
+        ))
+        .unwrap();
+    assert_eq!(report.jobs()[0].copies, 1, "{:?}", report.findings());
+}
+
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -2529,7 +2649,7 @@ fn written_receiver_methods_keep_declaration_identity_and_runtime_shadowing() {
         (TUPLE_RECEIVER_SOURCE, 2),
         (UNIT_RECEIVER_SOURCE, 2),
         (REFERENCE_RECEIVER_SOURCE, 1),
-        (FIELD_RECEIVER_SOURCE, 3),
+        (FIELD_RECEIVER_SOURCE, 4),
         (RETURNED_RECEIVER_SOURCE, 2),
         // Each calling function is one copy.
         (METHOD_RECEIVER_SOURCE, 9),

@@ -81,12 +81,20 @@ pub(super) fn collect<'p, 'w>(
     }
     let compiled = compile(patterns, workspace, references, limits)?;
     let mut found = Vec::new();
+    let mut declarations = declared::Declarations::default();
     for file in workspace.files() {
         let Some(context) = census.source_context(&file.path) else {
             continue;
         };
         let hits = raf_source::parse_source(&file.path, &file.text, |syntax| {
-            visit::collect(&compiled, workspace, code, (file, context), syntax, limits)
+            visit::collect(
+                &compiled,
+                workspace,
+                code,
+                (file, context),
+                syntax,
+                (limits, &mut declarations),
+            )
         })??;
         for hit in hits {
             super::retain(
