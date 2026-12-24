@@ -8,6 +8,37 @@ use super::resource::{Meter, Refusal};
 use syn::punctuated::Pair;
 use syn::visit::Visit;
 
+/// These built-ins cannot add value declarations or select a different body.
+/// The caller accounts for the path and its source spelling first.
+pub(super) fn inert(
+    attr: &syn::Attribute,
+    coordinates: &Coordinates<'_, '_>,
+) -> Result<bool, Refusal> {
+    for name in [
+        "doc",
+        "allow",
+        "warn",
+        "deny",
+        "forbid",
+        "expect",
+        "inline",
+        "cold",
+        "must_use",
+        "deprecated",
+        "track_caller",
+        "non_exhaustive",
+        "repr",
+        "no_mangle",
+    ] {
+        coordinates.work(name.len())?;
+        if attr.path().is_ident(name) {
+            return Ok(true);
+        }
+    }
+    coordinates.work("unsafe".len())?;
+    Ok(attr.path().is_ident("unsafe") && coordinates.arguments(attr)? == Some("no_mangle"))
+}
+
 pub(super) fn expression(
     node: &syn::Expr,
     meter: &Meter,
@@ -101,11 +132,8 @@ impl<'ast> Visit<'ast> for Direct<'_, '_> {
                     return Err(cause);
                 }
             }
-            for inert in ["doc", "allow", "warn", "deny", "forbid", "expect"] {
-                self.meter.work(inert.len())?;
-                if attr.path().is_ident(inert) {
-                    return Ok(());
-                }
+            if inert(attr, self.coordinates)? {
+                return Ok(());
             }
             Err(Refusal::Unsupported(
                 "source attributes require admitted active selection or expansion context",

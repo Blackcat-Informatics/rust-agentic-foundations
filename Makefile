@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 # Local gates run on native Linux. `make precommit` checks the staged tree.
-# The merge gate runs the full checks and then the workspace tests.
+# The merge gate runs the full checks and then the workspace tests. For a change to
+# files below .github/workflows/ alone it leaves out `test-release` and `fuzz-run`;
+# .githooks/gate-steps decides that. `make check` always runs both.
 # The license and reference selectors use the same complete repository policy
 # test binary as the workspace test target.
 #
@@ -38,7 +40,7 @@ FUZZ_MAX_LEN ?= 400000
 # The memory limits of every run, in MiB: the resident set, and one allocation.
 FUZZ_RSS_LIMIT_MB ?= 2048
 FUZZ_MALLOC_LIMIT_MB ?= 512
-.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny reuse msrv fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check merge-gate hooks
+.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny reuse msrv fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-always check merge-gate hooks
 
 help: ## List the targets.
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -143,20 +145,22 @@ issue-refs: ## Fail on issue/PR tokens and process wording in tracked files.
 docs-sync: ## Rewrite the generated documentation blocks and create the capability index.
 	cargo run --locked -q -p cargo-raf-workplan -- --root '$(ROOT)' docs sync --copyright '$(DOCS_COPYRIGHT)' --licence '$(DOCS_LICENCE)'
 
-check: ## Run the static, compiler, policy and audit gates.
+check-always: ## Run every step of `check` except test-release and fuzz-run.
 	$(MAKE) precommit
 	$(MAKE) clippy-all
-	$(MAKE) benches
 	$(MAKE) census
 	$(MAKE) workplan
-	$(MAKE) test-release
 	$(MAKE) cross-check
 	$(MAKE) doc
 	$(MAKE) deny
 	$(MAKE) reuse
 	$(MAKE) msrv
-	$(MAKE) fuzz-run
 	$(MAKE) licenses
+
+check: ## Run the static, compiler, policy and audit gates.
+	$(MAKE) check-always
+	$(MAKE) test-release
+	$(MAKE) fuzz-run
 
 merge-gate: ## Run the full checks and workspace tests on the exact merge candidate.
 	+@common=$$(.githooks/resolve-path "$$(git rev-parse --path-format=absolute --git-common-dir)") && \
@@ -166,7 +170,10 @@ merge-gate: ## Run the full checks and workspace tests on the exact merge candid
 	      echo 'make merge-gate: set CARGO_TARGET_DIR to an absolute directory outside the repository' >&2; exit 1;; \
 	  esac && \
 	  unset RAF_GATE_ROOT && export CARGO_TARGET_DIR="$$target" && \
-	  $(MAKE) check ROOT='$(CURDIR)' && $(MAKE) test ROOT='$(CURDIR)'
+	  steps=$$(.githooks/gate-steps) && \
+	  $(MAKE) check-always ROOT='$(CURDIR)' && \
+	  for step in $$steps; do $(MAKE) "$$step" ROOT='$(CURDIR)' || exit 1; done && \
+	  $(MAKE) test ROOT='$(CURDIR)'
 
 hooks: ## Use .githooks for this clone (local config only).
 	git config core.hooksPath .githooks

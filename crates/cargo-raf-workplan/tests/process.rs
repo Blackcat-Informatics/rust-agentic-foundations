@@ -464,6 +464,9 @@ fn cargo_dispatches_workplan_to_the_binary_on_path_and_passes_the_exit_code_back
         ));
         std::env::join_paths(dirs).expect("a PATH")
     };
+    // An empty Cargo home: the caller's Cargo configuration, and what it
+    // makes cargo print, stays out of the comparison with the direct run.
+    let home = scratch.path().join("cargo-home");
     let cargo = |args: &[&str]| -> support::Run {
         let mut command = Command::new(real_cargo());
         command
@@ -471,6 +474,7 @@ fn cargo_dispatches_workplan_to_the_binary_on_path_and_passes_the_exit_code_back
             .args(args)
             .current_dir(repo.root())
             .env("PATH", &path)
+            .env("CARGO_HOME", &home)
             .env_remove("CARGO_TARGET_DIR")
             .stdin(std::process::Stdio::null());
         for name in [

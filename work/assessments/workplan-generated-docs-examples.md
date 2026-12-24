@@ -73,7 +73,7 @@ inputs:
     digest: abb30d947cd162a509ed3671cc9844d7729d0c286bffabf6bdcf0a1c8461d7c9
   - kind: symbol
     name: raf_workplan::publication_io
-    digest: 7681d78d88c485d1fc8fbebaa284aa005caa530e373a289b72efd6b9c53d9462
+    digest: c053a139187a412fbf7ad42076ec6f49a9be6e1afe76b0ef5d8bb46cfa797058
 verdict: accepted
 by: agent
 ---

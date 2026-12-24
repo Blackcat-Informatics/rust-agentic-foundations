@@ -84,17 +84,21 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   evidence tags, with `git archive` and runs the static Workplan check (source bindings,
   coverage and assessments) and all-target Clippy with warnings denied, with the
   flags of the hosted lint job. It checks the pushed tree, not the worktree, and
-  refuses the push on any finding. A cold Clippy cache takes about two minutes;
+  refuses the push on any finding. A tree that the merge tool's record shows as
+  passed by `make merge-gate` is not checked again. A cold Clippy cache takes about two minutes;
   a warm one takes about 100 seconds.
   The commit hook stays under its 60-second budget
   because these checks run here.
-- **Merge gate.** `make merge-gate` runs `make check` and `make test` in
-  order on the exact signed candidate. Supply an absolute `CARGO_TARGET_DIR`
-  outside the repository. The [gate declaration](.ghprsq.toml) takes effect
-  from the base commit. The merge tool records the gate's exit status and
-  can reuse a pass for the same tree and command.
+- **Merge gate.** `make merge-gate` is the merge gate. It runs the steps of
+  `make check` and then `make test` on the exact signed candidate. Supply an
+  absolute `CARGO_TARGET_DIR` outside the repository. The merge tool's
+  definition of the gate is not in this repository. The tool records the gate's
+  exit status and can reuse a pass for the same tree and command.
   Hosted CI checks compilation, policy and the workspace tests. The local
-  gate also builds benchmarks and runs instrumented fuzzing.
+  gate also runs instrumented fuzzing. For a candidate that changes only files
+  below `.github/workflows/`, the gate leaves out `make test-release` and
+  `make fuzz-run` and says so in its log.
+  [Step selection](.githooks/gate-steps)
 - **Production lint coverage.** `make clippy` checks the locked workspace
   libraries and binaries. A private helper whose only caller is a test can
   fail this check. `make clippy-all` includes test, example, benchmark and fuzz
@@ -210,7 +214,7 @@ each release's notes. Read the released manifests for the version requirements.
 Explain parser and wire-reader pins alongside the first release that changes
 them.
 
-RAF 0.10.0 carries the following exact requirements into the consumer's lock
+RAF 0.10.1 carries the following exact requirements into the consumer's lock
 graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |

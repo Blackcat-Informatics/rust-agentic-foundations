@@ -241,6 +241,7 @@ fn inspect<'source>(
             let (disabled, no_std) = scopes.descendant_prelude()?;
             Ok(profile.with_flags(disabled, no_std))
         })();
+        let byte = scopes.refusal_byte().unwrap_or(byte);
         drop(scopes);
         drop(coordinates);
         let profile = result.map_err(|cause| Failure { byte, cause })?;

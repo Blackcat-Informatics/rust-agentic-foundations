@@ -25,6 +25,28 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
         self.meter().work(units)
     }
 
+    /// Borrow the exact parenthesized input without cloning a native token
+    /// stream. Callers accept only closed ASCII grammars on this slice.
+    pub(super) fn arguments(&self, attr: &syn::Attribute) -> Result<Option<&'source str>, Refusal> {
+        let syn::Meta::List(list) = &attr.meta else {
+            return Ok(None);
+        };
+        let syn::MacroDelimiter::Paren(paren) = &list.delimiter else {
+            return Ok(None);
+        };
+        let range = self.between(paren.span.open(), paren.span.close())?;
+        self.work(range.len())?;
+        let text = self
+            .source
+            .get(range)
+            .and_then(|s| s.strip_prefix('('))
+            .and_then(|s| s.strip_suffix(')'))
+            .ok_or(Refusal::Invariant(
+                "attribute arguments lost their delimiters",
+            ))?;
+        Ok(Some(text.trim_ascii()))
+    }
+
     /// Inspect one original parsed opaque range. These bounds require Source's
     /// raw lexer and Syn's monotone verbatim range producers, not generated or
     /// caller-built streams. Keep their original owner borrowed through cleanup.

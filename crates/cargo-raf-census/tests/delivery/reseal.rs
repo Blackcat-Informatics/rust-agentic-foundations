@@ -151,9 +151,9 @@ fn in_place_refuses_a_symbolic_link_and_leaves_its_target_unchanged() {
 }
 
 #[test]
-fn out_refuses_an_n_triples_destination_and_writes_a_turtle_one() {
+fn out_refuses_an_n_triples_destination_and_an_existing_file_and_writes_a_new_turtle_one() {
     // INVARIANT: reseal writes Turtle only, so an N-Triples destination is refused before
-    // any file is written; a Turtle destination beside it succeeds.
+    // any file is written; a new Turtle destination succeeds, and a file that exists is kept.
     let scratch = workspace();
     let root = scratch.path();
     let refused = run(root, &["reseal", "--out", "sealed.nt"]);
@@ -169,5 +169,11 @@ fn out_refuses_an_n_triples_destination_and_writes_a_turtle_one() {
     );
     let accepted = run(root, &["reseal", "--out", "sealed.ttl"]);
     assert!(accepted.status.success(), "{accepted:?}");
-    assert!(root.join("sealed.ttl").exists());
+    let destination = root.join("sealed.ttl");
+    assert!(destination.exists());
+
+    fs::write(&destination, "kept").unwrap();
+    let refused = run(root, &["reseal", "--out", "sealed.ttl"]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert_eq!(fs::read_to_string(&destination).unwrap(), "kept");
 }
