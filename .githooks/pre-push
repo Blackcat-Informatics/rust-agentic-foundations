@@ -5,6 +5,9 @@
 # Checks the tip commit of each pushed branch or tag, as that commit is, before
 # any ref moves: the static Workplan gate (source bindings, coverage and assessments) and
 # all-target clippy with warnings denied, with the flags of the hosted clippy job.
+# A tip whose exact tree has passed the merge gate is not checked again: the gate
+# runs these checks and more. Git connects to the remote before it runs this hook,
+# and a remote can close a connection that stays idle through a long check.
 # The tip is exported with `git archive`, so the checked tree is the pushed tree
 # and not whatever the worktree holds, and the checker is built from that export.
 
@@ -42,6 +45,21 @@ target=$(absolute_path "${CARGO_TARGET_DIR:-$top/target}")
 # crates are built again per push, because each export has its own path.
 build_dir="$target/pre-push-build"
 
+# Print the merge tool's record of a passed merge gate for this tree. The record
+# must name the tree, the gate's command and exit status 0, each as a line of its
+# own. A record that is missing, unreadable or in another form is no pass.
+passed_gate() {
+    local tree=$1 record line
+    for record in "$common/ghprsq/gate/$tree"-*.json; do
+        for line in "  \"tree\": \"$tree\"," '  "command": "make merge-gate",' '  "exit": 0,'; do
+            grep -Fxqs -- "$line" "$record" || continue 2
+        done
+        printf '%s\n' "$record"
+        return 0
+    done
+    return 1
+}
+
 # Clear the pushing worktree's Git context so the exported trees are read as
 # plain directories.
 git_context=$(git rev-parse --local-env-vars)
@@ -67,6 +85,11 @@ while read -r local_ref local_sha remote_ref _; do
     if [[ ! $local_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
         echo "pre-push: '$local_sha' is not an object name; the push is refused" >&2
         exit 1
+    fi
+    tree=$(git rev-parse --verify --quiet "$local_sha^{tree}" || true)
+    if [[ -n $tree ]] && record=$(passed_gate "$tree"); then
+        echo "pre-push: $local_ref at $local_sha passed the merge gate: $record" >&2
+        continue
     fi
     scratch=$(mktemp -d "$scratch_root/static-push.XXXXXXXX")
     trap 'rm -rf -- "$scratch"' EXIT

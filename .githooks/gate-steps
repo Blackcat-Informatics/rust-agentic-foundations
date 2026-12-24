@@ -1,0 +1,58 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+# Print the long steps that the merge gate runs for HEAD, one per line:
+# test-release and fuzz-run, or nothing when every changed path is below
+# .github/workflows/, which neither step reads. The rule names what may be left
+# out, so any other path runs both, and so does an empty list of changes.
+#
+# The changes are counted from the commit HEAD shares with origin/main, not from
+# its first parent: a candidate can be built on another candidate, whose changes
+# land with it. The base, and the paths that allow the steps to be left out, go
+# to standard error. An error stops the gate.
+set -eu
+
+main=refs/remotes/origin/main
+
+stop() {
+    printf 'gate-steps: %s\n' "$1" >&2
+    exit 1
+}
+
+git rev-parse --verify --quiet "$main^{commit}" > /dev/null ||
+    stop "$main does not name a commit; fetch origin before the merge gate"
+base=$(git merge-base "$main" HEAD) ||
+    stop "found no commit that $main and HEAD share"
+
+# Without rename detection a moved file is listed under both of its names. Git
+# quotes a name that holds a control character, so each path is one line. The
+# options keep the caller's Git configuration from hiding a path.
+paths=$(git -c core.quotePath=true diff --name-only --no-renames --no-relative \
+    --ignore-submodules=none "$base" HEAD --) ||
+    stop "cannot list the changes from $base to HEAD"
+
+# Split the list at line ends only, and expand no pattern in it.
+set -f
+IFS='
+'
+workflows_only=false
+for path in $paths; do
+    case $path in
+        .github/workflows/* | \".github/workflows/*) workflows_only=true ;;
+        *)
+            workflows_only=false
+            break
+            ;;
+    esac
+done
+
+printf 'gate-steps: the base is %s\n' "$base" >&2
+if [ "$workflows_only" = true ]; then
+    echo 'gate-steps: leaving out test-release and fuzz-run, because only these paths change:' >&2
+    for path in $paths; do
+        printf '  %s\n' "$path" >&2
+    done
+else
+    printf '%s\n' test-release fuzz-run
+fi

@@ -83,7 +83,7 @@ index.
 | `work/assessments/` | Recorded prose assessments of capability sections |
 | `work/debt/` | The strict debt record, written only by `cargo raf-workplan debt --write` |
 | `fuzz/` | The fuzz harness, a workspace of its own |
-| `.githooks/`, `.github/` | The commit, merge-commit and pre-push hooks, the CI workflow and the templates |
+| `.githooks/`, `.github/` | The commit, merge-commit and pre-push hooks, the scripts of the gates, the CI workflow and the templates |
 
 ---
 
@@ -168,9 +168,20 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   `refs/notes/*`, `refs/ghprsq/*` and `refs/tags/ghprsq/artifacts/*` hold notes,
   audit records and review evidence, not a source tree, so they are not checked;
   every other tag is checked. The hook decides this from the remote ref of each
-  line, and it refuses an object name that is not hexadecimal.
-  The merge tool runs `make merge-gate` from the declaration on the base commit.
-  That target runs `make check` and `make test` in order on the signed candidate.
+  line, and it refuses an object name that is not hexadecimal. It does not check a
+  tip again when the merge tool's record shows that `make merge-gate` passed on
+  the same tree.
+  `make merge-gate` is the merge gate. The merge tool runs it on the signed
+  candidate, and the tool's definition of the gate is not in this repository.
+  The target runs the steps of `make check` and then `make test`.
+  It leaves out `make test-release` and `make fuzz-run` when every path that the
+  candidate changes is below `.github/workflows/`, which neither step reads. The
+  paths are counted from `git merge-base refs/remotes/origin/main HEAD`, so the
+  changes of an earlier candidate in the same run count, and a moved file counts
+  under both names. Any other path, or no change at all, runs both steps. A base
+  that cannot be found stops the gate. The gate log names the steps left out and
+  the paths. `.githooks/gate-steps` holds the rule and `tests/gate_steps.rs`
+  checks it. `make check` by hand always runs both steps.
   CI runs on every pull request, and every hosted check is green before a merge.
 - **Never bypass a hook or a gate.** Do not pass a verification-bypass flag, edit a
   hook to pass, or weaken a gate or a lint to get green. Fix the cause. If a change
