@@ -13,7 +13,7 @@ inputs:
     digest: de1a2be4c9a91c0dc861b4fcf86aef1cdf56b98660cf88d2eafcc928cc3e4f24
   - kind: symbol
     name: raf_source::Budget
-    digest: eaf4b98235a1475e23571f116bcdbbbb184db7eece60705c87acbeec0929c8a7
+    digest: 0ab290cbfae53c84b4894b047b1de2b8cae7b73a14f0650c93d9d535230a8fee
   - kind: symbol
     name: raf_source::CapturedDirectory
     digest: 0e676e2d52003560d1f51bb6391b67e437f68b5622e573df2000765919970eed
@@ -205,7 +205,7 @@ inputs:
     digest: 63fe323a5899a65b861162f16ecece97a9bd511c1cd2206f04890af30f19f01a
   - kind: symbol
     name: raf_source::LoadOptions
-    digest: 92ea1dc984c59c61bf59946b51159ee9d7f3ec448bd27cebec8fec4c55ff67d0
+    digest: 278252ae937a60804e8ef6b15d7ab8fc70e01224b49063bfbb65f10259c42fc7
   - kind: symbol
     name: raf_source::LockedBinding
     digest: 7c36d66f269eda2e90a840e2237fac724bae6f1ebfb678525e1055424d57e5c3
@@ -343,7 +343,7 @@ inputs:
     digest: 477c0e497a2c4f92942dbb6eab84b4a1ffb8c34d994783067685b31635b79e78
   - kind: symbol
     name: raf_source::ReachError
-    digest: 2b8b58b33f59a92b9972a8fb50110017f752b9af65a9ce4d1363d02d260d40e1
+    digest: 93c8385afc497fe68fdc31b5e060f37564e6b36b83d83b31f197883ad27e372c
   - kind: symbol
     name: raf_source::Reachability
     digest: 60d3a97ace22a55fdb22778c521b8983370fee3fe4cf4ea60319853ccffb362c
@@ -454,7 +454,7 @@ inputs:
     digest: 8942fde727fab96a3c0dad2ae30198f9adb717868189f69716dac5314bf4fedc
   - kind: symbol
     name: raf_source::Workspace
-    digest: 997d15987a66c6a472bd95c915b0a6e9de276de11b4f19ad6b2b01562a690b59
+    digest: 2b7028a0cda990ac387e40a8a69cc4c0e236b28672bfbe2e2cff484c80eebfe6
   - kind: symbol
     name: raf_source::Workspace::code_resolver
     digest: e1b516fb173d981ee22520060699be7f1d8fb140f51a2802c835e50eafa9d88c
@@ -505,7 +505,7 @@ inputs:
     digest: d82fed6c5996903beb472bcb1d8ede03f3a671c91b4433cb3a5ab84ad9b0d7b1
   - kind: symbol
     name: raf_source::Workspace::reachable
-    digest: 3051902c7f4936bdad513b7d19838cd8e9368d013d83f73c91c8ae41090e74ac
+    digest: b23ed8292ac1247389e85183f82387baa5ac646c5ebdf0ba9993c6f3ba867ad1
   - kind: symbol
     name: raf_source::Workspace::resolve_active_from_package_id_in
     digest: 9258657ec9665352149292a1b6a130e91276c2be684bc7b8c021a43e131391e0

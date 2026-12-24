@@ -110,6 +110,43 @@ pub(super) struct Formats {
 }
 
 impl Formats {
+    /// Keep what a provenance query can read: each call with literal arguments, the
+    /// scopes around it and the calls whose arguments those scopes are. The kept
+    /// records stay in source order. Nothing is kept without such a call.
+    fn consulted(mut self) -> Option<Box<Self>> {
+        let mut scopes = vec![false; self.scopes.len()];
+        let mut calls = vec![false; self.calls.len()];
+        for (at, call) in self.calls.iter().enumerate() {
+            if call.arguments.is_none() {
+                continue;
+            }
+            calls[at] = true;
+            let mut scope = Some(call.scope);
+            // The scopes above a kept one are kept already.
+            while let Some(here) = scope.filter(|&here| !scopes[here]) {
+                scopes[here] = true;
+                if let Some(enclosing) = self.scopes[here].enclosing {
+                    calls[enclosing] = true;
+                }
+                scope = self.scopes[here].parent;
+            }
+        }
+        if !calls.contains(&true) {
+            return None;
+        }
+        let (scope_at, call_at) = (places(&scopes), places(&calls));
+        retain_marked(&mut self.scopes, &scopes);
+        retain_marked(&mut self.calls, &calls);
+        for scope in &mut self.scopes {
+            scope.parent = scope.parent.map(|at| scope_at[at]);
+            scope.enclosing = scope.enclosing.map(|at| call_at[at]);
+        }
+        for call in &mut self.calls {
+            call.scope = scope_at[call.scope];
+        }
+        Some(Box::new(self))
+    }
+
     /// Charge the actual owned containers and text, including declined candidates.
     pub(super) fn retained_bytes(&self) -> usize {
         let mut held = size_of::<Self>()
@@ -157,6 +194,24 @@ impl Formats {
         }
         held
     }
+}
+
+/// Where each marked record stands once the others are gone.
+fn places(marked: &[bool]) -> Vec<usize> {
+    marked
+        .iter()
+        .scan(0, |next, &kept| {
+            let at = *next;
+            *next += usize::from(kept);
+            Some(at)
+        })
+        .collect()
+}
+
+fn retain_marked<T>(records: &mut Vec<T>, marked: &[bool]) {
+    let mut marks = marked.iter();
+    records.retain(|_| marks.next().is_some_and(|&kept| kept));
+    records.shrink_to_fit();
 }
 
 fn strings_bytes(strings: &Vec<String>) -> usize {
@@ -276,14 +331,7 @@ pub(super) fn scan(
     }
     // The explicit depth-first walk records invocations in source order. Scope
     // links retain these indices, so they must not be reordered independently.
-    formats.calls.shrink_to_fit();
-    formats.scopes.shrink_to_fit();
-    let kept = formats
-        .calls
-        .iter()
-        .any(|call| call.arguments.is_some())
-        .then(|| Box::new(formats));
-    (kept, tokens, bytes)
+    (formats.consulted(), tokens, bytes)
 }
 
 impl Frame {

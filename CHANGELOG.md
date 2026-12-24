@@ -15,20 +15,12 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
   before it is lexed.
 
-### Fixed
-
-- A refusal while an embedded report or debt record is written names the exhausted
-  limit and how to raise it.
-
-- `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
-  rename. When a refused replacement cannot remove its staged file, the error states both
-  the refusal and the file that stays behind.
-- A debt, documentation or change-record publication releases its directory lock explicitly.
-  A process that is just starting and holds a copy of the descriptor no longer makes the next
-  publication refuse.
-
 ### Changed
 
+- A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
+  fields, and on a local initialized by a call whose signature writes its return type. A
+  ledger with such a pattern can report calls that it did not report before. Each `self`
+  parameter now spends the shared matching grant as an annotated parameter does.
 - An embedded-clone parse charges all of its native parser work to the analysis work
   grant before the parser runs: token tests, re-scans, recovered errors, spelling
   reads and copies, syntax construction and buffer drops as well as the token buffer.
@@ -40,6 +32,27 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   for numeric literals only. A module's parent files are parsed once in a run, not again
   for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
   units.
+
+### Fixed
+
+- A refusal while an embedded report or debt record is written or read names the exhausted
+  limit and how to raise it, once.
+- The guard scan of a source file ends a quoted literal after its suffix and lexes the name
+  of a lifetime again after its quote, as the native lexer does. A text such as
+  `"a"r#"b"` no longer hides the tokens after it from the delimiter and recursion limits.
+- A type or path pattern accepts `Self` inside a struct, enum or union declaration. Such a
+  declaration no longer makes the gate refuse the path.
+- `cargo raf-workplan check` and `coverage lines` complete on a workspace of more than 3,000 source files under
+  the default limits. The walk of the bound items no longer counts memory that a finished query has
+  released, no longer keeps lexical scopes that no formatting call needs, and stores offsets into
+  a file in 32 bits. What one item or block leads to is charged to `max_glob_bytes` while the walk
+  holds it, so `Workspace::reachable` can refuse on that limit.
+- `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
+  rename. When a refused replacement cannot remove its staged file, the error states both
+  the refusal and the file that stays behind.
+- A debt, documentation or change-record publication releases its directory lock explicitly.
+  A process that is just starting and holds a copy of the descriptor no longer makes the next
+  publication refuse.
 
 ## [0.10.1] - 2026-12-23
 

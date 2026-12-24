@@ -55,7 +55,7 @@ inputs:
     digest: ccf97024d5bf46dc411c97b392bb4a0b518528ac1f9e5d6098434c74022bbbb7
   - kind: symbol
     name: raf_source::LoadOptions
-    digest: 92ea1dc984c59c61bf59946b51159ee9d7f3ec448bd27cebec8fec4c55ff67d0
+    digest: 278252ae937a60804e8ef6b15d7ab8fc70e01224b49063bfbb65f10259c42fc7
   - kind: symbol
     name: raf_source::LockedBinding
     digest: 7c36d66f269eda2e90a840e2237fac724bae6f1ebfb678525e1055424d57e5c3

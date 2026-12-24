@@ -30,8 +30,9 @@
 //! of it is reached in that edition, and
 //! each run is resolved, and what it names given to the walk, at most once
 //! for each place it is read in: a module with a test flag, or an impl block
-//! or a trait. What the walk holds is charged to the item-bytes budget of the
-//! load.
+//! or a trait. What the walk holds until it ends is charged to the item-bytes
+//! budget of the load; what a step holds until the queue has taken it, and the
+//! scratch of its queries, to the glob-bytes budget.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -49,7 +50,7 @@ use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::TestRole;
 use crate::index::Index;
 use crate::item::{ImplId, ItemId, SharedStr, SymbolKind};
-use crate::meter::{Meter, Steps};
+use crate::meter::{Meter, Steps, Transient};
 use crate::options::LoadOptions;
 use crate::parse::PARSE_STACK_BYTES;
 use crate::path::RelPath;
@@ -170,13 +171,18 @@ pub enum ReachError {
     /// the thread that lexes it could not start
     /// ([`LoadErrorKind::Spawn`]), or the text does not lex
     /// ([`LoadErrorKind::Syntax`]), which a file the load parsed does not do;
-    /// or native format-context storage could not be allocated
+    /// or the text is longer than 4 GiB, whose offsets do not fit 32 bits
+    /// (also [`LoadErrorKind::Syntax`], naming both lengths); or native format-context storage could not be allocated
     /// ([`LoadErrorKind::Storage`]).
     Source(LoadError),
-    /// The walk passed its query-work limit or the item-bytes budget of the load
-    /// ([`Budget::ItemBytes`](crate::Budget::ItemBytes)), counted on from
-    /// what the load holds: a `Budget` load error naming the budget, its
-    /// limit and the file of the runs or the node being held.
+    /// The walk passed a budget: its query-work limit
+    /// ([`Budget::Work`](crate::Budget::Work)); the item-bytes budget of the
+    /// load ([`Budget::ItemBytes`](crate::Budget::ItemBytes)), counted on from
+    /// what the load holds; or the glob-bytes budget
+    /// ([`Budget::GlobBytes`](crate::Budget::GlobBytes)), counted from zero,
+    /// with what one step holds at once: the scratch of its query and the
+    /// nodes it leads to. A `Budget` load error names the budget, its limit
+    /// and the file of the runs or the node being held.
     Budget(LoadError),
 }
 
@@ -218,6 +224,16 @@ impl Error for ReachError {
     }
 }
 
+/// A byte offset into the text of one file, or a count that its bytes bound, in the
+/// width that a walk holds for each run. [`lex_text`] refuses a longer text first.
+#[expect(
+    clippy::expect_used,
+    reason = "lex_text refuses a text whose length does not fit before anything is counted"
+)]
+fn narrow(offset: usize) -> u32 {
+    u32::try_from(offset).expect("INVARIANT: lex_text admits only text that 32 bits can count")
+}
+
 /// How a run is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunKind {
@@ -237,9 +253,9 @@ enum RunKind {
 /// raw-identifier prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
-    start: usize,
-    first: usize,
-    len: usize,
+    start: u32,
+    first: u32,
+    len: u32,
     leading_colon: bool,
     kind: RunKind,
 }
@@ -249,11 +265,18 @@ struct Run {
 #[derive(Debug, Default)]
 struct Lexed {
     runs: Vec<Run>,
-    segs: Vec<(usize, usize)>,
+    segs: Vec<(u32, u32)>,
     tokens: usize,
     formats: Option<Box<format::Formats>>,
     format_tokens: usize,
     format_bytes: usize,
+}
+
+impl Run {
+    /// The places of its segments in [`Lexed::segs`].
+    fn segs(self) -> std::ops::Range<usize> {
+        self.first as usize..(self.first + self.len) as usize
+    }
 }
 
 impl Lexed {
@@ -266,26 +289,26 @@ impl Lexed {
         seg: (usize, usize),
     ) -> usize {
         self.runs.push(Run {
-            start,
-            first: self.segs.len(),
+            start: narrow(start),
+            first: narrow(self.segs.len()),
             len: 1,
             leading_colon,
             kind,
         });
-        self.segs.push(seg);
+        self.segs.push((narrow(seg.0), narrow(seg.1)));
         self.runs.len() - 1
     }
 
     /// Add a segment to the run at `at`, the last one.
     fn extend(&mut self, at: usize, seg: (usize, usize)) {
         self.runs[at].len += 1;
-        self.segs.push(seg);
+        self.segs.push((narrow(seg.0), narrow(seg.1)));
     }
 
     /// Drop the last run and its segments.
     fn drop_last(&mut self) {
         if let Some(run) = self.runs.pop() {
-            self.segs.truncate(run.first);
+            self.segs.truncate(run.first as usize);
         }
     }
 }
@@ -684,6 +707,17 @@ fn scan_ident(
 /// mark and a first line that is a shebang, as `syn` reads them, are left
 /// out, and offsets stay those of `text`.
 fn lex_text(text: &str, edition: u16) -> Result<Lexed, LexFailure> {
+    if u32::try_from(text.len()).is_err() {
+        return Err(LexFailure {
+            message: format!(
+                "the file holds {} bytes and its paths can be read up to {}; split the file",
+                text.len(),
+                u32::MAX
+            ),
+            line: 1,
+            column: 1,
+        });
+    }
     let mut body = text.strip_prefix('\u{feff}').unwrap_or(text);
     if let Some(after) = body.strip_prefix("#!")
         && !after.trim_start().starts_with('[')
@@ -739,17 +773,19 @@ fn lex(file: &RelPath, text: &str, edition: u16) -> Result<Lexed, ReachError> {
 #[derive(Debug, Default)]
 struct FileRuns {
     runs: Vec<Run>,
-    segs: Vec<(usize, usize)>,
-    by_unit: BTreeMap<(usize, usize), Vec<usize>>,
+    segs: Vec<(u32, u32)>,
+    by_unit: BTreeMap<(usize, usize), Vec<u32>>,
     formats: Option<Box<format::Formats>>,
-    calls_by_unit: BTreeMap<(usize, usize), Vec<usize>>,
+    calls_by_unit: BTreeMap<(usize, usize), Vec<u32>>,
 }
 
 /// Give each run, in text order, to the innermost of `units` (spans as
 /// `(start, end)`, nested or apart) that holds its start.
-fn place_runs(runs: &[Run], units: Vec<(usize, usize)>) -> BTreeMap<(usize, usize), Vec<usize>> {
+fn place_runs(runs: &[Run], units: Vec<(usize, usize)>) -> BTreeMap<(usize, usize), Vec<u32>> {
     place_starts(
-        runs.iter().enumerate().map(|(at, run)| (at, run.start)),
+        runs.iter()
+            .enumerate()
+            .map(|(at, run)| (at, run.start as usize)),
         units,
         Work::ReachUnits,
     )
@@ -759,11 +795,11 @@ fn place_starts(
     starts: impl Iterator<Item = (usize, usize)>,
     mut units: Vec<(usize, usize)>,
     kind: Work,
-) -> BTreeMap<(usize, usize), Vec<usize>> {
+) -> BTreeMap<(usize, usize), Vec<u32>> {
     // Outer units first where two start at one byte.
     units.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
     units.dedup();
-    let mut by_unit: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+    let mut by_unit: BTreeMap<(usize, usize), Vec<u32>> = BTreeMap::new();
     let mut open: Vec<(usize, usize)> = Vec::new();
     let mut next = 0;
     for (position, start) in starts {
@@ -782,7 +818,7 @@ fn place_starts(
         }
         if let Some(unit) = open.last() {
             work::add(kind, 1);
-            by_unit.entry(*unit).or_default().push(position);
+            by_unit.entry(*unit).or_default().push(narrow(position));
         }
     }
     for positions in by_unit.values_mut() {
@@ -893,6 +929,75 @@ struct Unit<'u> {
 /// An entry of the queue of the walk: a node, the edge it is reached by and
 /// the node that edge comes from.
 type Queued = (Node, Edge, Option<Node>);
+
+/// What one step of the walk leads to, held until the queue has taken it.
+///
+/// An answer outlives the scratch of the query that gave it, so each entry
+/// is charged here, before it is kept, to the bytes the walk may hold at
+/// once. An item that several paths of the step name is held once: the walk
+/// drops a repeat of it by the same edge.
+struct Leads<'m> {
+    memory: Transient<'m>,
+    file: &'m RelPath,
+    line: usize,
+    nodes: Vec<(Node, Edge)>,
+    named: BTreeSet<ItemId>,
+}
+
+impl<'m> Leads<'m> {
+    const fn new(meter: &'m Meter, (file, line): (&'m RelPath, usize)) -> Self {
+        Self {
+            memory: Transient::new(meter),
+            file,
+            line,
+            nodes: Vec::new(),
+            named: BTreeSet::new(),
+        }
+    }
+
+    fn charge(&self, bytes: usize) -> Result<(), ReachError> {
+        self.memory
+            .charge(bytes, self.file, Some(self.line))
+            .map_err(ReachError::Budget)
+    }
+
+    /// Hold `node`, which the step reaches by `edge`.
+    fn hold(&mut self, node: Node, edge: Edge) -> Result<(), ReachError> {
+        let first = if self.nodes.is_empty() {
+            vec_first::<(Node, Edge)>()
+        } else {
+            0
+        };
+        self.charge(first + vec_slot::<(Node, Edge)>())?;
+        self.nodes.push((node, edge));
+        Ok(())
+    }
+
+    /// Hold `node`, which the step reaches by `edge`, and count the read.
+    fn push(&mut self, node: Node, edge: Edge) -> Result<(), ReachError> {
+        work::add(Work::ReachSteps, 1);
+        self.hold(node, edge)
+    }
+
+    /// Hold each item of `ids` that no path of the step has named yet.
+    fn name(&mut self, ids: impl IntoIterator<Item = ItemId>) -> Result<(), ReachError> {
+        for id in ids {
+            work::add(Work::ReachSteps, 1);
+            if self.named.contains(&id) {
+                continue;
+            }
+            let first = if self.named.is_empty() {
+                btree_map::<ItemId, ()>()
+            } else {
+                0
+            };
+            self.charge(first + btree_entry::<ItemId, ()>())?;
+            self.named.insert(id);
+            self.hold(Node::Item(id), Edge::References)?;
+        }
+        Ok(())
+    }
+}
 
 /// What a map of lists of impl blocks holds at most.
 fn lists_bytes<K>(map: &BTreeMap<K, Vec<ImplId>>) -> usize {
@@ -1109,22 +1214,22 @@ impl<'a> Walk<'a> {
         let by_unit = place_runs(&lexed.runs, units);
         let mut held = btree_entry::<(RelPath, u16), FileRuns>()
             + lexed.runs.capacity() * size_of::<Run>()
-            + lexed.segs.capacity() * size_of::<(usize, usize)>();
+            + lexed.segs.capacity() * size_of::<(u32, u32)>();
         if !by_unit.is_empty() {
-            held += btree_map::<(usize, usize), Vec<usize>>();
+            held += btree_map::<(usize, usize), Vec<u32>>();
         }
         for positions in by_unit.values() {
-            held += btree_entry::<(usize, usize), Vec<usize>>()
-                + positions.capacity() * size_of::<usize>();
+            held +=
+                btree_entry::<(usize, usize), Vec<u32>>() + positions.capacity() * size_of::<u32>();
         }
         if let Some(formats) = &lexed.formats {
             held += formats.retained_bytes();
         }
         if !calls_by_unit.is_empty() {
-            held += btree_map::<(usize, usize), Vec<usize>>();
+            held += btree_map::<(usize, usize), Vec<u32>>();
             for positions in calls_by_unit.values() {
-                held += btree_entry::<(usize, usize), Vec<usize>>()
-                    + positions.capacity() * size_of::<usize>();
+                held += btree_entry::<(usize, usize), Vec<u32>>()
+                    + positions.capacity() * size_of::<u32>();
             }
         }
         if lexed.formats.is_some() && self.format_identity.is_none() {
@@ -1147,10 +1252,10 @@ impl<'a> Walk<'a> {
         Ok(key)
     }
 
-    /// The items the own tokens of `unit` name: the runs of its file given
+    /// Give `out` the items the own tokens of `unit` name: the runs of its file given
     /// to its span that start before where its own tokens end, each read in
     /// its place the first time its text is read there.
-    fn references(&mut self, unit: &Unit<'_>) -> Result<Vec<ItemId>, ReachError> {
+    fn references(&mut self, unit: &Unit<'_>, out: &mut Leads<'_>) -> Result<(), ReachError> {
         let key = self.load(unit.file, unit.module)?;
         let index = self.index;
         let text = self
@@ -1158,7 +1263,6 @@ impl<'a> Walk<'a> {
             .get(unit.file)
             .map_or("", |source| source.text.as_str());
         let runs = &self.files_runs[&key];
-        let mut out = Vec::new();
         let suppressed = format_references(
             index,
             self.meter,
@@ -1166,23 +1270,24 @@ impl<'a> Walk<'a> {
             &mut self.seen,
             unit,
             runs,
-            &mut out,
+            out,
         )?;
         for position in runs.by_unit.get(&unit.span).into_iter().flatten() {
-            let run = runs.runs[*position];
-            if run.start >= unit.before {
+            let run = runs.runs[*position as usize];
+            let start = run.start as usize;
+            if start >= unit.before {
                 break;
             }
-            if suppressed.binary_search(&run.start).is_ok() {
+            if suppressed.binary_search(&start).is_ok() {
                 continue;
             }
             work::add(Work::ReachSteps, 1);
-            let segs = &runs.segs[run.first..run.first + run.len];
+            let segs = &runs.segs[run.segs()];
             #[expect(
                 clippy::string_slice,
                 reason = "the runs retain validated identifier boundaries in this exact source"
             )]
-            let word = |at: usize| &text[segs[at].0..segs[at].1];
+            let word = |at: usize| &text[segs[at].0 as usize..segs[at].1 as usize];
             let (ctx, key) = match (run.kind, unit.owner) {
                 (RunKind::Path, _) => {
                     let mut key = String::from(if run.leading_colon { "::" } else { "" });
@@ -1218,37 +1323,40 @@ impl<'a> Walk<'a> {
                 (RunKind::Path, _) => {
                     let words: Vec<String> =
                         (0..segs.len()).map(|at| word(at).to_owned()).collect();
-                    out.extend(index.reach_run(
+                    // A query frees its scratch once `out` holds its answer, so only
+                    // what is held at once counts.
+                    let scratch = Transient::new(self.meter);
+                    out.name(index.reach_run(
                         unit.module,
                         &words,
                         run.leading_colon,
                         unit.test,
-                        Steps::QueryItems {
-                            meter: self.meter,
+                        Steps::QueryAt {
+                            memory: &scratch,
                             file: unit.file,
                             line: Some(unit.line),
                         },
-                    )?);
+                    )?)?;
                 }
                 (kind, Ctx::Owner(owner)) => {
                     let (name, variant) = match kind {
                         RunKind::SelfPath => (word(1), true),
                         _ => (word(0), false),
                     };
-                    let names = owner_names(
+                    owner_names(
                         index,
                         self.meter,
                         &mut self.blocks,
                         owner,
                         (name, variant),
                         unit,
+                        out,
                     )?;
-                    out.extend(names);
                 }
                 (_, Ctx::Module(..) | Ctx::Value(..)) => {}
             }
         }
-        Ok(out)
+        Ok(())
     }
 
     /// The nodes `node`, reached by `edge`, leads to, with their edges, and
@@ -1261,9 +1369,9 @@ impl<'a> Walk<'a> {
         edge: Edge,
         first: bool,
         opened: &mut BTreeSet<ItemId>,
-    ) -> Result<Vec<(Node, Edge)>, ReachError> {
+    ) -> Result<Leads<'a>, ReachError> {
         let index = self.index;
-        let mut out = Vec::new();
+        let mut out = Leads::new(self.meter, place_of(index, node));
         match node {
             Node::Item(id) => {
                 let item = &index.items[id.0];
@@ -1277,12 +1385,10 @@ impl<'a> Walk<'a> {
                             && let Some(module) = index.module_of.get(&id)
                         {
                             for child in &index.modules[*module].defs {
-                                work::add(Work::ReachSteps, 1);
-                                out.push((Node::Item(*child), Edge::Contains));
+                                out.push(Node::Item(*child), Edge::Contains)?;
                             }
                             for block in self.blocks_of_module.get(module).into_iter().flatten() {
-                                work::add(Work::ReachSteps, 1);
-                                out.push((Node::Impl(*block), Edge::Contains));
+                                out.push(Node::Impl(*block), Edge::Contains)?;
                             }
                         }
                     }
@@ -1294,13 +1400,11 @@ impl<'a> Walk<'a> {
                     {
                         for member in index.assoc.get(&id).into_iter().flat_map(|m| m.values()) {
                             for child in member {
-                                work::add(Work::ReachSteps, 1);
-                                out.push((Node::Item(*child), Edge::Contains));
+                                out.push(Node::Item(*child), Edge::Contains)?;
                             }
                         }
                         for block in self.blocks_of_type.get(&id).into_iter().flatten() {
-                            work::add(Work::ReachSteps, 1);
-                            out.push((Node::Impl(*block), Edge::ImplOf));
+                            out.push(Node::Impl(*block), Edge::ImplOf)?;
                         }
                     }
                     _ => {}
@@ -1311,12 +1415,10 @@ impl<'a> Walk<'a> {
                     // module that holds it.
                     for &module in self.block_modules_of.get(&id).into_iter().flatten() {
                         for child in &index.modules[module].defs {
-                            work::add(Work::ReachSteps, 1);
-                            out.push((Node::Item(*child), Edge::Contains));
+                            out.push(Node::Item(*child), Edge::Contains)?;
                         }
                         for block in self.blocks_of_module.get(&module).into_iter().flatten() {
-                            work::add(Work::ReachSteps, 1);
-                            out.push((Node::Impl(*block), Edge::Contains));
+                            out.push(Node::Impl(*block), Edge::Contains)?;
                         }
                     }
                 }
@@ -1336,18 +1438,14 @@ impl<'a> Walk<'a> {
                         test: item.test != TestRole::None,
                         owner: home.owner,
                     };
-                    for found in self.references(&unit)? {
-                        work::add(Work::ReachSteps, 1);
-                        out.push((Node::Item(found), Edge::References));
-                    }
+                    self.references(&unit, &mut out)?;
                 }
             }
             Node::Impl(id) => {
                 if first {
                     let block = &index.impl_blocks[id.0];
                     for member in &block.members {
-                        work::add(Work::ReachSteps, 1);
-                        out.push((Node::Item(*member), Edge::ImplOf));
+                        out.push(Node::Item(*member), Edge::ImplOf)?;
                     }
                     let unit = Unit {
                         file: &block.file,
@@ -1358,10 +1456,7 @@ impl<'a> Walk<'a> {
                         test: block.test != TestRole::None,
                         owner: Some(Owner::Block(id)),
                     };
-                    for found in self.references(&unit)? {
-                        work::add(Work::ReachSteps, 1);
-                        out.push((Node::Item(found), Edge::References));
-                    }
+                    self.references(&unit, &mut out)?;
                 }
             }
         }
@@ -1376,31 +1471,37 @@ fn format_references(
     seen_paths: &mut BTreeMap<Ctx, BTreeSet<Box<str>>>,
     unit: &Unit<'_>,
     runs: &FileRuns,
-    out: &mut Vec<ItemId>,
+    out: &mut Leads<'_>,
 ) -> Result<Vec<usize>, ReachError> {
     let mut suppressed = Vec::new();
     if let (Some(formats), Some(identity)) = (&runs.formats, identity) {
         for &position in runs.calls_by_unit.get(&unit.span).into_iter().flatten() {
-            let call = &formats.calls[position];
+            let call = &formats.calls[position as usize];
             if call.start >= unit.before {
                 break;
-            }
-            if !identity.standard(
-                formats,
-                call,
-                index,
-                unit,
-                Steps::QueryItems {
-                    meter,
-                    file: unit.file,
-                    line: Some(unit.line),
-                },
-            )? {
-                continue;
             }
             let Some(arguments) = &call.arguments else {
                 continue;
             };
+            // The answer is one flag, so its scratch is released before the
+            // captures are resolved.
+            let standard = {
+                let scratch = Transient::new(meter);
+                identity.standard(
+                    formats,
+                    call,
+                    index,
+                    unit,
+                    Steps::QueryAt {
+                        memory: &scratch,
+                        file: unit.file,
+                        line: Some(unit.line),
+                    },
+                )?
+            };
+            if !standard {
+                continue;
+            }
             let arguments = arguments
                 .as_ref()
                 .map_err(|refusal| ReachError::Source(refusal.error(unit.file)))?;
@@ -1420,16 +1521,17 @@ fn format_references(
                     .map_err(ReachError::Budget)?;
                 seen.insert(name.clone());
                 work::add(Work::ReachPaths, 1);
-                out.extend(index.reach_value(
+                let scratch = Transient::new(meter);
+                out.name(index.reach_value(
                     unit.module,
                     name,
                     unit.test,
-                    Steps::QueryItems {
-                        meter,
+                    Steps::QueryAt {
+                        memory: &scratch,
                         file: unit.file,
                         line: Some(unit.line),
                     },
-                )?);
+                )?)?;
             }
         }
     }
@@ -1437,7 +1539,7 @@ fn format_references(
     Ok(suppressed)
 }
 
-/// The items that `Self::name` (`variant`) or `self.name(` names in
+/// Give `out` the items that `Self::name` (`variant`) or `self.name(` names in
 /// `owner`: in a trait, its members called `name`; in an impl block, the
 /// members called `name` of the types its self type keys (every block of
 /// them, the block itself among them) or, when no type keys it, of the block
@@ -1451,33 +1553,38 @@ fn owner_names<'a>(
     owner: Owner,
     (name, variant): (&str, bool),
     unit: &Unit<'_>,
-) -> Result<Vec<ItemId>, ReachError> {
-    let mut out: Vec<ItemId> = Vec::new();
+    out: &mut Leads<'_>,
+) -> Result<(), ReachError> {
     match owner {
-        Owner::Trait(id) => out.extend_from_slice(members_named(index, id, name)),
+        Owner::Trait(id) => out.name(members_named(index, id, name).iter().copied())?,
         Owner::Block(id) => {
             let block = &index.impl_blocks[id.0];
             let names = block_names(index, meter, blocks, id, unit)?;
-            for ty in &block.self_items {
-                out.extend_from_slice(members_named(index, *ty, name));
+            let mut unnamed = true;
+            let of = |owner: &ItemId| members_named(index, *owner, name);
+            let own = names.members.get(name).map(Vec::as_slice);
+            for members in block
+                .self_items
+                .iter()
+                .map(of)
+                .chain(own)
+                .chain(names.traits.iter().map(of))
+            {
+                unnamed &= members.is_empty();
+                out.name(members.iter().copied())?;
             }
-            if let Some(members) = names.members.get(name) {
-                out.extend_from_slice(members);
-            }
-            for found in &names.traits {
-                out.extend_from_slice(members_named(index, *found, name));
-            }
-            if variant && out.is_empty() {
-                out.extend(
+            if variant && unnamed {
+                out.name(
                     block
                         .self_items
                         .iter()
+                        .copied()
                         .filter(|ty| index.items[ty.0].kind == SymbolKind::Enum),
-                );
+                )?;
             }
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// What the walk reads of the impl block `id` for `Self` paths, built and
@@ -1513,14 +1620,15 @@ fn block_names<'a, 'b>(
         .and_then(trait_segments)
     {
         work::add(Work::ReachPaths, 1);
+        let scratch = Transient::new(meter);
         names.traits = index
             .reach_run(
                 block.module_index,
                 &segs,
                 leading_colon,
                 block.test != TestRole::None,
-                Steps::QueryItems {
-                    meter,
+                Steps::QueryAt {
+                    memory: &scratch,
                     file: unit.file,
                     line: Some(unit.line),
                 },
@@ -1558,8 +1666,9 @@ fn place_of(index: &Index, node: Node) -> (&RelPath, usize) {
 }
 
 /// The nodes that `roots` reach in `index`, whose files are `files`, what
-/// the walk holds charged to the item-bytes budget of `options` on from the
-/// `held` bytes of the load.
+/// the walk holds until it ends charged to the item-bytes budget of `options`
+/// on from the `held` bytes of the load, and what one step holds at once to
+/// its glob-bytes budget.
 pub(crate) fn reachable(
     index: &Index,
     files: &BTreeMap<RelPath, SourceFile>,
@@ -1625,16 +1734,23 @@ pub(crate) fn reachable(
             reached.push(Reached { node, edge, from });
         }
         let was_opened = opened.len();
-        for (next, by) in walk.next(node, edge, first, &mut opened)? {
+        // The step holds what it leads to until the queue has taken it.
+        let leads = walk.next(node, edge, first, &mut opened)?;
+        for &(next, by) in &leads.nodes {
             let opens = matches!(next, Node::Item(id) if index.items[id.0].kind == SymbolKind::Mod && by == Edge::Contains && !opened.contains(&id));
             if opens || !at.contains_key(&next) {
+                // What the queue holds at its most, charged before it grows.
+                if queue.len() == peak {
+                    meter
+                        .items(vec_slot::<Queued>(), file, Some(line))
+                        .map_err(ReachError::Budget)?;
+                    peak += 1;
+                }
                 queue.push_back((next, by, Some(node)));
             }
         }
-        // What the queue holds at its most, and each module opened.
-        let grown = queue.len().saturating_sub(peak) * vec_slot::<Queued>()
-            + (opened.len() - was_opened) * btree_entry::<ItemId, ()>();
-        peak = peak.max(queue.len());
+        // Each module opened.
+        let grown = (opened.len() - was_opened) * btree_entry::<ItemId, ()>();
         if grown > 0 {
             meter
                 .items(grown, file, Some(line))
@@ -1649,10 +1765,11 @@ mod tests {
     use std::fmt::Write as _;
     use std::mem::size_of;
 
-    use super::{DECLARES, Run, RunKind, Walk, lex_text, place_runs};
+    use super::{DECLARES, Edge, Run, RunKind, Walk, lex_text, place_runs};
     use crate::budget::Budget;
+    use crate::cost::{btree_entry, vec_slot};
     use crate::error::LoadErrorKind;
-    use crate::item::Namespace;
+    use crate::item::{ItemId, Namespace};
     use crate::meter::{Meter, Steps};
     use crate::reach::{Node, ReachError};
     use crate::work::{self, Work};
@@ -1675,9 +1792,9 @@ mod tests {
             .runs
             .iter()
             .map(|run| {
-                let words: Vec<&str> = lexed.segs[run.first..run.first + run.len]
+                let words: Vec<&str> = lexed.segs[run.segs()]
                     .iter()
-                    .map(|(start, end)| &text[*start..*end])
+                    .map(|(start, end)| &text[*start as usize..*end as usize])
                     .collect();
                 let shown = match run.kind {
                     RunKind::Method => format!(".{}", words.join("::")),
@@ -1687,7 +1804,7 @@ mod tests {
                         words.join("::")
                     ),
                 };
-                (shown, run.start)
+                (shown, run.start as usize)
             })
             .collect()
     }
@@ -1923,7 +2040,7 @@ mod tests {
         );
     }
 
-    fn run_at(start: usize) -> Run {
+    fn run_at(start: u32) -> Run {
         Run {
             start,
             first: 0,
@@ -1943,7 +2060,7 @@ mod tests {
             .map(run_at)
             .collect();
         let placed = place_runs(&runs, units);
-        let by: Vec<((usize, usize), Vec<usize>)> = placed.into_iter().collect();
+        let by: Vec<((usize, usize), Vec<u32>)> = placed.into_iter().collect();
         assert_eq!(
             by,
             [
@@ -2176,7 +2293,9 @@ mod tests {
         // resolved (two at the top, and in each module fourteen and three
         // for each method: `Self::a` and `.a` in the inherent block, and `.a`
         // in the block of the trait);
-        // the steps of the walk; and the segment reads and lookups of the
+        // the steps of the walk, where each method but the last names a
+        // sibling not reached yet both through `Self::` and on `self`, and the
+        // sibling enters the queue once; and the segment reads and lookups of the
         // paths resolved, which the members do not change: a path that
         // `Self` starts and a method called on `self` are read in their
         // block, not walked as paths.
@@ -2185,7 +2304,7 @@ mod tests {
             assert_eq!(tokens, 8 + 9 * k + n * (83 + 38 * k), "{n} {k}");
             assert_eq!(units, 4 * k + n * (39 + 16 * k), "{n} {k}");
             assert_eq!(paths, 2 + n * (14 + 3 * k), "{n} {k}");
-            assert_eq!(steps, 5 + 5 * k + n * (68 + 31 * k), "{n} {k}");
+            assert_eq!(steps, 5 + 5 * k + n * (68 + 31 * k - (k - 1)), "{n} {k}");
             assert_eq!(segments, 9 * n, "{n} {k}");
             assert_eq!(lookups, 3 + 34 * n, "{n} {k}");
         }
@@ -2287,14 +2406,119 @@ mod tests {
     fn what_the_walk_holds_is_charged_to_the_item_bytes_budget_on_from_the_load() {
         // Each run holds its record, its segment and its place in its unit,
         // and nothing else: the text it resolves to is held once.
-        let per_run = size_of::<Run>() + size_of::<(usize, usize)>() + size_of::<usize>();
+        let per_run = size_of::<Run>() + size_of::<(u32, u32)>() + size_of::<u32>();
         let charges = [1000, 2000, 3000].map(|runs| walk_charge(&dense(runs)));
         assert_eq!(charges[1] - charges[0], 1000 * per_run);
         assert_eq!(charges[2] - charges[1], 1000 * per_run);
         // `a; ` is three bytes of text for each run.
-        #[cfg(target_pointer_width = "64")]
-        assert_eq!(per_run, 56);
-        assert!(per_run < 20 * 3, "{per_run}");
+        assert_eq!(per_run, 28);
+
+        // A name that names nothing reaches no node. It costs the walk its run and its
+        // text: the query that reads it through the glob releases its scratch.
+        let missing = [200, 400, 600].map(|count| {
+            let calls: Vec<String> = (100..100 + count).map(|at| format!("n{at}; ")).collect();
+            walk_charge(&format!(
+                "mod a {{}} use a::*; pub fn f() {{ {} }}",
+                calls.concat()
+            ))
+        });
+        let text = "n100".len();
+        let per_path = per_run + btree_entry::<Box<str>, ()>() + text;
+        assert_eq!(missing[1] - missing[0], 200 * per_path);
+        assert_eq!(missing[2] - missing[1], 200 * per_path);
+
+        // A delimited group that no formatting call stands in holds nothing.
+        let grouped = [1000, 2000, 3000].map(|groups| {
+            walk_charge(&format!(
+                "const V: u32 = 7; pub fn f() {{ format!(\"{{V}}\"); {} }} fn a() {{}}",
+                "((a)); ".repeat(groups)
+            ))
+        });
+        assert_eq!(grouped[1] - grouped[0], 1000 * per_run);
+        assert_eq!(grouped[2] - grouped[1], 1000 * per_run);
+    }
+
+    /// The least glob-bytes limit under which the walk from `demo::f` of
+    /// `text` is given: the most the walk holds at once beside its records.
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            clippy::panic,
+            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        )
+    )]
+    fn walk_live(text: &str) -> usize {
+        let mut ws = load(text);
+        let f = ws.resolve_in("demo::f", Namespace::Value).expect("f").sites[0];
+        let mut walk = |limit: usize| {
+            ws.options.max_glob_bytes = limit;
+            ws.reachable(&[Node::Item(f)])
+        };
+        let (mut low, mut high) = (0, 1 << 24);
+        assert!(walk(high).is_ok());
+        while high - low > 1 {
+            let mid = low + (high - low) / 2;
+            if walk(mid).is_ok() {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        match walk(low).expect_err("one byte less is refused") {
+            ReachError::Budget(error) => {
+                assert!(
+                    matches!(
+                        error.kind,
+                        LoadErrorKind::Budget {
+                            budget: Budget::GlobBytes,
+                            limit
+                        } if limit == low
+                    ),
+                    "{error}"
+                );
+                assert_eq!(error.file.as_str(), "src/lib.rs");
+            }
+            other => panic!("{other}"),
+        }
+        high
+    }
+
+    #[test]
+    fn the_answers_a_step_keeps_are_charged_once_each_to_the_glob_bytes_budget() {
+        // `mods` modules share each of the names `a` and `b`, so a path
+        // through either name is answered with all of its modules.
+        let source = |mods: usize, body: &str| {
+            let declared: Vec<String> = (0..mods)
+                .map(|at| format!("#[cfg(x{at})] mod a {{}}\n#[cfg(x{at})] mod b {{}}\n"))
+                .collect();
+            format!("{}pub fn f() {{ {body} }}\n", declared.concat())
+        };
+        // An answer stays charged after the scratch of its query is released:
+        // while `b` is answered, the modules of `a` are still held.
+        let kept = btree_entry::<ItemId, ()>() + vec_slot::<(Node, Edge)>();
+        for mods in [100, 200] {
+            let one = walk_live(&source(mods, "a::x;"));
+            let two = walk_live(&source(mods, "a::x; b::x;"));
+            assert_eq!(two - one, mods * kept);
+        }
+        // Paths that name the same modules keep them once, however many.
+        let repeated = [2, 40].map(|paths| {
+            let body: Vec<String> = (10..10 + paths).map(|at| format!("a::x{at}; ")).collect();
+            walk_live(&source(100, &body.concat()))
+        });
+        assert_eq!(repeated[0], repeated[1]);
+        // A call is known to be the standard macro before its captures are
+        // resolved, and the scratch of that finished check is not held then:
+        // the capture's many answers set the peak, whatever the check read.
+        let checked = [5, 10].map(|mods| {
+            let globbed = "#[cfg(x)] mod a {}\n".repeat(mods);
+            let values = "#[cfg(x)] const V: u32 = 7;\n".repeat(400);
+            walk_live(&format!(
+                "{globbed}{values}pub fn f() {{ use crate::a::*; let _ = format!(\"{{V}}\"); }}\n"
+            ))
+        });
+        assert_eq!(checked[0], checked[1]);
     }
 
     #[test]

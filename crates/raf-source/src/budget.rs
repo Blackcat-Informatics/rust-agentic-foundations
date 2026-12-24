@@ -72,8 +72,9 @@ pub enum Budget {
     /// bounds retained named-import reads, queues, subscriptions and graph
     /// scratch used to settle imports, including loads without globs, scratch
     /// for impl self-type and trait-path traversal and derived glob-fact
-    /// construction, and
-    /// the live scratch of selected-route proofs in a query after the load.
+    /// construction, the live scratch of selected-route proofs in a query
+    /// after the load, and the nodes that one item or impl block of a
+    /// reachability walk leads to until the walk has queued them.
     GlobBytes,
     /// Steps of glob table work in one load, counted as they are made and
     /// never given back: each queue, subscription and import-graph step,
