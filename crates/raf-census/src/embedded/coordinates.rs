@@ -27,24 +27,30 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
 
     /// Borrow the exact parenthesized input without cloning a native token
     /// stream. Callers accept only closed ASCII grammars on this slice.
-    pub(super) fn arguments(&self, attr: &syn::Attribute) -> Result<Option<&'source str>, Refusal> {
-        let syn::Meta::List(list) = &attr.meta else {
+    pub(super) fn arguments(&self, meta: &syn::Meta) -> Result<Option<&'source str>, Refusal> {
+        let syn::Meta::List(list) = meta else {
             return Ok(None);
         };
-        let syn::MacroDelimiter::Paren(paren) = &list.delimiter else {
+        if !matches!(list.delimiter, syn::MacroDelimiter::Paren(_)) {
             return Ok(None);
-        };
-        let range = self.between(paren.span.open(), paren.span.close())?;
+        }
+        Ok(Some(self.delimited(&list.delimiter)?.trim_ascii()))
+    }
+
+    /// The source between the delimiters of an attribute's argument list.
+    pub(super) fn delimited(
+        &self,
+        delimiter: &syn::MacroDelimiter,
+    ) -> Result<&'source str, Refusal> {
+        let span = delimiter.span();
+        let range = self.between(span.open(), span.close())?;
         self.work(range.len())?;
-        let text = self
-            .source
+        self.source
             .get(range)
-            .and_then(|s| s.strip_prefix('('))
-            .and_then(|s| s.strip_suffix(')'))
+            .and_then(|s| s.get(1..s.len().checked_sub(1)?))
             .ok_or(Refusal::Invariant(
                 "attribute arguments lost their delimiters",
-            ))?;
-        Ok(Some(text.trim_ascii()))
+            ))
     }
 
     /// Inspect one original parsed opaque range. These bounds require Source's

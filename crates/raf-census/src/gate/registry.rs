@@ -8,36 +8,15 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use raf_source::{
-    CfgAtom, DeclaredCfg, DeclaredConfiguration, DependencyDeclaration, DependencySpec,
-    LoadOptions, LockedCatalog, LockedEdge, LockedManifest, LockedPackageId, LockedPackageRoots,
+    DeclaredCfg, DeclaredConfiguration, DependencyDeclaration, DependencySpec, LoadOptions,
+    LockedCatalog, LockedEdge, LockedManifest, LockedPackageId, LockedPackageRoots,
     LockedSourceKind, LockedTree, MemoryTree, PackageId, RegistryArchiveTree, RegistryIndex,
     RelPath, TargetKind, Tree, Workspace,
 };
 
 use super::{DebtWrite, Gate, GateReport, read_ledger};
 use crate::Error;
-
-/// The configuration every package is judged under: the primary Linux target.
-const TARGET: &str = "x86_64-unknown-linux-gnu";
-const ORDINARY: &[CfgAtom<'_>] = &[
-    CfgAtom::Name("unix"),
-    CfgAtom::Value("target_os", "linux"),
-    CfgAtom::Value("target_family", "unix"),
-    CfgAtom::Value("target_arch", "x86_64"),
-    CfgAtom::Value("target_endian", "little"),
-    CfgAtom::Value("target_pointer_width", "64"),
-];
-/// The declaration for a target built by `cargo test`, whose `#[test]` functions
-/// and `cfg(test)` items it keeps.
-const TESTING: &[CfgAtom<'_>] = &[
-    CfgAtom::Name("test"),
-    CfgAtom::Name("unix"),
-    CfgAtom::Value("target_os", "linux"),
-    CfgAtom::Value("target_family", "unix"),
-    CfgAtom::Value("target_arch", "x86_64"),
-    CfgAtom::Value("target_endian", "little"),
-    CfgAtom::Value("target_pointer_width", "64"),
-];
+use crate::configuration::{ORDINARY, TESTING};
 
 fn refusal(message: impl Into<String>) -> Error {
     Error::Options(format!("registry reference: {}", message.into()))
@@ -593,8 +572,8 @@ fn with_registry<T>(
         .collect();
     check_declared_features(registry, &natives)?;
 
-    let cfg = DeclaredCfg::complete(TARGET, ORDINARY);
-    let testing = DeclaredCfg::complete(TARGET, TESTING);
+    let cfg = ORDINARY;
+    let testing = TESTING;
     let edges: Vec<_> = workspace
         .package_ids()
         .zip(&matched)

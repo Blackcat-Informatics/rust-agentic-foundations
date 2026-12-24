@@ -56,12 +56,24 @@ pub(crate) fn run(
             }
         })?;
     }
-    // An equal copy that holds such a name is not found, so a clean result states them.
-    let unproved = analysis.unproved_names();
+    // An equal copy in such code is not found, so a clean result states both amounts.
+    let left_out = analysis.left_out();
+    if left_out > 0 {
+        writeln!(
+            diagnostics,
+            "cargo-raf-census: places left out by the configuration: {left_out}; none was compared ({})",
+            analysis.configuration()
+        )
+        .map_err(|source| raf_census::Error::Io {
+            file: "stderr".into(),
+            source,
+        })?;
+    }
+    let unproved = analysis.unproved_places();
     if unproved > 0 {
         writeln!(
             diagnostics,
-            "cargo-raf-census: names without a proved meaning: {unproved}; no region that holds one was compared"
+            "cargo-raf-census: places without a proved meaning: {unproved}; no region that holds one was compared"
         )
         .map_err(|source| raf_census::Error::Io {
             file: "stderr".into(),

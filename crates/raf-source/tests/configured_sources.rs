@@ -5,7 +5,8 @@
 use raf_source::{
     ActiveConfiguration, Budget, CfgAtom, DeclaredCfg, DeclaredConfiguration, LoadError,
     LoadErrorKind, LoadOptions, LockedCatalog, LockedEdge, LockedManifest, MemoryTree, Namespace,
-    PackageId, RelPath, ResolveError, TargetKind, Workspace,
+    PackageId, RelPath, ResolveError, TargetKind, Workspace, cfg_attr_selected, cfg_selected,
+    parse_source,
 };
 const LINUX: &[CfgAtom<'_>] = &[CfgAtom::Name("unix"), CfgAtom::Value("target_os", "linux")];
 const WINDOWS: &[CfgAtom<'_>] = &[
@@ -1257,4 +1258,86 @@ fn a_block_module_has_the_same_path_in_a_structural_and_a_configured_load() {
     )];
     assert_eq!(paths(&configured), expected);
     assert_eq!(paths(&structural), expected);
+}
+
+/// INVARIANT: a visitor decides a written predicate under the declared set alone, an
+/// unlisted predicate is false, and a predicate that cannot be decided is an error. The
+/// declaration of a reach separates two declarations of one module path.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn a_visitor_decides_written_predicates_and_tells_module_declarations_apart() {
+    let decide = |attribute: &str| {
+        let file = RelPath::new("lib.rs").expect("fixture path");
+        parse_source(&file, &format!("{attribute} struct Item;"), |file| {
+            let syn::Item::Struct(item) = &file.items[0] else {
+                return Err("the fixture is one struct".to_owned());
+            };
+            let syn::Meta::List(list) = &item.attrs[0].meta else {
+                return Err("the fixture has one attribute list".to_owned());
+            };
+            let declared = DeclaredCfg::complete("linux-target", LINUX);
+            if list.path.is_ident("cfg") {
+                return cfg_selected(&list.tokens, &declared).map(usize::from);
+            }
+            cfg_attr_selected(&list.tokens, &declared).map(|applied| applied.len())
+        })
+        .expect("valid fixture syntax")
+    };
+    for (attribute, expected) in [
+        ("#[cfg(all(unix, target_os = \"linux\"))]", 1),
+        ("#[cfg(any(windows, feature = \"api\"))]", 0),
+        ("#[cfg_attr(unix, inline, cold)]", 2),
+        ("#[cfg_attr(windows, inline, cold)]", 0),
+        ("#[cfg_attr(unix,)]", 0),
+    ] {
+        assert_eq!(decide(attribute), Ok(expected), "{attribute}");
+    }
+    for attribute in [
+        "#[cfg(unix::family)]",
+        "#[cfg(only(unix))]",
+        "#[cfg()]",
+        "#[cfg_attr(unix)]",
+        "#[cfg_attr()]",
+    ] {
+        assert!(decide(attribute).is_err(), "{attribute}");
+    }
+
+    let source =
+        "#[cfg(unix)] #[path = \"a.rs\"] mod m;\n#[cfg(windows)] #[path = \"b.rs\"] mod m;";
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname='fixture'\nversion='0.1.0'\nedition='2024'\n",
+        ),
+        ("src/lib.rs", source),
+        ("src/a.rs", ""),
+        ("src/b.rs", ""),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).expect("alternative module files");
+    let declared = |path: &str| {
+        let path = RelPath::new(path).expect("fixture path");
+        workspace
+            .files()
+            .find(|file| file.path == path)
+            .expect("reached file")
+            .reached[0]
+            .declaration()
+            .map(|(file, byte)| (file.as_str().to_owned(), byte))
+    };
+    let names = source
+        .match_indices("m;")
+        .map(|(byte, _)| byte)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        declared("src/a.rs"),
+        Some(("src/lib.rs".to_owned(), names[0]))
+    );
+    assert_eq!(
+        declared("src/b.rs"),
+        Some(("src/lib.rs".to_owned(), names[1]))
+    );
+    assert_eq!(declared("src/lib.rs"), None);
 }

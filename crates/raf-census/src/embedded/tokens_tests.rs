@@ -59,7 +59,11 @@ fn try_collect<'source>(
             &function.block,
             (syntax, original),
             None,
-            |scopes| scopes.enter_module(&syntax.items, &syntax.attrs, true),
+            |scopes| {
+                scopes
+                    .enter_module(&syntax.items, &syntax.attrs, true)
+                    .map(drop)
+            },
         )
     })
     .unwrap()?;

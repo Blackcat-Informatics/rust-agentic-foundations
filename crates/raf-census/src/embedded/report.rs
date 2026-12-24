@@ -14,7 +14,7 @@ use super::{
 use crate::report::{ReportError as E, mint};
 
 pub(super) const VOCAB: &str = "https://blackcatinformatics.ca/raf/census/embedded/1#";
-const FORM: usize = 1;
+const FORM: usize = 2;
 pub(super) const PRELUDE_PROFILE: &str = "rust-declared-prelude-values-v1";
 pub(super) const MAX_REPORT_BYTES: usize = 16 * 1024 * 1024;
 

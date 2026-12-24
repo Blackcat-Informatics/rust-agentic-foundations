@@ -1,19 +1,55 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Direct attributes through Syn's native traversal, without expansion.
+//! Attributes under the one declared configuration, without expansion.
+//!
+//! `cfg` and `cfg_attr` are decided first, as the compiler does, so code that the
+//! configuration leaves out stays left out whatever else is written on it.
+
+use std::mem::size_of;
 
 use super::coordinates::Coordinates;
-use super::resource::{Meter, Refusal};
+use super::resource::{Grant, Refusal};
+use crate::configuration::TESTING;
+use crate::syntax::item_attributes;
 use syn::punctuated::Pair;
 use syn::visit::Visit;
 
+const UNEXPANDED: &str = "an attribute that is not expanded may change this code";
+
+/// What the attributes of one piece of code decide about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Presence {
+    /// Compiled as written.
+    Present,
+    /// Removed by the declared configuration.
+    LeftOut,
+    /// An attribute that is not expanded can replace it.
+    Unproved(&'static str),
+}
+
+impl Presence {
+    pub(super) const fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::LeftOut, _) | (_, Self::LeftOut) => Self::LeftOut,
+            (Self::Unproved(reason), _) => Self::Unproved(reason),
+            (Self::Present, other) => other,
+        }
+    }
+
+    /// Whether the code is present, where an unexpanded attribute has no local meaning.
+    pub(super) const fn admitted(self) -> Result<bool, Refusal> {
+        match self {
+            Self::Present => Ok(true),
+            Self::LeftOut => Ok(false),
+            Self::Unproved(reason) => Err(Refusal::Unsupported(reason)),
+        }
+    }
+}
+
 /// These built-ins cannot add value declarations or select a different body.
 /// The caller accounts for the path and its source spelling first.
-pub(super) fn inert(
-    attr: &syn::Attribute,
-    coordinates: &Coordinates<'_, '_>,
-) -> Result<bool, Refusal> {
+pub(super) fn inert(meta: &syn::Meta, coordinates: &Coordinates<'_, '_>) -> Result<bool, Refusal> {
     for name in [
         "doc",
         "allow",
@@ -29,78 +65,220 @@ pub(super) fn inert(
         "non_exhaustive",
         "repr",
         "no_mangle",
+        "ignore",
+        "should_panic",
+        "target_feature",
+        "global_allocator",
+        "macro_export",
+        "link",
+        "no_main",
+        "recursion_limit",
     ] {
         coordinates.work(name.len())?;
-        if attr.path().is_ident(name) {
+        if meta.path().is_ident(name) {
             return Ok(true);
         }
     }
-    coordinates.work("unsafe".len())?;
-    Ok(attr.path().is_ident("unsafe") && coordinates.arguments(attr)? == Some("no_mangle"))
+    coordinates.work("unsafe".len() + "rustfmt".len() + "skip".len())?;
+    let mut path = meta.path().segments.iter();
+    if let (Some(tool), Some(name), None) = (path.next(), path.next(), path.next()) {
+        return Ok(tool.ident == "rustfmt" && name.ident == "skip");
+    }
+    Ok(meta.path().is_ident("unsafe") && coordinates.arguments(meta)? == Some("no_mangle"))
+}
+
+/// The storage of one parsed argument list, for each byte of its text and each level of
+/// nesting. A token takes at least one byte; the parser copies the tokens of each nested
+/// list into one buffer that grows by doubling, and keeps at most one attribute, one
+/// predicate and one path segment for a token. A predicate name is copied and joined.
+const PARSED_BYTE: usize = 3
+    * (size_of::<proc_macro2::TokenTree>() * 2
+        + size_of::<syn::Meta>() * 2
+        + size_of::<syn::Expr>()
+        + size_of::<syn::PathSegment>() * 2
+        + 4 * size_of::<String>())
+    + 8;
+
+/// Admit the parse of one `cfg` or `cfg_attr` argument list before it starts.
+fn admit<'meter>(
+    list: &syn::MetaList,
+    coordinates: &Coordinates<'_, 'meter>,
+) -> Result<Grant<'meter>, Refusal> {
+    let text = coordinates.delimited(&list.delimiter)?;
+    coordinates.work(text.len())?;
+    let levels = text
+        .bytes()
+        .filter(|byte| matches!(byte, b'(' | b'[' | b'{'))
+        .count()
+        + 1;
+    let units = text
+        .len()
+        .checked_mul(levels)
+        .ok_or(Refusal::Invariant("an attribute has no counted size"))?;
+    // Each atom is compared with the declared set as well as parsed.
+    coordinates.work(units.saturating_mul(TESTING.atoms().len().saturating_add(16)))?;
+    let mut grant = Grant::new(coordinates.meter());
+    grant.reserve_native(units.saturating_mul(PARSED_BYTE))?;
+    Ok(grant)
+}
+
+const fn malformed() -> Refusal {
+    Refusal::Unsupported("a conditional attribute has no predicate that can be decided")
+}
+
+/// Visit each attribute that the configuration applies, those inside `cfg_attr` included.
+/// The result is false when a `cfg` leaves the code out.
+pub(super) fn applied<'attrs>(
+    attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
+    coordinates: &Coordinates<'_, '_>,
+    visit: &mut dyn FnMut(&syn::Meta, &syn::Attribute) -> Result<(), Refusal>,
+) -> Result<bool, Refusal> {
+    let mut present = true;
+    for attr in attrs {
+        present &= apply(&attr.meta, attr, coordinates, visit)?;
+    }
+    Ok(present)
+}
+
+fn apply(
+    meta: &syn::Meta,
+    written: &syn::Attribute,
+    coordinates: &Coordinates<'_, '_>,
+    visit: &mut dyn FnMut(&syn::Meta, &syn::Attribute) -> Result<(), Refusal>,
+) -> Result<bool, Refusal> {
+    coordinates.work(1)?;
+    for segment in meta.path().segments.pairs().map(Pair::into_value) {
+        // A documentation comment has a synthetic path.
+        let span = coordinates.range(segment.ident.span())?;
+        coordinates.work((span.end - span.start).max("cfg_attr".len()))?;
+    }
+    if meta.path().is_ident("cfg") {
+        let list = meta.require_list().map_err(|_refused| malformed())?;
+        let _grant = admit(list, coordinates)?;
+        return raf_source::cfg_selected(&list.tokens, &TESTING).map_err(|_refused| malformed());
+    }
+    if meta.path().is_ident("cfg_attr") {
+        let list = meta.require_list().map_err(|_refused| malformed())?;
+        let grant = admit(list, coordinates)?;
+        let metas = raf_source::cfg_attr_selected(&list.tokens, &TESTING)
+            .map_err(|_refused| malformed())?;
+        let mut present = true;
+        for meta in &metas {
+            present &= apply(meta, written, coordinates, visit)?;
+        }
+        drop(metas);
+        drop(grant);
+        return Ok(present);
+    }
+    visit(meta, written)?;
+    Ok(true)
+}
+
+/// What a whole attribute list decides. `test` is the built-in here; a function also needs
+/// [`super::scopes::Scopes::imports`] to exclude an import of that name.
+pub(super) fn list<'attrs>(
+    attrs: impl IntoIterator<Item = &'attrs syn::Attribute>,
+    coordinates: &Coordinates<'_, '_>,
+) -> Result<Presence, Refusal> {
+    let mut unproved = Presence::Present;
+    let present = applied(attrs, coordinates, &mut |meta, _| {
+        coordinates.work("test".len())?;
+        if !meta.path().is_ident("test") && !inert(meta, coordinates)? {
+            unproved = unproved.and(Presence::Unproved(UNEXPANDED));
+        }
+        Ok(())
+    })?;
+    Ok(if present { unproved } else { Presence::LeftOut })
+}
+
+/// A statement is removed as a whole. The parser keeps its attributes on the leftmost
+/// operand, so `#[cfg(a)] x = y;` holds them on `x`.
+pub(super) fn statement(
+    statement: &syn::Stmt,
+    coordinates: &Coordinates<'_, '_>,
+) -> Result<Presence, Refusal> {
+    match statement {
+        syn::Stmt::Local(local) => list(&local.attrs, coordinates),
+        syn::Stmt::Macro(mac) => list(&mac.attrs, coordinates),
+        // The names of an item that is present are inventoried with its attributes.
+        syn::Stmt::Item(item) => Ok(match list(item_attributes(item), coordinates)? {
+            Presence::LeftOut => Presence::LeftOut,
+            Presence::Present | Presence::Unproved(_) => Presence::Present,
+        }),
+        syn::Stmt::Expr(expression, _) => {
+            let mut expression = expression;
+            loop {
+                coordinates.work(1)?;
+                expression = match expression {
+                    syn::Expr::Assign(node) => &node.left,
+                    syn::Expr::Binary(node) => &node.left,
+                    syn::Expr::Cast(node) => &node.expr,
+                    _ => return self::expression(expression, coordinates),
+                };
+            }
+        }
+    }
 }
 
 pub(super) fn expression(
     node: &syn::Expr,
-    meter: &Meter,
     coordinates: &Coordinates<'_, '_>,
-) -> Result<(), Refusal> {
-    let mut inspect = Direct {
-        meter,
-        coordinates,
-        failure: None,
-    };
+) -> Result<Presence, Refusal> {
+    let mut inspect = Direct::new(coordinates);
     syn::visit::visit_expr(&mut inspect, node);
-    inspect.failure.map_or(Ok(()), Err)
+    inspect.finish()
 }
 
 pub(super) fn pattern(
     node: &syn::Pat,
-    meter: &Meter,
     coordinates: &Coordinates<'_, '_>,
-) -> Result<(), Refusal> {
-    let mut inspect = Direct {
-        meter,
-        coordinates,
-        failure: None,
-    };
+) -> Result<Presence, Refusal> {
+    let mut inspect = Direct::new(coordinates);
     syn::visit::visit_pat(&mut inspect, node);
-    inspect.failure.map_or(Ok(()), Err)
+    inspect.finish()
 }
 
-pub(super) fn ty(
-    node: &syn::Type,
-    meter: &Meter,
-    coordinates: &Coordinates<'_, '_>,
-) -> Result<(), Refusal> {
-    let mut inspect = Direct {
-        meter,
-        coordinates,
-        failure: None,
-    };
+pub(super) fn ty(node: &syn::Type, coordinates: &Coordinates<'_, '_>) -> Result<Presence, Refusal> {
+    let mut inspect = Direct::new(coordinates);
     syn::visit::visit_type(&mut inspect, node);
-    inspect.failure.map_or(Ok(()), Err)
+    inspect.finish()
 }
 
-pub(super) fn list(
-    attrs: &[syn::Attribute],
-    meter: &Meter,
-    coordinates: &Coordinates<'_, '_>,
-) -> Result<(), Refusal> {
-    let mut inspect = Direct {
-        meter,
-        coordinates,
-        failure: None,
-    };
-    for attr in attrs {
-        inspect.visit_attribute(attr);
-    }
-    inspect.failure.map_or(Ok(()), Err)
-}
-
+/// The attributes of one node. A child with attributes of its own is judged where the
+/// collector reaches it; the children that it never reaches must be present as written.
 struct Direct<'m, 'source> {
-    meter: &'m Meter,
     coordinates: &'m Coordinates<'source, 'm>,
+    presence: Presence,
     failure: Option<Refusal>,
+}
+
+impl<'m, 'source> Direct<'m, 'source> {
+    const fn new(coordinates: &'m Coordinates<'source, 'm>) -> Self {
+        Self {
+            coordinates,
+            presence: Presence::Present,
+            failure: None,
+        }
+    }
+
+    fn finish(self) -> Result<Presence, Refusal> {
+        self.failure.map_or(Ok(self.presence), Err)
+    }
+
+    fn judge(&mut self, attrs: &[syn::Attribute], child: bool) {
+        if self.failure.is_some() || attrs.is_empty() {
+            return;
+        }
+        match list(attrs, self.coordinates) {
+            Ok(Presence::LeftOut) if child => {
+                self.presence = self.presence.and(Presence::Unproved(
+                    "a conditional part of a type or closure header is not compared",
+                ));
+            }
+            Ok(presence) => self.presence = self.presence.and(presence),
+            Err(cause) => self.failure = Some(cause),
+        }
+    }
 }
 
 impl<'ast> Visit<'ast> for Direct<'_, '_> {
@@ -108,39 +286,23 @@ impl<'ast> Visit<'ast> for Direct<'_, '_> {
     fn visit_pat(&mut self, _: &'ast syn::Pat) {}
     fn visit_type(&mut self, _: &'ast syn::Type) {}
     fn visit_block(&mut self, _: &'ast syn::Block) {}
+    fn visit_arm(&mut self, _: &'ast syn::Arm) {}
+    fn visit_field_value(&mut self, _: &'ast syn::FieldValue) {}
+    fn visit_field_pat(&mut self, _: &'ast syn::FieldPat) {}
 
-    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
-        if self.failure.is_none() {
-            self.failure = self
-                .coordinates
-                .range(ident.span())
-                .and_then(|span| self.meter.work(span.end - span.start))
-                .err();
-        }
+    fn visit_lifetime_param(&mut self, node: &'ast syn::LifetimeParam) {
+        self.judge(&node.attrs, true);
+    }
+
+    fn visit_named_arg(&mut self, node: &'ast syn::NamedArg) {
+        self.judge(&node.attrs, true);
+    }
+
+    fn visit_fn_ptr_variadic(&mut self, node: &'ast syn::FnPtrVariadic) {
+        self.judge(&node.attrs, true);
     }
 
     fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
-        if self.failure.is_some() {
-            return;
-        }
-        let result = (|| {
-            self.meter.work(1)?;
-            for segment in attr.path().segments.pairs().map(Pair::into_value) {
-                self.meter.work(1)?;
-                self.visit_ident(&segment.ident);
-                if let Some(cause) = self.failure {
-                    return Err(cause);
-                }
-            }
-            if inert(attr, self.coordinates)? {
-                return Ok(());
-            }
-            Err(Refusal::Unsupported(
-                "source attributes require admitted active selection or expansion context",
-            ))
-        })();
-        if let Err(cause) = result {
-            self.failure.get_or_insert(cause);
-        }
+        self.judge(std::slice::from_ref(attr), false);
     }
 }

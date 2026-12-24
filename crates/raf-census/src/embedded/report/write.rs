@@ -5,8 +5,10 @@
 
 use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
+use crate::configuration::{Stated, TESTING};
 use crate::embedded::{
-    analysis::{Function, Origin},
+    analysis::{Analysis, Function, Origin},
+    collect::Span,
     names,
     output::{BodyFailure, Failure, OutputFailure},
     pairing::{Candidate, Matches, Site},
@@ -109,6 +111,27 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         }
         Ok(id)
     }
+    /// The configuration, each function and every place that the configuration leaves out.
+    fn analysis(&mut self, analysis: &Analysis<'_>) -> Result<(), BodyFailure<'run>> {
+        let configuration = Text::display(self.schema.meter, &Stated(TESTING))?;
+        self.emit.text("", "configuration", &configuration)?;
+        for function in &analysis.functions {
+            self.schema.meter.work(1)?;
+            self.function(function)?;
+            for span in &function.facts.left_out {
+                let (file, _) = function.origin.source().ok_or_else(|| {
+                    self.schema
+                        .error(E::Value, &"actual source provenance required")
+                })?;
+                self.left_out(file, *span)?;
+            }
+        }
+        for removed in &analysis.left_out {
+            self.left_out(removed.file, removed.span)?;
+        }
+        Ok(())
+    }
+
     fn function(&mut self, function: &Function<'_>) -> Result<(), BodyFailure<'run>> {
         let (workspace, file, owners, profile) = match &function.origin {
             Origin::Source {
@@ -154,7 +177,7 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         }
         if !function.facts.unproved.is_empty() {
             self.emit
-                .number(&id, "unprovedNames", function.facts.unproved.len())?;
+                .number(&id, "unprovedPlaces", function.facts.unproved.len())?;
         }
         self.emit
             .display(&id, "noImplicitPrelude", &disabled, raf_rdf::vocab::BOOLEAN)?;
@@ -178,21 +201,46 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         }
         self.emit.iri("", "function", &id)
     }
-    /// The names that no region compares, counted for each reason.
+    /// One place that the declared configuration leaves out.
+    fn left_out(
+        &mut self,
+        file: &raf_source::SourceFile,
+        span: Span,
+    ) -> Result<(), BodyFailure<'run>> {
+        let source = self.source(file)?;
+        let authority = Text::display(self.schema.meter, &file.path.authority().index())?;
+        let start = Text::display(self.schema.meter, &span.start)?;
+        let end = Text::display(self.schema.meter, &span.end)?;
+        let id = self.schema.key(
+            "left-out",
+            [
+                authority.as_ref(),
+                file.path.as_str(),
+                start.as_ref(),
+                end.as_ref(),
+            ],
+        )?;
+        self.emit.class(&id, "LeftOut")?;
+        self.emit.iri(&id, "source", &source)?;
+        self.emit.number(&id, "startByte", span.start)?;
+        self.emit.number(&id, "endByte", span.end)?;
+        self.emit.iri("", "leftOut", &id)
+    }
+    /// The places that no region compares, counted for each reason.
     fn unproved(&mut self, functions: &[Function<'_>]) -> Result<(), BodyFailure<'run>> {
         let mut reasons = Scratch::<(&str, usize)>::new(self.schema.meter);
         for function in functions {
-            for name in &function.facts.unproved {
+            for place in &function.facts.unproved {
                 let mut known = false;
                 for (reason, count) in reasons.as_mut_slice() {
-                    if self.schema.meter.compare(reason, name.reason)?.is_eq() {
+                    if self.schema.meter.compare(reason, place.reason)?.is_eq() {
                         *count = count.checked_add(1).ok_or(Failure::Overflow)?;
                         known = true;
                         break;
                     }
                 }
                 if !known {
-                    reasons.push((name.reason, 1))?;
+                    reasons.push((place.reason, 1))?;
                 }
             }
         }
@@ -200,7 +248,7 @@ impl<'run> Writer<'_, '_, '_, 'run> {
             let id = self.schema.key("unproved", [*reason])?;
             self.emit.class(&id, "UnprovedReason")?;
             self.emit.text(&id, "reason", reason)?;
-            self.emit.number(&id, "nameCount", *count)?;
+            self.emit.number(&id, "placeCount", *count)?;
             self.emit.iri("", "unprovedReason", &id)?;
         }
         Ok(())
@@ -425,10 +473,7 @@ pub(super) fn graph<'m, R>(
                 ] {
                     writer.emit.text("", field, value)?;
                 }
-                for function in &matches.analysis.functions {
-                    meter.work(1)?;
-                    writer.function(function)?;
-                }
+                writer.analysis(&matches.analysis)?;
                 writer.unproved(&matches.analysis.functions)?;
                 let mut seeds = Scratch::new(meter);
                 for value in &matches.candidates {

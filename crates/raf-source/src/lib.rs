@@ -156,7 +156,7 @@
 mod budget;
 mod cargo_version;
 mod cfg;
-pub use cfg::cfg_requires_test;
+pub use cfg::{cfg_attr_selected, cfg_requires_test, cfg_selected};
 mod configuration;
 pub use configuration::{
     ActiveConfiguration, CfgAtom, CfgSelection, DeclaredCfg, DeclaredConfiguration,

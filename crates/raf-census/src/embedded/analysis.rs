@@ -84,6 +84,8 @@ pub(super) struct Function<'source> {
 pub(super) struct Analysis<'source> {
     pub(super) functions: Vec<Function<'source>>,
     pub(super) excesses: Vec<SyntaxExcess<'source>>,
+    /// The items and files that the declared configuration leaves out, in path order.
+    pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,
     pub(super) meter: Meter,
 }
 
@@ -227,6 +229,7 @@ impl<'source> Analysis<'source> {
         Self {
             functions: Vec::new(),
             excesses: Vec::new(),
+            left_out: Vec::new(),
             meter: Meter::new(work_limit, memory_limit),
         }
     }
@@ -977,7 +980,9 @@ mod tests {
                 |scopes| {
                     // Positive closed context for these source-only fixtures.
                     // Ambient state does not grant a prelude profile.
-                    scopes.enter_module(&syntax.items, &syntax.attrs, true)
+                    scopes
+                        .enter_module(&syntax.items, &syntax.attrs, true)
+                        .map(drop)
                 },
             )
         })

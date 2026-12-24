@@ -8,15 +8,16 @@ use raf_source::{Item, SourceFile, SymbolKind, Workspace};
 use syn::punctuated::Pair;
 
 use super::analysis::{Analysis, Function, Origin, SourceFailure};
-use super::attributes;
+use super::attributes::{self, Presence};
 use super::collect::{self, Failure};
-use super::context::{Ancestry, Policy};
+use super::context::{Ancestry, Policy, Records};
 use super::coordinates::Coordinates;
 use super::names;
 use super::native_spans;
 use super::resource::{Meter, Refusal};
 use super::scopes::Scopes;
 use super::tokens;
+use crate::syntax::item_attributes;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -49,7 +50,7 @@ pub(super) fn collect(
     let mut ancestry = Ancestry::new(workspace, &analysis.meter)?;
     while let Some(ready) = ancestry.next(&analysis.meter)? {
         let (file, profile) = (ready.file, ready.profile);
-        let policies = ancestry.policies();
+        let Records { policies, left_out } = ancestry.records();
         let closed;
         (analysis, closed) =
             analysis.inspect_source_with_tokens(file, move |analysis, syntax, original| {
@@ -75,7 +76,17 @@ pub(super) fn collect(
                     // on every exit they must drop before that inventory.
                     let mut scopes =
                         Scopes::with_prelude(&file.text, &analysis.meter, profile, &coordinates);
-                    scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)?;
+                    if !scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)? {
+                        // The file's own attributes remove everything in it.
+                        let whole = collect::Span {
+                            start: 0,
+                            end: file.text.len(),
+                        };
+                        analysis
+                            .meter
+                            .push_retained(left_out, LeftOut { file, span: whole })?;
+                        return Ok(false);
+                    }
                     scopes.descendant_prelude().inspect_err(|&cause| {
                         failure = Some(Failure {
                             byte: scopes.refusal_byte().unwrap_or(0),
@@ -84,11 +95,13 @@ pub(super) fn collect(
                     })?;
                     let closed = scopes.closes_prelude(&syntax.attrs)?;
                     let first = analysis.functions.len();
+                    let first_left_out = left_out.len();
                     let mut walk = Walk {
                         workspace,
                         file,
                         functions: &mut analysis.functions,
                         policies,
+                        left_out,
                         meter: &analysis.meter,
                         original: original.as_slice(),
                         coordinates: &coordinates,
@@ -96,7 +109,7 @@ pub(super) fn collect(
                     };
                     let result = walk
                         .items(&syntax.items, &mut scopes)
-                        .and_then(|()| walk.closed(first));
+                        .and_then(|()| walk.closed(first, first_left_out));
                     failure = walk.failure;
                     result.map(|()| closed)
                 })();
@@ -107,9 +120,16 @@ pub(super) fn collect(
             })?;
         ancestry.collected(&ready, closed);
     }
-    ancestry.release(&analysis.meter);
+    analysis.left_out = ancestry.release(&analysis.meter);
     analysis.order_functions()?;
     Ok(analysis)
+}
+
+/// Code that the declared configuration removes. Nothing in it is compared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LeftOut<'source> {
+    pub(super) file: &'source SourceFile,
+    pub(super) span: collect::Span,
 }
 
 struct Walk<'source, 'borrow> {
@@ -118,6 +138,8 @@ struct Walk<'source, 'borrow> {
     functions: &'borrow mut Vec<Function<'source>>,
     /// The prelude policy of each outline module, for the file that it declares.
     policies: &'borrow mut Vec<Policy>,
+    /// The items that the declared configuration leaves out, in source order.
+    left_out: &'borrow mut Vec<LeftOut<'source>>,
     meter: &'borrow Meter,
     original: &'borrow [tokens::Lexeme],
     coordinates: &'borrow Coordinates<'source, 'borrow>,
@@ -136,6 +158,13 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             let byte = self.coordinates.range(anchor)?.start;
             let result = (|| {
                 self.meter.work(1)?;
+                let attrs = item_attributes(item);
+                if attributes::list(attrs, self.coordinates)? == Presence::LeftOut {
+                    let ends = native_spans::statement::item_ends(item, self.coordinates)?.ok_or(
+                        Refusal::Invariant("an item with an attribute has no source span"),
+                    )?;
+                    return self.leave_out(ends);
+                }
                 match item {
                     syn::Item::Fn(function) => self.function(
                         &function.sig,
@@ -143,6 +172,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         &function.attrs,
                         native_spans::function(function, self.meter)?,
                         Kind::Free,
+                        Presence::Present,
                         scopes,
                     )?,
                     syn::Item::Mod(module) => {
@@ -165,7 +195,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Impl(block) => {
-                        attributes::list(&block.attrs, self.meter, self.coordinates)?;
+                        let presence = attributes::list(&block.attrs, self.coordinates)?;
                         self.generics(&block.generics, scopes)?;
                         let kind = if block.trait_.is_some() {
                             Kind::TraitImpl
@@ -181,6 +211,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                                     &function.attrs,
                                     native_spans::method(function, self.meter)?,
                                     kind,
+                                    presence,
                                     scopes,
                                 )?;
                             }
@@ -188,7 +219,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Trait(block) => {
-                        attributes::list(&block.attrs, self.meter, self.coordinates)?;
+                        let presence = attributes::list(&block.attrs, self.coordinates)?;
                         self.generics(&block.generics, scopes)?;
                         for item in &block.items {
                             self.meter.work(1)?;
@@ -201,6 +232,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                                     &function.attrs,
                                     native_spans::trait_function(function, self.meter)?,
                                     Kind::TraitDefault,
+                                    presence,
                                     scopes,
                                 )?;
                             }
@@ -233,7 +265,9 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                 syn::GenericParam::Type(parameter) => &parameter.attrs,
                 syn::GenericParam::Lifetime(parameter) => &parameter.attrs,
             };
-            attributes::list(attrs, self.meter, self.coordinates)?;
+            if !attributes::list(attrs, self.coordinates)?.admitted()? {
+                continue;
+            }
             if let syn::GenericParam::Const(parameter) = parameter {
                 scopes.constant(scopes.ident(&parameter.ident)?)?;
             }
@@ -241,6 +275,48 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         Ok(())
     }
 
+    fn leave_out(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
+        let span = self.coordinates.between(ends.0, ends.1)?;
+        let span = collect::Span {
+            start: span.start,
+            end: span.end,
+        };
+        self.meter.push_retained(
+            self.left_out,
+            LeftOut {
+                file: self.file,
+                span,
+            },
+        )
+    }
+
+    /// What the attributes of a function decide about its body, inside a block whose own
+    /// attributes decided `enclosing`.
+    fn presence(
+        &self,
+        attrs: &[syn::Attribute],
+        enclosing: Presence,
+        scopes: &Scopes<'source, 'meter>,
+    ) -> Result<Presence, Refusal> {
+        let mut marked = false;
+        attributes::applied(attrs, self.coordinates, &mut |meta, _| {
+            marked |= meta.path().is_ident("test");
+            Ok(())
+        })?;
+        let own = attributes::list(attrs, self.coordinates)?.and(enclosing);
+        Ok(if marked && scopes.imports("test")? {
+            own.and(Presence::Unproved(
+                "an import named `test` can replace the built-in attribute",
+            ))
+        } else {
+            own
+        })
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the three kinds of function share no parsed type that holds these parts"
+    )]
     fn function(
         &mut self,
         signature: &syn::Signature,
@@ -248,17 +324,23 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         attrs: &[syn::Attribute],
         native_span: native_spans::Ends,
         kind: Kind,
+        enclosing: Presence,
         scopes: &mut Scopes<'source, 'meter>,
     ) -> Result<(), Refusal> {
         // Attribute safety is unconditional, including empty functions whose
         // collection performs no value-name lookup.
         let span = self.coordinates.between(native_span.0, native_span.1)?;
-        attributes::list(attrs, self.meter, self.coordinates).inspect_err(|&cause| {
-            self.failure.get_or_insert(Failure {
-                byte: span.start,
-                cause,
-            });
-        })?;
+        let presence = self
+            .presence(attrs, enclosing, scopes)
+            .inspect_err(|&cause| {
+                self.failure.get_or_insert(Failure {
+                    byte: span.start,
+                    cause,
+                });
+            })?;
+        if presence == Presence::LeftOut {
+            return self.leave_out(native_span);
+        }
         // Block::span prints all statements merely to recover this same
         // stored group span. Keep endpoint lookup independent of body size.
         let body_span = self.coordinates.range(body.brace_token.span.join())?;
@@ -293,11 +375,20 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             ));
         }
         let profile = scopes.profile()?;
-        let facts = collect::function(&self.file.text, signature, body, scopes, self.meter)
-            .map_err(|failure| {
-                self.failure.get_or_insert(failure);
-                failure.cause
-            })?;
+        let facts = if let Presence::Unproved(reason) = presence {
+            let body = collect::Span {
+                start: body_span.start,
+                end: body_span.end,
+            };
+            collect::unproved(body, reason, self.meter)?
+        } else {
+            collect::function(&self.file.text, signature, body, scopes, self.meter).map_err(
+                |failure| {
+                    self.failure.get_or_insert(failure);
+                    failure.cause
+                },
+            )?
+        };
         let tokens = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
         self.meter.push_retained(
             self.functions,
@@ -316,13 +407,17 @@ impl<'source, 'meter> Walk<'source, 'meter> {
     }
 
     /// The indexed bodies and traversed bodies must account for each other.
-    fn closed(&self, first: usize) -> Result<(), Refusal> {
+    fn closed(&self, first: usize, first_left_out: usize) -> Result<(), Refusal> {
         for item in self.workspace.items_in(&self.file.path) {
             self.meter.work(1)?;
             if !eligible(item) {
                 continue;
             }
             let mut count = 0_usize;
+            for removed in &self.left_out[first_left_out..] {
+                self.meter.work(1)?;
+                count += usize::from(removed.span.holds(&item.span));
+            }
             for function in &self.functions[first..] {
                 self.meter.work(1)?;
                 let (file, owners) = function.origin.source().ok_or(Refusal::Invariant(

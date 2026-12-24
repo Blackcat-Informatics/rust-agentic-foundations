@@ -259,7 +259,7 @@ fn imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support
     }
 }
 
-/// INVARIANT: a report states each function's unproved names and the total of each reason,
+/// INVARIANT: a report states each function's unproved places and the total of each reason,
 /// and an import refuses totals that differ. A report without such names has neither.
 #[test]
 #[cfg_attr(
@@ -269,11 +269,12 @@ fn imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support
         reason = "a failed fixture operation is a test failure at the point of use"
     )
 )]
-fn unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_refuse() {
+fn unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse() {
     let clean = load(false);
     let report = graph(&analyze(&clean, false));
     let root = report.get("").unwrap();
     assert_eq!(root.values(&property("unprovedReason")).count(), 0);
+    assert_eq!(root.values(&property("leftOut")).count(), 0);
 
     // The glob leaves `sink` and `n` open in `open`, and the macro leaves `n` open in `made`.
     let tree = MemoryTree::from([
@@ -293,7 +294,7 @@ fn unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_r
         .values(&property("function"))
         .map(|function| {
             let function = report.get(function.iri().unwrap()).unwrap();
-            count(function, "unprovedNames").unwrap_or(0)
+            count(function, "unprovedPlaces").unwrap_or(0)
         })
         .collect::<Vec<_>>();
     functions.sort_unstable();
@@ -303,7 +304,7 @@ fn unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_r
         .map(|reason| {
             let reason = report.get(reason.iri().unwrap()).unwrap();
             (
-                count(reason, "nameCount").unwrap(),
+                count(reason, "placeCount").unwrap(),
                 text(reason, "reason").unwrap(),
             )
         })
@@ -320,13 +321,66 @@ fn unproved_names_are_stated_for_each_function_and_reason_and_differing_totals_r
     let reason = root
         .values(&property("unprovedReason"))
         .next()
-        .and_then(|reason| reason.iri())
+        .and_then(raf_rdf::Value::iri)
         .unwrap();
     for changed in [0, 9] {
         let mut builder = Builder::from_graph(&report);
-        replace(&mut builder, &report, reason, "nameCount", number(changed));
+        replace(&mut builder, &report, reason, "placeCount", number(changed));
         assert!(!accepts(&builder.finish().unwrap()), "{changed}");
     }
+}
+
+/// INVARIANT: a report states its configuration and each file, item and part of a function
+/// that the configuration leaves out. An import refuses another configuration, and a range
+/// that differs from the name of its node.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_report_states_the_configuration_and_the_places_that_it_leaves_out() {
+    let root_text = "#[cfg(any())] mod gone; fn kept() { #[cfg(windows)] let n = 1; }";
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname=\"fixture\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
+        ),
+        ("src/lib.rs", root_text),
+        ("src/gone.rs", "fn gone() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let report = graph(&analyze(&workspace, false));
+    let root = report.get("").unwrap();
+    assert_eq!(
+        text(root, "configuration").unwrap(),
+        "x86_64-unknown-linux-gnu: test, unix, target_os = \"linux\", target_family = \"unix\", \
+         target_arch = \"x86_64\", target_endian = \"little\", target_pointer_width = \"64\""
+    );
+    let removed = root
+        .values(&property("leftOut"))
+        .map(|place| place.iri().unwrap())
+        .collect::<Vec<_>>();
+    let mut ranges = removed
+        .iter()
+        .map(|place| {
+            let place = report.get(place).unwrap();
+            (
+                count(place, "startByte").unwrap(),
+                count(place, "endByte").unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    ranges.sort_unstable();
+    let statement = root_text.find("#[cfg(windows)]").unwrap();
+    assert_eq!(ranges, [(0, 12), (0, 23), (statement, root_text.len() - 2)]);
+    assert!(accepts(&report));
+    let mut builder = Builder::from_graph(&report);
+    replace(&mut builder, &report, removed[0], "endByte", number(1));
+    assert!(!accepts(&builder.finish().unwrap()));
+    let mut builder = Builder::from_graph(&report);
+    let other = Term::simple_literal("x86_64-unknown-linux-gnu: unix");
+    replace(&mut builder, &report, "", "configuration", other);
+    assert!(!accepts(&builder.finish().unwrap()));
 }
 
 #[cfg_attr(

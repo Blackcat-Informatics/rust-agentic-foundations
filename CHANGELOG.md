@@ -14,12 +14,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `debt`. It sets the work limit in place of the default, which is unchanged.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
   before it is lexed.
-- The embedded report states the names whose meaning the source does not prove, as a count
-  for each function and for each reason. `raf_census::embedded::Run::unproved_names` gives
+- The embedded report states the names and code whose meaning the source does not prove, as a count
+  for each function and for each reason. `raf_census::embedded::Run::unproved_places` gives
   the total, and the command writes it to its diagnostics.
+- The embedded report states the configuration that decides `cfg`, `cfg_attr` and `test`, and
+  each file, item and part of a function that the configuration leaves out.
+  `Run::configuration` and `Run::left_out` give the configuration and the number of places.
+- `raf_source::cfg_selected` and `raf_source::cfg_attr_selected` decide written predicates
+  under a `DeclaredCfg`, and `Reach::declaration` names the `mod` declaration of a reach.
 
 ### Changed
 
+- The embedded report has form two. A report of form one is refused; write it again.
+- The embedded analysis accepts `cfg`, `cfg_attr` and `#[test]` in place of refusing the
+  workspace. One declared configuration decides them. Code with an unknown attribute is
+  not compared, and the rest of the workspace is.
 - A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
   fields, and on a local initialized by a call whose signature writes its return type. A
   ledger with such a pattern can report calls that it did not report before. Each `self`

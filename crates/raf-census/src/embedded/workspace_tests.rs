@@ -100,7 +100,8 @@ fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
         ("use a::n;", "", "let n = 1; sink(n);", &["n", "n"][..]),
         ("use a::n; use b::n;", "", "sink(n);", &["n"]),
         ("use a::n; const n: u8 = 3;", "", "sink(n);", &["n"]),
-        ("#[cfg(feature = \"x\")] use a::n;", "", "sink(n);", &["n"]),
+        // The configuration leaves the import out, and nothing else declares the name.
+        ("#[cfg(feature = \"x\")] use a::n;", "", "sink(n);", &[]),
         ("", "n: u8, ", "{ use a::n; sink(n) };", &["n"]),
         ("", "n: u8, ", "let _ = const { use a::n; n };", &["n"]),
         ("", "n: u8, ", "{ make!(); sink(n) };", &["sink", "n"]),
@@ -428,8 +429,6 @@ fn empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_ow
     }
     for source in [
         "#[unknown] fn empty() {}",
-        "struct S {} impl S { #[unknown] fn empty() {} }",
-        "trait T { #[unknown] fn empty() {} }",
         "fn empty<#[unknown] T>() {}",
         "fn empty<#[unknown] 'a>() {}",
     ] {
@@ -446,36 +445,177 @@ fn empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_ow
             })
         ));
     }
-    let tree = MemoryTree::from([
-        ("Cargo.toml", MANIFEST),
+    // The load prunes both functions. The census leaves the first out too, but keeps the
+    // second, which then has no indexed owner.
+    for (predicate, admitted) in [("feature = \"inactive\"", true), ("unix", false)] {
+        let root = format!("#[cfg({predicate})] fn hidden() {{}}\nfn visible() {{}}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", root.as_str())]);
+        let declared = raf_source::DeclaredConfiguration::new(
+            raf_source::DeclaredCfg::complete("without-inactive-feature", &[]),
+            &[],
+            raf_source::TargetKind::Lib,
+            "fixture",
+        );
+        let workspace = Workspace::load_configured_target(
+            &tree,
+            &raf_source::RelPath::new("Cargo.toml").unwrap(),
+            declared,
+            &raf_source::LoadOptions::default(),
+        )
+        .unwrap();
+        assert!(!workspace.items().any(|item| item.name == "hidden"));
+        assert!(workspace.files().next().unwrap().text.contains("fn hidden"));
+        let result = collect(&workspace, 100_000_000, 10_000_000);
+        if admitted {
+            let analysis = result.unwrap();
+            assert_eq!(
+                (analysis.functions().len(), analysis.left_out.len()),
+                (1, 1)
+            );
+        } else {
+            assert!(matches!(
+                result,
+                Err(SourceFailure::Located {
+                    cause: Failure {
+                        cause: Refusal::Unsupported(_),
+                        ..
+                    },
+                    ..
+                })
+            ));
+        }
+    }
+}
+
+/// INVARIANT: code that the configuration leaves out is recorded, binds no name and is in
+/// no region. Code that an unexpanded attribute can replace is unproved, and the code
+/// beside either one is still compared.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    clippy::string_slice,
+    reason = "fixture loading and collection must succeed"
+)]
+fn code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes() {
+    const PROVED: &str = "sink(other + 1)";
+    for (statements, left_out, unproved) in [
         (
-            "src/lib.rs",
-            "#[cfg(feature = \"inactive\")] fn hidden() {}\nfn visible() {}",
+            "#[cfg(all(test, target_os = \"linux\"))] let n = 1;",
+            &[][..],
+            &[][..],
         ),
-    ]);
-    let declared = raf_source::DeclaredConfiguration::new(
-        raf_source::DeclaredCfg::complete("without-inactive-feature", &[]),
-        &[],
-        raf_source::TargetKind::Lib,
-        "fixture",
-    );
-    let workspace = Workspace::load_configured_target(
-        &tree,
-        &raf_source::RelPath::new("Cargo.toml").unwrap(),
-        declared,
-        &raf_source::LoadOptions::default(),
-    )
-    .unwrap();
-    assert!(!workspace.items().any(|item| item.name == "hidden"));
-    assert!(workspace.files().next().unwrap().text.contains("fn hidden"));
-    assert!(matches!(
-        collect(&workspace, 100_000_000, 10_000_000),
-        Err(SourceFailure::Located {
-            cause: Failure {
-                cause: Refusal::Unsupported(_),
-                ..
-            },
-            ..
-        })
-    ));
+        ("#[cfg_attr(any(), unknown)] let n = 1;", &[], &[]),
+        ("#[cfg_attr(test, allow(unused))] let n = 1;", &[], &[]),
+        (
+            "#[cfg(any())] let other = 2;",
+            &["#[cfg(any())] let other = 2;"],
+            &[],
+        ),
+        (
+            "#[cfg_attr(test, cfg(any()))] let other = 2;",
+            &["#[cfg_attr(test, cfg(any()))] let other = 2;"],
+            &[],
+        ),
+        // The parser holds the attribute on `n`, and the compiler removes the assignment.
+        ("#[cfg(windows)] n = 3;", &["#[cfg(windows)] n = 3;"], &[]),
+        // The names of a removed macro cannot open the block.
+        (
+            "#[cfg(not(test))] make!();",
+            &["#[cfg(not(test))] make!();"],
+            &[],
+        ),
+        ("#[cfg(any())] use a::*;", &["#[cfg(any())] use a::*;"], &[]),
+        ("sink(#[cfg(any())] 1, 2);", &["#[cfg(any())] 1"], &[]),
+        (
+            "match 1 { #[cfg(any())] 1 => 2, _ => 3 };",
+            &["#[cfg(any())] 1 => 2"],
+            &[],
+        ),
+        (
+            "S { #[cfg(any())] a: 1, b: 2 };",
+            &["#[cfg(any())] a: 1"],
+            &[],
+        ),
+        (
+            "let S { #[cfg(any())] a, b } = 1;",
+            &["#[cfg(any())] a"],
+            &[],
+        ),
+        ("sink(#[unknown] 1, 2);", &[], &["#[unknown] 1"]),
+        (
+            "sink(#[cfg_attr(test, unknown)] 1);",
+            &[],
+            &["#[cfg_attr(test, unknown)] 1"],
+        ),
+        // Left out wins, as the compiler decides `cfg` before it expands an attribute.
+        (
+            "sink(#[unknown] #[cfg(any())] 1);",
+            &["#[unknown] #[cfg(any())] 1"],
+            &[],
+        ),
+    ] {
+        let source = format!("fn f(other: u8) {{ {statements} {PROVED} }}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = &analysis.functions()[0];
+        let text = |span: Span| &source[span.start..span.end];
+        let removed = function.facts.left_out.iter().map(|span| text(*span));
+        assert_eq!(removed.collect::<Vec<_>>(), left_out, "{source}");
+        let open = function.facts.unproved.iter().map(|code| text(code.span));
+        assert_eq!(open.collect::<Vec<_>>(), unproved, "{source}");
+        let meter = Meter::new(1_000_000, 1_000_000);
+        region(function, PROVED, &meter);
+        let body = regions::admit(
+            function.source,
+            &function.facts,
+            &function.tokens,
+            function.facts.body,
+            &meter,
+        )
+        .unwrap();
+        assert_eq!(
+            body.is_some(),
+            left_out.is_empty() && unproved.is_empty(),
+            "{source}"
+        );
+    }
+}
+
+/// INVARIANT: `#[test]` keeps a body as written, unless an import can replace the built-in.
+/// An unknown attribute on a method leaves only that body unproved.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn an_attribute_of_a_function_decides_whether_its_body_is_compared() {
+    for (source, unproved) in [
+        ("#[test] #[ignore] #[should_panic] fn f() { sink(1) }", 0),
+        ("use a::test; #[test] fn f() { sink(1) }", 1),
+        ("use a::test; mod inner { #[test] fn f() { sink(1) } }", 0),
+        (
+            "struct S {} impl S { #[unknown] fn f() { sink(1) } fn g() {} }",
+            1,
+        ),
+        ("trait T { #[unknown] fn f() { sink(1) } fn g() {} }", 1),
+    ] {
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let open = analysis
+            .functions()
+            .iter()
+            .filter(|function| {
+                let facts = &function.facts;
+                let whole = facts.unproved.iter().any(|code| code.span == facts.body);
+                assert_eq!(
+                    whole,
+                    facts.expressions.is_empty() && !facts.opaque.is_empty()
+                );
+                whole
+            })
+            .count();
+        assert_eq!(open, unproved, "{source}");
+    }
 }

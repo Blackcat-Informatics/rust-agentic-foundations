@@ -145,6 +145,11 @@ bindings:
     - raf_source::CfgAtom
     - raf_source::DeclaredCfg
     - raf_source::DeclaredCfg::complete
+    - raf_source::DeclaredCfg::triple
+    - raf_source::DeclaredCfg::atoms
+    - raf_source::cfg_selected
+    - raf_source::cfg_attr_selected
+    - raf_source::Reach::declaration
     - raf_source::DeclaredConfiguration
     - raf_source::ActiveConfiguration
     - raf_source::CfgSelection
@@ -438,6 +443,7 @@ bindings:
     - raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts
     - raf_source::test_crate::configured_sources::raw_cfg_identifiers_have_one_logical_identity_and_cannot_bypass_feature_separation
     - raf_source::test_crate::configured_sources::configured_predicates_refuse_qualified_paths_beside_unqualified_names
+    - raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart
     - raf_source::test_crate::configured_sources::empty_cfg_attr_requires_its_comma_and_boolean_literals_are_not_raw_flags
     - raf_source::test_crate::locked_sources::exact_sources_versions_and_path_edges_resolve_aliases_to_the_actual_package
     - raf_source::test_crate::locked_sources::checked_contents_do_not_let_wrong_manifest_names_or_versions_acquire_a_row
@@ -2404,6 +2410,20 @@ identifier module `r#match` reads `match.rs`. A path that leaves the workspace r
 whether by `..` segments, an absolute path or a symlink, is an error that names the
 module and the attribute and does not read the file. An unresolved `mod` is an error
 that names the declaring file and its line.
+
+### Written predicates under a declared set
+<!-- raf:tested-by raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart -->
+
+A `parse_source` visitor decides the attributes that it reads with `cfg_selected` and
+`cfg_attr_selected`. The first states whether the contents of a `cfg` hold under a
+`DeclaredCfg`. The second returns the attributes that a `cfg_attr` applies, in written
+order, and none when its predicate is false. A predicate that the set does not list is
+false, each `feature` included. Malformed contents and a qualified name are errors.
+`DeclaredCfg::triple` and `DeclaredCfg::atoms` give the declared parts back.
+
+`Reach::declaration` gives the file and the byte offset of the name in the `mod name;`
+that led to a file. Two declarations of one module path under opposite predicates have
+different offsets, so a caller can decide each one on its own.
 
 ### Module paths outside their package
 <!-- raf:tested-by raf_source::test_crate::module_tree::foreign_module_paths_name_only_attributes_that_leave_their_package,raf_source::test_crate::module_tree::a_module_path_outside_every_package_is_reported_without_an_owner,raf_source::test_crate::module_tree::a_block_local_path_that_leaves_its_package_is_reported_beside_one_that_stays -->
@@ -5717,6 +5737,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::code_paths::pattern_binding_observations_exclude_names_introduced_by_guard_expressions` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::configured_aliases_resolve_only_active_real_definitions_and_paths` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints) |

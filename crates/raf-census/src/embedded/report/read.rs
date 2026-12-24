@@ -5,6 +5,7 @@
 
 use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
+use crate::configuration::{Stated, TESTING};
 use crate::embedded::{
     discovery::GRAM,
     names,
@@ -36,7 +37,9 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "matchingProfile",
                 "identifierProfile",
                 "preludeProfile",
+                "configuration",
             ],
+            "LeftOut" => &["source", "startByte", "endByte"],
             "Source" => &[
                 "sourceAuthority",
                 "file",
@@ -71,7 +74,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "seedDigest",
             ],
             "Witness" => &["left", "right", "digest", "candidate"],
-            "UnprovedReason" => &["reason", "nameCount"],
+            "UnprovedReason" => &["reason", "placeCount"],
             _ => return Err(self.error(E::Class, &class)),
         };
         let extra: &'static [Rule] = match class {
@@ -80,8 +83,9 @@ impl<'a, 'm> Reader<'a, 'm> {
                 ("candidate", 0, MANY),
                 ("witness", 0, MANY),
                 ("unprovedReason", 0, MANY),
+                ("leftOut", 0, MANY),
             ],
-            "Function" => &[("owner", 1, MANY), ("unprovedNames", 0, 1)],
+            "Function" => &[("owner", 1, MANY), ("unprovedPlaces", 0, 1)],
             "Candidate" => &[
                 ("alignmentLeft", 0, 1),
                 ("alignmentRight", 0, 1),
@@ -141,14 +145,16 @@ impl<'a, 'm> Reader<'a, 'm> {
         self.typed(self.schema.reference(node, field)?, expected)
     }
     fn root(&self, node: Node<'a>) -> Result<(), Failure<'m>> {
+        let configuration = Text::display(self.schema.meter, &Stated(TESTING))?;
         if self.schema.count(node, "reportForm")? != FORM
             || !self.eq(self.schema.text(node, "matchingProfile")?, policy::PROFILE)?
             || !self.eq(self.schema.text(node, "identifierProfile")?, names::PROFILE)?
             || !self.eq(self.schema.text(node, "preludeProfile")?, PRELUDE_PROFILE)?
+            || !self.eq(self.schema.text(node, "configuration")?, &configuration)?
         {
             return Err(self.error(
                 E::Value,
-                &"unsupported embedded report or declared language profile",
+                &"unsupported embedded report, declared language profile or configuration",
             ));
         }
         Ok(())
@@ -169,8 +175,9 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         Ok(())
     }
-    fn function_key(
+    fn ranged_key(
         &self,
+        kind: &str,
         authority: usize,
         path: &str,
         start: usize,
@@ -178,7 +185,7 @@ impl<'a, 'm> Reader<'a, 'm> {
     ) -> Result<Text<'m>, Failure<'m>> {
         let authority = Text::display(self.schema.meter, &authority)?;
         self.schema
-            .numbered_key("function", &[authority.as_ref(), path], &[start, end], &[])
+            .numbered_key(kind, &[authority.as_ref(), path], &[start, end], &[])
     }
     fn source(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
         self.path(node, "file", false)?;
@@ -211,7 +218,8 @@ impl<'a, 'm> Reader<'a, 'm> {
         {
             return Err(self.error(E::Inconsistent, &"function range or original atom count"));
         }
-        let expected = self.function_key(
+        let expected = self.ranged_key(
+            "function",
             self.schema.count(source, "sourceAuthority")?,
             self.schema.text(source, "file")?,
             start,
@@ -228,7 +236,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         self.schema.boolean(node, "noImplicitPrelude")?;
         self.schema.boolean(node, "noStd")?;
-        self.unproved_names(node)?;
+        self.unproved_places(node)?;
         for &value in self.schema.values(node, "owner")?.iter() {
             let owner = self.typed(
                 self.schema
@@ -242,13 +250,34 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         Ok(())
     }
-    /// The unproved names of a function. The property is absent when all are proved.
-    fn unproved_names(&self, node: Node<'a>) -> Result<usize, Failure<'m>> {
-        if !self.schema.exists(node, "unprovedNames")? {
+    fn left_out(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
+        let source = self.target(node, "source", "Source")?;
+        let (start, end) = (
+            self.schema.count(node, "startByte")?,
+            self.schema.count(node, "endByte")?,
+        );
+        if start > end || end > self.schema.count(source, "sourceBytes")? {
+            return Err(self.error(E::Inconsistent, &"left-out range"));
+        }
+        let expected = self.ranged_key(
+            "left-out",
+            self.schema.count(source, "sourceAuthority")?,
+            self.schema.text(source, "file")?,
+            start,
+            end,
+        )?;
+        if !self.eq(id, &expected)? {
+            return Err(self.error(E::Name, &id));
+        }
+        Ok(())
+    }
+    /// The unproved places of a function. The property is absent when all are proved.
+    fn unproved_places(&self, node: Node<'a>) -> Result<usize, Failure<'m>> {
+        if !self.schema.exists(node, "unprovedPlaces")? {
             return Ok(0);
         }
-        match self.schema.count(node, "unprovedNames")? {
-            0 => Err(self.error(E::Value, &"an unproved name count of zero is omitted")),
+        match self.schema.count(node, "unprovedPlaces")? {
+            0 => Err(self.error(E::Value, &"an unproved place count of zero is omitted")),
             count => Ok(count),
         }
     }
@@ -258,8 +287,8 @@ impl<'a, 'm> Reader<'a, 'm> {
         if !self.eq(id, &expected)? {
             return Err(self.error(E::Name, &id));
         }
-        match self.schema.count(node, "nameCount")? {
-            0 => Err(self.error(E::Value, &"an unproved reason has at least one name")),
+        match self.schema.count(node, "placeCount")? {
+            0 => Err(self.error(E::Value, &"an unproved reason has at least one place")),
             _ if reason.is_empty() => Err(self.error(E::Value, &"empty unproved reason")),
             count => Ok(count),
         }
@@ -521,6 +550,7 @@ impl<'a, 'm> Reader<'a, 'm> {
             ("candidate", "Candidate"),
             ("witness", "Witness"),
             ("unprovedReason", "UnprovedReason"),
+            ("leftOut", "LeftOut"),
         ] {
             for &value in self.schema.values(root, field)?.iter() {
                 let id = self
@@ -529,8 +559,10 @@ impl<'a, 'm> Reader<'a, 'm> {
                     .ok_or_else(|| self.error(E::Value, &"owned report reference required"))?;
                 let node = self.typed(id, expected)?;
                 seen.insert(id)?;
-                if expected == "Function" {
+                if matches!(expected, "Function" | "LeftOut") {
                     seen.insert(self.schema.reference(node, "source")?)?;
+                }
+                if expected == "Function" {
                     for &owner in self.schema.values(node, "owner")?.iter() {
                         seen.insert(
                             self.schema
@@ -550,7 +582,7 @@ impl<'a, 'm> Reader<'a, 'm> {
     }
     fn validate(&self) -> Result<(), Failure<'m>> {
         let nodes = self.schema.nodes(self.graph)?;
-        let mut names = 0_usize;
+        let mut places = 0_usize;
         let mut explained = 0_usize;
         for &(id, node) in nodes.iter() {
             self.shape(node)?;
@@ -561,8 +593,8 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "Source" => self.source(id, node)?,
                 "Function" => {
                     self.function(id, node)?;
-                    names = names
-                        .checked_add(self.unproved_names(node)?)
+                    places = places
+                        .checked_add(self.unproved_places(node)?)
                         .ok_or(Failure::Overflow)?;
                 }
                 "UnprovedReason" => {
@@ -570,6 +602,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                         .checked_add(self.unproved_reason(id, node)?)
                         .ok_or(Failure::Overflow)?;
                 }
+                "LeftOut" => self.left_out(id, node)?,
                 "Owner" => self.owner(id, node)?,
                 "Region" => self.region(id, node)?,
                 "Candidate" => self.candidate(id, node)?,
@@ -583,10 +616,10 @@ impl<'a, 'm> Reader<'a, 'm> {
                 }
             }
         }
-        if names != explained {
+        if places != explained {
             return Err(self.error(
                 E::Inconsistent,
-                &"the unproved names of the functions and of the reasons differ",
+                &"the unproved places of the functions and of the reasons differ",
             ));
         }
         let reachable = self.reach()?;

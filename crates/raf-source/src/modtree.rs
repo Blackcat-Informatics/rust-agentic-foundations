@@ -91,6 +91,16 @@ pub struct Reach {
     pub(crate) declaration: Option<(RelPath, usize)>,
 }
 
+impl Reach {
+    /// The file and the byte offset of the name in the `mod name;` declaration that
+    /// led to the file, or nothing for a target root. Two declarations of one module
+    /// path under opposite `cfg` predicates have different offsets.
+    #[must_use]
+    pub fn declaration(&self) -> Option<(&RelPath, usize)> {
+        self.declaration.as_ref().map(|(file, byte)| (file, *byte))
+    }
+}
+
 /// The `path` attribute through which the walk reached a file.
 ///
 /// A `path` on `mod name;`, plain or inside `cfg_attr`, names the file

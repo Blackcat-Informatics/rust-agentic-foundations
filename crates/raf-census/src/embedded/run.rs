@@ -68,10 +68,24 @@ impl<'source> Run<'source> {
     pub fn syntax_excesses(&self) -> &[SyntaxExcess<'source>] {
         &self.matches.analysis.excesses
     }
-    /// Names whose meaning the source does not prove, over all functions. No region
-    /// that holds one is compared, so an equal copy there is not reported.
+    /// The declared configuration that decides `cfg`, `cfg_attr` and `test`: its target,
+    /// then each predicate that holds. Every other predicate is false.
     #[must_use]
-    pub fn unproved_names(&self) -> usize {
+    pub fn configuration(&self) -> impl fmt::Display {
+        crate::configuration::Stated(crate::configuration::TESTING)
+    }
+    /// Files, items and parts of functions that the configuration leaves out. Nothing in
+    /// them is compared.
+    #[must_use]
+    pub fn left_out(&self) -> usize {
+        let analysis = &self.matches.analysis;
+        let inside = |function: &super::analysis::Function<'_>| function.facts.left_out.len();
+        analysis.left_out.len() + analysis.functions().iter().map(inside).sum::<usize>()
+    }
+    /// Names and code whose meaning the source does not prove, over all functions. No
+    /// region that holds one is compared, so an equal copy there is not reported.
+    #[must_use]
+    pub fn unproved_places(&self) -> usize {
         self.matches
             .analysis
             .functions()

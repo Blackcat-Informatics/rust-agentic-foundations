@@ -205,7 +205,8 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
         // The macro can declare names in its own module only.
         ("#![no_implicit_prelude]\nmake_items!(); mod child;", true),
         ("#[unknown] struct Host; mod child;", false),
-        ("#![cfg(feature = \"active\")]\nmod child;", false),
+        ("#[cfg_attr(test, unknown)] struct Host; mod child;", false),
+        ("#[cfg_attr(any(), unknown)] struct Host; mod child;", true),
         ("#![no_core]\nmod child;", false),
         ("#![path = \"other.rs\"]\nmod child;", false),
         ("#[prelude_import] use core::prelude::*; mod child;", false),
@@ -365,4 +366,83 @@ fn files_that_declare_each_other_through_two_targets_are_collected_when_their_pa
             ));
         }
     }
+}
+
+/// INVARIANT: the configuration decides each module path on its own. A file is collected
+/// when one path selects it, a path that is left out decides nothing about its policy, and
+/// a file without a selected path is recorded whole, with everything below it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    clippy::string_slice,
+    reason = "fixture loading and collection must succeed"
+)]
+fn each_module_path_is_selected_or_left_out_on_its_own() {
+    let root = "#[cfg(unix)] #[path = \"unix.rs\"] mod imp;
+#[cfg(not(unix))] #[path = \"other.rs\"] mod imp;
+#[cfg(any())] #[no_implicit_prelude] #[path = \"shared.rs\"] mod first;
+#[path = \"shared.rs\"] mod second;
+#[cfg(any())] mod gone { mod inner; }
+mod closed;";
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", root),
+        ("src/unix.rs", "fn unix() {}"),
+        ("src/other.rs", "mod below; fn other() {}"),
+        ("src/below.rs", "fn below() {}"),
+        ("src/shared.rs", "fn shared() {}"),
+        ("src/gone/inner.rs", "fn inner() {}"),
+        (
+            "src/closed.rs",
+            "#![cfg(not(test))]\nmod under; fn closed() {}",
+        ),
+        ("src/closed/under.rs", "fn under() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let files = analysis
+        .functions()
+        .iter()
+        .map(|function| function.origin.source().unwrap().0.path.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(files, ["src/shared.rs", "src/unix.rs"]);
+    assert_eq!(
+        in_file(&analysis, "src/shared.rs").1.flags(),
+        (false, false)
+    );
+    let left_out = analysis
+        .left_out
+        .iter()
+        .map(|removed| {
+            let text = removed.file.text.as_str();
+            let whole = removed.span.start == 0 && removed.span.end == text.len();
+            (
+                removed.file.path.as_str(),
+                if whole {
+                    "whole"
+                } else {
+                    &text[removed.span.start..removed.span.end]
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        left_out,
+        [
+            ("src/below.rs", "whole"),
+            ("src/closed.rs", "whole"),
+            ("src/closed/under.rs", "whole"),
+            ("src/gone/inner.rs", "whole"),
+            (
+                "src/lib.rs",
+                "#[cfg(not(unix))] #[path = \"other.rs\"] mod imp;"
+            ),
+            (
+                "src/lib.rs",
+                "#[cfg(any())] #[no_implicit_prelude] #[path = \"shared.rs\"] mod first;"
+            ),
+            ("src/lib.rs", "#[cfg(any())] mod gone { mod inner; }"),
+            ("src/other.rs", "whole"),
+        ]
+    );
 }

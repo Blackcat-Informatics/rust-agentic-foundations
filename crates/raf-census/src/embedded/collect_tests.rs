@@ -233,7 +233,7 @@ fn shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_ref
         assert_eq!(used.fixed, Some("value"));
     });
     for source in [
-        "#![no_implicit_prelude]\nfn helper(input: i32) { #[cfg(any())] { input; } }",
+        "#![no_implicit_prelude]\nfn helper(input: i32) { |#[unknown] value: i32| input; }",
         "#![no_implicit_prelude]\nfn helper(input: i32) { async { input }; }",
     ] {
         inspect(source, |result| {

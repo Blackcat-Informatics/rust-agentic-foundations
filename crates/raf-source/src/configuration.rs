@@ -41,6 +41,23 @@ impl<'a> DeclaredCfg<'a> {
     pub const fn complete(triple: &'a str, atoms: &'a [CfgAtom<'a>]) -> Self {
         Self { triple, atoms }
     }
+    /// The declared target triple.
+    #[must_use]
+    pub const fn triple(&self) -> &'a str {
+        self.triple
+    }
+    /// The predicates that hold, in declared order.
+    #[must_use]
+    pub const fn atoms(&self) -> &'a [CfgAtom<'a>] {
+        self.atoms
+    }
+    /// Whether the set lists a predicate in the canonical text of a parsed `cfg`.
+    pub(crate) fn lists(&self, text: &str) -> bool {
+        self.atoms.iter().any(|atom| match atom {
+            CfgAtom::Name(name) => *name == text,
+            CfgAtom::Value(key, value) => text == format!("{key} = {value:?}"),
+        })
+    }
 }
 /// One selected compilation target and its complete enabled package features.
 ///
