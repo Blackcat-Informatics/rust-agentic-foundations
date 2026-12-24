@@ -34,6 +34,7 @@ bindings:
     - raf_workplan::test_crate::sync::repository_links::repository_links_resolve_from_two_depths_without_changing_cached_views
     - raf_workplan::test_crate::sync::repository_links::repository_publication_refuses_missing_changed_and_outside_bindings
     - raf_workplan::diagram::publication::tests::a_replaced_output_binding_refuses_before_owned_payloads
+    - raf_workplan::publication_io::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open
     - raf_workplan::test_crate::sync::batch_publication_reserves_inode_capacity_before_staging
     - cargo_raf_workplan::test_crate::rdf::standalone_publication_preserves_host_files_and_refuses_changed_owned_bytes
     - cargo_raf_workplan::test_crate::rdf::failures_have_no_machine_output_and_json_is_rejected_before_root_loading
@@ -261,7 +262,9 @@ staging and rename; a missing generated catalogue uses native creation permissio
 <!-- raf:tested-by raf_workplan::test_crate::complete::completion_rewrites_owned_documents_and_leaves_source_and_git_untouched -->
 
 Sync publication shares the repository directory lock with change opening and
-completion. A computed report attests the capability states and the owning
+completion. The end of a publication releases the lock explicitly, so a copy of
+the directory descriptor in a process that is just starting does not keep it held.
+A computed report attests the capability states and the owning
 record relations it used. Publication rechecks those relations before staging.
 An ordinary replacement preserves the current lifecycle metadata, and a
 catalogue edit must carry the computed index text. When the lifecycle metadata
@@ -269,7 +272,7 @@ agrees, publication writes the report's authored snapshot.
 Report computation refuses misplaced documents in the capability and change
 directories. Publication of computed edits or removals checks those directories
 again before staging.
-<!-- raf:tested-by raf_workplan::test_crate::complete::split_sync_refuses_stale_publication_after_completion_or_reopening,raf_workplan::test_crate::complete::completion_retains_implementing_while_a_second_record_owns_the_capability,raf_workplan::test_crate::sync::write_publishes_the_computed_snapshot_without_comparing_later_authored_edits,raf_workplan::test_crate::sync::write_puts_every_edit_on_disk_and_a_second_run_writes_nothing -->
+<!-- raf:tested-by raf_workplan::test_crate::complete::split_sync_refuses_stale_publication_after_completion_or_reopening,raf_workplan::test_crate::complete::completion_retains_implementing_while_a_second_record_owns_the_capability,raf_workplan::test_crate::sync::write_publishes_the_computed_snapshot_without_comparing_later_authored_edits,raf_workplan::test_crate::sync::write_puts_every_edit_on_disk_and_a_second_run_writes_nothing,raf_workplan::publication_io::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open -->
 
 A sync report admits its complete batch's descriptor capacity before creating
 any temporary file. Insufficient capacity returns an actionable error with no
@@ -756,6 +759,7 @@ original hardlink relationship while retaining the ignored alias's original byte
 | `raf_workplan::generated::tests::cell_text_is_escaped_by_the_documented_rule` | test | [Verification](#verification) |
 | `raf_workplan::generated::tests::the_line_ending_is_the_first_break_and_a_change_is_mixed` | test | [Verification](#verification) |
 | `raf_workplan::graph::tests::a_comment_outside_a_code_span_is_removed_and_one_inside_a_span_is_kept` | test | [Verification](#verification) |
+| `raf_workplan::publication_io::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open` | test | [Contract](#contract) |
 | `raf_workplan::sync::tests::a_late_rename_failure_preserves_published_files_and_discards_the_tail` | test | [Examples](#examples), [Constraints](#constraints) |
 | `raf_workplan::test_crate::complete::completion_retains_implementing_while_a_second_record_owns_the_capability` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::complete::completion_rewrites_owned_documents_and_leaves_source_and_git_untouched` | test | [Contract](#contract) |

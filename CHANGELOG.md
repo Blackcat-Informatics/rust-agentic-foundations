@@ -8,12 +8,21 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- `cargo raf-census reseal --in-place` applies the ledger size limit to the read before the
+  rename. When a refused replacement cannot remove its staged file, the error states both
+  the refusal and the file that stays behind.
+- A debt, documentation or change-record publication releases its directory lock explicitly.
+  A process that is just starting and holds a copy of the descriptor no longer makes the next
+  publication refuse.
+
 ### Changed
 
 - An embedded-clone parse charges all of its native parser work to the analysis work
   grant before the parser runs: token tests, re-scans, recovered errors, spelling
-  reads and copies, syntax construction and buffer drops as well as the token buffer. A file
-  whose parse exceeds the grant is refused at that file. The default limit is
+  reads and copies, syntax construction and buffer drops as well as the token buffer.
+  A file whose parse exceeds the grant is refused at that file. The default limit is
   unchanged, and a run reports more work than before.
 
 ## [0.10.1] - 2026-12-23
