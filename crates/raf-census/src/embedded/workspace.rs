@@ -54,9 +54,13 @@ pub(super) fn collect(
         let closed;
         (analysis, closed) =
             analysis.inspect_source_with_tokens(file, move |analysis, syntax, original| {
-                let coordinates =
-                    Coordinates::new(&file.text, syntax.shebang.as_deref(), &analysis.meter)
-                        .map_err(|cause| Failure { byte: 0, cause })?;
+                let coordinates = Coordinates::new(
+                    &file.text,
+                    syntax.shebang.as_deref(),
+                    analysis.registered,
+                    &analysis.meter,
+                )
+                .map_err(|cause| Failure { byte: 0, cause })?;
                 let mut failure = None;
                 let result = (|| {
                     let mut crate_root = true;
@@ -389,6 +393,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                 },
             )?
         };
+        let line = self.coordinates.line(body.brace_token.span.open())?;
         let tokens = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
         self.meter.push_retained(
             self.functions,
@@ -400,6 +405,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                     owners,
                     profile,
                 },
+                line,
                 facts,
                 tokens,
             },

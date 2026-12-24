@@ -506,6 +506,19 @@ impl<'m, T> Scratch<'m, T> {
         }
     }
 
+    /// A buffer of `len` equal values, at one push for each.
+    pub(super) fn filled(meter: &'m Meter, len: usize, value: T) -> Result<Self, Refusal>
+    where
+        T: Copy,
+    {
+        let mut buffer = Self::new(meter);
+        meter.reserve_retained(&mut buffer.values, len)?;
+        for _ in 0..len {
+            buffer.push(value)?;
+        }
+        Ok(buffer)
+    }
+
     pub(super) fn push(&mut self, value: T) -> Result<(), Refusal> {
         self.meter.push_retained(&mut self.values, value)
     }

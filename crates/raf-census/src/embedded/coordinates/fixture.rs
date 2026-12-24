@@ -20,7 +20,7 @@ pub(in crate::embedded) fn check() {
     raf_source::parse_source(&path, source, |syntax| {
         let meter = Meter::new(usize::MAX, usize::MAX);
         let header = syntax.shebang.as_deref().unwrap();
-        let coordinates = Coordinates::new(source, Some(header), &meter).unwrap();
+        let coordinates = Coordinates::new(source, Some(header), usize::MAX, &meter).unwrap();
         let characters = source.chars().count() + header.len() - header.chars().count();
         assert_eq!(coordinates.offsets.len(), characters + 1);
         assert_eq!(coordinates.lines.len(), source.lines().count() + 1);
@@ -70,7 +70,7 @@ pub(in crate::embedded) fn check() {
             source.len()
         );
         assert!(matches!(
-            Coordinates::new(source, Some("#! changed"), &meter),
+            Coordinates::new(source, Some("#! changed"), usize::MAX, &meter),
             Err(Refusal::Invariant(_))
         ));
         allocation_neighbors(source, Some(header));
@@ -78,7 +78,7 @@ pub(in crate::embedded) fn check() {
     .unwrap();
     for source in ["", "\n"] {
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
         assert_eq!(
             coordinates
                 .byte(LineColumn {
@@ -146,7 +146,7 @@ fn opaque_ranges() {
 )]
 fn opaque_limits(source: &str, expected: &str, tokens: &proc_macro2::TokenStream) {
     let probe = Meter::new(usize::MAX, usize::MAX);
-    let coordinates = Coordinates::new(source, None, &probe).unwrap();
+    let coordinates = Coordinates::new(source, None, usize::MAX, &probe).unwrap();
     let initial = probe.usage().0;
     let ends = coordinates.opaque_ends(tokens).unwrap().unwrap();
     let (work, bytes) = probe.usage();
@@ -157,19 +157,19 @@ fn opaque_limits(source: &str, expected: &str, tokens: &proc_macro2::TokenStream
     );
 
     let exact = Meter::new(work, bytes);
-    let coordinates = Coordinates::new(source, None, &exact).unwrap();
+    let coordinates = Coordinates::new(source, None, usize::MAX, &exact).unwrap();
     assert!(coordinates.opaque_ends(tokens).unwrap().is_some());
     assert_eq!(exact.usage(), (work, bytes));
 
     let short_work = Meter::new(work - 1, bytes);
-    let coordinates = Coordinates::new(source, None, &short_work).unwrap();
+    let coordinates = Coordinates::new(source, None, usize::MAX, &short_work).unwrap();
     assert!(matches!(
         coordinates.opaque_ends(tokens),
         Err(Refusal::Work { .. })
     ));
 
     let short_memory = Meter::new(usize::MAX, bytes - 1);
-    let coordinates = Coordinates::new(source, None, &short_memory).unwrap();
+    let coordinates = Coordinates::new(source, None, usize::MAX, &short_memory).unwrap();
     assert!(matches!(
         coordinates.opaque_ends(tokens),
         Err(Refusal::Memory { .. })
@@ -184,7 +184,7 @@ fn opaque_limits(source: &str, expected: &str, tokens: &proc_macro2::TokenStream
     // The same exact memory ceiling admits sequential copies only when every
     // iterator/payload has dropped and its original reservation is refunded.
     let reusable = Meter::new(usize::MAX, bytes);
-    let coordinates = Coordinates::new(source, None, &reusable).unwrap();
+    let coordinates = Coordinates::new(source, None, usize::MAX, &reusable).unwrap();
     for _ in 0..2 {
         assert!(coordinates.opaque_ends(tokens).unwrap().is_some());
     }
@@ -200,23 +200,23 @@ fn opaque_limits(source: &str, expected: &str, tokens: &proc_macro2::TokenStream
 )]
 fn allocation_neighbors(source: &str, header: Option<&str>) {
     let probe = Meter::new(usize::MAX, usize::MAX);
-    drop(Coordinates::new(source, header, &probe).unwrap());
+    drop(Coordinates::new(source, header, usize::MAX, &probe).unwrap());
     let (work, bytes) = probe.usage();
     let exact = Meter::new(work, bytes);
-    drop(Coordinates::new(source, header, &exact).unwrap());
+    drop(Coordinates::new(source, header, usize::MAX, &exact).unwrap());
     assert_eq!(exact.usage(), (work, bytes));
     let short_work = Meter::new(work - 1, bytes);
     assert!(matches!(
-        Coordinates::new(source, header, &short_work),
+        Coordinates::new(source, header, usize::MAX, &short_work),
         Err(Refusal::Work { .. })
     ));
     let short_memory = Meter::new(usize::MAX, bytes - 1);
     assert!(matches!(
-        Coordinates::new(source, header, &short_memory),
+        Coordinates::new(source, header, usize::MAX, &short_memory),
         Err(Refusal::Memory { .. })
     ));
     // Failed partial tables release the same original account for valid input.
     for _ in 0..2 {
-        drop(Coordinates::new("", None, &short_memory).unwrap());
+        drop(Coordinates::new("", None, usize::MAX, &short_memory).unwrap());
     }
 }

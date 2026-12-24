@@ -148,7 +148,12 @@ pub(super) fn function<'source, 'meter>(
         byte: body_span.start,
         cause,
     })?;
-    Ok(collector.facts)
+    let mut facts = collector.facts;
+    facts.arrange(meter).map_err(|cause| Failure {
+        byte: body_span.start,
+        cause,
+    })?;
+    Ok(facts)
 }
 
 /// The facts of a body that an unexpanded attribute can replace: nothing in it is compared.
@@ -177,6 +182,37 @@ pub(super) fn unproved<'source>(
     }
     meter.push_retained(&mut facts.unproved, Unproved { span: body, reason })?;
     Ok(facts)
+}
+
+impl Facts<'_> {
+    /// Put the regions in source order, an outer one before the ones inside it, and join
+    /// the opaque spans that overlap. Traversal order is this order apart from a few forms.
+    fn arrange(&mut self, meter: &Meter) -> Result<(), Refusal> {
+        arrange(&mut self.expressions, |span| *span, meter)?;
+        arrange(&mut self.statements, |statement| statement.span, meter)?;
+        arrange(&mut self.opaque, |span| *span, meter)?;
+        meter.work(self.opaque.len())?;
+        self.opaque.dedup_by(|next, prior| {
+            let joined = next.start < prior.end;
+            if joined {
+                prior.end = prior.end.max(next.end);
+            }
+            joined
+        });
+        Ok(())
+    }
+}
+
+fn arrange<T>(values: &mut [T], span: impl Fn(&T) -> Span, meter: &Meter) -> Result<(), Refusal> {
+    let key = |value: &T| {
+        let span = span(value);
+        (span.start, std::cmp::Reverse(span.end))
+    };
+    meter.work(values.len())?;
+    if values.is_sorted_by_key(key) {
+        return Ok(());
+    }
+    meter.sort(values, |a, b| Ok(key(a).cmp(&key(b))))
 }
 
 struct Collector<'source, 'borrow, 'meter> {

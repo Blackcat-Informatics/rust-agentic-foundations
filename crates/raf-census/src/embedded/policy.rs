@@ -62,6 +62,9 @@ pub(super) fn eligible(
     for atom in atoms {
         meter.work(1)?;
         lexical += usize::from(!atom.spelling.is_empty());
+        if lexical == MIN_LEXICAL {
+            break;
+        }
     }
     if lexical < MIN_LEXICAL {
         return Ok(false);

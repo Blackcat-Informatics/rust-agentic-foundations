@@ -494,25 +494,20 @@ pub(super) fn graph<'m, R>(
                     {
                         std::mem::swap(&mut left, &mut right);
                     }
-                    let mut support: Option<&str> = None;
-                    for candidate in seeds.iter() {
-                        meter.work(1)?;
-                        if supports(schema, candidate, &left, &right)? {
-                            let earlier = match support {
-                                None => true,
-                                Some(prior) => meter.compare(&candidate.id, prior)?.is_lt(),
-                            };
-                            if earlier {
-                                support = Some(&candidate.id);
-                            }
+                    // The runs of one diagonal do not meet, so no other candidate holds both.
+                    meter.work(1)?;
+                    let support = seeds.get(witness.candidate);
+                    let support = match support {
+                        Some(seed) if supports(schema, seed, &left, &right)? => &seed.id,
+                        _ => {
+                            return Err(schema
+                                .error(
+                                    E::Inconsistent,
+                                    &"witness has no supporting coarse candidate",
+                                )
+                                .into());
                         }
-                    }
-                    let support = support.ok_or_else(|| {
-                        schema.error(
-                            E::Inconsistent,
-                            &"witness has no supporting coarse candidate",
-                        )
-                    })?;
+                    };
                     writer.region(&left)?;
                     writer.region(&right)?;
                     let digest = Text::display(meter, &purrdf_hash::hex::Lower(&witness.digest))?;

@@ -265,7 +265,7 @@ fn selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof() 
             - 2;
         // Only the digest is synthetic; both seed ranges and all source owners
         // are actual production records. No fixture program is executed.
-        let mut postings = [
+        let postings = [
             Posting {
                 digest: [0; 32],
                 anchor: Anchor {
@@ -286,7 +286,7 @@ fn selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof() 
         let mut counts = Counts::default();
         run(
             &analysis,
-            &mut postings,
+            &postings,
             Limits::default(),
             &mut candidates,
             &mut witnesses,
@@ -388,7 +388,7 @@ fn indexing_repetition_and_failed_candidates_share_exact_original_grants_without
                 verified: exact.verified - 1,
                 ..exact
             },
-            "verified region pairs before containment",
+            "verified region pairs",
         ),
     ] {
         assert!(

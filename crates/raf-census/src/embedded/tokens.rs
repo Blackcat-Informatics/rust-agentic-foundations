@@ -66,15 +66,14 @@ fn lexical_span(
 }
 
 fn inventory_token(
-    native: proc_macro2::Span,
+    span: Span,
     identifier: bool,
     punctuation: Option<char>,
     joint: bool,
     out: &mut Scratch<'_, Lexeme>,
-    coordinates: &Coordinates<'_, '_>,
 ) -> Result<(), Refusal> {
     out.push(Lexeme {
-        span: lexical_span(native, coordinates)?,
+        span,
         kind: LexicalKind::Token {
             identifier,
             punctuation,
@@ -103,7 +102,31 @@ fn inventory_stream(
             TokenTree::Group(group) => {
                 let at = out.len();
                 let delimiter = group.delimiter();
-                let span = lexical_span(group.span(), coordinates)?;
+                let punctuation = match delimiter {
+                    Delimiter::Parenthesis => Some(('(', ')')),
+                    Delimiter::Brace => Some(('{', '}')),
+                    Delimiter::Bracket => Some(('[', ']')),
+                    Delimiter::None => None,
+                };
+                let written = match punctuation {
+                    Some(pair) => coordinates.delimiters(&group, pair)?,
+                    None => None,
+                };
+                let (span, open, close) = if let Some(range) = written {
+                    let (start, end) = (range.start, range.end);
+                    let inside = |start, end| Span { start, end };
+                    (
+                        inside(start, end),
+                        inside(start, start + 1),
+                        inside(end - 1, end),
+                    )
+                } else {
+                    (
+                        lexical_span(group.span(), coordinates)?,
+                        lexical_span(group.span_open(), coordinates)?,
+                        lexical_span(group.span_close(), coordinates)?,
+                    )
+                };
                 out.push(Lexeme {
                     span,
                     kind: LexicalKind::Group {
@@ -111,24 +134,16 @@ fn inventory_stream(
                         invisible: delimiter == Delimiter::None,
                     },
                 })?;
-                let punctuation = match delimiter {
-                    Delimiter::Parenthesis => Some(('(', ')')),
-                    Delimiter::Brace => Some(('{', '}')),
-                    Delimiter::Bracket => Some(('[', ']')),
-                    Delimiter::None => None,
-                };
-                let open = group.span_open();
-                let close = group.span_close();
                 let children = group.stream();
                 // The child stream may now be uniquely owned when consumed;
                 // retaining the Group would force a native vector clone.
                 drop(group);
                 if let Some((open_token, _)) = punctuation {
-                    inventory_token(open, false, Some(open_token), false, out, coordinates)?;
+                    inventory_token(open, false, Some(open_token), false, out)?;
                 }
                 inventory_stream(children, depth + 1, out, meter, coordinates)?;
                 if let Some((_, close_token)) = punctuation {
-                    inventory_token(close, false, Some(close_token), false, out, coordinates)?;
+                    inventory_token(close, false, Some(close_token), false, out)?;
                 }
                 let end = out.len();
                 out.as_mut_slice()[at].kind = LexicalKind::Group {
@@ -137,19 +152,40 @@ fn inventory_stream(
                 };
             }
             TokenTree::Ident(token) => {
-                inventory_token(token.span(), true, None, false, out, coordinates)?;
+                inventory_token(
+                    lexical_span(token.span(), coordinates)?,
+                    true,
+                    None,
+                    false,
+                    out,
+                )?;
             }
             TokenTree::Literal(token) => {
-                inventory_token(token.span(), false, None, false, out, coordinates)?;
+                inventory_token(
+                    lexical_span(token.span(), coordinates)?,
+                    false,
+                    None,
+                    false,
+                    out,
+                )?;
             }
-            TokenTree::Punct(token) => inventory_token(
-                token.span(),
-                false,
-                Some(token.as_char()),
-                token.spacing() == Spacing::Joint,
-                out,
-                coordinates,
-            )?,
+            TokenTree::Punct(token) => {
+                let span = if let Some(start) = coordinates.mark(&token)? {
+                    Span {
+                        start,
+                        end: start + 1,
+                    }
+                } else {
+                    lexical_span(token.span(), coordinates)?
+                };
+                inventory_token(
+                    span,
+                    false,
+                    Some(token.as_char()),
+                    token.spacing() == Spacing::Joint,
+                    out,
+                )?;
+            }
         }
     }
     Ok(())
@@ -174,29 +210,25 @@ pub(super) fn join<'source>(
         ));
     }
     let ordered = ordered_annotations(source, facts, meter)?;
-    let mut opaque = Scratch::new(meter);
+    let mut previous = facts.body.start;
     for span in &facts.opaque {
         meter.work(1)?;
         if span.start >= span.end
-            || span.start < facts.body.start
+            || span.start < previous
             || span.end > facts.body.end
             || source.get(span.start..span.end).is_none()
         {
             return Err(Refusal::Invariant(
-                "opaque region has no original body span",
+                "opaque region has no original body span in source order",
             ));
         }
-        opaque.push(*span)?;
-    }
-    // Traversal order is source order apart from a few forms.
-    if !in_order(opaque.as_slice(), |span| span.start, meter)? {
-        meter.sort(opaque.as_mut_slice(), |a, b| Ok(a.start.cmp(&b.start)))?;
+        previous = span.end;
     }
     let mut writer = Join {
         source,
         body: facts.body,
         ordered: ordered.as_slice(),
-        opaque: opaque.as_slice(),
+        opaque: &facts.opaque,
         reached: 0,
         next: 0,
         previous: 0,
@@ -226,6 +258,12 @@ pub(super) fn join<'source>(
     {
         return Err(Refusal::Invariant(
             "native token stream omits the original body delimiters",
+        ));
+    }
+    // A region finds its atoms by a binary search over these starts.
+    if !in_order(&writer.out.spans, |span| span.start, meter)? {
+        return Err(Refusal::Invariant(
+            "lexical anchors are not in source order",
         ));
     }
     Ok(writer.out)
@@ -305,7 +343,7 @@ struct Join<'source, 'borrow> {
     source: &'source str,
     body: Span,
     ordered: &'borrow [Annotation<'source>],
-    /// In order of their starts.
+    /// Disjoint and in source order.
     opaque: &'borrow [Span],
     /// The largest end of the opaque spans that start at or before the present lexeme.
     reached: usize,

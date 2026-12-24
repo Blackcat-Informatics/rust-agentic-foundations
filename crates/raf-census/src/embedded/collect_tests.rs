@@ -23,6 +23,7 @@ fn inspect<'source>(
         let coordinates = crate::embedded::coordinates::Coordinates::new(
             source,
             syntax.shebang.as_deref(),
+            usize::MAX,
             &meter,
         )
         .unwrap();

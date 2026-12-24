@@ -3,6 +3,7 @@
 
 //! Admitted inverse coordinates for Source's logical lexical input.
 
+use super::regions::search;
 use super::resource::{Grant, Meter, Refusal};
 
 #[cfg(test)]
@@ -13,6 +14,8 @@ pub(super) struct Coordinates<'source, 'meter> {
     offsets: Vec<usize>,
     lines: Vec<usize>,
     source: &'source str,
+    /// The units of one endpoint conversion.
+    endpoint: usize,
     grant: Grant<'meter>,
 }
 
@@ -112,9 +115,11 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
         ))
     }
 
+    /// `registered` bounds the source files in the native registry of this thread.
     pub(super) fn new(
         source: &'source str,
         shebang: Option<&str>,
+        registered: usize,
         meter: &'meter Meter,
     ) -> Result<Self, Refusal> {
         // Admit the complete logical scan before decoding source scalars.
@@ -123,6 +128,7 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
             offsets: Vec::new(),
             lines: Vec::new(),
             source,
+            endpoint: 0,
             grant: Grant::new(meter),
         };
         own.push(false, 0)?;
@@ -165,6 +171,13 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
             own.scalar(offset, ch == '\n')?;
         }
         own.push(true, source.len())?;
+        // The file search uses at most four integer comparisons a visit (including its
+        // containment assertion) and the line search one. The conversion of the line
+        // adds two containment comparisons.
+        own.endpoint = search(registered)
+            .saturating_mul(4)
+            .saturating_add(search(own.lines.len()))
+            .saturating_add(2);
         Ok(own)
     }
 
@@ -230,16 +243,9 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
         first: proc_macro2::Span,
         last: proc_macro2::Span,
     ) -> Result<std::ops::Range<usize>, Refusal> {
-        // Each endpoint searches the source-file and line slices. The pinned
-        // slice binary search makes at most usize::BITS + 1 comparisons.
-        // File search uses at most four integer comparisons (including its
-        // containment assertion); line search uses one. Charge both endpoints
-        // before entering native code, plus the two containment comparisons
-        // in each endpoint's line conversion. This is not a total native work
-        // claim.
-        self.grant
-            .meter()
-            .work(10 * (usize::BITS as usize + 1) + 4)?;
+        // Each endpoint searches the source-file and line slices. Charge both before
+        // entering native code. This is not a total native work claim.
+        self.work(self.endpoint.saturating_mul(2))?;
         let start = self.byte(first.start())?;
         let end = self.byte(last.end())?;
         if start > end {
@@ -248,5 +254,36 @@ impl<'source, 'meter> Coordinates<'source, 'meter> {
             ));
         }
         Ok(start..end)
+    }
+
+    /// The line on which an original span starts, counted from one.
+    pub(super) fn line(&self, span: proc_macro2::Span) -> Result<usize, Refusal> {
+        self.work(self.endpoint)?;
+        Ok(span.start().line)
+    }
+
+    /// The byte ranges of a group's two delimiters and all between them, from one lookup.
+    /// Nothing is returned for a group that is not written with these delimiters.
+    pub(super) fn delimiters(
+        &self,
+        group: &proc_macro2::Group,
+        (open, close): (char, char),
+    ) -> Result<Option<std::ops::Range<usize>>, Refusal> {
+        let range = self.range(group.span())?;
+        self.work(2)?;
+        let bytes = self.source.as_bytes();
+        Ok((range.len() > 1
+            && bytes.get(range.start).copied().map(char::from) == Some(open)
+            && bytes.get(range.end - 1).copied().map(char::from) == Some(close))
+        .then_some(range))
+    }
+
+    /// The byte of a written ASCII mark. Nothing is returned for a mark that the source
+    /// does not hold there, such as the lowering of a documentation comment.
+    pub(super) fn mark(&self, mark: &proc_macro2::Punct) -> Result<Option<usize>, Refusal> {
+        self.work(self.endpoint.saturating_add(1))?;
+        let at = self.byte(mark.span().start())?;
+        let written = self.source.as_bytes().get(at).copied().map(char::from);
+        Ok((written == Some(mark.as_char())).then_some(at))
     }
 }

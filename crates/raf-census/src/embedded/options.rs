@@ -30,7 +30,7 @@ pub struct Options {
     pub max_candidates: usize,
     /// Syntax-region proposals.
     pub max_regions: usize,
-    /// Verified pairs before containment suppression.
+    /// Verified pairs, none of which contains another at the same alignment.
     pub max_verified_pairs: usize,
 }
 

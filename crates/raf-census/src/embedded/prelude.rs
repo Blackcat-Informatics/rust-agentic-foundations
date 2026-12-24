@@ -181,6 +181,7 @@ mod tests {
             let coordinates = crate::embedded::coordinates::Coordinates::new(
                 source,
                 syntax.shebang.as_deref(),
+                usize::MAX,
                 &meter,
             )
             .unwrap();
@@ -268,6 +269,7 @@ mod tests {
                 let coordinates = crate::embedded::coordinates::Coordinates::new(
                     &source,
                     syntax.shebang.as_deref(),
+                    usize::MAX,
                     &meter,
                 )
                 .unwrap();

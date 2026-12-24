@@ -45,7 +45,7 @@ pub(in crate::embedded) fn check() {
             };
             let arm = &value.arms[0];
             let meter = Meter::new(usize::MAX, usize::MAX);
-            let coordinates = Coordinates::new(&source, None, &meter).unwrap();
+            let coordinates = Coordinates::new(&source, None, usize::MAX, &meter).unwrap();
             let (first, last) = ends(&arm.pat, &coordinates).unwrap().unwrap();
             let at = source.find(spelling).unwrap();
             assert_eq!(
@@ -103,7 +103,7 @@ fn statements() {
         let function = function(syntax);
         assert_eq!(function.block.stmts.len(), statements.len());
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(&source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(&source, None, usize::MAX, &meter).unwrap();
         let mut cursor = 0;
         for (node, expected) in function.block.stmts.iter().zip(statements) {
             let (first, last) = super::super::statement::ends(node, &coordinates)
@@ -155,7 +155,7 @@ fn attributed_arm() {
             panic!("fixture match")
         };
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
         let first = arm_start(&value.arms[0], &coordinates).unwrap().unwrap();
         assert_eq!(
             coordinates.range(first).unwrap().start,

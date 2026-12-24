@@ -74,6 +74,8 @@ impl<'source> Origin<'source> {
 pub(super) struct Function<'source> {
     pub(super) source: &'source str,
     pub(super) origin: Origin<'source>,
+    /// The line on which the body starts, counted from one.
+    pub(super) line: usize,
     pub(super) facts: Facts<'source>,
     pub(super) tokens: Tokens<'source>,
 }
@@ -86,6 +88,8 @@ pub(super) struct Analysis<'source> {
     pub(super) excesses: Vec<SyntaxExcess<'source>>,
     /// The items and files that the declared configuration leaves out, in path order.
     pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,
+    /// The files that the native registry can hold for the source under inspection.
+    pub(super) registered: usize,
     pub(super) meter: Meter,
 }
 
@@ -230,6 +234,7 @@ impl<'source> Analysis<'source> {
             functions: Vec::new(),
             excesses: Vec::new(),
             left_out: Vec::new(),
+            registered: 0,
             meter: Meter::new(work_limit, memory_limit),
         }
     }
@@ -248,9 +253,13 @@ impl<'source> Analysis<'source> {
         context: impl FnOnce(&mut Scopes<'source, '_>) -> Result<(), Refusal>,
     ) -> Result<(), Failure> {
         let (syntax, original) = parsed;
-        let coordinates =
-            super::coordinates::Coordinates::new(source, syntax.shebang.as_deref(), &self.meter)
-                .map_err(|cause| Failure { byte: 0, cause })?;
+        let coordinates = super::coordinates::Coordinates::new(
+            source,
+            syntax.shebang.as_deref(),
+            usize::MAX,
+            &self.meter,
+        )
+        .map_err(|cause| Failure { byte: 0, cause })?;
         let byte = coordinates
             .range(body.brace_token.span.open())
             .map_err(|cause| Failure { byte: 0, cause })?
@@ -262,6 +271,9 @@ impl<'source> Analysis<'source> {
         context(&mut scopes).map_err(|cause| Failure { byte, cause })?;
         let facts = collect::function(source, signature, body, &mut scopes, &self.meter)?;
         drop(scopes);
+        let line = coordinates
+            .line(body.brace_token.span.open())
+            .map_err(|cause| Failure { byte, cause })?;
         let original = tokens::inventory(original, &self.meter, &coordinates)
             .map_err(|cause| Failure { byte, cause })?;
         let tokens = tokens::join(source, &facts, original.as_slice(), &self.meter)
@@ -276,6 +288,7 @@ impl<'source> Analysis<'source> {
                 Function {
                     source,
                     origin: Origin::Text,
+                    line,
                     facts,
                     tokens,
                 },
@@ -381,7 +394,7 @@ impl<'source> Analysis<'source> {
         let result = prepared
             .source
             .with_lexed(|lexed| {
-                let (nodes, prepaid) = match prepared.analysis.admit_literals(
+                let (nodes, prepaid, registered) = match prepared.analysis.admit_literals(
                     lexed.tokens(),
                     most,
                     (file.text.len(), bound),
@@ -390,6 +403,7 @@ impl<'source> Analysis<'source> {
                     Ok(admitted) => admitted,
                     Err(cause) => return Ok(Err(Failure { byte: 0, cause })),
                 };
+                prepared.analysis.registered = registered;
                 let reconcile = Reconciliation {
                     file,
                     nodes,
@@ -405,14 +419,15 @@ impl<'source> Analysis<'source> {
     }
 
     /// Prepay the literal conversion storage and the syntax tree bound before
-    /// the parser starts. Returns the exact node count and the tree bytes.
+    /// the parser starts. Returns the exact node count, the tree bytes and the most
+    /// files that the native registry can hold.
     fn admit_literals(
         &self,
         tokens: &proc_macro2::TokenStream,
         most: Bounds,
         (text_bytes, bound): (usize, SyntaxBound),
         reserved: &mut usize,
-    ) -> Result<(usize, usize), Refusal> {
+    ) -> Result<(usize, usize, usize), Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let measured = Literals::measure(tokens, most)?;
         let (registrations, text) = measured.registrations()?;
@@ -434,7 +449,9 @@ impl<'source> Analysis<'source> {
         // Change the caller-owned receipt immediately after admission, before
         // parsing or another fallible operation can begin.
         *reserved = combined;
-        Ok((measured.nodes(), tree))
+        // The dummy and the root precede the numeric registrations.
+        let registered = registrations.checked_add(2).ok_or(overflow)?;
+        Ok((measured.nodes(), tree, registered))
     }
 
     /// Bind tracking and error storage to the exact source before native parsing.

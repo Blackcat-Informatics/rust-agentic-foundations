@@ -921,7 +921,8 @@ mod tests {
         let path = raf_source::RelPath::new("scopes.rs").unwrap();
         raf_source::parse_source(&path, source, |file| {
             let meter = Meter::new(100_000, 100_000);
-            let coordinates = Coordinates::new(source, file.shebang.as_deref(), &meter).unwrap();
+            let coordinates =
+                Coordinates::new(source, file.shebang.as_deref(), usize::MAX, &meter).unwrap();
             let mut scopes = Scopes::new(source, &meter, &coordinates);
             scopes.enter_module(&file.items, &file.attrs, true).unwrap();
             check(file, &mut scopes);

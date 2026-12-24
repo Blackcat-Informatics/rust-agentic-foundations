@@ -134,6 +134,29 @@ pub(super) fn same(left: &Region<'_>, right: &Region<'_>, meter: &Meter) -> Resu
     Ok(true)
 }
 
+/// The first position at which two equal coarse sequences cannot use their bindings alike.
+/// No region that starts at the first atom and reaches past that position has a proof.
+/// Control markers are left out, because a shorter region need not hold them.
+pub(super) fn agreement(
+    left: &[Atom<'_>],
+    right: &[Atom<'_>],
+    meter: &Meter,
+) -> Result<usize, Refusal> {
+    let mut pairs = Scratch::new(meter);
+    for (at, (a, b)) in left.iter().zip(right).enumerate() {
+        meter.work(1)?;
+        if a.spelling.is_empty() {
+            continue;
+        }
+        if let (Some(a), Some(b)) = (a.occurrence, b.occurrence)
+            && !corresponds(&mut pairs, a.binding, b.binding, meter)?
+        {
+            return Ok(at);
+        }
+    }
+    Ok(left.len().min(right.len()))
+}
+
 fn roles(
     left: &Region<'_>,
     right: &Region<'_>,
