@@ -219,6 +219,17 @@ impl Index {
         {
             return Ok(false);
         }
+        // An attribute on `from` or on a module around it can replace the import itself and the
+        // module where the path starts, also when another file declares that module. Stable Rust
+        // has no macro that replaces a crate, so the attributes of the root do not count.
+        let mut around = from;
+        while let Some(parent) = self.modules[around].parent {
+            meter.work(1, file, None).map_err(ResolveError::storage)?;
+            if self.modules[around].replaceable {
+                return Ok(false);
+            }
+            around = parent;
+        }
         for name in rest {
             meter
                 .work(self.modules[at].path.len() + name.len(), file, None)
@@ -269,16 +280,21 @@ impl Index {
         meter
             .work(read, path, None)
             .map_err(ResolveError::storage)?;
+        let crates = || {
+            let items = facts.body.items.iter();
+            items.filter(|fact| fact.kind == ItemKind::ExternCrate)
+        };
+        meter
+            .work(crates().map(|fact| fact.attrs.len()).sum(), path, None)
+            .map_err(ResolveError::storage)?;
         // `feature` and `cfg_attr` count as attributes that can expand.
         Ok(!crate::facts::has_expansion_attributes(&facts.attrs)
             && !facts.body.expansion_attributes
             && facts.body.unexpanded.is_empty()
-            && !facts.body.items.iter().any(|fact| {
-                fact.kind == ItemKind::ExternCrate
-                    && fact
-                        .attrs
-                        .iter()
-                        .any(|attr| matches!(attr.path.as_str(), "macro_use" | "cfg_attr"))
+            && !crates().any(|fact| {
+                fact.attrs
+                    .iter()
+                    .any(|attr| matches!(attr.path.as_str(), "macro_use" | "cfg_attr"))
             }))
     }
 
@@ -328,18 +344,29 @@ impl Index {
                     .filter(|fact| fact.name == *item.name)
                     .map(|fact| &fact.attrs),
             );
-        let mut every = body
-            .items
-            .iter()
-            .map(|fact| &fact.attrs)
-            .chain(body.mods.iter().map(|fact| &fact.attrs));
+        let every = || {
+            let items = body.items.iter().map(|fact| &fact.attrs);
+            items.chain(body.mods.iter().map(|fact| &fact.attrs))
+        };
+        // The attributes, and then the text of each that lists derives.
+        meter
+            .work(every().map(Vec::len).sum(), &item.file, None)
+            .map_err(ResolveError::storage)?;
+        let derives = every()
+            .flatten()
+            .filter(|attr| attr.path == "derive")
+            .map(|attr| attr.args.len())
+            .sum();
+        meter
+            .work(derives, &item.file, None)
+            .map_err(ResolveError::storage)?;
         let known = self.only_known_macros(files, root, meter)?;
         let standard = |name: &str| known && self.imports_of(home, name).is_empty();
         Ok(!expanding
             && !body.expansion_attributes
             && !body.conditional_foreign
             && body.unexpanded.is_empty()
-            && !every.any(|attrs| declares(attrs, &standard))
+            && !every().any(|attrs| declares(attrs, &standard))
             && named
                 .map(|attrs| ConfigurationDependence::of(attrs))
                 .all(|dependence| dependence == ConfigurationDependence::Unconditional))
@@ -354,20 +381,21 @@ fn written_body<'a>(
     path: &str,
     meter: &Meter,
 ) -> Result<Option<(bool, &'a ModBody)>, ResolveError> {
+    let read = |units: usize| {
+        meter
+            .work(units, &item.file, None)
+            .map_err(ResolveError::storage)
+    };
     for reach in &file.reached {
+        read(reach.module_path.len().saturating_add(1))?;
         let below = path
             .strip_prefix(reach.module_path.as_str())
             .filter(|below| below.is_empty() || below.starts_with("::"));
         let Some(below) = below.filter(|_| reach.target == item.target) else {
             continue;
         };
-        let read = |units: usize| {
-            meter
-                .work(units, &item.file, None)
-                .map_err(ResolveError::storage)
-        };
         read(file.facts.attrs.len())?;
-        let mut expanding = crate::facts::has_expansion_attributes(&file.facts.attrs);
+        let mut expanding = crate::facts::can_replace_item(&file.facts.attrs);
         let mut body = Some(&file.facts.body);
         for name in below.split("::").skip(1) {
             let Some(outer) = body else { break };
@@ -376,7 +404,7 @@ fn written_body<'a>(
             body = None;
             if let (Some(inner), None) = (named.next(), named.next()) {
                 read(inner.attrs.len())?;
-                expanding |= crate::facts::has_expansion_attributes(&inner.attrs);
+                expanding |= crate::facts::can_replace_item(&inner.attrs);
                 body = inner.inline.as_ref();
             }
         }

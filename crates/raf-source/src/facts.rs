@@ -181,6 +181,13 @@ pub(crate) fn has_expansion_attributes(attrs: &[AttrFact]) -> bool {
     })
 }
 
+/// Whether an attribute on a module, an `impl` or `extern` block or an import can replace it.
+/// The built-in `test` marks a function and the compiler refuses it on these, so there it is an
+/// imported macro.
+pub(crate) fn can_replace_item(attrs: &[AttrFact]) -> bool {
+    has_expansion_attributes(attrs) || attrs.iter().any(|attr| attr.path == "test")
+}
+
 /// What the parameters of a function and the value of a constant add to the
 /// item, shared by every record of the item.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -1128,7 +1135,7 @@ fn use_role(attrs: &[Attribute], inherited: TestRole) -> Found<UseRole> {
         test: role(summary.own_test, inherited),
         doc_hidden: summary.doc_hidden,
         configuration: ConfigurationDependence::of(&summary.facts),
-        expansion_attributes: has_expansion_attributes(&summary.facts),
+        expansion_attributes: can_replace_item(&summary.facts),
     })
 }
 
@@ -1538,7 +1545,7 @@ impl Extractor<'_> {
             Item::ForeignMod(block) => {
                 let own = summarize(&block.attrs, &FactMeter::scratch())?;
                 let inside = role(own.own_test, inherited);
-                body.mark_expansion(has_expansion_attributes(&own.facts), inside);
+                body.mark_expansion(can_replace_item(&own.facts), inside);
                 body.conditional_foreign |=
                     ConfigurationDependence::of(&own.facts) == ConfigurationDependence::Conditional;
                 for foreign in &block.items {
@@ -1877,7 +1884,7 @@ impl Extractor<'_> {
         let line = block.impl_token.span.start().line;
         let summary = summarize(&block.attrs, &FactMeter::scratch())?;
         let test = role(summary.own_test, inherited);
-        body.mark_expansion(has_expansion_attributes(&summary.facts), test);
+        body.mark_expansion(can_replace_item(&summary.facts), test);
         let mut items = Vec::new();
         for member in &block.items {
             if let syn::ImplItem::Macro(invocation) = member {

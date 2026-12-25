@@ -972,12 +972,13 @@ fn a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it() {
 }
 
 /// What `n` means in the library `x` with the root `root`, a module file `file` and a
-/// dependency `a` that has a value `n` at its root and in its module `b`.
+/// dependency `a` that has a value `n` at its root and in its module `b`. The number is the
+/// work of the query.
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn imported_n(root: &str) -> ImportedValue {
+fn imported_n(root: &str) -> (ImportedValue, usize) {
     let tree = MemoryTree::from([
         (
             "Cargo.toml",
@@ -999,7 +1000,47 @@ fn imported_n(root: &str) -> ImportedValue {
         .target_ids()
         .find(|id| workspace.target(*id).unwrap().crate_path == "x")
         .unwrap();
-    workspace.imported_value(target, "x", "n").unwrap().0
+    let (value, usage) = workspace.imported_value(target, "x", "n").unwrap();
+    (value, usage.work)
+}
+
+/// INVARIANT: the query charges each attribute that it reads, and the text of a derive list, so
+/// that its work limit bounds them. The attributes of the root file, of an `extern crate` and of
+/// the items of the home module are read.
+#[test]
+fn an_import_query_charges_the_attributes_that_it_reads() {
+    let allow = "#[allow(dead_code)] ".repeat(500);
+    let derive = format!("#[derive(Clone{})] ", ", Clone".repeat(500));
+    for (before, attributes, after, added) in [
+        ("mod m { ", allow.as_str(), "pub fn n() {} } use m::n;", 500),
+        (
+            "mod m { pub fn n() {} ",
+            allow.as_str(),
+            "mod o {} } use m::n;",
+            500,
+        ),
+        (
+            "mod m { pub fn n() {} ",
+            derive.as_str(),
+            "struct S; } use m::n;",
+            500 * 7,
+        ),
+        (
+            "",
+            allow.as_str(),
+            "extern crate a; mod m { pub fn n() {} } use m::n;",
+            500,
+        ),
+    ] {
+        let (value, work) = imported_n(&format!("{before}{after}"));
+        let (same, more) = imported_n(&format!("{before}{attributes}{after}"));
+        assert_eq!(
+            (value, same),
+            (ImportedValue::Function, ImportedValue::Function),
+            "{after}"
+        );
+        assert!(more >= work + added, "{work} {more} {after}");
+    }
 }
 
 /// INVARIANT: an attribute that can replace a module leaves every value inside it open, also
@@ -1038,6 +1079,15 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
         ),
         ("#[cfg(any())] mod file; use file::n;", ImportedValue::Open),
         ("#[other] mod file; use file::n;", ImportedValue::Open),
+        // The compiler refuses the built-in `test` on a module, so this is an imported macro.
+        (
+            "use a::test; #[test] mod m { pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "use a::test; #[test] mod file; use file::n;",
+            ImportedValue::Open,
+        ),
         ("mod file; use file::n;", ImportedValue::Function),
         ("mod file; use crate::file::n;", ImportedValue::Function),
         ("mod file; use self::file::n;", ImportedValue::Function),
@@ -1056,7 +1106,7 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
         ),
         ("use a::*; use a::n;", ImportedValue::Open),
     ] {
-        assert_eq!(imported_n(root), value, "{root}");
+        assert_eq!(imported_n(root).0, value, "{root}");
     }
 }
 
@@ -1104,6 +1154,23 @@ fn an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditi
             "mod m { pub fn n() {} mod o { fn \u{e9}() {} } } use m::n;",
             ImportedValue::Function,
         ),
+        // The compiler refuses the built-in `test` on these three, so it is an imported macro.
+        (
+            "mod m { use a::test; struct S; #[test] impl S {} pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { use a::test; #[test] use core::fmt; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { use a::test; #[test] unsafe extern \"C\" {} pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { struct S; #[allow(dead_code)] impl S {} pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
         // The items of an `extern` block have its condition.
         (
             "mod m { #[cfg(windows)] unsafe extern \"C\" { pub fn n(); } pub struct n {} } use m::n;",
@@ -1114,7 +1181,7 @@ fn an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditi
             ImportedValue::Function,
         ),
     ] {
-        assert_eq!(imported_n(root), value, "{root}");
+        assert_eq!(imported_n(root).0, value, "{root}");
     }
 }
 
@@ -1132,6 +1199,10 @@ fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() 
     const BARE: &str = "mod a { pub fn n() {} } use a::n;";
     const HERE: &str = "mod a { pub fn n() {} } use self::a::n;";
     const ROOT: &str = "mod a { pub fn n() {} } mod p;";
+    const REPLACED: &str = "mod a { pub fn n() {} } #[other] mod p;";
+    const TESTED: &str = "use a::test; mod m { pub fn n() {} } #[test] mod p;";
+    const ALLOWED: &str = "mod a { pub fn n() {} } #[allow(dead_code)] mod p;";
+    const FEATURE: &str = "#![cfg_attr(docsrs, feature(doc_cfg))] mod p;";
     for (edition, root, reader, value) in [
         ("2024", TWO, "use self::a::n;", ImportedValue::Open),
         ("2024", ONE, "use a::n;", ImportedValue::Open),
@@ -1141,6 +1212,13 @@ fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() 
         ("2015", ROOT, "use a::n;", ImportedValue::Open),
         ("2015", ROOT, "use crate::a::n;", ImportedValue::Function),
         ("2024", ROOT, "use super::a::n;", ImportedValue::Function),
+        // An attribute on the declaration of the reading module can replace the module.
+        ("2024", REPLACED, HERE, ImportedValue::Open),
+        ("2024", REPLACED, "use super::a::n;", ImportedValue::Open),
+        ("2024", TESTED, "use super::m::n;", ImportedValue::Open),
+        ("2024", ALLOWED, HERE, ImportedValue::Function),
+        // An attribute of the crate root replaces nothing on a stable compiler.
+        ("2024", FEATURE, HERE, ImportedValue::Function),
     ] {
         let manifest = format!(
             "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\na = {{ path = \"a\" }}\n[workspace]\nmembers = [\"a\"]\n"

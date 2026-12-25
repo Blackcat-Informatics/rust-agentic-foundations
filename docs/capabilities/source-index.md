@@ -230,6 +230,7 @@ bindings:
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block
     - raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition
+    - raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
     - raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed
@@ -3255,6 +3256,9 @@ other form is `Open`.
   also start, without leading colons, at a module that the root declares. A path that starts at a
   crate is always `Open`: the manifests, the lock file and the configuration of Cargo decide
   which library has that name.
+- No attribute can replace the module that holds the import or a module around it, up to the
+  crate root. The attributes of the root do not count here, because no macro of stable Rust
+  replaces a crate.
 - The path reaches the item directly through declared modules. Each of them has one
   declaration, without a condition and without an attribute that can replace it, and no import
   has its name. A module where the path looks up another module holds the items of one body.
@@ -3265,14 +3269,17 @@ other form is `Open`.
   that is not ASCII. The compiler compares names in Unicode normalization form C, and the index
   compares their text.
 - A derive in the home module is a built-in one, and so is `test`. The home module has no
-  import of that name. The file of the crate root has no unexpanded macro, no attribute of its
-  own that can expand, `feature` and `cfg_attr` included, and no `extern crate` with
-  `macro_use`. An attribute on an item of the root is not counted: the compiler refuses a bare
-  name that a macro of the crate root gives a second meaning.
+  import of that name. On a module, an `impl` or `extern` block or an import, `test` always
+  counts as an attribute that can expand, because the compiler refuses the built-in one there.
+- The file of the crate root has no unexpanded macro, no attribute of its own that can expand,
+  `feature` and `cfg_attr` included, and no `extern crate` with `macro_use`. An attribute on a
+  function, a type or a module of the root is not counted: the compiler refuses a bare name that
+  a macro of the crate root gives a second meaning.
 
-The answer does not consider an unexpanded macro of the reading module. A query that exhausts
-its work or storage is a `ResolveError`, never `Open`.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition -->
+The answer does not consider an unexpanded macro of the reading module. The query charges the
+items and the attributes that it reads as work. A query that exhausts its work or storage is a
+`ResolveError`, never `Open`.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition,raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads -->
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
 module of one target can only start at a crate or a tool that the toolchain supplies, such as
@@ -6269,6 +6276,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_use_path_counts_only_what_the_reading_module_can_access` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_is_read_in_one_name_space_or_in_each_in_turn` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_refused_in_every_order` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block` | test | [Contract](#contract) |

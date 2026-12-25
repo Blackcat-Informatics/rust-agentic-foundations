@@ -24,7 +24,7 @@ use crate::cost::{btree_entry, btree_map, hash_entry, hash_map, shared_text, vec
 use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::{
     AttrFact, ConfigurationDependence, FieldShape, ImplFact, ItemFact, ItemKind, ModBody, ModFact,
-    PathFact, SpanFact, TestRole, UseTree, Vis, has_expansion_attributes,
+    PathFact, SpanFact, TestRole, UseTree, Vis, can_replace_item,
 };
 use crate::glob_scope::{GlobTables, ImportReach};
 use crate::intern::Interner;
@@ -1146,7 +1146,7 @@ impl<'a> Builder<'a> {
 
     fn note_module_attributes(&mut self, module: usize, attrs: &[AttrFact]) {
         self.note_module_configuration(module, ConfigurationDependence::of(attrs));
-        self.index.modules[module].replaceable |= has_expansion_attributes(attrs);
+        self.index.modules[module].replaceable |= can_replace_item(attrs);
     }
 
     fn note_module_configuration(&mut self, module: usize, configuration: ConfigurationDependence) {
