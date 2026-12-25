@@ -225,6 +225,8 @@ pub(crate) struct PackageInfo {
     pub(crate) configured: bool,
     /// The edition year.
     pub(crate) edition: u16,
+    /// Whether another crate is certain to link its library.
+    pub(crate) linkable: bool,
     /// Its dependencies, from every table.
     pub(crate) dependencies: Vec<DependencyInfo>,
 }
@@ -239,8 +241,8 @@ pub(crate) struct DependencyInfo {
     /// True when the entry renames its package (`package = ".."`), so code
     /// names it by `name`.
     pub(crate) renamed: bool,
-    /// True when the entry is optional or for some targets only, so that Cargo can leave
-    /// the crate out.
+    /// True unless the entry is certain to give the crate: it is optional, for some targets
+    /// only, or has a key or an unstable Cargo feature whose meaning is not known.
     pub(crate) conditional: bool,
     /// The package its path or checked outgoing lock edge names, if admitted.
     pub(crate) package: Option<PackageId>,
@@ -254,10 +256,12 @@ pub(crate) struct ExternName {
     /// True when every code of the target can name it; false when only its
     /// test code can (a dev-dependency of a library or a binary).
     pub(crate) everywhere: bool,
-    /// Whether a declaration that Cargo always enables gives every code of the target the name.
-    required_everywhere: bool,
-    /// Whether such a declaration gives the name to its test code.
-    required: bool,
+    /// The widest reach, as in `everywhere`, that a declaration gives which Cargo always
+    /// enables.
+    required: Option<bool>,
+    /// Whether a declaration gives the name to a crate that is not loaded, or to a library
+    /// that is not certain to be linked.
+    other: bool,
     /// The library crate roots of the workspace that the name stands for,
     /// each with whether every code of the target names it (true) or only
     /// its test code (false); empty for a crate outside the workspace.
@@ -265,14 +269,9 @@ pub(crate) struct ExternName {
 }
 
 impl ExternName {
-    /// Whether the name always stands for one crate wherever the target can use it.
+    /// Whether the name always stands for one loaded crate wherever the target can use it.
     pub(crate) fn is_certain(&self) -> bool {
-        self.roots.len() == 1
-            && if self.everywhere {
-                self.required_everywhere
-            } else {
-                self.required
-            }
+        self.roots.len() == 1 && !self.other && self.required >= Some(self.everywhere)
     }
 
     /// The library crate roots the name stands for in test code (`test`) or
@@ -1845,24 +1844,34 @@ impl Index {
     }
 }
 
+/// The library of a package.
+#[derive(Debug, Clone, Copy)]
+struct Library {
+    root: usize,
+    /// Whether another crate is certain to link it.
+    linkable: bool,
+}
+
 /// The library of each exact package, borrowing target display names.
 fn library_roots<'a>(
     targets: &'a [Target],
     roots: &[usize],
-    packages: usize,
+    infos: &[PackageInfo],
     meter: &Meter,
-) -> Result<Vec<Option<(usize, &'a str)>>, LoadError> {
+) -> Result<Vec<Option<(Library, &'a str)>>, LoadError> {
     let mut libraries = Vec::new();
     let root = RelPath::root();
     let mut admission = ItemAdmission::new(meter, &root);
     Memory::new(&mut admission)
-        .reserve(&mut libraries, packages)
+        .reserve(&mut libraries, infos.len())
         .map_err(|error| admission.error(error))?;
-    libraries.resize(packages, None);
+    libraries.resize(infos.len(), None);
     for (position, target) in targets.iter().enumerate() {
         if target.kind == TargetKind::Lib {
-            let slot = libraries
-                .get_mut(target.package_id.index())
+            let package = target.package_id.index();
+            let (slot, info) = libraries
+                .get_mut(package)
+                .zip(infos.get(package))
                 .ok_or_else(|| {
                     LoadError::new(
                         &target.root,
@@ -1872,7 +1881,11 @@ fn library_roots<'a>(
                         },
                     )
                 })?;
-            *slot = Some((roots[position], target.crate_path.as_str()));
+            let library = Library {
+                root: roots[position],
+                linkable: info.linkable,
+            };
+            *slot = Some((library, target.crate_path.as_str()));
         }
     }
     Ok(libraries)
@@ -1965,7 +1978,7 @@ impl Builder<'_> {
         let libraries = library_roots(
             self.targets,
             &self.index.target_roots,
-            infos.len(),
+            infos,
             self.store.meter,
         )?;
         for (target_index, target) in self.targets.iter().enumerate() {
@@ -1974,11 +1987,11 @@ impl Builder<'_> {
             let mut names: BTreeMap<String, ExternName> = BTreeMap::new();
             let mut offer = |store: &Store<'_>,
                              name: &str,
-                             root: Option<usize>,
+                             library: Option<Library>,
                              everywhere: bool,
                              required: bool| {
                 let fresh = !names.contains_key(name);
-                let pushed = root.is_some();
+                let pushed = library.is_some();
                 store.charge(
                     if fresh {
                         btree_entry::<String, ExternName>() + name.len()
@@ -1994,9 +2007,9 @@ impl Builder<'_> {
                 )?;
                 let entry = names.entry(name.to_owned()).or_default();
                 entry.everywhere |= everywhere;
-                entry.required_everywhere |= everywhere && required;
-                entry.required |= required;
-                if let Some(root) = root {
+                entry.required = entry.required.max(required.then_some(everywhere));
+                entry.other |= library.is_none_or(|library| !library.linkable);
+                if let Some(Library { root, .. }) = library {
                     match entry.roots.iter_mut().find(|(known, _)| *known == root) {
                         Some((_, known)) => *known |= everywhere,
                         None => entry.roots.push((root, everywhere)),
@@ -2005,9 +2018,9 @@ impl Builder<'_> {
                 Ok::<(), LoadError>(())
             };
             if !matches!(target.kind, TargetKind::Lib | TargetKind::BuildScript)
-                && let Some(Some((root, name))) = libraries.get(target.package_id.index())
+                && let Some(Some((library, name))) = libraries.get(target.package_id.index())
             {
-                offer(&self.store, name, Some(*root), true, true)?;
+                offer(&self.store, name, Some(*library), true, true)?;
             }
             let dependencies = infos
                 .get(target.package_id.index())
@@ -2049,7 +2062,7 @@ impl Builder<'_> {
                 offer(
                     &self.store,
                     name,
-                    library.map(|(root, _)| *root),
+                    library.map(|(library, _)| *library),
                     everywhere,
                     // A configured lock edge is there only for the targets that have it.
                     dependency.active_targets.is_some() || !dependency.conditional,
@@ -2111,6 +2124,7 @@ mod tests {
         vec![PackageInfo {
             configured: false,
             edition: 2021,
+            linkable: true,
             dependencies: Vec::new(),
         }]
     }
@@ -2198,6 +2212,7 @@ mod tests {
         infos.push(PackageInfo {
             configured: false,
             edition: 2021,
+            linkable: true,
             dependencies: Vec::new(),
         });
         infos[0].dependencies[0].package = Some(PackageId(1));

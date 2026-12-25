@@ -94,6 +94,49 @@ pub(crate) struct Dependency {
     pub(crate) declaration: DependencyDeclaration,
 }
 
+/// The keys of a dependency entry whose meaning is read, or which do not change whether the
+/// entry gives a library to link.
+const KNOWN_DEPENDENCY_KEYS: [&str; 14] = [
+    "branch",
+    "default-features",
+    "default_features",
+    "features",
+    "git",
+    "optional",
+    "package",
+    "path",
+    "registry",
+    "registry-index",
+    "rev",
+    "tag",
+    "version",
+    "workspace",
+];
+
+/// The same for the `[lib]` table.
+const KNOWN_LIBRARY_KEYS: [&str; 13] = [
+    "bench",
+    "crate-type",
+    "crate_type",
+    "doc",
+    "doc-scrape-examples",
+    "doctest",
+    "edition",
+    "harness",
+    "name",
+    "path",
+    "proc-macro",
+    "proc_macro",
+    "test",
+];
+
+/// Whether `known` lists every key of `table`.
+fn all_known(document: &Document<'_>, table: &Node, known: &[&str]) -> bool {
+    native::entries(document, table)
+        .iter()
+        .all(|(key, _)| known.contains(key))
+}
+
 /// Written dependency constraints, not evidence of activation or source provenance.
 ///
 /// Optional flags retain the distinction between omission and an explicit value.
@@ -128,6 +171,9 @@ pub struct DependencySpec {
     pub features: Vec<String>,
     /// Whether this entry inherits from `workspace.dependencies`.
     pub workspace: bool,
+    /// Whether every key of the entry is one that [`KNOWN_DEPENDENCY_KEYS`] lists. Another
+    /// key can change what the entry gives, as the unstable `artifact` does.
+    pub(crate) known: bool,
 }
 
 impl DependencySpec {
@@ -217,10 +263,13 @@ pub(crate) struct TargetSettings {
 }
 
 /// A `[lib]` table.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct LibDecl {
     pub(crate) name: Option<String>,
     pub(crate) path: Option<String>,
+    /// Whether another crate is certain to link it: every key of the table is known, no key
+    /// makes it a procedural macro, and it is built as a `lib`, an `rlib` or a `dylib`.
+    pub(crate) linkable: bool,
     pub(crate) settings: TargetSettings,
 }
 
@@ -258,6 +307,9 @@ pub(crate) struct Manifest {
     pub(crate) features: BTreeMap<String, Vec<String>>,
     pub(crate) package: Option<PackageDecl>,
     pub(crate) has_workspace: bool,
+    /// Whether the manifest turns on unstable Cargo features, which can change what an entry
+    /// means.
+    pub(crate) unstable: bool,
     pub(crate) package_workspace: Option<String>,
     /// `[workspace.package] edition`, for the packages that inherit it.
     pub(crate) workspace_edition: Option<u16>,
@@ -335,6 +387,33 @@ fn optional_flag(
     }
 }
 
+/// The strings of the array `key` of `table`, whose section is `section`; none when the
+/// key is absent.
+fn strings(
+    document: &Document<'_>,
+    table: &Node,
+    section: &str,
+    key: &str,
+) -> Result<Vec<String>, ManifestError> {
+    let refused = || at_key(&format!("{section}.{key}"), "must be an array of strings");
+    match get(document, table, key) {
+        None => Ok(Vec::new()),
+        Some(Node {
+            kind: Kind::Array | Kind::ArrayOfTables,
+            children,
+            ..
+        }) => children
+            .iter()
+            .map(|child| {
+                native::string(&document.nodes()[*child])
+                    .map(str::to_owned)
+                    .ok_or_else(refused)
+            })
+            .collect(),
+        Some(_) => Err(refused()),
+    }
+}
+
 /// The test settings of the target table `table` of `section`.
 fn settings(
     document: &Document<'_>,
@@ -348,32 +427,7 @@ fn settings(
             "is not allowed for a library target",
         ));
     }
-    let required_features = match get(document, table, "required-features") {
-        None => Vec::new(),
-        Some(Node {
-            kind: Kind::Array | Kind::ArrayOfTables,
-            children: features,
-            ..
-        }) => features
-            .iter()
-            .map(|feature| match &document.nodes()[*feature] {
-                Node {
-                    kind: Kind::Scalar(Scalar::String(name)),
-                    ..
-                } => Ok(name.clone()),
-                _ => Err(at_key(
-                    &format!("{section}.required-features"),
-                    "must be an array of strings",
-                )),
-            })
-            .collect::<Result<_, _>>()?,
-        Some(_) => {
-            return Err(at_key(
-                &format!("{section}.required-features"),
-                "must be an array of strings",
-            ));
-        }
-    };
+    let required_features = strings(document, table, section, "required-features")?;
     Ok(TargetSettings {
         harness: optional_flag(document, table, section, "harness")?,
         required_features,
@@ -413,6 +467,7 @@ fn dependency_spec(
             ..
         } => DependencySpec {
             version: Some(version.clone()),
+            known: true,
             ..DependencySpec::default()
         },
         table @ Node {
@@ -468,6 +523,7 @@ fn dependency_spec(
                 default_features: optional_flag(document, table, key, "default-features")?,
                 features,
                 workspace: workspace == Some(true),
+                known: all_known(document, table, &KNOWN_DEPENDENCY_KEYS),
             }
         }
         _ => return Err(at_key(key, "dependency must be a version string or table")),
@@ -829,6 +885,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         features: feature_declarations(document, root)?,
         package,
         has_workspace,
+        unstable: get(document, root, "cargo-features").is_some(),
         package_workspace,
         workspace_edition,
         workspace_version,
@@ -876,7 +933,19 @@ fn library_declaration(
         return Ok(None);
     };
     let table = table_of(value, "lib")?;
+    let mut linkable = all_known(document, table, &KNOWN_LIBRARY_KEYS);
+    for key in ["proc-macro", "proc_macro"] {
+        linkable &= optional_flag(document, table, "lib", key)? != Some(true);
+    }
+    for key in ["crate-type", "crate_type"] {
+        let types = strings(document, table, "lib", key)?;
+        linkable &= types.is_empty()
+            || types
+                .iter()
+                .any(|name| ["lib", "rlib", "dylib"].contains(&name.as_str()));
+    }
     Ok(Some(LibDecl {
+        linkable,
         name: string(document, table, "lib", "name")?,
         path: string(document, table, "lib", "path")?,
         settings: settings(document, table, "lib")?,

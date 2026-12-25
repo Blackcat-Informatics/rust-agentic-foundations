@@ -3241,8 +3241,12 @@ module or at a crate. A conditional or replaceable module of the path gives `Ope
 without it the name can come from a crate of the same name, and so does another meaning of a
 crate name. An attribute that can replace the file or an inline module around the item gives
 `Open` too. The start of the path gives `Open` in three cases: the path looks up a module in
-one that holds the items of several alternatives; it starts at a crate that only optional or
-target dependencies give, which Cargo can leave out; or it starts at a crate in edition 2015.
+one that holds the items of several alternatives; it starts at a crate in edition 2015; or
+it starts at the name of a crate that is not certain. A crate name is certain only in this
+form: all its declarations lead to one loaded library, which is built as a `lib`, an `rlib`
+or a `dylib`; one declaration that is neither optional nor for some targets only gives the
+name to all the code that can use it; and no entry has a manifest key, and no manifest an
+unstable Cargo feature, whose meaning the index does not know.
 The answer does not consider an unexpanded macro of the reading module. A query that exhausts
 its work or storage is a `ResolveError`, never `Open`.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide -->

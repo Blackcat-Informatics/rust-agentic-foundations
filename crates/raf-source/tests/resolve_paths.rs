@@ -967,7 +967,8 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
 /// INVARIANT: the first name of an import path is settled only where the source shows what it
 /// can mean. The index joins the names of two alternatives of a module, and in edition 2015 a
 /// crate comes from the root, where other code can declare the same name. Cargo can leave out a
-/// crate of an optional or target dependency.
+/// crate of an optional or target dependency, and it links no `cdylib`. A manifest key
+/// that is not known can have the same effect.
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -983,6 +984,10 @@ fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
     const TARGET: &str = "[target.'cfg(windows)'.dependencies]\na = { path = \"a\" }";
     const TESTED: &str = "[dependencies]\na = { path = \"a\", optional = true }\n[dev-dependencies]\na = { path = \"a\" }";
     const BOTH: &str = "[dependencies]\na = { path = \"a\" }\n[target.'cfg(windows)'.dependencies]\na = { path = \"a\" }";
+    const FORK: &str = "[dependencies]\na = \"1\"\n[target.'cfg(windows)'.dependencies]\na-fork = { path = \"a\" }";
+    const UNKNOWN: &str = "[dependencies]\na = { path = \"a\", artifact = \"bin\" }";
+    const LIBRARY: &str = "[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n";
+    const PLUGIN: &str = "[lib]\ncrate-type = [\"cdylib\"]\n";
     let edition_2024 = [
         (ALWAYS, TWO, "use a::n;", ImportedValue::Open),
         (ALWAYS, FILES, "use a::n;", ImportedValue::Open),
@@ -994,14 +999,37 @@ fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
         (TARGET, ONE, "use a::n;", ImportedValue::Open),
         (TESTED, ONE, "use a::n;", ImportedValue::Open),
         (BOTH, ONE, "use a::n;", ImportedValue::Constant),
+        (FORK, ONE, "use a::n;", ImportedValue::Open),
+        (UNKNOWN, ONE, "use a::n;", ImportedValue::Open),
     ]
-    .map(|(depends, root, reader, value)| ("2024", depends, root, reader, value));
+    .map(|(depends, root, reader, value)| ("2024", LIBRARY, depends, root, reader, value));
+    let cannot_link = [(
+        "2024",
+        PLUGIN,
+        ALWAYS,
+        ONE,
+        "use a::n;",
+        ImportedValue::Open,
+    )];
     let edition_2015 = [
         ("extern crate a; mod p;", ImportedValue::Open),
         ("mod a { pub fn n() {} } mod p;", ImportedValue::Function),
     ]
-    .map(|(root, value)| ("2015", ALWAYS, root, "use a::n;", value));
-    for (edition, depends, root, reader, value) in edition_2024.into_iter().chain(edition_2015) {
+    .map(|(root, value)| ("2015", LIBRARY, ALWAYS, root, "use a::n;", value));
+    let cases = edition_2024
+        .into_iter()
+        .chain(cannot_link)
+        .chain(edition_2015);
+    for (edition, library, depends, root, reader, value) in cases {
+        // The fork takes the library name of the crate that it replaces.
+        let (package, library) = if depends == FORK {
+            ("a-fork", "[lib]\nname = \"a\"\n")
+        } else {
+            ("a", library)
+        };
+        let member = format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n{library}"
+        );
         let manifest = format!(
             "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n{depends}\n[workspace]\nmembers = [\"a\"]\n"
         );
@@ -1010,10 +1038,7 @@ fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
             ("src/lib.rs", root),
             ("src/p.rs", reader),
             ("src/p1.rs", "pub mod a { pub fn n() {} }"),
-            (
-                "a/Cargo.toml",
-                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-            ),
+            ("a/Cargo.toml", member.as_str()),
             ("a/src/lib.rs", "pub const n: u8 = 1;"),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
@@ -1022,6 +1047,9 @@ fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
             .find(|id| workspace.target(*id).unwrap().crate_path == "x")
             .unwrap();
         let (found, _) = workspace.imported_value(target, "x::p", "n").unwrap();
-        assert_eq!(found, value, "{edition} {depends} {root} {reader}");
+        assert_eq!(
+            found, value,
+            "{edition} {library} {depends} {root} {reader}"
+        );
     }
 }

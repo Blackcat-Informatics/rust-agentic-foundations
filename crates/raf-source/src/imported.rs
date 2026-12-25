@@ -276,6 +276,7 @@ impl Index {
             return Ok(false);
         };
         if self.module_item_ids(home).nth(1).is_some()
+            || self.modules[home].bodies == Bodies::Several
             || !self.globs_of(home).is_empty()
             || !self.imports_of(home, &item.name).is_empty()
             || !self.leads_to(route, home, meter)?

@@ -993,9 +993,9 @@ impl Workspace {
     /// An import of the form `path::{self}` brings in no value, whatever its path names. Any
     /// other answer than [`ImportedValue::Open`](crate::ImportedValue::Open) needs one import
     /// whose written path names an item directly through unconditional modules, or through a
-    /// crate that Cargo always enables, and a home module in which nothing unexpanded,
-    /// conditional or globbed can declare another value of that name. Built-in derives
-    /// declare none.
+    /// loaded crate that Cargo always links under that name, and a home module in which
+    /// nothing unexpanded, conditional or globbed can declare another value of that name.
+    /// Built-in derives declare none.
     ///
     /// # Errors
     /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when the query runs out
@@ -1685,11 +1685,14 @@ fn package_info(
     };
     let mut dependencies = Vec::new();
     for dependency in &manifest.dependencies {
-        dependencies.push(dependency_info(reader, package, dependency, caches)?);
+        let mut info = dependency_info(reader, package, dependency, caches)?;
+        info.conditional |= manifest.unstable;
+        dependencies.push(info);
     }
     Ok(PackageInfo {
         configured: false,
         edition,
+        linkable: !manifest.unstable && manifest.lib.as_ref().is_none_or(|lib| lib.linkable),
         dependencies,
     })
 }
@@ -1770,6 +1773,9 @@ fn dependency_info(
     caches: &mut Caches,
 ) -> Result<DependencyInfo, LoadError> {
     let mut renamed = dependency.package.is_some();
+    let own = &dependency.declaration.specification;
+    let mut conditional =
+        dependency.declaration.condition.is_some() || own.optional == Some(true) || !own.known;
     let place = match &dependency.path {
         None => None,
         Some(PathSource::Own(path)) => Some((package.dir.clone(), path.clone())),
@@ -1787,6 +1793,7 @@ fn dependency_info(
                     ));
                 };
                 renamed |= entry.package.is_some();
+                conditional |= !entry.specification.known;
                 entry.path.clone().map(|path| (dir, path))
             }
             WorkspaceOf::NotMember(workspace) => {
@@ -1841,8 +1848,7 @@ fn dependency_info(
         kind: dependency.kind,
         name: dependency.name.replace('-', "_"),
         renamed,
-        conditional: dependency.declaration.condition.is_some()
-            || dependency.declaration.specification.optional == Some(true),
+        conditional,
         package: named,
         active_targets: None,
     })

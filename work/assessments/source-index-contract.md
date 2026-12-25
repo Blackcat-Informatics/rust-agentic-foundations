@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: 077a2a825fd3750b6203678262fc0e91486b15a7f40a1ea662aa03642731d101
+    digest: b05546be1ac668a554636220cd8c7a8d106e778d7d81ec6631ba807926905535
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -67,7 +67,7 @@ inputs:
     digest: '0bfb96d2b1176c641c5996a485d31f9ec5431176a27e6d8c52e8ba43db60f5c2'
   - kind: symbol
     name: raf_source::DependencySpec
-    digest: b03f60727b64eb7013cb9dc1284ee27270ac3c4433042bcc6d7cb5b34f6f64f1
+    digest: 96a8f6b8a9b1a869e7685104e9ad1dd96cabe8766f98ebc664b3494664376929
   - kind: symbol
     name: raf_source::DiskTree
     digest: 5496855041cec7a22d2303a3eb9049dbcafa368c7a19589c040d0e13f752702f
@@ -367,7 +367,7 @@ inputs:
     digest: bcc416debd7ae6ba8ec0973cb5c0567395dba19a04e8974c8b4f58abae34209b
   - kind: symbol
     name: raf_source::Workspace::imported_value
-    digest: 2fc8b928e59f4d330464d36a39772846974256b685e2ab1f5e37c4a332b3681d
+    digest: 0c2692ef552779e57a077d0a6945ee83d77b2edba7bba0853fa076d0546a6a0a
   - kind: symbol
     name: raf_source::Workspace::item_count_in
     digest: c3b031e1117a74f2062b94f7a8178bdb4798c238a0600edd642b5b18fa9e2448
