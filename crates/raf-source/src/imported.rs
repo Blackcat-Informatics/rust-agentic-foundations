@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::facts::{AttrFact, ConfigurationDependence, FieldShape, ModBody};
-use crate::index::{Index, NamedNamespaces, UseKind};
+use crate::index::{Bodies, ExternName, Index, NamedNamespaces, UseKind};
 use crate::item::{Item, ItemId, Namespace, SymbolKind};
 use crate::meter::{Meter, Steps};
 use crate::modtree::TargetId;
@@ -208,8 +208,13 @@ impl Index {
                 let external = leading_colon && !old;
                 if external || self.child(at, name).is_none() {
                     // In edition 2015 an `extern crate` of the root brings the crate in, so the
-                    // root would have to show each of its names.
-                    if old {
+                    // root would have to show each of its names. A crate that Cargo can leave
+                    // out leaves its name to another meaning.
+                    if old
+                        || !self
+                            .extern_name(from, name, true)
+                            .is_some_and(ExternName::is_certain)
+                    {
                         return Ok(false);
                     }
                     // A glob import can hide the crate as well.
@@ -220,14 +225,9 @@ impl Index {
                 }
             }
         }
-        // The names of two alternatives of one module are indexed together.
-        let mut around = (!rest.is_empty()).then_some(at);
-        while let Some(module) = around {
-            meter.work(1, file, None).map_err(ResolveError::storage)?;
-            if self.module_item_ids(module).nth(1).is_some() {
-                return Ok(false);
-            }
-            around = self.modules[module].parent;
+        // The first module of the path can come from an alternative that is not selected.
+        if !rest.is_empty() && self.modules[at].bodies == Bodies::Several {
+            return Ok(false);
         }
         for name in rest {
             meter

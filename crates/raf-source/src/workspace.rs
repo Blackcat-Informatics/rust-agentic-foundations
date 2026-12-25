@@ -992,9 +992,10 @@ impl Workspace {
     ///
     /// An import of the form `path::{self}` brings in no value, whatever its path names. Any
     /// other answer than [`ImportedValue::Open`](crate::ImportedValue::Open) needs one import
-    /// whose written path names an item directly through unconditional modules, and a home
-    /// module in which nothing unexpanded, conditional or globbed can declare another value of
-    /// that name. Built-in derives declare none.
+    /// whose written path names an item directly through unconditional modules, or through a
+    /// crate that Cargo always enables, and a home module in which nothing unexpanded,
+    /// conditional or globbed can declare another value of that name. Built-in derives
+    /// declare none.
     ///
     /// # Errors
     /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when the query runs out
@@ -1840,6 +1841,8 @@ fn dependency_info(
         kind: dependency.kind,
         name: dependency.name.replace('-', "_"),
         renamed,
+        conditional: dependency.declaration.condition.is_some()
+            || dependency.declaration.specification.optional == Some(true),
         package: named,
         active_targets: None,
     })

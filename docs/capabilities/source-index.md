@@ -3240,9 +3240,11 @@ that can declare another value of the name. The path of the import starts at `cr
 module or at a crate. A conditional or replaceable module of the path gives `Open`, because
 without it the name can come from a crate of the same name, and so does another meaning of a
 crate name. An attribute that can replace the file or an inline module around the item gives
-`Open` too. So does a path that starts in or below a module with several declarations, or, in edition
-2015, at a crate. The answer does not consider an unexpanded macro of the reading module. A query that exhausts its work or storage is a
-`ResolveError`, never `Open`.
+`Open` too. The start of the path gives `Open` in three cases: the path looks up a module in
+one that holds the items of several alternatives; it starts at a crate that only optional or
+target dependencies give, which Cargo can leave out; or it starts at a crate in edition 2015.
+The answer does not consider an unexpanded macro of the reading module. A query that exhausts
+its work or storage is a `ResolveError`, never `Open`.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide -->
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a

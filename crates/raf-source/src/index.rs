@@ -239,6 +239,9 @@ pub(crate) struct DependencyInfo {
     /// True when the entry renames its package (`package = ".."`), so code
     /// names it by `name`.
     pub(crate) renamed: bool,
+    /// True when the entry is optional or for some targets only, so that Cargo can leave
+    /// the crate out.
+    pub(crate) conditional: bool,
     /// The package its path or checked outgoing lock edge names, if admitted.
     pub(crate) package: Option<PackageId>,
     /// Exact eligible targets for a configured locked edge; absent structurally.
@@ -251,6 +254,10 @@ pub(crate) struct ExternName {
     /// True when every code of the target can name it; false when only its
     /// test code can (a dev-dependency of a library or a binary).
     pub(crate) everywhere: bool,
+    /// Whether a declaration that Cargo always enables gives every code of the target the name.
+    required_everywhere: bool,
+    /// Whether such a declaration gives the name to its test code.
+    required: bool,
     /// The library crate roots of the workspace that the name stands for,
     /// each with whether every code of the target names it (true) or only
     /// its test code (false); empty for a crate outside the workspace.
@@ -258,6 +265,16 @@ pub(crate) struct ExternName {
 }
 
 impl ExternName {
+    /// Whether the name always stands for one crate wherever the target can use it.
+    pub(crate) fn is_certain(&self) -> bool {
+        self.roots.len() == 1
+            && if self.everywhere {
+                self.required_everywhere
+            } else {
+                self.required
+            }
+    }
+
     /// The library crate roots the name stands for in test code (`test`) or
     /// in other code.
     pub(crate) fn roots(&self, test: bool) -> impl Iterator<Item = usize> + '_ {
@@ -343,6 +360,21 @@ pub(crate) struct Module {
     pub(crate) configuration: ConfigurationDependence,
     /// Whether an attribute on its declaration or on its file can replace its items.
     pub(crate) replaceable: bool,
+    /// How many bodies its items come from.
+    pub(crate) bodies: Bodies,
+}
+
+/// The bodies that define one module: alternative declarations, and alternative files of
+/// one declaration, are indexed together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Bodies {
+    /// No body has been read.
+    #[default]
+    None,
+    /// Every item comes from one body.
+    One,
+    /// The items of alternatives are mixed.
+    Several,
 }
 
 /// The index of a workspace.
@@ -693,6 +725,7 @@ impl<'a> Builder<'a> {
             defs: Vec::new(),
             configuration: ConfigurationDependence::Unconditional,
             replaceable: false,
+            bodies: Bodies::None,
         });
         self.index.module_by_path.insert(key, idx);
         Ok(idx)
@@ -905,6 +938,11 @@ impl<'a> Builder<'a> {
         while let Some(step) = stack.pop() {
             match step {
                 Emit::Enter(body, module, line) => {
+                    let bodies = &mut self.index.modules[module].bodies;
+                    *bodies = match bodies {
+                        Bodies::None => Bodies::One,
+                        Bodies::One | Bodies::Several => Bodies::Several,
+                    };
                     for fact in &body.items {
                         self.item(fact, module, cx)?;
                     }
@@ -1899,6 +1937,7 @@ impl Builder<'_> {
             defs: Vec::new(),
             configuration: ConfigurationDependence::Unconditional,
             replaceable: false,
+            bodies: Bodies::None,
         });
         self.index.module_by_path.insert((idx, shared), idx);
         self.index
@@ -1933,37 +1972,42 @@ impl Builder<'_> {
             self.store.charge(vec_slot::<u16>(), &target.root, None)?;
             self.index.target_editions.push(edition_of(target, infos)?);
             let mut names: BTreeMap<String, ExternName> = BTreeMap::new();
-            let mut offer =
-                |store: &Store<'_>, name: &str, root: Option<usize>, everywhere: bool| {
-                    let fresh = !names.contains_key(name);
-                    let pushed = root.is_some();
-                    store.charge(
-                        if fresh {
-                            btree_entry::<String, ExternName>() + name.len()
-                        } else {
-                            0
-                        } + if pushed {
-                            vec_first::<(usize, bool)>() + vec_slot::<(usize, bool)>()
-                        } else {
-                            0
-                        },
-                        &target.root,
-                        None,
-                    )?;
-                    let entry = names.entry(name.to_owned()).or_default();
-                    entry.everywhere |= everywhere;
-                    if let Some(root) = root {
-                        match entry.roots.iter_mut().find(|(known, _)| *known == root) {
-                            Some((_, known)) => *known |= everywhere,
-                            None => entry.roots.push((root, everywhere)),
-                        }
+            let mut offer = |store: &Store<'_>,
+                             name: &str,
+                             root: Option<usize>,
+                             everywhere: bool,
+                             required: bool| {
+                let fresh = !names.contains_key(name);
+                let pushed = root.is_some();
+                store.charge(
+                    if fresh {
+                        btree_entry::<String, ExternName>() + name.len()
+                    } else {
+                        0
+                    } + if pushed {
+                        vec_first::<(usize, bool)>() + vec_slot::<(usize, bool)>()
+                    } else {
+                        0
+                    },
+                    &target.root,
+                    None,
+                )?;
+                let entry = names.entry(name.to_owned()).or_default();
+                entry.everywhere |= everywhere;
+                entry.required_everywhere |= everywhere && required;
+                entry.required |= required;
+                if let Some(root) = root {
+                    match entry.roots.iter_mut().find(|(known, _)| *known == root) {
+                        Some((_, known)) => *known |= everywhere,
+                        None => entry.roots.push((root, everywhere)),
                     }
-                    Ok::<(), LoadError>(())
-                };
+                }
+                Ok::<(), LoadError>(())
+            };
             if !matches!(target.kind, TargetKind::Lib | TargetKind::BuildScript)
                 && let Some(Some((root, name))) = libraries.get(target.package_id.index())
             {
-                offer(&self.store, name, Some(*root), true)?;
+                offer(&self.store, name, Some(*root), true, true)?;
             }
             let dependencies = infos
                 .get(target.package_id.index())
@@ -2007,6 +2051,8 @@ impl Builder<'_> {
                     name,
                     library.map(|(root, _)| *root),
                     everywhere,
+                    // A configured lock edge is there only for the targets that have it.
+                    dependency.active_targets.is_some() || !dependency.conditional,
                 )?;
             }
             self.store.charge(
@@ -2135,6 +2181,7 @@ mod tests {
             kind: DependencyKind::Normal,
             name: "dep".into(),
             renamed: true,
+            conditional: false,
             package: Some(PackageId(1)),
             active_targets: None,
         });
