@@ -70,7 +70,9 @@ fn scan_directory(
             Ok(entries) => entries,
             Err(TreeError::NotFound { .. }) => continue,
             Err(error) => {
-                plan.capabilities_unlisted |= doc_type == DocType::Capability;
+                if doc_type == DocType::Capability {
+                    plan.capability_hidden.insert(directory.clone());
+                }
                 reject_authoring(
                     plan,
                     unreadable(kind::UNREADABLE_DIRECTORY, &directory, "directory", &error),
@@ -89,10 +91,9 @@ fn scan_directory(
             {
                 reject_authoring(plan, other_file(&path, doc_type, only));
             } else if is_markdown(&entry.name) {
-                if doc_type == DocType::Capability && !is_navigation_index(&entry.name) {
-                    let stem = entry.name.trim_end_matches(".md");
-                    plan.capability_files
-                        .insert(format!("{}{stem}", doc_type.id_prefix()));
+                // `admit` takes the path out again when the file gives a capability.
+                if doc_type == DocType::Capability && !is_capability_index(&path) {
+                    plan.capability_hidden.insert(path.clone());
                 }
                 if depth == 0 {
                     read_file(docs, doc_type, &path, links, plan);
@@ -263,7 +264,7 @@ fn read_file(
                 plan.findings
                     .extend(crate::review::reference_findings(docs, path, review));
             }
-            admit(plan, profiled, typed, &text);
+            admit(plan, profiled, typed, &text, path);
         }
         Err(rejection) => {
             let (document, violations) = rejection.into_parts();
@@ -291,9 +292,16 @@ fn read_file(
 }
 
 /// Add a document that satisfies the profile to the model.
-fn admit(plan: &mut Workplan<'_>, profiled: ProfiledDocument, typed: RafDocument, text: &str) {
+fn admit(
+    plan: &mut Workplan<'_>,
+    profiled: ProfiledDocument,
+    typed: RafDocument,
+    text: &str,
+    path: &str,
+) {
     match typed {
         RafDocument::Capability(value) => {
+            plan.capability_hidden.remove(path);
             plan.capabilities.push(Loaded::new(profiled, value, text));
         }
         RafDocument::Change(value) => {

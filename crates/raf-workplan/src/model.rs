@@ -126,11 +126,10 @@ pub struct Workplan<'s> {
     pub(crate) semantic_findings: usize,
     /// The ids of the documents that exist as files, loaded or not.
     present: BTreeSet<String>,
-    /// The id that each Markdown file in or below the capability directory would have,
-    /// whatever the file holds.
-    pub(crate) capability_files: BTreeSet<String>,
-    /// Whether a directory of capability documents cannot be listed.
-    pub(crate) capabilities_unlisted: bool,
+    /// The paths that can hide a capability: each Markdown file in or below the capability
+    /// directory and each document of that type elsewhere that gave no loaded capability, and
+    /// each directory of them that cannot be listed.
+    pub(crate) capability_hidden: BTreeSet<String>,
     /// The PROPOSED blocks of capability documents that failed validation:
     /// file, change slug and line.
     pub(crate) unvalidated_blocks: Vec<(String, String, usize)>,
@@ -200,8 +199,7 @@ impl<'s> Workplan<'s> {
             authoring_fault: None,
             semantic_findings: 0,
             present: BTreeSet::new(),
-            capability_files: BTreeSet::new(),
-            capabilities_unlisted: false,
+            capability_hidden: BTreeSet::new(),
             unvalidated_blocks: Vec::new(),
             unbound: Vec::new(),
             index: IndexSlot::Absent,
@@ -217,6 +215,9 @@ impl<'s> Workplan<'s> {
         let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
         if doc_type == DocType::Architecture && directory != doc_type.directory() {
             self.misplaced_architecture.insert(path.to_string());
+        }
+        if doc_type == DocType::Capability {
+            self.capability_hidden.insert(path.to_string());
         }
         let stem = name.strip_suffix(".md").unwrap_or(name);
         self.present
@@ -263,27 +264,20 @@ impl<'s> Workplan<'s> {
             .collect()
     }
 
-    /// Whether the capability `id` can have a file that gives no loaded capability. The
-    /// file counts whatever is wrong with it, and one that is gone does not.
+    /// Whether the capability `id` is not loaded and a file can hide it. The name of the file
+    /// says nothing about the capability in it, so every such file counts.
     pub(crate) fn hides_capability(&self, id: &str) -> bool {
-        id.starts_with(DocType::Capability.id_prefix())
+        self.hides_a_capability()
+            && id.starts_with(DocType::Capability.id_prefix())
             && !self
                 .capabilities
                 .iter()
                 .any(|loaded| loaded.value().header.id.as_str() == id)
-            && (self.capabilities_unlisted
-                || self.capability_files.contains(id)
-                || self.present.contains(id))
     }
 
-    /// Whether [`Workplan::hides_capability`] holds for any capability. What such a file
-    /// binds is unknown.
+    /// Whether a file can hide a capability. What such a file binds is unknown.
     pub(crate) fn hides_a_capability(&self) -> bool {
-        self.capabilities_unlisted
-            || self
-                .capability_files
-                .union(&self.present)
-                .any(|id| self.hides_capability(id))
+        !self.capability_hidden.is_empty()
     }
 
     /// Whether a capability, change or architecture document exists as a file

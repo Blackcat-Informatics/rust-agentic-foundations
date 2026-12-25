@@ -605,8 +605,8 @@ it.
 **Ceiling failures.** A class over its ceiling is `coverage-lines-over-ceiling` at `ceilings`, with a
 message that names the package, its counts, the class, the ceiling and its largest
 orphan items; a report that could not count the lines is one such finding that says
-why, and no ceiling is judged while a capability document does not load, since it
-binds nothing, nor without a coverage record that loads. A row whose `crate` names
+why, and no ceiling is judged while a file [hides a capability](#contract), since what
+it binds is unknown, nor without a coverage record that loads. A row whose `crate` names
 no package is `scope-crate-missing` at `ceilings`; a row of another shape, an `of` of
 another value included, is `okf-bad-ceiling`, and a number that is not one is
 `okf-bad-measure`. Every complete check judges the ceilings.
@@ -623,12 +623,15 @@ none repeats, the writer sorts the rows, and the body is empty.
 **Held findings.** Under [the debt ratchet](../architecture/debt-ratchet.md),
 a strict finding whose kind and subject a `findings` row records is not reported,
   and a `findings` row that no present finding matches is `debt-resolved` at
-  `findings`. A row is resolved only when its rule judged its subject. A row of a
-  capability stands while a Markdown file in or below `docs/capabilities` has its name and
-  gives no loaded capability, whatever is wrong with the file. Each coverage row stands while
-  any such file is there, while the coverage record does not load, while a binding does not
-  resolve, or while the public surface of a package that a binding reaches cannot be read.
-  What does not load is its own finding, and the write refuses while it stands.
+  `findings`. A row is resolved only when its rule judged its subject. A file hides a
+  capability when it is a Markdown file in or below `docs/capabilities` other than the generated
+  `docs/capabilities/index.md`, or a document of the type `Capability` in another document
+  directory, and gives no loaded capability, whatever its name is and whatever is wrong with it. A directory of capability documents that cannot be
+  listed hides one too. While a file hides a capability, each row of a capability that is not
+  loaded stands, and so does each coverage row. A coverage row also stands while the coverage
+  record does not load, while a binding does not resolve, or while the public surface of a
+  package that a binding reaches cannot be read. What does not load is its own finding, and
+  the write refuses while it stands.
 <!-- raf:tested-by raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid,raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
 
 **Line debt.** Orphan lines are debt per item, in a package that is over a ceiling of the coverage
