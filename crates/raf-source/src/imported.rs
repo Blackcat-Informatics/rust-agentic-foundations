@@ -28,6 +28,14 @@ pub enum ImportedValue {
     Open,
 }
 
+/// The path that one import writes, and the module that holds the import.
+struct Route<'a> {
+    file: &'a RelPath,
+    from: usize,
+    leading_colon: bool,
+    segs: &'a [String],
+}
+
 impl Index {
     pub(crate) fn imported_value(
         &self,
@@ -46,11 +54,21 @@ impl Index {
         let &[import] = self.imports_of(from, name) else {
             return Ok(ImportedValue::Open);
         };
-        if let UseKind::Named { namespaces, .. } = &self.uses[import].kind
-            && !matches!(namespaces, NamedNamespaces::All)
-        {
+        let UseKind::Named {
+            namespaces, segs, ..
+        } = &self.uses[import].kind
+        else {
+            return Ok(ImportedValue::Open);
+        };
+        if !matches!(namespaces, NamedNamespaces::All) {
             return Ok(ImportedValue::Absent);
         }
+        let route = Route {
+            file: &self.uses[import].file,
+            from,
+            leading_colon: self.uses[import].leading_colon,
+            segs,
+        };
         let path = format!("self::{name}");
         for namespace in [Namespace::Value, Namespace::Type] {
             let heads = Heads::Use {
@@ -58,7 +76,7 @@ impl Index {
                 own: None,
             };
             match self.resolve_at(from, &path, Some(namespace), heads, Steps::Query(meter)) {
-                Ok(found) => return self.proved(files, &found, meter),
+                Ok(found) => return self.proved(files, &found, &route, meter),
                 Err(ResolveError::NotFound(_)) => {}
                 Err(error @ (ResolveError::Budget { .. } | ResolveError::Storage { .. })) => {
                     return Err(error);
@@ -79,6 +97,12 @@ impl Index {
     }
 
     fn unclaimed(&self, module: usize, name: &str) -> bool {
+        self.extern_name(module, name, true).is_none() && !self.claimed(module, name)
+    }
+
+    /// Whether a declaration of the source can give `name` a meaning at the start of a path
+    /// in `module` other than the crate of that name.
+    fn claimed(&self, module: usize, name: &str) -> bool {
         let root = self.modules[module].root;
         // An item of the crate root is in scope below it as an extern crate, or in a `use` of
         // edition 2015.
@@ -97,22 +121,24 @@ impl Index {
                 });
             items || imports
         };
-        self.extern_name(module, name, true).is_none()
-            && !claims(module, false)
-            && !claims(root, self.edition(module) != 2015)
+        claims(module, false) || claims(root, self.edition(module) != 2015)
     }
 
     fn proved(
         &self,
         files: &BTreeMap<RelPath, SourceFile>,
         found: &Resolution,
+        route: &Route<'_>,
         meter: &Meter,
     ) -> Result<ImportedValue, ResolveError> {
         // The import and the definition; a longer chain passes through another import.
         let &[site] = found.sites.as_slice() else {
             return Ok(ImportedValue::Open);
         };
-        if found.via_glob || found.chain.len() > 2 || !self.home_is_closed(files, site, meter)? {
+        if found.via_glob
+            || found.chain.len() > 2
+            || !self.home_is_closed(files, site, route, meter)?
+        {
             return Ok(ImportedValue::Open);
         }
         let item = &self.items[site.index()];
@@ -136,12 +162,95 @@ impl Index {
         })
     }
 
+    /// Whether the written path of an import names the module `home` through declared modules
+    /// alone, each of them with one declaration that no condition or attribute can change.
+    /// Without one of them, the path can start at a crate of the same name.
+    fn leads_to(
+        &self,
+        route: &Route<'_>,
+        home: usize,
+        meter: &Meter,
+    ) -> Result<bool, ResolveError> {
+        let Route {
+            file,
+            from,
+            leading_colon,
+            segs,
+        } = *route;
+        let Some((_, mut rest)) = segs.split_last() else {
+            return Ok(false);
+        };
+        let root = self.modules[from].root;
+        let mut at = from;
+        match rest
+            .split_first()
+            .map(|(first, below)| (first.as_str(), below))
+        {
+            None => {}
+            Some(("crate", below)) => (at, rest) = (root, below),
+            Some(("self", below)) => rest = below,
+            Some(("super", _)) => {
+                while let Some(("super", below)) = rest
+                    .split_first()
+                    .map(|(first, below)| (first.as_str(), below))
+                {
+                    let Some(parent) = self.modules[at].parent else {
+                        return Ok(false);
+                    };
+                    (at, rest) = (parent, below);
+                }
+            }
+            Some((name, below)) => {
+                let old = self.edition(from) == 2015;
+                if old {
+                    at = root;
+                }
+                let external = leading_colon && !old;
+                if external || self.child(at, name).is_none() {
+                    // A glob import can hide the crate as well.
+                    if !external && (self.claimed(at, name) || !self.globs_of(at).is_empty()) {
+                        return Ok(false);
+                    }
+                    (at, rest) = (self.modules[home].root, below);
+                }
+            }
+        }
+        for name in rest {
+            meter
+                .work(self.modules[at].path.len() + name.len(), file, None)
+                .map_err(ResolveError::storage)?;
+            let Some(child) = self.child(at, name) else {
+                return Ok(false);
+            };
+            let module = &self.modules[child];
+            if !self.imports_of(at, name).is_empty()
+                || self.module_item_ids(child).nth(1).is_some()
+                || module.configuration != ConfigurationDependence::Unconditional
+                || module.replaceable
+            {
+                return Ok(false);
+            }
+            at = child;
+        }
+        Ok(at == home)
+    }
+
+    /// The module that the module `parent` declares under `name`.
+    fn child(&self, parent: usize, name: &str) -> Option<usize> {
+        let parent = &self.modules[parent];
+        let path = format!("{}::{name}", parent.path);
+        self.module_by_path
+            .get(&(parent.root, path.as_str().into()))
+            .copied()
+    }
+
     /// Whether the written items of the module that holds `site` are all the values that can
     /// have its name.
     fn home_is_closed(
         &self,
         files: &BTreeMap<RelPath, SourceFile>,
         site: ItemId,
+        route: &Route<'_>,
         meter: &Meter,
     ) -> Result<bool, ResolveError> {
         let item = &self.items[site.index()];
@@ -155,13 +264,14 @@ impl Index {
         if self.module_item_ids(home).nth(1).is_some()
             || !self.globs_of(home).is_empty()
             || !self.imports_of(home, &item.name).is_empty()
+            || !self.leads_to(route, home, meter)?
         {
             return Ok(false);
         }
         let Some(file) = files.get(&item.file) else {
             return Ok(false);
         };
-        let Some((expanding, body)) = written_body(file, item, path) else {
+        let Some((expanding, body)) = written_body(file, item, path, meter)? else {
             return Ok(false);
         };
         let read = body.items.len() + body.mods.len() + 1;
@@ -204,27 +314,43 @@ impl Index {
 
 /// The contents of the module `path` in the file of its item, and whether an attribute on
 /// the file, on the module or on a module between them can replace those contents.
-fn written_body<'a>(file: &'a SourceFile, item: &Item, path: &str) -> Option<(bool, &'a ModBody)> {
-    file.reached.iter().find_map(|reach| {
-        if reach.target != item.target {
-            return None;
-        }
-        let below = path.strip_prefix(reach.module_path.as_str())?;
-        if !below.is_empty() && !below.starts_with("::") {
-            return None;
-        }
+fn written_body<'a>(
+    file: &'a SourceFile,
+    item: &Item,
+    path: &str,
+    meter: &Meter,
+) -> Result<Option<(bool, &'a ModBody)>, ResolveError> {
+    for reach in &file.reached {
+        let below = path
+            .strip_prefix(reach.module_path.as_str())
+            .filter(|below| below.is_empty() || below.starts_with("::"));
+        let Some(below) = below.filter(|_| reach.target == item.target) else {
+            continue;
+        };
+        let read = |units: usize| {
+            meter
+                .work(units, &item.file, None)
+                .map_err(ResolveError::storage)
+        };
+        read(file.facts.attrs.len())?;
         let mut expanding = crate::facts::has_expansion_attributes(&file.facts.attrs);
-        let mut body = &file.facts.body;
+        let mut body = Some(&file.facts.body);
         for name in below.split("::").skip(1) {
-            let mut named = body.mods.iter().filter(|fact| fact.name == name);
-            let (Some(inner), None) = (named.next(), named.next()) else {
-                return None;
-            };
-            expanding |= crate::facts::has_expansion_attributes(&inner.attrs);
-            body = inner.inline.as_ref()?;
+            let Some(outer) = body else { break };
+            read(outer.mods.len())?;
+            let mut named = outer.mods.iter().filter(|fact| fact.name == name);
+            body = None;
+            if let (Some(inner), None) = (named.next(), named.next()) {
+                read(inner.attrs.len())?;
+                expanding |= crate::facts::has_expansion_attributes(&inner.attrs);
+                body = inner.inline.as_ref();
+            }
         }
-        Some((expanding, body))
-    })
+        if let Some(body) = body {
+            return Ok(Some((expanding, body)));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether an attribute can declare a value beside its item. `standard` tells whether a

@@ -881,13 +881,14 @@ fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
 }
 
 /// INVARIANT: an attribute that can replace a module leaves every value inside it open, also
-/// the values of a module that is nested in it.
+/// the values of a module that is nested in it. A condition on a module of the written path
+/// does the same, because the path can then name a crate; `a` is one here.
 #[test]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn an_imported_value_is_open_below_an_expanding_attribute() {
+fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
     for (root, value) in [
         (
             "pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
@@ -909,16 +910,55 @@ fn an_imported_value_is_open_below_an_expanding_attribute() {
             "#![other] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
             ImportedValue::Open,
         ),
+        (
+            "#[cfg(any())] mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod a { #[cfg(any())] pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        ("#[cfg(any())] mod file; use file::n;", ImportedValue::Open),
+        ("#[other] mod file; use file::n;", ImportedValue::Open),
+        ("mod file; use file::n;", ImportedValue::Function),
+        ("mod file; use crate::file::n;", ImportedValue::Function),
+        ("mod file; use self::file::n;", ImportedValue::Function),
+        // The crate, and each declaration that can take its name.
+        ("use a::n;", ImportedValue::Constant),
+        ("use ::a::n;", ImportedValue::Constant),
+        ("use a::b::n;", ImportedValue::Constant),
+        ("mod a {} use ::a::n;", ImportedValue::Constant),
+        (
+            "mod file; #[cfg(any())] use self::file as a; use a::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod file; use self::file as a; use a::n;",
+            ImportedValue::Open,
+        ),
+        ("use a::*; use a::n;", ImportedValue::Open),
     ] {
         let tree = MemoryTree::from([
             (
                 "Cargo.toml",
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+                "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\na = { path = \"a\" }\n[workspace]\nmembers = [\"a\"]\n",
             ),
             ("src/lib.rs", root),
+            ("src/file.rs", "pub fn n() {}"),
+            (
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
+            (
+                "a/src/lib.rs",
+                "pub const n: u8 = 1; pub mod b { pub const n: u8 = 1; }",
+            ),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let target = workspace.target_ids().next().unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
         let (found, _) = workspace.imported_value(target, "x", "n").unwrap();
         assert_eq!(found, value, "{root}");
     }

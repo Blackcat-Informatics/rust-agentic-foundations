@@ -991,7 +991,8 @@ impl Workspace {
     /// name space, with the usage of this query.
     ///
     /// An answer other than [`ImportedValue::Open`](crate::ImportedValue::Open)
-    /// needs one import that names an item directly, and a home module in which nothing
+    /// needs one import whose written path names an item directly through unconditional modules,
+    /// and a home module in which nothing
     /// unexpanded, conditional or globbed can declare another value of that name. Built-in
     /// derives declare none.
     ///

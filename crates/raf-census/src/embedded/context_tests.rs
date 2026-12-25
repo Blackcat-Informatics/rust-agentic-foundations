@@ -321,6 +321,8 @@ fn root_attributes_are_judged_only_on_selected_module_paths_of_present_files() {
     const ROOT: &str = "#![no_std]\nfn helper() {}";
     const UNUSED: &str = "#[cfg(any())] #[path = \"lib.rs\"] mod unused; fn main() {}";
     const USED: &str = "#[path = \"lib.rs\"] mod used; fn main() {}";
+    const OTHER_PRELUDE: &str =
+        "#![no_implicit_prelude]\n#[path = \"lib.rs\"] mod used; fn main() {}";
     for (library, binary, admitted) in [
         (ROOT, UNUSED, true),
         (ROOT, USED, false),
@@ -330,6 +332,8 @@ fn root_attributes_are_judged_only_on_selected_module_paths_of_present_files() {
         ("#![cfg(any())]\n#![no_core]", "fn main() {}", true),
         ("#![cfg(any())]\n#![feature(other)]", "fn main() {}", true),
         ("#![cfg(all())]\n#![no_core]", "fn main() {}", false),
+        ("#![cfg(any())]\nfn helper() {}", OTHER_PRELUDE, true),
+        ("#![cfg(all())]\nfn helper() {}", OTHER_PRELUDE, false),
     ] {
         let tree = MemoryTree::from([
             ("Cargo.toml", MANIFEST),

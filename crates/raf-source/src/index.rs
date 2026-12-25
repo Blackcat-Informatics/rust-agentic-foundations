@@ -23,8 +23,8 @@ use purrdf_lex::allocation::Memory;
 use crate::cost::{btree_entry, btree_map, hash_entry, hash_map, shared_text, vec_first, vec_slot};
 use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::{
-    ConfigurationDependence, FieldShape, ImplFact, ItemFact, ItemKind, ModBody, ModFact, PathFact,
-    SpanFact, TestRole, UseTree, Vis,
+    AttrFact, ConfigurationDependence, FieldShape, ImplFact, ItemFact, ItemKind, ModBody, ModFact,
+    PathFact, SpanFact, TestRole, UseTree, Vis, has_expansion_attributes,
 };
 use crate::glob_scope::{GlobTables, ImportReach};
 use crate::intern::Interner;
@@ -339,7 +339,10 @@ pub(crate) struct Module {
     /// The target whose crate the module is in.
     pub(crate) target: TargetId,
     pub(crate) defs: Vec<ItemId>,
+    /// Whether a condition is on its declaration or on its file.
     pub(crate) configuration: ConfigurationDependence,
+    /// Whether an attribute on its declaration or on its file can replace its items.
+    pub(crate) replaceable: bool,
 }
 
 /// The index of a workspace.
@@ -689,6 +692,7 @@ impl<'a> Builder<'a> {
             target: self.index.modules[parent].target,
             defs: Vec::new(),
             configuration: ConfigurationDependence::Unconditional,
+            replaceable: false,
         });
         self.index.module_by_path.insert(key, idx);
         Ok(idx)
@@ -1006,7 +1010,7 @@ impl<'a> Builder<'a> {
             decl.block_segment()
         );
         let child = self.declare(&path, module, cx.file, decl.name_line)?;
-        self.note_module_configuration(child, ConfigurationDependence::of(&decl.attrs));
+        self.note_module_attributes(child, &decl.attrs);
         // One record for each declaring file: files that one module path merges
         // (the alternatives of a `cfg_attr` path) can declare the same child
         // at the same offset, and each file's items need their own site.
@@ -1030,7 +1034,7 @@ impl<'a> Builder<'a> {
     ) -> Result<usize, LoadError> {
         let path = format!("{}::{}", self.index.modules[module].path, decl.name);
         let child = self.declare(&path, module, cx.file, decl.name_line)?;
-        self.note_module_configuration(child, ConfigurationDependence::of(&decl.attrs));
+        self.note_module_attributes(child, &decl.attrs);
         let file_docs = self
             .files_at
             .get(&(cx.target, path.as_str()))
@@ -1104,6 +1108,11 @@ impl<'a> Builder<'a> {
                 .push(id);
         }
         Ok(child)
+    }
+
+    fn note_module_attributes(&mut self, module: usize, attrs: &[AttrFact]) {
+        self.note_module_configuration(module, ConfigurationDependence::of(attrs));
+        self.index.modules[module].replaceable |= has_expansion_attributes(attrs);
     }
 
     fn note_module_configuration(&mut self, module: usize, configuration: ConfigurationDependence) {
@@ -1331,8 +1340,7 @@ impl Index {
                         reach.module_path
                     ))
                 })?;
-            builder
-                .note_module_configuration(module, ConfigurationDependence::of(&file.facts.attrs));
+            builder.note_module_attributes(module, &file.facts.attrs);
             if reach.predicate.is_some() {
                 builder.note_module_configuration(module, ConfigurationDependence::Conditional);
             }
@@ -1890,6 +1898,7 @@ impl Builder<'_> {
             target: id,
             defs: Vec::new(),
             configuration: ConfigurationDependence::Unconditional,
+            replaceable: false,
         });
         self.index.module_by_path.insert((idx, shared), idx);
         self.index

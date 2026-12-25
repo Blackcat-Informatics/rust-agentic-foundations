@@ -361,7 +361,7 @@ disabled. An unexpanded item macro or derive leaves names open in its own module
 because a module below it inherits neither value names nor attributes. Non-root `no_std` placement refuses.
 A file with an inner `no_std` or `feature` attribute is a crate root on every selected path;
 a selected declaration that makes it a module as well refuses. A file that its own
-configuration leaves out has no other attribute to judge.
+configuration leaves out has no other attribute to judge and no profile to agree on.
 Each file is parsed once. A file is collected after the file that declares one
 of its module paths, and its other module paths must agree when every file is
 collected. Files can therefore declare each other through different targets. The

@@ -97,7 +97,10 @@ pub(super) fn collect_with(
                         analysis
                             .meter
                             .push_retained(left_out, LeftOut { file, span: whole })?;
-                        return Ok(FilePolicy::default());
+                        return Ok(FilePolicy {
+                            absent: true,
+                            ..FilePolicy::default()
+                        });
                     }
                     scopes.descendant_prelude().inspect_err(|&cause| {
                         failure = Some(Failure {

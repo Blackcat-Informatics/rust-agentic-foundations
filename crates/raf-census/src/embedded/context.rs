@@ -487,8 +487,9 @@ impl<'source> Ancestry<'source> {
             let State::Collected { profile, own, .. } = state else {
                 continue;
             };
-            // One module path is the path that the collection used.
-            if file.reached.len() == 1 {
+            // One module path is the path that the collection used, and an absent file has
+            // no code that a policy could change.
+            if own.absent || file.reached.len() == 1 {
                 continue;
             }
             for (index, reach) in file.reached.iter().enumerate() {

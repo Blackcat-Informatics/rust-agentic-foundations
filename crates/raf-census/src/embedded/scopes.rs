@@ -71,6 +71,8 @@ enum Kind {
 /// What the attributes of a file decide for its module paths.
 #[derive(Clone, Copy, Default)]
 pub(super) struct FilePolicy {
+    /// The configuration removes the whole file, so no other attribute counts.
+    pub(super) absent: bool,
     /// The file disables its own prelude, whatever it inherits.
     pub(super) closed: bool,
     /// The file has an attribute that only a crate root can have.
