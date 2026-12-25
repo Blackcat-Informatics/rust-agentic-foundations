@@ -313,8 +313,8 @@ first name, because a macro of the crate root can supply another `std`. `rustfmt
 same condition as `core`, and no block around the item can declare that name. A manifest does
 not show the library name of a package that is not loaded. The report supposes that no such
 library is named `core`, `std` or `rustfmt`, and its root states this in `assumption`. A loaded
-library with such a name leaves the name open in each target that depends on it. It also does
-so in each target with a dependency whose package is not found in the loaded source.
+library with such a name leaves the name open in each target whose code can name it so. It also
+does so in each target with a dependency whose package is not found in the loaded source.
 
 A caller can declare that another derive or attribute macro keeps the item that it marks as
 written, and adds implementations and no other item:

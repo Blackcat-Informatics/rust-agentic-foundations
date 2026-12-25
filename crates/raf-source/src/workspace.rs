@@ -1794,6 +1794,11 @@ fn dependency_info(
     caches: &mut Caches,
 ) -> Result<DependencyInfo, LoadError> {
     let mut renamed = dependency.package.is_some();
+    let mut requested = dependency
+        .package
+        .as_ref()
+        .unwrap_or(&dependency.name)
+        .clone();
     let place = match &dependency.path {
         None => None,
         Some(PathSource::Own(path)) => Some((package.dir.clone(), path.clone())),
@@ -1811,6 +1816,7 @@ fn dependency_info(
                     ));
                 };
                 renamed |= entry.package.is_some();
+                requested.clone_from(entry.package.as_ref().unwrap_or(name));
                 entry.path.clone().map(|path| (dir, path))
             }
             WorkspaceOf::NotMember(workspace) => {
@@ -1848,6 +1854,9 @@ fn dependency_info(
                     .get(matching.start)
                     .copied()
                     .filter(|_| !matching.is_empty())
+                    // Cargo takes the package with the requested name. Another package in
+                    // the directory shows that a patch supplies the dependency.
+                    .filter(|id| reader.found[id.index()].package.name == requested)
             }
             // A path that leaves the tree, or is absolute, names no package
             // of the workspace.

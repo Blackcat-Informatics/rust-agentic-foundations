@@ -927,11 +927,25 @@ fn a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it() {
             "other",
             true,
         ),
+        // The package in the directory has another name, so a patch supplies the dependency.
+        ("b = { path = \"c\" }", "core", false),
+        ("c = { path = \"c\" }", "core", true),
+        ("b = { path = \"c\", package = \"c\" }", "core", true),
+        (
+            "b.workspace = true\n[workspace.dependencies]\nb = { path = \"c\" }",
+            "core",
+            false,
+        ),
+        (
+            "b.workspace = true\n[workspace.dependencies]\nb = { path = \"c\", package = \"c\" }",
+            "core",
+            true,
+        ),
         // A target that depends on nothing cannot name the library.
         ("", "core", true),
     ] {
         let manifest = format!(
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{dependency}\n[workspace]\nmembers = [\"a\"]\n"
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{dependency}\n[workspace]\nmembers = [\"a\", \"c\"]\n"
         );
         let loaded = format!(
             "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nname = \"{library}\"\n"
@@ -941,6 +955,11 @@ fn a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it() {
             ("src/lib.rs", "mod m {}"),
             ("a/Cargo.toml", loaded.as_str()),
             ("a/src/lib.rs", ""),
+            (
+                "c/Cargo.toml",
+                "[package]\nname = \"c\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
+            ("c/src/lib.rs", ""),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
         let target = workspace
