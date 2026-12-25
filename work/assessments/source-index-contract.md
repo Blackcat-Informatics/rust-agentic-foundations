@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: 0636bc3305837fb5ee33b918a9ceb41570f9aca0bd78dd6a4aed59f7bda272f6
+    digest: ede051131ca8583c106a8589f5b6a1156ae4b99fe45cb31ab32ee39d06f7c45b
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -255,6 +255,18 @@ inputs:
     name: raf_source::ReachError
     digest: 93c8385afc497fe68fdc31b5e060f37564e6b36b83d83b31f197883ad27e372c
   - kind: symbol
+    name: raf_source::ReachWalk
+    digest: ec566b28698b8b458e975502826265fb3698c5d9a6e4f5604ef4d9cafdfa505b
+  - kind: symbol
+    name: raf_source::ReachWalk::extend
+    digest: b15dc6ac7ca7c5bb44b6cb42a9cb65b3f999d18ce394dc2b8daddfd43e27c303
+  - kind: symbol
+    name: raf_source::ReachWalk::found
+    digest: c2ef52837a33de49c4e476227b92f5274d9eea8b103cbfba21ac75878e9bc1ef
+  - kind: symbol
+    name: raf_source::ReachWalk::into_found
+    digest: f01191f5cfe614ec7b7c64983944aec0b9d2c16252b2c70ab6bf49b5088ecee1
+  - kind: symbol
     name: raf_source::Reachability
     digest: 60d3a97ace22a55fdb22778c521b8983370fee3fe4cf4ea60319853ccffb362c
   - kind: symbol
@@ -369,8 +381,11 @@ inputs:
     name: raf_source::Workspace::par_load_locked_sources_under
     digest: 52c70fdf1e5f4216ec32bf3cb9ed82918bdac7162143f9ac2fbb454fb381291e
   - kind: symbol
+    name: raf_source::Workspace::reach_walk
+    digest: 83a67a7dac6f0abb1c9cdba16cc0eddca31e1d1e04cfc1e7bc0afffa1a226ddf
+  - kind: symbol
     name: raf_source::Workspace::reachable
-    digest: b23ed8292ac1247389e85183f82387baa5ac646c5ebdf0ba9993c6f3ba867ad1
+    digest: c0fc768e10d08a19aec9506f09264e52bd95365d6429387c9c7f2ba5878062e6
   - kind: symbol
     name: raf_source::Workspace::resolve_active_from_package_id_in
     digest: 9258657ec9665352149292a1b6a130e91276c2be684bc7b8c021a43e131391e0

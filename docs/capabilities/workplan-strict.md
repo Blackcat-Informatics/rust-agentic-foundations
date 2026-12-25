@@ -147,6 +147,7 @@ bindings:
     - raf_workplan::test_crate::lines::an_impl_for_a_type_that_nothing_names_is_orphan_and_one_for_a_type_that_a_covered_unit_names_is_not
     - raf_workplan::test_crate::lines::indirect_field_dispatch_does_not_infer_a_callee_but_an_explicit_path_reaches_it
     - raf_workplan::test_crate::lines::an_excluded_item_that_nothing_covers_is_orphan_until_an_exception_names_it
+    - raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit
     - raf_workplan::coverage::lines::tests::the_work_grows_with_the_units_and_no_faster_at_fixed_exceptions
     - raf_workplan::coverage::lines::tests::the_work_grows_with_the_exceptions_and_no_faster_at_fixed_units
     - raf_workplan::coverage::lines::tests::every_kind_of_work_is_held_to_a_ceiling_linear_in_the_units_and_the_exceptions
@@ -459,7 +460,7 @@ and every `const _` at the item level of a module. Macro occurrences and their a
 from `Workspace::unexpanded()` over the selected syntax; a bounded auxiliary
 parse still finds unnamed constants, direct allocator registrations and foreign
 block envelopes for owner policy. It discovers no macro occurrences or argument
-identifiers. A
+identifiers. A text that can hold none of the three is not parsed. A
 cfg-pruned invocation is not restored from its raw file or another reach.
 The counted lines of a file are
 the union of the lines of its units, and a file is counted once, for the package of
@@ -467,7 +468,7 @@ the first target that reaches it, however many targets and module paths reach it
 Other lines (blank lines, `use` and `mod` declarations, inner doc comments, the braces
 of an inline module and the SPDX header) are structural: neither covered nor orphan,
 and not counted.
-<!-- raf:tested-by raf_workplan::test_crate::lines::macro_lines_follow_indexed_configuration_instead_of_raw_file_reaches,raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::an_unreferenced_private_helper_is_exactly_its_span_and_the_same_helper_called_by_a_bound_function_is_not -->
+<!-- raf:tested-by raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit,raf_workplan::test_crate::lines::macro_lines_follow_indexed_configuration_instead_of_raw_file_reaches,raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::an_unreferenced_private_helper_is_exactly_its_span_and_the_same_helper_called_by_a_bound_function_is_not -->
 
 **Coverage roots and closure.** A line is covered when a covered unit holds it, and a unit is
 covered when any item or impl block of its source is in the closure that
@@ -936,6 +937,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_workplan::Workplan::check` | doctest | [Usage](#usage) |
 | `raf_workplan::coverage::lines::tests::a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not` | test | [Constraints](#constraints) |
 | `raf_workplan::coverage::lines::tests::a_percent_is_compared_as_whole_numbers_without_division_or_overflow` | test | [Contract](#contract) |
+| `raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_walk_that_fails_is_the_one_error_of_the_report_and_one_finding_under_strict` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_walk_that_fails_retains_a_single_typed_error_and_the_error_table` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::every_kind_of_work_is_held_to_a_ceiling_linear_in_the_units_and_the_exceptions` | test | [Contract](#contract) |

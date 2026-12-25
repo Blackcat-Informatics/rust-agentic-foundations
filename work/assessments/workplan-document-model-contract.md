@@ -61,7 +61,7 @@ inputs:
     digest: 49e6c5c243133fcaca1eb69f3e780e62449791af8521bf7e9d0fd9d54499a669
   - kind: symbol
     name: raf_workplan::Workplan::check
-    digest: 9b674e77e391affd8da9d3515a046247620c55bdbe0ccea501749a94abc324d3
+    digest: 75fdaf1b99efe5a9490320ec70e8dd93e7337300108b7dc47644de41a215ea3f
   - kind: symbol
     name: raf_workplan::Workplan::coverage
     digest: e92bf167dc837d99b7cb04e79c432cb7b58cd2bb7accb4d70f3029b18eb9125f
@@ -73,7 +73,7 @@ inputs:
     digest: f452ce5b6ae62ae6280784f0f9107a757ba89d44083adaafc8e845eb58005a49
   - kind: symbol
     name: raf_workplan::Workplan::load
-    digest: 1cafbd3bec50d1f1e41fafacec3f4cee4ee05c86facc2a29cf40d29e1e464832
+    digest: 68d9bb1d6b9e6875082a17e2042f9eccafc8dc265d5d8493f0213309a5900bb2
   - kind: symbol
     name: raf_workplan::Workplan::status
     digest: 912d6cf91beb587b6463d8eb3236f6863f6e959f0485e262f74cce308a830ee6

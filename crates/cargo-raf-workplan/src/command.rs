@@ -13,8 +13,9 @@ use raf_workplan::coverage::GapKind;
 use raf_workplan::diagram::{DiagramKind, DiagramScope, NamedDiagramView};
 
 use crate::cli::{
-    Args, Change, Command, Coverage, Docs, DocsBuild, Evidence, StandaloneArgs, SyncArgs,
+    Args, Change, CheckArgs, Command, Coverage, Docs, DocsBuild, Evidence, StandaloneArgs, SyncArgs,
 };
+use crate::clock::Stopwatch;
 use crate::exit::Failure;
 use crate::render::{Format, Record, Report};
 use crate::{assess, change, coverage, debt, evidence, history, mdbook};
@@ -56,7 +57,7 @@ pub(crate) fn run(args: &Args) -> Result<Output, Failure> {
         Command::Docs(Docs::Build(DocsBuild::Rustdoc(request))) => {
             crate::docs::build(&root()?, request)
         }
-        Command::Check => check(&root()?),
+        Command::Check(check_args) => check(&root()?, check_args),
         Command::Status => status(&root()?),
         Command::Diagram(view) => {
             if args.quiet {
@@ -127,7 +128,7 @@ fn command_name(command: &Command) -> &'static str {
         Command::Docs(Docs::Fragment(_)) => "docs fragment",
         Command::Docs(Docs::Artifacts(_)) => "docs artifacts",
         Command::Docs(Docs::Build(DocsBuild::Rustdoc(_))) => "docs build rustdoc",
-        Command::Check => "check",
+        Command::Check(_) => "check",
         Command::Impact { .. } => "impact",
         Command::Status => "status",
         Command::Diagram(_) => "diagram",
@@ -271,9 +272,20 @@ pub(crate) fn workspace_root(given: Option<&Path>) -> Result<PathBuf, Failure> {
 /// The complete repository gate over `root`.
 /// `check`: every finding of `Gate::check`, as the library orders them,
 /// judged with the complete repository policy.
-fn check(root: &Path) -> Result<Report, Failure> {
-    let findings = Gate::workspace(root).try_check()?;
-    Ok(Report::of(findings.iter().map(Record::of_finding)))
+/// With `--timings`, a note gives the time of each part.
+fn check(root: &Path, args: &CheckArgs) -> Result<Report, Failure> {
+    let gate = Gate::workspace(root);
+    if !args.timings {
+        return Ok(Report::of(gate.try_check()?.iter().map(Record::of_finding)));
+    }
+    let mut parts = Vec::new();
+    let mut watch = Stopwatch::start();
+    let findings = gate.try_check_observed(&mut |part| parts.push((part, watch.lap())))?;
+    let mut report = Report::of(findings.iter().map(Record::of_finding));
+    for (part, seconds) in parts {
+        report.note(format!("{part}: {seconds:.3} s"));
+    }
+    Ok(report)
 }
 
 /// `status`: one record for each state, in the order of the catalogue, and one

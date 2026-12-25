@@ -128,6 +128,7 @@ use raf_okf::{CapabilitySection, DebtFinding, DebtLine, DebtRecord, Location, is
 use crate::coverage::lines::{self, LinesReport};
 use crate::finding::kind;
 use crate::gate::{GateError, Opened};
+use crate::observe::{CheckPart, Observer, unobserved};
 use crate::record::{self, Record, RecordError, RecordOptions};
 use crate::strict;
 use crate::{Finding, Gate, Loaded, Workplan, spdx};
@@ -200,11 +201,11 @@ pub(crate) struct Judged {
 }
 
 /// Judge the findings of the complete policy against the debt record.
-pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
+pub(crate) fn judge(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> Judged {
     let record = plan.debt();
     let (invalid_rows, recorded) = record.map_or_else(Default::default, invalid);
     let mut out = Judged::default();
-    let (owed, gaps_judged) = strict::owed(plan);
+    let (owed, gaps_judged) = strict::owed(plan, observe);
     for owed in owed {
         let Some(key) = owed.key else {
             out.unheld.push(owed.finding.clone());
@@ -226,6 +227,7 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
     if let Some(judged) = lines::over_ceilings(plan) {
         lines_judged(plan, judged, &recorded, &mut out, &mut resolved);
     }
+    observe(CheckPart::Lines);
     out.reported.extend(invalid_rows);
     if let Some(record) = record {
         for row in &record.value().findings {
@@ -714,7 +716,7 @@ impl Workplan<'_> {
         store: &mut dyn record::RecordStore,
         options: &RecordOptions,
     ) -> Result<DebtWrite, DebtError> {
-        let judged = judge(self);
+        let judged = judge(self, &mut unobserved);
         let mut blocking = self.base_findings();
         blocking.extend(judged.unheld.iter().cloned());
         if !blocking.is_empty() {

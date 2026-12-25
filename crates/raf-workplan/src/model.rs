@@ -18,6 +18,7 @@ use crate::generated;
 use crate::graph::{self, BindingKind, Graph};
 use crate::links::LinkContext;
 use crate::load;
+use crate::observe::{CheckPart, Observer, unobserved};
 use crate::rationale;
 use crate::roadmap::{OpenChange, Roadmap};
 use crate::rules;
@@ -164,7 +165,7 @@ impl<'s> Workplan<'s> {
     /// and [`LinkContext::new`]. See [`LinkContext::of_tree`].
     #[must_use]
     pub fn load(docs: &dyn raf_source::Tree, source: &'s Workspace) -> Self {
-        load::load(docs, source, &LinkContext::of_tree(docs))
+        load::load(docs, source, &LinkContext::of_tree(docs), &mut unobserved)
     }
 
     /// As [`Workplan::load`], with the links of the documents judged against
@@ -176,7 +177,7 @@ impl<'s> Workplan<'s> {
         source: &'s Workspace,
         links: &LinkContext<'_>,
     ) -> Self {
-        load::load(docs, source, links)
+        load::load(docs, source, links, &mut unobserved)
     }
 
     pub(crate) fn empty(source: &'s Workspace) -> Self {
@@ -287,7 +288,7 @@ impl<'s> Workplan<'s> {
 
     /// Build the graph of the loaded documents and add the findings of the
     /// rules between documents.
-    pub(crate) fn relate(&mut self) {
+    pub(crate) fn relate(&mut self, observe: &mut Observer<'_>) {
         let (graph, findings) = graph::build(
             &self.capabilities,
             &self.changes,
@@ -307,16 +308,20 @@ impl<'s> Workplan<'s> {
         self.graph = graph;
         self.findings.extend(crate::architecture::findings(self));
         self.semantic_findings = self.findings.len();
+        observe(CheckPart::Graph);
         self.findings.extend(rules::check(
             &self.capabilities,
             &self.changes,
             &self.present,
             &self.unvalidated_blocks,
         ));
+        observe(CheckPart::Rules);
         let coverage = coverage::check(self);
         self.findings.extend(coverage);
+        observe(CheckPart::Coverage);
         let rationale = rationale::check(self);
         self.findings.extend(rationale);
+        observe(CheckPart::Rationale);
     }
 
     /// The graph of the documents and the source they are bound to.
@@ -437,8 +442,14 @@ impl<'s> Workplan<'s> {
     /// ```
     #[must_use]
     pub fn check(&self) -> Vec<Finding> {
+        self.check_observed(&mut unobserved)
+    }
+
+    /// [`Workplan::check`], telling `observe` of each part as it ends.
+    pub(crate) fn check_observed(&self, observe: &mut Observer<'_>) -> Vec<Finding> {
         let mut findings = self.base_findings();
-        findings.extend(strict::check(self));
+        observe(CheckPart::Generated);
+        findings.extend(strict::check(self, observe));
         findings
     }
 

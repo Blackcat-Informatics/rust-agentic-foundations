@@ -13,6 +13,7 @@
 mod assess;
 mod change;
 mod cli;
+mod clock;
 mod command;
 mod coverage;
 mod debt;

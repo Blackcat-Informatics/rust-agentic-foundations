@@ -227,7 +227,7 @@ pub use parse::{
 };
 pub use path::{PathError, RelPath, SourceAuthorityId};
 pub use platform::{CompilerPlatform, CompilerPlatformError, TestPlatformGuard};
-pub use reach::{Edge, Node, ReachError, Reachability, Reached};
+pub use reach::{Edge, Node, ReachError, ReachWalk, Reachability, Reached};
 pub use resolve::{Resolution, ResolutionAttempt, ResolveError};
 pub use root::discover_root;
 /// The `syn` that produced the facts, re-exported so a consumer parses with the

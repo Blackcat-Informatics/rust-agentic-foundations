@@ -7,7 +7,7 @@ subject: cap:workplan-strict#contract
 inputs:
   - kind: section
     name: cap:workplan-strict#contract
-    digest: 546d3c0a660e9ac1e5bcda6feec3df09e2339b9b0e0421c4fe806c95f315f2ad
+    digest: 331336400e49b52cd7c301d5eb69f874304859ec15d2fbf4194d943344a15b72
   - kind: symbol
     name: raf_workplan::Gate::record_options
     digest: fcb708722e6060f4a916caf1e559a2ba2beea46f34f713081e7142892a64bbbe
@@ -25,10 +25,10 @@ inputs:
     digest: e6891ab8fd71493431d08968cc8de0ee40e3877a9d128475f9d16f1d5e47133d
   - kind: symbol
     name: raf_workplan::Workplan::write_debt_in
-    digest: 49f626817760b07fbe7afaafe97572109be37839609006150d1faae79f2fe61d
+    digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::coverage::lines
-    digest: d75230036f307ce555a17c6ce1c87fbe88db309e677c118bddb7c17c3ca0f3f0
+    digest: 2e6b2de7848ca05008d2f6514580a3caa957ca8266ab79d16817f364855677ea
   - kind: symbol
     name: raf_workplan::coverage::render::claims_table
     digest: ec714c03844e0af34c41358c7e1819d20cd86bdaa606446bad1eca24256e3e86
@@ -37,7 +37,7 @@ inputs:
     digest: 793e2f3e0f00b0de8fd87eb763542d5440be88895b9f501a79820295e1785925
   - kind: symbol
     name: raf_workplan::debt
-    digest: 1162fbd03e8b570e112663732a7218f04621d00e45b5978b701481f61e8e87b7
+    digest: 2020366e1e20eb378115fe2608653823158dd730b06f610df3520b2adddb6ba8
   - kind: symbol
     name: raf_workplan::obligation::Touch
     digest: ca407531ac5b02455378a18b4a8188e2007434ae9f0c34e07bd4b5fc23d8c499
@@ -46,7 +46,7 @@ inputs:
     digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
   - kind: symbol
     name: raf_workplan::strict
-    digest: 7e6838c29c2d7ae408d19671a79abfc1ec72440d873a34b1d4553ae7d3e43e0c
+    digest: bb81b1850df1a07f2ed7e02e743e30f6f6d05f597d92f6db79d82fb99d3a789c
   - kind: symbol
     name: raf_workplan::work
     digest: a12641f798ca2966e2032b3fa7a3b7871f038d89d808d5e89658b2b25e79b472

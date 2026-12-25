@@ -21,7 +21,7 @@ literal: literal: "component".
 Original RDF text: https://blackcatinformatics.ca/raf/okf/document/architecture/arch:okf-profile/model/artifact/typed-document
 declared type: RafDocument
 literal: literal: "Resolve document and source relationships".
-literal: literal: "1cafbd3bec50d1f1e41fafacec3f4cee4ee05c86facc2a29cf40d29e1e464832".
+literal: literal: "68d9bb1d6b9e6875082a17e2042f9eccafc8dc265d5d8493f0213309a5900bb2".
 literal: literal: "Documentation system".
 literal: literal: "Supply authored capability and architecture documents".
 literal: literal: "b2433fdc8e6fd7e054d0ff220f3b5461ea279449e4186e419085e8ac1ef16e7f".
@@ -42,7 +42,7 @@ IRI resource: IRI resource: load.
 literal: literal: "docs/architecture/okf-profile.md".
 [source binding] raf_workplan::Workplan::load: IRI resource: f87de51f9946c005f5c5e63c21c15b067f50091443eb12451bb46c01ea207192.
 Original RDF text: https://blackcatinformatics.ca/raf/workplan/1#source/f87de51f9946c005f5c5e63c21c15b067f50091443eb12451bb46c01ea207192
-resolved identity at crates/raf-workplan/src/model.rs:166; no execution claim
+resolved identity at crates/raf-workplan/src/model.rs:167; no execution claim
 [declared component] Workplan model: IRI resource: workplan.
 Original RDF text: https://blackcatinformatics.ca/raf/okf/document/architecture/arch:okf-profile/model/component/workplan
 DECLARED responsibility: Resolve document and source relationships
@@ -88,7 +88,6 @@ asserted responsibility: profile —responsibility→ "Admit closed typed docume
 asserted declarationPath: authored-document —declarationPath→ "docs/architecture/okf-profile.md". Asserted in graph:default.
 asserted declarationPath: read-document —declarationPath→ "docs/architecture/okf-profile.md". Asserted in graph:default.
 asserted publicInterface: typed-document —publicInterface→ 4ce083469d918f87bb6e418e33f239ae1f7fb32f36b170a20feec20e76a68b7a. Asserted in graph:default.
-asserted sourceDigest: f87de51f9946c005f5c5e63c21c15b067f50091443eb12451bb46c01ea207192 —sourceDigest→ "1cafbd3bec50d1f1e41fafacec3f4cee4ee05c86facc2a29cf40d29e1e464832". Asserted in graph:default.
 asserted order: read —order→ "0". Asserted in graph:default.
 asserted declaredBy: read-document —declaredBy→ okf-profile. Asserted in graph:default.
 asserted claimStrength: typed-document —claimStrength→ "declared". Asserted in graph:default.
@@ -111,6 +110,7 @@ asserted declaredBy: documentation —declaredBy→ okf-profile. Asserted in gra
 asserted code: workplan —code→ f87de51f9946c005f5c5e63c21c15b067f50091443eb12451bb46c01ea207192. Asserted in graph:default.
 asserted scenario: read —scenario→ read-document. Asserted in graph:default.
 asserted claimStrength: profile —claimStrength→ "declared". Asserted in graph:default.
+asserted sourceDigest: f87de51f9946c005f5c5e63c21c15b067f50091443eb12451bb46c01ea207192 —sourceDigest→ "68d9bb1d6b9e6875082a17e2042f9eccafc8dc265d5d8493f0213309a5900bb2". Asserted in graph:default.
 asserted load: profile —load→ workplan. Asserted in graph:43b0e63130dc849b.
 asserted declaredBy: authored-document —declaredBy→ okf-profile. Asserted in graph:default.
 asserted responsibility: repository —responsibility→ "Supply authored capability and architecture documents". Asserted in graph:default.
@@ -158,4 +158,4 @@ asserted declaredBy: repository —declaredBy→ okf-profile. Asserted in graph:
 asserted claimStrength: workplan —claimStrength→ "declared". Asserted in graph:default.
 reifies: load reifies statement 76c9d6cf6e9dcc23 in graph graph:default.
 reifies: read reifies statement 3e1238346998b420 in graph graph:default.
-Full RDF provenance model hash: c531bfc4b420b954
+Full RDF provenance model hash: 050fba9bfb2cf607

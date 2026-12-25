@@ -27,6 +27,10 @@ bindings:
     - cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::Args
     - cargo_raf_workplan::bin_crate::cargo_raf_workplan::command::run
     - cargo_raf_workplan::bin_crate::cargo_raf_workplan::command::check_format
+    - cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::CheckArgs
+    - raf_workplan::CheckPart
+    - raf_workplan::CheckPart::name
+    - raf_workplan::Gate::try_check_observed
     - cargo_raf_workplan::bin_crate::cargo_raf_workplan::command::export
     - cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::Docs
     - cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::ExportArgs
@@ -55,6 +59,7 @@ bindings:
     - cargo_raf_workplan::test_crate::complete::completion_prints_the_owned_changes_and_leaves_a_clean_static_check
     - cargo_raf_workplan::test_crate::evidence::stored_command_text_is_never_executed_by_checks_or_dependency_views
     - cargo_raf_workplan::test_crate::process::a_usage_error_starts_no_process
+    - cargo_raf_workplan::test_crate::check::timings_name_each_part_of_the_check_once_and_keep_the_verdict
     - cargo_raf_workplan::test_crate::history::stored_reviews_report_item_changes_after_the_reviewed_commit_is_gone
     - cargo_raf_workplan::test_crate::rdf::standalone_publication_preserves_host_files_and_refuses_changed_owned_bytes
     - cargo_raf_workplan::test_crate::registry::command_extension_registry_matches_the_documented_terms
@@ -351,6 +356,13 @@ The documented data path is illustrated by `raf_workplan::example_crate::docs_sy
 
 The commands are `check`, `impact --base REV`, `status`, `diagram`, `docs sync|preview|current-design|retire|export|mdbook|fragment|artifacts|build`, `change new|impact|reconcile|complete`, `verify`, `history`, `evidence claims|for`, `assess`, `review`, `coverage code|tests|claims|lines` and `debt --write`. Global options select the root, output format and quiet mode. Help lists command-specific closed arguments.
 
+`check --timings` also writes one line for each part of the check to standard error, in the
+order in which the parts end: the name of the part and its time in seconds. The findings,
+the output and the exit code are those of `check`. `--quiet` leaves the lines out. The parts
+are those of `raf_workplan::CheckPart`, which `Gate::try_check_observed` gives to a caller
+as each one ends. The library reads no clock.
+<!-- raf:tested-by cargo_raf_workplan::test_crate::check::timings_name_each_part_of_the_check_once_and_keep_the_verdict -->
+
 Use `docs fragment --package PACKAGE --metadata META --target-directory OUTPUT --view OWNER#NAME --module MODULE --capability CAPABILITY`. The target directory must already exist and match the imported metadata. The source index uses the same bounded static default load as `diagram`; metadata features do not select effective compiler configuration. Save stdout through a caller-owned operation when an include file is wanted.
 
 ## Examples
@@ -514,6 +526,7 @@ CLI fixtures compare static verification with the library, exercise prospective 
 | `cargo_raf_workplan::test_crate::check::the_default_check_without_capability_documents_is_a_run_failure` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::check::the_exit_agrees_with_assert_clean_and_every_finding_is_in_its_message` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::check::the_findings_are_those_of_the_library_gate_in_the_same_order` | test | [Verification](#verification) |
+| `cargo_raf_workplan::test_crate::check::timings_name_each_part_of_the_check_once_and_keep_the_verdict` | test | [Usage](#usage) |
 | `cargo_raf_workplan::test_crate::check::usage_errors_exit_two_with_a_message_on_standard_error` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::claims::a_capability_that_is_not_loaded_exits_two_and_says_why` | test | [Verification](#verification) |
 | `cargo_raf_workplan::test_crate::claims::a_claim_that_names_no_test_is_a_finding_and_exits_one_in_text_and_rdf_alike` | test | [Verification](#verification) |

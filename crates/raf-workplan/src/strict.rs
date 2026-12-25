@@ -126,6 +126,7 @@ use crate::debt::{self, Owed};
 use crate::digest::{InputRefusal, stale_inputs};
 use crate::finding::kind;
 use crate::graph::{Binding, ScopeEdge};
+use crate::observe::{CheckPart, Observer};
 use crate::work::{Work, add};
 use crate::{Finding, Loaded, Workplan};
 
@@ -139,17 +140,20 @@ pub const MIN_SECTION_WORDS: usize = 20;
 /// coverage gaps of the packages that the complete policy alone enforces. Each carries
 /// the key it is held against ([`Owed`]). The flag tells whether every coverage gap was
 /// judged; without it, a gap that is not listed can still be present.
-pub(crate) fn owed(plan: &Workplan<'_>) -> (Vec<Owed>, bool) {
+pub(crate) fn owed(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> (Vec<Owed>, bool) {
     let mut out = content::check(plan);
+    observe(CheckPart::Content);
     out.extend(claims::check(plan));
+    observe(CheckPart::Claims);
     let (gaps, judged) = explained(plan);
     out.extend(gaps);
+    observe(CheckPart::Explained);
     (out, judged)
 }
 
 /// The findings of the complete policy, after the debt record: see [`crate::debt`].
-pub(crate) fn check(plan: &Workplan<'_>) -> Vec<Finding> {
-    let mut findings = debt::judge(plan).reported;
+pub(crate) fn check(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> Vec<Finding> {
+    let mut findings = debt::judge(plan, observe).reported;
     // An explicit review requirement is never waived by unrelated prose debt.
     for capability in plan.capabilities() {
         if capability.value().measured_evidence_required {
@@ -172,6 +176,7 @@ pub(crate) fn check(plan: &Workplan<'_>) -> Vec<Finding> {
             )),
         }
     }
+    observe(CheckPart::Evidence);
     findings
 }
 

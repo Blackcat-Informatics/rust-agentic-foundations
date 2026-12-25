@@ -408,3 +408,24 @@ fn a_walk_that_fails_is_the_one_error_of_the_report_and_one_finding_under_strict
     // The same plan without the foreign root counts its lines.
     assert_eq!(compute(&plan, &[]).errors(), [""; 0]);
 }
+
+/// INVARIANT: a text that can hold an allocator registration, a foreign module or an unnamed
+/// constant is parsed. Any other text is not, and it holds none of them.
+#[test]
+fn a_text_is_parsed_whenever_it_can_hold_a_module_level_unit() {
+    for (text, parsed) in [
+        ("const _: () = ();", true),
+        ("const\n_\n: () = ();", true),
+        ("const /* why */ _: () = ();", true),
+        ("extern \"C\" { fn f(); }", true),
+        ("unsafe extern { fn f(); }", true),
+        ("extern/**/\"C\" { fn f(); }", true),
+        ("#[global_allocator] static A: System = System;", true),
+        ("#[ global_allocator ] static A: System = System;", true),
+        ("const _LIMIT: u8 = 1; const fn f() {}", false),
+        ("fn external(constant: u8) -> u8 { constant }", false),
+        ("pub mod a; use a::b;", false),
+    ] {
+        assert_eq!(super::may_hold_units(text), parsed, "{text}");
+    }
+}

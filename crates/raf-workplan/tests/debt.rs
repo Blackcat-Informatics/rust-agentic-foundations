@@ -489,7 +489,7 @@ fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
     let broken = strict::replaced(&strict::capability(), "id: cap:demo", "id: cap:other");
     let broken = strict::replaced(&broken, "## Purpose", "## Reason");
     put(root, "docs/capabilities/other.md", &broken);
-    assert!(!kinds(root).is_empty());
+    assert_ne!(kinds(root), [] as [&str; 0]);
     assert_eq!(paid(), [] as [String; 0], "another capability");
     // A row of a capability that loads is judged beside it.
     put(root, strict::CAPABILITY, &thin(&["Explanation"]));
@@ -503,11 +503,11 @@ fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
         "## Reason",
     );
     put(root, strict::CAPABILITY, &unread);
-    assert!(!kinds(root).is_empty());
+    assert_ne!(kinds(root), [] as [&str; 0]);
     assert_eq!(paid(), [] as [String; 0], "the capability of the rows");
     set(root, &thin(&["Examples", "Explanation"]));
     put(root, strict::COVERAGE, "---\ntype: Coverage\n---\n");
-    assert!(!kinds(root).is_empty());
+    assert_ne!(kinds(root), [] as [&str; 0]);
     assert_eq!(paid(), [] as [String; 0], "the coverage record");
 }
 

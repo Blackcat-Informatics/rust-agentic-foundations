@@ -62,11 +62,19 @@ pub(crate) struct Args {
     pub(crate) command: Command,
 }
 
+/// What `check` prints beside its findings.
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
+pub(crate) struct CheckArgs {
+    /// Print the time that each part of the check took, on standard error.
+    #[arg(long)]
+    pub(crate) timings: bool,
+}
+
 /// The commands.
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
 pub(crate) enum Command {
     /// Run every rule of the document model and print each violation.
-    Check,
+    Check(CheckArgs),
     /// Print the roadmap: capabilities by state, with the gaps of the
     /// implementing ones and the open changes.
     Status,
@@ -862,7 +870,9 @@ mod tests {
 
     #[test]
     fn each_command_parses_in_both_shapes() {
-        assert_eq!(same(&["check"]).command, Command::Check);
+        for (words, timings) in [(&["check"][..], false), (&["check", "--timings"][..], true)] {
+            assert_eq!(same(words).command, Command::Check(CheckArgs { timings }));
+        }
         assert_eq!(same(&["status"]).command, Command::Status);
         assert_eq!(
             same(&["docs", "sync"]).command,

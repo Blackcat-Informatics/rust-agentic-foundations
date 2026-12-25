@@ -6,10 +6,10 @@
 # [workspace.lints] in Cargo.toml. The disallowed items below are the clock.
 
 # Reading a clock, sleeping or waiting with a timeout is how a test comes to assert time. The one
-# production reading (`exec/clock.rs` in `raf-workplan`) carries an allow with
+# production reading (`src/clock.rs` in `cargo-raf-workplan`) carries an allow with
 # its reason; tests drive a scripted clock instead.
 disallowed-types = [
-    { path = "std::time::Instant", reason = "a clock reading makes a test time-dependent; script the clock, and read it only in raf-workplan's exec/clock.rs" },
+    { path = "std::time::Instant", reason = "a clock reading makes a test time-dependent; script the clock, and read it only in cargo-raf-workplan's src/clock.rs" },
     { path = "std::time::SystemTime", reason = "a wall-clock reading makes a test time-dependent; script the clock instead" },
 ]
 disallowed-methods = [

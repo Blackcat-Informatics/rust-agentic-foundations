@@ -7,7 +7,6 @@
 //! effects. This operation is not a sandbox and does not supervise descendants.
 
 mod capture;
-mod clock;
 mod configuration;
 
 use crate::exit::Failure;

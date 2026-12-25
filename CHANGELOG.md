@@ -10,6 +10,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Added
 
+- `cargo raf-workplan check --timings` prints the time of each part of the check.
+  `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
+- `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one
+  reachability walk in several steps.
 - `cargo raf-census embedded` accepts `--max-work UNITS` for `report`, `check` and
   `debt`. It sets the work limit in place of the default, which is unchanged.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
@@ -32,6 +36,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   for numeric literals only. A module's parent files are parsed once in a run, not again
   for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
   units.
+
+- `cargo raf-workplan check` does about half of its former work. The line coverage continues
+  one walk of the bound items and parses only a file that can hold a module-level unit, and
+  the sections that a binding substantiates are read once for each document.
 
 ### Fixed
 

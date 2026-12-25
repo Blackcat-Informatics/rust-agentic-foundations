@@ -13,6 +13,7 @@ use crate::finding::kind;
 use crate::graph::BindingKind;
 use crate::links::{self, LinkContext};
 use crate::model::IndexSlot;
+use crate::observe::{CheckPart, Observer};
 use crate::{Finding, Loaded, Workplan, plain, refs};
 
 /// The most bytes a document read may hold: one more than the profile accepts,
@@ -31,14 +32,17 @@ pub(crate) fn load<'s>(
     docs: &dyn Tree,
     source: &'s Workspace,
     links: &LinkContext<'_>,
+    observe: &mut Observer<'_>,
 ) -> Workplan<'s> {
     let mut plan = Workplan::empty(source);
     for doc_type in LOADED {
         scan_directory(docs, doc_type, links, &mut plan);
     }
     plan.artifacts = crate::artifact::Artifacts::load(docs, &plan.evidence);
-    plan.relate();
+    observe(CheckPart::Documents);
+    plan.relate(observe);
     plan.diagram_assets = crate::diagram::assets::load(docs, &plan);
+    observe(CheckPart::Assets);
     for (directory, reason) in links.unreadable() {
         plan.findings.push(Finding::new(
             kind::UNREADABLE_DIRECTORY,
