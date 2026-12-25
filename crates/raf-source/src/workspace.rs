@@ -1000,6 +1000,11 @@ impl Workspace {
     /// library has that name. Built-in derives declare no value, and a derive is built in only
     /// when neither the home module nor the crate root can bring in another.
     ///
+    /// An import is also open when an attribute can replace it, its module or a module around
+    /// that one, and when its module has a name that is not ASCII. The answer does
+    /// not consider what the caller reads in the module itself: a condition on the import, an
+    /// unexpanded macro and an attribute macro on another item.
+    ///
     /// # Errors
     /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when the query runs out
     /// of its resources. A module that is not indexed gives

@@ -349,6 +349,14 @@ pub(crate) struct UseFact {
     pub(crate) doc_hidden: bool,
     /// Configuration can change whether this declaration is present.
     pub(crate) configuration: ConfigurationDependence,
+    pub(crate) expansion: Expansion,
+}
+
+/// Whether an attribute can replace a declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Expansion {
+    AsWritten,
+    Replaceable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1683,6 +1691,11 @@ impl Extractor<'_> {
             test: role.test,
             doc_hidden: role.doc_hidden,
             configuration: role.configuration,
+            expansion: if role.expansion_attributes {
+                Expansion::Replaceable
+            } else {
+                Expansion::AsWritten
+            },
         })
     }
 

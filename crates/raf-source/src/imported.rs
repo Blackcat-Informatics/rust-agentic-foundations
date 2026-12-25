@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::facts::{AttrFact, ConfigurationDependence, FieldShape, ItemKind, ModBody};
+use crate::facts::{AttrFact, ConfigurationDependence, Expansion, FieldShape, ItemKind, ModBody};
 use crate::index::{Bodies, Index, NamedNamespaces, UseKind};
 use crate::item::{Item, ItemId, Namespace, SymbolKind};
 use crate::meter::{Meter, Steps};
@@ -54,6 +54,9 @@ impl Index {
         let &[import] = self.imports_of(from, name) else {
             return Ok(ImportedValue::Open);
         };
+        if !self.stays_written(from, import, meter)? {
+            return Ok(ImportedValue::Open);
+        }
         let UseKind::Named {
             namespaces, segs, ..
         } = &self.uses[import].kind
@@ -85,6 +88,31 @@ impl Index {
             }
         }
         Ok(ImportedValue::Open)
+    }
+
+    /// Whether the import `import` of the module `from` is in the program as it is written, and
+    /// no name of that module can equal another one in its normalized form.
+    fn stays_written(
+        &self,
+        from: usize,
+        import: usize,
+        meter: &Meter,
+    ) -> Result<bool, ResolveError> {
+        // An attribute on `from` or on a module around it can replace the import, and also the
+        // module where its path starts, when another file declares that module. Stable Rust has
+        // no macro that replaces a crate, so the attributes of the root do not count.
+        let declaration = &self.uses[import];
+        let mut written =
+            declaration.expansion == Expansion::AsWritten && !self.modules[from].normalized_names;
+        let mut around = from;
+        while let (true, Some(parent)) = (written, self.modules[around].parent) {
+            meter
+                .work(1, &declaration.file, None)
+                .map_err(ResolveError::storage)?;
+            written = !self.modules[around].replaceable;
+            around = parent;
+        }
+        Ok(written)
     }
 
     /// Whether a path in the module `module` that starts at `name` can only start outside the
@@ -213,22 +241,10 @@ impl Index {
             Some(_) => return Ok(false),
         }
         // The first module of the path can come from an alternative that is not selected.
-        if self.modules[from].normalized_names
-            || self.modules[at].normalized_names
+        if self.modules[at].normalized_names
             || !rest.is_empty() && self.modules[at].bodies == Bodies::Several
         {
             return Ok(false);
-        }
-        // An attribute on `from` or on a module around it can replace the import itself and the
-        // module where the path starts, also when another file declares that module. Stable Rust
-        // has no macro that replaces a crate, so the attributes of the root do not count.
-        let mut around = from;
-        while let Some(parent) = self.modules[around].parent {
-            meter.work(1, file, None).map_err(ResolveError::storage)?;
-            if self.modules[around].replaceable {
-                return Ok(false);
-            }
-            around = parent;
         }
         for name in rest {
             meter

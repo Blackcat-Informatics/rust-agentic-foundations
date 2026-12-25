@@ -23,8 +23,8 @@ use purrdf_lex::allocation::Memory;
 use crate::cost::{btree_entry, btree_map, hash_entry, hash_map, shared_text, vec_first, vec_slot};
 use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::{
-    AttrFact, ConfigurationDependence, FieldShape, ImplFact, ItemFact, ItemKind, ModBody, ModFact,
-    PathFact, SpanFact, TestRole, UseTree, Vis, can_replace_item,
+    AttrFact, ConfigurationDependence, Expansion, FieldShape, ImplFact, ItemFact, ItemKind,
+    ModBody, ModFact, PathFact, SpanFact, TestRole, UseTree, Vis, can_replace_item,
 };
 use crate::glob_scope::{GlobTables, ImportReach};
 use crate::intern::Interner;
@@ -216,6 +216,7 @@ pub(crate) struct UseDecl {
     /// True when the declaration has `#[doc(hidden)]`.
     pub(crate) doc_hidden: bool,
     pub(crate) configuration: ConfigurationDependence,
+    pub(crate) expansion: Expansion,
     pub(crate) kind: UseKind,
 }
 
@@ -1184,6 +1185,7 @@ impl<'a> Builder<'a> {
                     test: decl.test != TestRole::None || cx.reach_test,
                     doc_hidden: decl.doc_hidden,
                     configuration: decl.configuration,
+                    expansion: decl.expansion,
                     kind,
                 };
                 self.store.charge(entry.bytes(), cx.file, Some(decl.line))?;

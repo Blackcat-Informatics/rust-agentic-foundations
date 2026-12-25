@@ -3248,15 +3248,17 @@ name, and does not establish locked source correspondence or active configuratio
 target brings into the value name space, with the usage of the query. `ImportedValue` is
 `Function`, `Constant` for a constant or a unit struct, `Absent` for a type, a trait or a
 module, and `Open` when the loaded source proves none of these. An import of the form
-`path::{self}` brings in no value, whatever its path names. Any other answer than `Open`
-needs one named import whose written path and home module have one of the forms below. Every
-other form is `Open`.
+`path::{self}` brings in no value, whatever its path names, so it is `Absent` when it is the
+only import of `name` and the rules below about attributes and about names that are not ASCII
+hold for the import and the reading module. Each remaining answer other than `Open` needs one
+named import whose written path and home module have one of the forms below. Every other form is
+`Open`.
 
 - The path starts at `crate`, at `self` or at one or more `super`. In the crate root it can
   also start, without leading colons, at a module that the root declares. A path that starts at a
   crate is always `Open`: the manifests, the lock file and the configuration of Cargo decide
   which library has that name.
-- No attribute can replace the module that holds the import or a module around it, up to the
+- No attribute can replace the import, the module that holds it or a module around it, up to the
   crate root. The attributes of the root do not count here, because no macro of stable Rust
   replaces a crate.
 - The path reaches the item directly through declared modules. Each of them has one
@@ -3276,9 +3278,10 @@ other form is `Open`.
   function, a type or a module of the root is not counted: the compiler refuses a bare name that
   a macro of the crate root gives a second meaning.
 
-The answer does not consider an unexpanded macro of the reading module. The query charges the
-items and the attributes that it reads as work. A query that exhausts its work or storage is a
-`ResolveError`, never `Open`.
+The answer does not consider a condition on the import, or an unexpanded macro of the reading
+module and an attribute macro on another of its items. The caller judges these. The query
+charges the items and the attributes that it reads as work. A query that exhausts its work or
+storage is a `ResolveError`, never `Open`.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition,raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads -->
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a

@@ -1088,6 +1088,19 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
             "use a::test; #[test] mod file; use file::n;",
             ImportedValue::Open,
         ),
+        // An attribute on the import itself.
+        (
+            "mod m { pub fn n() {} } #[other] use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} } #[allow(unused_imports)] use m::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "mod m { pub fn n() {} } #[other] use m::o; use m::n;",
+            ImportedValue::Function,
+        ),
         ("mod file; use file::n;", ImportedValue::Function),
         ("mod file; use crate::file::n;", ImportedValue::Function),
         ("mod file; use self::file::n;", ImportedValue::Function),
@@ -1200,6 +1213,9 @@ fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() 
     const HERE: &str = "mod a { pub fn n() {} } use self::a::n;";
     const ROOT: &str = "mod a { pub fn n() {} } mod p;";
     const REPLACED: &str = "mod a { pub fn n() {} } #[other] mod p;";
+    const MODULE: &str = "mod a { pub mod n {} } mod p;";
+    const MODULE_REPLACED: &str = "mod a { pub mod n {} } #[other] mod p;";
+    const LISTED: &str = "use super::a::n::{self};";
     const TESTED: &str = "use a::test; mod m { pub fn n() {} } #[test] mod p;";
     const ALLOWED: &str = "mod a { pub fn n() {} } #[allow(dead_code)] mod p;";
     const FEATURE: &str = "#![cfg_attr(docsrs, feature(doc_cfg))] mod p;";
@@ -1216,6 +1232,9 @@ fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() 
         ("2024", REPLACED, HERE, ImportedValue::Open),
         ("2024", REPLACED, "use super::a::n;", ImportedValue::Open),
         ("2024", TESTED, "use super::m::n;", ImportedValue::Open),
+        // The same holds for an import that brings in no value as it is written.
+        ("2024", MODULE, LISTED, ImportedValue::Absent),
+        ("2024", MODULE_REPLACED, LISTED, ImportedValue::Open),
         ("2024", ALLOWED, HERE, ImportedValue::Function),
         // An attribute of the crate root replaces nothing on a stable compiler.
         ("2024", FEATURE, HERE, ImportedValue::Function),
