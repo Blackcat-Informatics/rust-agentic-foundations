@@ -116,7 +116,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
-use raf_okf::{CoverageRecord, DocType, ExceptionTarget, Exclusion, ExclusionItem, Location};
+use raf_okf::{CoverageRecord, ExceptionTarget, Exclusion, ExclusionItem, Location};
 use raf_source::{
     ExportError, ItemId, Reexport, ResolveError, SymbolKind, Target, TargetId, TargetKind,
     TestRole, Workspace,
@@ -605,11 +605,12 @@ pub(crate) fn check(plan: &Workplan<'_>) -> Vec<Finding> {
     // A capability document that did not load binds nothing in the graph, so
     // every item and test it binds would read as a gap. Its own findings say
     // what is wrong with it, and the gaps are judged once it loads.
-    let capability_unloaded = plan
-        .unloaded()
-        .iter()
-        .any(|id| id.starts_with(DocType::Capability.id_prefix()));
-    out.extend(findings(loaded, &scope, &computed, !capability_unloaded));
+    out.extend(findings(
+        loaded,
+        &scope,
+        &computed,
+        !plan.hides_a_capability(),
+    ));
     out
 }
 

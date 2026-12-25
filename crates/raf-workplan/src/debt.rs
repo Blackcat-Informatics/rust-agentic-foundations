@@ -258,8 +258,9 @@ pub(crate) fn judge(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> Judged {
 }
 
 /// Whether a present finding of `row` would have been raised. The gaps of a package are not
-/// judged while a capability document or the coverage record does not load, or while the
-/// surface of a package cannot be read. No rule judges a capability that does not load.
+/// judged while a capability file or the coverage record does not load, while a binding does
+/// not resolve, or while the surface of a package cannot be read. No rule judges a capability
+/// that does not load.
 fn judged(plan: &Workplan<'_>, row: &DebtFinding, gaps_judged: bool) -> bool {
     let gap = matches!(
         row.kind.as_str(),
@@ -269,7 +270,7 @@ fn judged(plan: &Workplan<'_>, row: &DebtFinding, gaps_judged: bool) -> bool {
         return gaps_judged;
     }
     let capability = row.subject.split('#').next().unwrap_or(&row.subject);
-    !plan.unloaded().iter().any(|id| id == capability)
+    !plan.hides_capability(capability)
 }
 
 /// The fix of `debt-resolved`.

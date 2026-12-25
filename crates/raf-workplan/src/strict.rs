@@ -119,7 +119,7 @@ pub use claims::{ClaimCoverage, ClaimsReport};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use raf_okf::{DocType, EvidenceRecord, EvidenceVerdict, Location};
+use raf_okf::{EvidenceRecord, EvidenceVerdict, Location};
 
 use crate::coverage::{self, Computed};
 use crate::debt::{self, Owed};
@@ -313,16 +313,19 @@ fn currency(plan: &Workplan<'_>, record: &EvidenceRecord) -> Currency {
 fn explained(plan: &Workplan<'_>) -> (Vec<Owed>, bool) {
     // A capability document that did not load binds nothing in the graph, so
     // every item and test it binds would read as a gap, as for `scope`.
-    let capability_unloaded = plan
-        .unloaded()
-        .iter()
-        .any(|id| id.starts_with(DocType::Capability.id_prefix()));
+    let capability_unloaded = plan.hides_a_capability();
     let Some(record) = plan.coverage() else {
         return (Vec::new(), false);
     };
+    // A binding that does not resolve may be the one that reaches a package.
+    let resolved = plan
+        .graph()
+        .bindings()
+        .iter()
+        .all(|binding| binding.resolution().is_ok());
     let reasons = reaching_bindings(plan);
     if reasons.is_empty() {
-        return (Vec::new(), !capability_unloaded);
+        return (Vec::new(), !capability_unloaded && resolved);
     }
     add(Work::StrictUnits, reasons.len());
     let packages: BTreeSet<&str> = reasons.keys().copied().collect();
@@ -350,7 +353,7 @@ fn explained(plan: &Workplan<'_>) -> (Vec<Owed>, bool) {
     if capability_unloaded {
         return (out, false);
     }
-    let judged = report.errors().is_empty();
+    let judged = resolved && report.errors().is_empty();
     for gap in report.code().iter().chain(report.tests()) {
         let Some(binding) = reasons.get(gap.package()) else {
             continue;

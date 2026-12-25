@@ -505,7 +505,37 @@ fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
     put(root, strict::CAPABILITY, &unread);
     assert_ne!(kinds(root), [] as [&str; 0]);
     assert_eq!(paid(), [] as [String; 0], "the capability of the rows");
-    set(root, &thin(&["Examples", "Explanation"]));
+    // Whatever hides the capability, its file is there and its rows stand.
+    let whole = thin(&["Examples", "Explanation"]);
+    for (hidden, why) in [
+        (whole.replacen("---\n", "", 1), "no fence"),
+        (format!("\n{whole}"), "a line before the fence"),
+        (
+            strict::replaced(&whole, "type: Capability", "type: Change"),
+            "another type",
+        ),
+    ] {
+        put(root, strict::CAPABILITY, &hidden);
+        let kinds = kinds(root);
+        assert_ne!(kinds, [] as [&str; 0], "{why}");
+        for absent in ["debt-resolved", "coverage-lines-over-ceiling"] {
+            assert!(!kinds.contains(&absent), "{why}: {kinds:?}");
+        }
+    }
+    let beside = strict::replaced(&strict::capability(), "id: cap:demo", "id: cap:other");
+    put(root, "docs/capabilities/other.md", &beside);
+    std::fs::remove_file(root.join(strict::CAPABILITY)).expect("the document is removed");
+    put(root, "docs/capabilities/below/demo.md", &whole);
+    assert_eq!(paid(), [] as [String; 0], "a directory below");
+    std::fs::remove_dir_all(root.join("docs/capabilities/below")).expect("it is removed");
+    assert_ne!(paid(), [] as [String; 0], "the document is gone");
+    std::fs::remove_file(root.join("docs/capabilities/other.md")).expect("the document is removed");
+    set(root, &whole.replace("demo::", "demo::gone::"));
+    assert!(
+        !paid().iter().any(|message| message.contains("demo::extra")),
+        "no binding resolves"
+    );
+    set(root, &whole);
     put(root, strict::COVERAGE, "---\ntype: Coverage\n---\n");
     assert_ne!(kinds(root), [] as [&str; 0]);
     assert_eq!(paid(), [] as [String; 0], "the coverage record");

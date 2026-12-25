@@ -624,7 +624,9 @@ fn may_hold_units(text: &str) -> bool {
     text.contains("global_allocator")
         || after("extern").any(ends)
         || after("const").any(|rest| {
-            let rest = rest.trim_start();
+            // The lexer takes these two marks as white space too.
+            let blank = |c: char| c.is_whitespace() || matches!(c, '\u{200e}' | '\u{200f}');
+            let rest = rest.trim_start_matches(blank);
             // A comment can stand between the two tokens.
             rest.starts_with('/') || rest.strip_prefix('_').is_some_and(ends)
         })
@@ -2141,11 +2143,7 @@ pub(crate) struct Over {
 /// nothing. A report that could not count the lines is one finding.
 pub(crate) fn over_ceilings(plan: &Workplan<'_>) -> Option<(LinesReport, Vec<Over>)> {
     let loaded = plan.coverage()?;
-    let capability_unloaded = plan
-        .unloaded()
-        .iter()
-        .any(|id| id.starts_with(raf_okf::DocType::Capability.id_prefix()));
-    if capability_unloaded {
+    if plan.hides_a_capability() {
         return None;
     }
     let report = plan.lines_report();

@@ -624,10 +624,11 @@ none repeats, the writer sorts the rows, and the body is empty.
 a strict finding whose kind and subject a `findings` row records is not reported,
   and a `findings` row that no present finding matches is `debt-resolved` at
   `findings`. A row is resolved only when its rule judged its subject. A row of a
-  capability that does not load stands, and so does each coverage row while a capability
-  document or the coverage record does not load, or while the public surface of a package
-  that a binding reaches cannot be read. What does not load is its own finding, and the
-  write refuses while it stands.
+  capability stands while a Markdown file in or below `docs/capabilities` has its name and
+  gives no loaded capability, whatever is wrong with the file. Each coverage row stands while
+  any such file is there, while the coverage record does not load, while a binding does not
+  resolve, or while the public surface of a package that a binding reaches cannot be read.
+  What does not load is its own finding, and the write refuses while it stands.
 <!-- raf:tested-by raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid,raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
 
 **Line debt.** Orphan lines are debt per item, in a package that is over a ceiling of the coverage

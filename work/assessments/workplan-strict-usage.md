@@ -16,7 +16,7 @@ inputs:
     digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::debt
-    digest: 2020366e1e20eb378115fe2608653823158dd730b06f610df3520b2adddb6ba8
+    digest: 52a6bb3353d554612527d31a47f1f7ee24d7144aaa87fb33c3c4d6686899ca78
 verdict: accepted
 by: agent
 ---

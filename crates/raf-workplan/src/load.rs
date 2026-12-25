@@ -70,6 +70,7 @@ fn scan_directory(
             Ok(entries) => entries,
             Err(TreeError::NotFound { .. }) => continue,
             Err(error) => {
+                plan.capabilities_unlisted |= doc_type == DocType::Capability;
                 reject_authoring(
                     plan,
                     unreadable(kind::UNREADABLE_DIRECTORY, &directory, "directory", &error),
@@ -88,6 +89,11 @@ fn scan_directory(
             {
                 reject_authoring(plan, other_file(&path, doc_type, only));
             } else if is_markdown(&entry.name) {
+                if doc_type == DocType::Capability && !is_navigation_index(&entry.name) {
+                    let stem = entry.name.trim_end_matches(".md");
+                    plan.capability_files
+                        .insert(format!("{}{stem}", doc_type.id_prefix()));
+                }
                 if depth == 0 {
                     read_file(docs, doc_type, &path, links, plan);
                 } else {

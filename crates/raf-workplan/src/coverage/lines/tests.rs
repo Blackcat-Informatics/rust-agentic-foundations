@@ -417,6 +417,8 @@ fn a_text_is_parsed_whenever_it_can_hold_a_module_level_unit() {
         ("const _: () = ();", true),
         ("const\n_\n: () = ();", true),
         ("const /* why */ _: () = ();", true),
+        ("const\u{200e}_: () = ();", true),
+        ("const \u{200f}_: () = ();", true),
         ("extern \"C\" { fn f(); }", true),
         ("unsafe extern { fn f(); }", true),
         ("extern/**/\"C\" { fn f(); }", true),

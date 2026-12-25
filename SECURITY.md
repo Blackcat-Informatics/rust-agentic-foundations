@@ -3,8 +3,8 @@
 
 # RAF Security Policy
 
-RAF (Rust Agentic Foundations: the `raf-okf`, `raf-source`, `raf-census` and
-`raf-workplan` libraries and the `cargo-raf-census` and `cargo-raf-workplan` binaries)
+RAF (Rust Agentic Foundations: the `raf-okf`, `raf-source`, `raf-rdf`, `raf-census`
+and `raf-workplan` libraries and the `cargo-raf-census` and `cargo-raf-workplan` binaries)
 is maintained by Blackcat Informatics® Inc. We take security reports seriously
 and ask that vulnerabilities be reported privately so they can be investigated
 and fixed responsibly.
