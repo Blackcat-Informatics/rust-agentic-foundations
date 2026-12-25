@@ -907,6 +907,51 @@ fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
     }
 }
 
+/// INVARIANT: a loaded library keeps its name from being a crate of the toolchain, also when a
+/// patch or a path that leaves the tree and comes back leads to it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading must succeed and the crate must have one target"
+)]
+fn a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it() {
+    for (dependency, library, unclaimed) in [
+        (
+            "a = \"0.1\"\n[patch.crates-io]\na = { path = \"a\" }",
+            "core",
+            false,
+        ),
+        ("a = { path = \"../fixture/a\" }", "core", false),
+        (
+            "a = \"0.1\"\n[patch.crates-io]\na = { path = \"a\" }",
+            "other",
+            true,
+        ),
+        // A target that depends on nothing cannot name the library.
+        ("", "core", true),
+    ] {
+        let manifest = format!(
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{dependency}\n[workspace]\nmembers = [\"a\"]\n"
+        );
+        let loaded = format!(
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nname = \"{library}\"\n"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/lib.rs", "mod m {}"),
+            ("a/Cargo.toml", loaded.as_str()),
+            ("a/src/lib.rs", ""),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
+        let found = workspace.name_is_unclaimed(target, "x::m", "core");
+        assert_eq!(found, unclaimed, "{dependency} {library}");
+    }
+}
+
 /// What `n` means in the library `x` with the root `root`, a module file `file` and a
 /// dependency `a` that has a value `n` at its root and in its module `b`.
 #[expect(

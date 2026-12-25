@@ -221,6 +221,7 @@ bindings:
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
     - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
+    - raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block
     - raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition
@@ -3273,9 +3274,11 @@ import of that name alone such as `use core;`, an
 condition is on them. In edition 2015 every name is claimed, because an import path starts at the
 crate root, where a glob import or a macro can bring in any name. The answer does not consider
 glob imports, unexpanded macros and `no_std`, and it is false for a module that is not indexed.
-A dependency whose library is not loaded claims the name that its declaration gives it. The
-answer supposes that no such library has the name in question.
-<!-- raf:tested-by raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it -->
+A dependency whose library is not loaded claims the name that its declaration gives it. It can
+also lead to a loaded crate in a way that the index does not follow, such as a `[patch]` table,
+so each loaded crate then claims its name in the targets with that dependency. The answer
+supposes that no library outside the loaded source has the name in question.
+<!-- raf:tested-by raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it,raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it -->
 
 `Workspace::dependency_declarations(package)` returns the normal, development and
 build declarations of that exact package, including unevaluated target-table
@@ -6241,6 +6244,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_cycle_of_globs_stays_cyclic_beside_globs_that_resolve` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_glob_of_a_missing_local_module_loads_and_fails_each_lookup_that_reads_it` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_glob_the_index_cannot_look_into_leaves_a_lookup_not_found` | test | [Verification](#verification) |
+| `raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_module_of_a_crate_name_two_libraries_share_is_ambiguous_to_a_reader_as_to_a_resolve` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_module_that_is_not_in_the_workspace_and_a_text_that_is_no_path_are_refused` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_name_found_through_a_glob_beside_a_glob_that_names_nothing_fails` | test | [Verification](#verification) |

@@ -398,6 +398,9 @@ pub(crate) struct Index {
     /// library (for a target other than the library and the build script) and
     /// the dependencies of its kind.
     pub(crate) preludes: Vec<BTreeMap<String, ExternName>>,
+    /// Whether a dependency that each target's code can name has no loaded package, by target.
+    /// A patch, for one, can still lead it to a loaded crate.
+    pub(crate) unbound_dependencies: Vec<bool>,
     pub(crate) targets: Vec<Target>,
     /// The edition of each target's package, by target.
     pub(crate) target_editions: Vec<u16>,
@@ -1260,6 +1263,7 @@ impl Index {
             crate_roots: BTreeMap::new(),
             target_roots: Vec::new(),
             preludes: Vec::new(),
+            unbound_dependencies: Vec::new(),
             targets: targets.to_vec(),
             target_editions: Vec::new(),
             target_no_std: Vec::new(),
@@ -2004,6 +2008,7 @@ impl Builder<'_> {
             let dependencies = infos
                 .get(target.package_id.index())
                 .map_or(&[][..], |info| info.dependencies.as_slice());
+            let mut unbound = false;
             for dependency in dependencies {
                 self.store.meter.work(
                     dependency.active_targets.as_ref().map_or(0, Vec::len),
@@ -2014,6 +2019,7 @@ impl Builder<'_> {
                 else {
                     continue;
                 };
+                unbound |= dependency.package.is_none();
                 let library = match dependency.package {
                     None => None,
                     Some(package) => libraries
@@ -2046,11 +2052,14 @@ impl Builder<'_> {
                 )?;
             }
             self.store.charge(
-                vec_slot::<BTreeMap<String, ExternName>>() + btree_map::<String, ExternName>(),
+                vec_slot::<BTreeMap<String, ExternName>>()
+                    + btree_map::<String, ExternName>()
+                    + vec_slot::<bool>(),
                 &target.root,
                 None,
             )?;
             self.index.preludes.push(names);
+            self.index.unbound_dependencies.push(unbound);
         }
         Ok(())
     }

@@ -926,7 +926,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     /// Whether the source replaces one of [`attributes::REPLACEABLE`] in the innermost scope.
     fn replaced(&self, name: &str) -> Result<bool, Refusal> {
         if name != attributes::RUSTFMT {
-            // Without the prelude, only another macro can have the name.
+            // Without the prelude, the origin of the name is not proved.
             return Ok(self.inherited_prelude()?.0 || self.shadowed(name)?);
         }
         for frame in self.frames.iter().rev() {

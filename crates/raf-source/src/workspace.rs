@@ -1021,8 +1021,9 @@ impl Workspace {
     /// at a crate or a tool that the toolchain supplies, such as `core` or `rustfmt`.
     ///
     /// An item of the type name space, an import of another path, an `extern crate` alias or a
-    /// dependency of that name makes the answer false, whatever condition is on it, and so do
-    /// edition 2015 and a module that is not indexed.
+    /// dependency of that name makes the answer false, whatever condition is on it. So does a
+    /// loaded crate of that name in any package, when a dependency of the target has no loaded
+    /// package, and so do edition 2015 and a module that is not indexed.
     /// Glob imports and unexpanded macros of the module are not considered.
     #[must_use]
     pub fn name_is_unclaimed(&self, target: TargetId, module: &str, name: &str) -> bool {

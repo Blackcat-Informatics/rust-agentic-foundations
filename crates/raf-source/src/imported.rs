@@ -98,8 +98,11 @@ impl Index {
 
     fn unclaimed(&self, module: usize, name: &str) -> bool {
         // In edition 2015 an import path starts at the crate root, where a glob import or a
-        // macro can bring in any name.
+        // macro can bring in any name. A dependency without a loaded package can lead to a
+        // loaded crate in a way that the index does not follow, such as a patch.
         self.edition(module) != 2015
+            && !(self.unbound_dependencies[self.modules[module].target.index()]
+                && self.crate_roots.contains_key(name))
             && self.extern_name(module, name, true).is_none()
             && !self.claimed(module, name)
     }
