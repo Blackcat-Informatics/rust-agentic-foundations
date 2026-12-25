@@ -119,6 +119,40 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
     }
 }
 
+/// INVARIANT: a function in the value of a constant has the prelude flags of the innermost
+/// module that holds the constant.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant() {
+    const VALUE: &str = "const _: () = { mod q { fn m() {} } };";
+    for (root, disabled) in [
+        (VALUE.to_owned(), false),
+        (format!("mod z {{ #![no_implicit_prelude] {VALUE} }}"), true),
+        (
+            format!("mod z {{ mod y {{ #![no_implicit_prelude] {VALUE} }} }}"),
+            true,
+        ),
+        (
+            format!("mod z {{ mod y {{ #![no_implicit_prelude] }} {VALUE} }}"),
+            false,
+        ),
+        (
+            format!("mod z {{ #![no_implicit_prelude] }} {VALUE}"),
+            false,
+        ),
+    ] {
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", root.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        let (function, profile) = in_file(&analysis, "src/lib.rs");
+        assert_eq!(profile.flags(), (disabled, false), "{root}");
+        assert_eq!(function.facts.unproved.len(), 1, "{root}");
+    }
+}
+
 #[test]
 #[cfg_attr(
     test,
@@ -202,11 +236,17 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
     for (root, admitted) in [
         ("//! Crate documentation.\nmod child;", true),
         ("#![no_std]\nmod child;", true),
-        ("#![no_implicit_prelude]\nmake_items!(); mod child;", false),
-        ("#[unknown] struct Host; mod child;", false),
-        ("#![cfg(feature = \"active\")]\nmod child;", false),
+        // The macro can declare names in its own module only.
+        ("#![no_implicit_prelude]\nmake_items!(); mod child;", true),
+        ("#[unknown] struct Host; mod child;", true),
+        ("#[derive(Unknown)] struct Host; mod child;", true),
+        // An attribute on the module itself can replace it.
+        ("#[unknown] mod child;", false),
+        ("#[cfg_attr(test, unknown)] mod child;", false),
+        ("#[cfg_attr(any(), unknown)] struct Host; mod child;", true),
         ("#![no_core]\nmod child;", false),
         ("#![path = \"other.rs\"]\nmod child;", false),
+        ("#[macro_use] extern crate other; mod child;", false),
         ("#[prelude_import] use core::prelude::*; mod child;", false),
     ] {
         let tree = MemoryTree::from([
@@ -219,7 +259,13 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
         if admitted {
             let analysis = result.unwrap();
             let (_, profile) = in_file(&analysis, "src/child.rs");
-            assert_eq!(profile.flags(), (false, root.starts_with("#![no_std]")));
+            assert_eq!(
+                profile.flags(),
+                (
+                    root.starts_with("#![no_implicit_prelude]"),
+                    root.starts_with("#![no_std]")
+                )
+            );
         } else {
             match result {
                 Err(SourceFailure::Located {
@@ -261,6 +307,46 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
                 ..
             })
         ));
+    }
+}
+
+/// INVARIANT: a crate-root attribute is judged on the selected module paths of its file, and
+/// a file that its own configuration removes has no other attribute to judge.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn root_attributes_are_judged_only_on_selected_module_paths_of_present_files() {
+    const ROOT: &str = "#![no_std]\nfn helper() {}";
+    const UNUSED: &str = "#[cfg(any())] #[path = \"lib.rs\"] mod unused; fn main() {}";
+    const USED: &str = "#[path = \"lib.rs\"] mod used; fn main() {}";
+    const OTHER_PRELUDE: &str =
+        "#![no_implicit_prelude]\n#[path = \"lib.rs\"] mod used; fn main() {}";
+    for (library, binary, admitted) in [
+        (ROOT, UNUSED, true),
+        (ROOT, USED, false),
+        ("#![feature(try_blocks)]\nfn helper() {}", UNUSED, true),
+        ("#![feature(try_blocks)]\nfn helper() {}", USED, false),
+        ("fn helper() {}", USED, true),
+        ("#![cfg(any())]\n#![no_core]", "fn main() {}", true),
+        ("#![cfg(any())]\n#![feature(other)]", "fn main() {}", true),
+        ("#![cfg(all())]\n#![no_core]", "fn main() {}", false),
+        ("#![cfg(any())]\nfn helper() {}", OTHER_PRELUDE, true),
+        ("#![cfg(all())]\nfn helper() {}", OTHER_PRELUDE, false),
+    ] {
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", library),
+            ("src/main.rs", binary),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let result = collected(&workspace);
+        assert_eq!(result.is_ok(), admitted, "{library} {binary}");
+        if library == ROOT && admitted {
+            let analysis = result.unwrap();
+            assert_eq!(in_file(&analysis, "src/lib.rs").1.flags(), (false, true));
+        }
     }
 }
 
@@ -358,4 +444,83 @@ fn files_that_declare_each_other_through_two_targets_are_collected_when_their_pa
             ));
         }
     }
+}
+
+/// INVARIANT: the configuration decides each module path on its own. A file is collected
+/// when one path selects it, a path that is left out decides nothing about its policy, and
+/// a file without a selected path is recorded whole, with everything below it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    clippy::string_slice,
+    reason = "fixture loading and collection must succeed"
+)]
+fn each_module_path_is_selected_or_left_out_on_its_own() {
+    let root = "#[cfg(unix)] #[path = \"unix.rs\"] mod imp;
+#[cfg(not(unix))] #[path = \"other.rs\"] mod imp;
+#[cfg(any())] #[no_implicit_prelude] #[path = \"shared.rs\"] mod first;
+#[path = \"shared.rs\"] mod second;
+#[cfg(any())] mod gone { mod inner; }
+mod closed;";
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", root),
+        ("src/unix.rs", "fn unix() {}"),
+        ("src/other.rs", "mod below; fn other() {}"),
+        ("src/below.rs", "fn below() {}"),
+        ("src/shared.rs", "fn shared() {}"),
+        ("src/gone/inner.rs", "fn inner() {}"),
+        (
+            "src/closed.rs",
+            "#![cfg(not(test))]\nmod under; fn closed() {}",
+        ),
+        ("src/closed/under.rs", "fn under() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let files = analysis
+        .functions()
+        .iter()
+        .map(|function| function.origin.source().unwrap().0.path.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(files, ["src/shared.rs", "src/unix.rs"]);
+    assert_eq!(
+        in_file(&analysis, "src/shared.rs").1.flags(),
+        (false, false)
+    );
+    let left_out = analysis
+        .left_out
+        .iter()
+        .map(|removed| {
+            let text = removed.file.text.as_str();
+            let whole = removed.span.start == 0 && removed.span.end == text.len();
+            (
+                removed.file.path.as_str(),
+                if whole {
+                    "whole"
+                } else {
+                    &text[removed.span.start..removed.span.end]
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        left_out,
+        [
+            ("src/below.rs", "whole"),
+            ("src/closed.rs", "whole"),
+            ("src/closed/under.rs", "whole"),
+            ("src/gone/inner.rs", "whole"),
+            (
+                "src/lib.rs",
+                "#[cfg(not(unix))] #[path = \"other.rs\"] mod imp;"
+            ),
+            (
+                "src/lib.rs",
+                "#[cfg(any())] #[no_implicit_prelude] #[path = \"shared.rs\"] mod first;"
+            ),
+            ("src/lib.rs", "#[cfg(any())] mod gone { mod inner; }"),
+            ("src/other.rs", "whole"),
+        ]
+    );
 }

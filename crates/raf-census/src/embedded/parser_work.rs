@@ -215,7 +215,7 @@ impl Anchors {
         Ok(Previous::Punct { char, joint, run })
     }
 
-    /// Buffer entries that `syn` 3.0.8 builds for this stream.
+    /// Buffer entries that `syn` 3.0.10 builds for this stream.
     ///
     /// `TokenBuffer::new2` pushes one entry per leaf token (ident, punct,
     /// literal), two entries per group (its `Group` entry and the `End` entry

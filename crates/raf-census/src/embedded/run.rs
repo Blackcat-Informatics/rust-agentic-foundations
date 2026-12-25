@@ -6,8 +6,9 @@
 use std::fmt;
 
 use super::{
-    Candidate, Error, Options, OutputFailure, SyntaxExcess, Witness, debt, pairing, report,
-    resource, workspace,
+    Candidate, Error, Options, OutputFailure, SyntaxExcess, Witness, debt,
+    derives::{Configuration, Derives},
+    pairing, report, resource, workspace,
 };
 
 /// A successful static source-region analysis, independent of whole-body Census.
@@ -41,7 +42,12 @@ impl<'source> Run<'source> {
         source: &'source raf_source::Workspace,
         options: &Options,
     ) -> Result<Self, Error> {
-        let analysis = workspace::collect(source, options.max_work, options.max_memory_bytes)?;
+        let analysis = workspace::collect_with(
+            source,
+            options.max_work,
+            options.max_memory_bytes,
+            Derives::new(&options.implementations_only_macros),
+        )?;
         Ok(Self {
             matches: pairing::find(analysis, options.limits())?,
         })
@@ -67,6 +73,32 @@ impl<'source> Run<'source> {
     #[must_use]
     pub fn syntax_excesses(&self) -> &[SyntaxExcess<'source>] {
         &self.matches.analysis.excesses
+    }
+    /// The declared configuration that decides `cfg`, `cfg_attr` and `test`: its target,
+    /// then each predicate that holds. Every other predicate is false. The macros that the
+    /// caller declared follow.
+    #[must_use]
+    pub fn configuration(&self) -> impl fmt::Display {
+        Configuration(&self.matches.analysis.derives)
+    }
+    /// Files, items and parts of functions that the configuration leaves out. Nothing in
+    /// them is compared.
+    #[must_use]
+    pub fn left_out(&self) -> usize {
+        let analysis = &self.matches.analysis;
+        let inside = |function: &super::analysis::Function<'_>| function.facts.left_out.len();
+        analysis.left_out.len() + analysis.functions().iter().map(inside).sum::<usize>()
+    }
+    /// Names and code whose meaning the source does not prove, over all functions. No
+    /// region that holds one is compared, so an equal copy there is not reported.
+    #[must_use]
+    pub fn unproved_places(&self) -> usize {
+        self.matches
+            .analysis
+            .functions()
+            .iter()
+            .map(|function| function.facts.unproved.len())
+            .sum()
     }
     /// Cumulative metered work and peak admitted run bytes.
     /// Includes admitted report, debt and imported-evidence operations. Source
@@ -99,12 +131,19 @@ impl<'source> Run<'source> {
         format: raf_rdf::Format,
         observe: impl for<'f> FnOnce(Result<Evidence<'run>, OutputFailure<'f>>) -> R,
     ) -> R {
-        report::Claims::from_text(text, format, self.matches.analysis.meter(), |result| {
-            observe(result.map(|claims| Evidence {
-                claims,
-                meter: self.matches.analysis.meter(),
-            }))
-        })
+        let analysis = &self.matches.analysis;
+        report::Claims::from_text(
+            text,
+            format,
+            analysis.meter(),
+            &analysis.derives,
+            |result| {
+                observe(result.map(|claims| Evidence {
+                    claims,
+                    meter: self.matches.analysis.meter(),
+                }))
+            },
+        )
     }
     /// Explicit initial allowance adoption. A publisher must require a new owned
     /// destination; existing debt is compared and shrunk instead of reset.
@@ -128,9 +167,14 @@ impl<'source> Run<'source> {
         format: raf_rdf::Format,
         observe: impl for<'f> FnOnce(Result<Debt<'run>, OutputFailure<'f>>) -> R,
     ) -> R {
-        debt::Record::from_text(text, format, self.matches.analysis.meter(), |result| {
-            observe(result.map(|record| Debt { record }))
-        })
+        let analysis = &self.matches.analysis;
+        debt::Record::from_text(
+            text,
+            format,
+            analysis.meter(),
+            &analysis.derives,
+            |result| observe(result.map(|record| Debt { record })),
+        )
     }
     /// Compare fresh verified pair counts with selected allowances.
     /// Observes another-run, growth and original-grant failures in their scope.
@@ -176,19 +220,22 @@ impl fmt::Debug for Evidence<'_> {
     }
 }
 
-impl<'run> Evidence<'run> {
-    /// Serialize through admitted canonical RDF rendering. Returned bytes retain
-    /// their original run grant. Refusals remain under their original accounts
-    /// until the observer has consumed their unchanged diagnostic.
-    pub fn to_text<R>(
+impl Evidence<'_> {
+    /// Write the canonical RDF text to a destination, and keep no part of it. Its size is
+    /// bounded by the run's work alone. A refusal can follow text that was already written,
+    /// so a caller that keeps a refused text keeps a part of a report. The base IRI of the
+    /// text holds the digest of the complete rows, so `Run::import_evidence` refuses a part.
+    ///
+    /// # Errors
+    /// Returns the refusal of the destination. The observer sees every other refusal while
+    /// its original account lives.
+    pub fn write<R>(
         &self,
         format: raf_rdf::Format,
-        observe: impl for<'f> FnOnce(Result<Serialized<'run>, OutputFailure<'f>>) -> R,
-    ) -> R {
-        self.claims
-            .to_text_admitted(format, report::MAX_REPORT_BYTES, self.meter, |result| {
-                observe(result.map(|text| Serialized { text }))
-            })
+        destination: &mut dyn std::io::Write,
+        observe: impl for<'f> FnOnce(Result<(), OutputFailure<'f>>) -> R,
+    ) -> std::io::Result<R> {
+        self.claims.write(format, self.meter, destination, observe)
     }
 }
 

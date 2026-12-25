@@ -3,10 +3,12 @@
 
 //! Actual source provenance and stable candidate support in admitted native RDF.
 
-use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
+use super::super::derives::Configuration;
+use super::{ASSUMPTION, FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
 use crate::embedded::{
-    analysis::{Function, Origin},
+    analysis::{Analysis, Function, Origin},
+    collect::Span,
     names,
     output::{BodyFailure, Failure, OutputFailure},
     pairing::{Candidate, Matches, Site},
@@ -109,6 +111,27 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         }
         Ok(id)
     }
+    /// The configuration, each function and every place that the configuration leaves out.
+    fn analysis(&mut self, analysis: &Analysis<'_>) -> Result<(), BodyFailure<'run>> {
+        let configuration = Text::display(self.schema.meter, &Configuration(&analysis.derives))?;
+        self.emit.text("", "configuration", &configuration)?;
+        for function in &analysis.functions {
+            self.schema.meter.work(1)?;
+            self.function(function)?;
+            for span in &function.facts.left_out {
+                let (file, _) = function.origin.source().ok_or_else(|| {
+                    self.schema
+                        .error(E::Value, &"actual source provenance required")
+                })?;
+                self.left_out(file, *span)?;
+            }
+        }
+        for removed in &analysis.left_out {
+            self.left_out(removed.file, removed.span)?;
+        }
+        Ok(())
+    }
+
     fn function(&mut self, function: &Function<'_>) -> Result<(), BodyFailure<'run>> {
         let (workspace, file, owners, profile) = match &function.origin {
             Origin::Source {
@@ -152,6 +175,10 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         ] {
             self.emit.number(&id, field, value)?;
         }
+        if !function.facts.unproved.is_empty() {
+            self.emit
+                .number(&id, "unprovedPlaces", function.facts.unproved.len())?;
+        }
         self.emit
             .display(&id, "noImplicitPrelude", &disabled, raf_rdf::vocab::BOOLEAN)?;
         self.emit
@@ -173,6 +200,58 @@ impl<'run> Writer<'_, '_, '_, 'run> {
             self.emit.iri(&id, "owner", &owner)?;
         }
         self.emit.iri("", "function", &id)
+    }
+    /// One place that the declared configuration leaves out.
+    fn left_out(
+        &mut self,
+        file: &raf_source::SourceFile,
+        span: Span,
+    ) -> Result<(), BodyFailure<'run>> {
+        let source = self.source(file)?;
+        let authority = Text::display(self.schema.meter, &file.path.authority().index())?;
+        let start = Text::display(self.schema.meter, &span.start)?;
+        let end = Text::display(self.schema.meter, &span.end)?;
+        let id = self.schema.key(
+            "left-out",
+            [
+                authority.as_ref(),
+                file.path.as_str(),
+                start.as_ref(),
+                end.as_ref(),
+            ],
+        )?;
+        self.emit.class(&id, "LeftOut")?;
+        self.emit.iri(&id, "source", &source)?;
+        self.emit.number(&id, "startByte", span.start)?;
+        self.emit.number(&id, "endByte", span.end)?;
+        self.emit.iri("", "leftOut", &id)
+    }
+    /// The places that no region compares, counted for each reason.
+    fn unproved(&mut self, functions: &[Function<'_>]) -> Result<(), BodyFailure<'run>> {
+        let mut reasons = Scratch::<(&str, usize)>::new(self.schema.meter);
+        for function in functions {
+            for place in &function.facts.unproved {
+                let mut known = false;
+                for (reason, count) in reasons.as_mut_slice() {
+                    if self.schema.meter.compare(reason, place.reason)?.is_eq() {
+                        *count = count.checked_add(1).ok_or(Failure::Overflow)?;
+                        known = true;
+                        break;
+                    }
+                }
+                if !known {
+                    reasons.push((place.reason, 1))?;
+                }
+            }
+        }
+        for (reason, count) in reasons.iter() {
+            let id = self.schema.key("unproved", [*reason])?;
+            self.emit.class(&id, "UnprovedReason")?;
+            self.emit.text(&id, "reason", reason)?;
+            self.emit.number(&id, "placeCount", *count)?;
+            self.emit.iri("", "unprovedReason", &id)?;
+        }
+        Ok(())
     }
     fn candidate(&mut self, seed: &Seed<'run>) -> Result<(), BodyFailure<'run>> {
         self.emit.class(&seed.id, "Candidate")?;
@@ -391,13 +470,12 @@ pub(super) fn graph<'m, R>(
                     ("matchingProfile", policy::PROFILE),
                     ("identifierProfile", names::PROFILE),
                     ("preludeProfile", PRELUDE_PROFILE),
+                    ("assumption", ASSUMPTION),
                 ] {
                     writer.emit.text("", field, value)?;
                 }
-                for function in &matches.analysis.functions {
-                    meter.work(1)?;
-                    writer.function(function)?;
-                }
+                writer.analysis(&matches.analysis)?;
+                writer.unproved(&matches.analysis.functions)?;
                 let mut seeds = Scratch::new(meter);
                 for value in &matches.candidates {
                     meter.work(1)?;
@@ -417,25 +495,20 @@ pub(super) fn graph<'m, R>(
                     {
                         std::mem::swap(&mut left, &mut right);
                     }
-                    let mut support: Option<&str> = None;
-                    for candidate in seeds.iter() {
-                        meter.work(1)?;
-                        if supports(schema, candidate, &left, &right)? {
-                            let earlier = match support {
-                                None => true,
-                                Some(prior) => meter.compare(&candidate.id, prior)?.is_lt(),
-                            };
-                            if earlier {
-                                support = Some(&candidate.id);
-                            }
+                    // The runs of one diagonal do not meet, so no other candidate holds both.
+                    meter.work(1)?;
+                    let support = seeds.get(witness.candidate);
+                    let support = match support {
+                        Some(seed) if supports(schema, seed, &left, &right)? => &seed.id,
+                        _ => {
+                            return Err(schema
+                                .error(
+                                    E::Inconsistent,
+                                    &"witness has no supporting coarse candidate",
+                                )
+                                .into());
                         }
-                    }
-                    let support = support.ok_or_else(|| {
-                        schema.error(
-                            E::Inconsistent,
-                            &"witness has no supporting coarse candidate",
-                        )
-                    })?;
+                    };
                     writer.region(&left)?;
                     writer.region(&right)?;
                     let digest = Text::display(meter, &purrdf_hash::hex::Lower(&witness.digest))?;

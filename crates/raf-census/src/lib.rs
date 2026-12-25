@@ -48,6 +48,7 @@
 
 pub mod capnp_history;
 mod census;
+mod configuration;
 mod detectors;
 pub mod embedded;
 #[cfg(test)]

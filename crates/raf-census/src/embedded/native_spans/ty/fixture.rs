@@ -43,7 +43,7 @@ pub(in crate::embedded) fn check() {
                 panic!("fixture type alias")
             };
             let meter = Meter::new(usize::MAX, usize::MAX);
-            let coordinates = Coordinates::new(&source, None, &meter).unwrap();
+            let coordinates = Coordinates::new(&source, None, usize::MAX, &meter).unwrap();
             let (first, last) = ends(&alias.ty, &coordinates).unwrap().unwrap();
             let at = source.find(spelling).unwrap();
             assert_eq!(
@@ -84,7 +84,7 @@ fn arguments() {
             panic!("fixture arguments")
         };
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(&source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(&source, None, usize::MAX, &meter).unwrap();
         assert_eq!(args.args.len(), 6);
         for (pair, expected) in
             args.args
@@ -129,7 +129,7 @@ fn empty_components() {
             panic!("fixture pointer qualifier")
         };
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
         let empty = syn::Type::Verbatim(proc_macro2::TokenStream::new());
         assert!(ends(&empty, &coordinates).unwrap().is_none());
         let pointer = syn::Type::Ptr(syn::TypePtr {

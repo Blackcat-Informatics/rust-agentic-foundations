@@ -136,6 +136,7 @@ fn adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exa
             &fixture::text(&zero, format),
             format,
             empty.analysis.meter(),
+            &crate::embedded::derives::NONE,
             |outcome| assert!(outcome.is_ok()),
         );
     }
@@ -166,13 +167,16 @@ fn public_run_preserves_verified_pairs_and_explicit_shrink() {
         ));
     }
     let evidence = run.report(|outcome| outcome.unwrap());
-    let text = evidence.to_text(Format::Turtle, |outcome| {
-        outcome.unwrap().as_str().to_owned()
-    });
+    let text_of = |evidence: &crate::embedded::Evidence<'_>| {
+        let mut bytes = Vec::new();
+        evidence
+            .write(Format::Turtle, &mut bytes, |outcome| outcome.unwrap())
+            .unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    let text = text_of(&evidence);
     let imported_evidence = run.import_evidence(&text, Format::Turtle, |outcome| outcome.unwrap());
-    imported_evidence.to_text(Format::Turtle, |outcome| {
-        assert_eq!(outcome.unwrap().as_str(), text);
-    });
+    assert_eq!(text_of(&imported_evidence), text);
     let adopted = run.adopt_debt(|outcome| outcome.unwrap());
     run.compare_debt(&adopted, |outcome| {
         assert_eq!(outcome.unwrap(), PublicComparison::Unchanged);
@@ -500,6 +504,7 @@ fn imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overf
             &changed.to_text(Format::Turtle).unwrap(),
             Format::Turtle,
             meter,
+            &crate::embedded::derives::NONE,
             |outcome| {
                 let Err(cause) = outcome else {
                     panic!("{refusal} must refuse")
@@ -512,25 +517,38 @@ fn imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overf
                 }
             },
         );
-        Record::from_text(&text, Format::Turtle, meter, |outcome| {
-            assert!(outcome.is_ok());
-        });
+        Record::from_text(
+            &text,
+            Format::Turtle,
+            meter,
+            &crate::embedded::derives::NONE,
+            |outcome| {
+                assert!(outcome.is_ok());
+            },
+        );
     }
     refuse_nested_descriptors(&record.entries.iter().next().unwrap().0.left, meter);
     let report = crate::embedded::report::tests::graph(&analyze(&original))
         .to_text(Format::Turtle)
         .unwrap();
-    Record::from_text(&report, Format::Turtle, meter, |outcome| {
-        let Err(cause) = outcome else {
-            panic!("evidence cannot supply normative debt")
-        };
-        assert_eq!(cause.kind(), OutputFailureKind::Domain, "{cause}");
-        assert!(cause.refusal().is_none(), "{cause}");
-    });
+    Record::from_text(
+        &report,
+        Format::Turtle,
+        meter,
+        &crate::embedded::derives::NONE,
+        |outcome| {
+            let Err(cause) = outcome else {
+                panic!("evidence cannot supply normative debt")
+            };
+            assert_eq!(cause.kind(), OutputFailureKind::Domain, "{cause}");
+            assert!(cause.refusal().is_none(), "{cause}");
+        },
+    );
     Record::from_text(
         &" ".repeat(crate::MAX_DEBT_BYTES + 1),
         Format::Turtle,
         meter,
+        &crate::embedded::derives::NONE,
         |outcome| {
             let Err(cause) = outcome else {
                 panic!("oversized debt must refuse")

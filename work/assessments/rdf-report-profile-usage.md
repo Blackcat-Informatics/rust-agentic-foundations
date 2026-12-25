@@ -7,7 +7,7 @@ subject: cap:rdf-report-profile#usage
 inputs:
   - kind: section
     name: cap:rdf-report-profile#usage
-    digest: 29f843f4b97848d4c2b99f141cbc33c0a5cb735be503eee8a6f3984008d20552
+    digest: c662085fea6e4db849417b7dcb009fd6ddf3c6716687ce74bfa252b8636881f9
   - kind: symbol
     name: raf_rdf::Builder
     digest: c40e01dbc48f103c03ffae3dd956b102d2bf164b4b639eb6878d90856aead765

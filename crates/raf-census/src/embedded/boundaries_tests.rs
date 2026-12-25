@@ -28,6 +28,14 @@ fn load(source: &str, edition: u16) -> Workspace {
     .unwrap()
 }
 
+/// Whether the collector modeled every body.
+fn compared(analysis: &Analysis<'_>) -> bool {
+    analysis.functions().iter().all(|function| {
+        let facts = &function.facts;
+        facts.unproved.iter().all(|code| code.span != facts.body)
+    })
+}
+
 fn collect(workspace: &Workspace) -> Result<Analysis<'_>, SourceFailure<'_>> {
     workspace::collect(workspace, 100_000_000, 10_000_000)
 }
@@ -51,11 +59,11 @@ fn public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
                 "[package]\nname='fixture'\nversion='0.1.0'\nedition='2015'\n",
             ),
             ("src/lib.rs", module.as_str()),
-            (path.as_str(), "async fn operation() { produce().await; }"),
+            (path.as_str(), "#![unknown]\nfn operation() {}"),
         ]);
         let source = Workspace::load(&tree, &["."]).unwrap();
         let Err(error) = super::Run::analyze(&source, &super::Options::default()) else {
-            panic!("the declared edition must refuse async syntax");
+            panic!("an unknown attribute of a file must refuse the report");
         };
         let super::Error::Collection { file, .. } = &error else {
             panic!("expected a located collection refusal: {error}");
@@ -128,16 +136,7 @@ fn async_function_block_and_closure_transfers_keep_their_own_future_targets() {
         );
     }
     let workspace = load(source, 2015);
-    assert!(matches!(
-        collect(&workspace),
-        Err(SourceFailure::Located {
-            cause: Failure {
-                cause: Refusal::Unsupported(_),
-                ..
-            },
-            ..
-        })
-    ));
+    assert!(!compared(&collect(&workspace).unwrap()));
 
     let core = "let x = input + 1; let y = x * 3; sink(y, x, input, 7);";
     let other = core.replace("input", "other");
@@ -298,7 +297,7 @@ fn const_scopes_keep_generic_items_inner_bindings_and_const_function_returns() {
         reason = "a failed fixture operation is a test failure at the point of use"
     )
 )]
-fn constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours() {
+fn constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours() {
     for (invalid, valid) in [
         (
             "fn helper(input:i32) { const { input }; }",
@@ -353,24 +352,11 @@ fn constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours() 
         for (source, admitted) in [(invalid, false), (valid, true)] {
             let source = format!("#![no_implicit_prelude]\n#![feature(try_blocks)]\n{source}");
             let workspace = load(&source, 2024);
-            let result = collect(&workspace);
-            if admitted {
-                assert!(result.is_ok(), "{source}: {}", result.err().unwrap());
-            } else {
-                assert!(
-                    matches!(
-                        result,
-                        Err(SourceFailure::Located {
-                            cause: Failure {
-                                cause: Refusal::Unsupported(_),
-                                ..
-                            },
-                            ..
-                        })
-                    ),
-                    "{source}"
-                );
-            }
+            assert_eq!(
+                compared(&collect(&workspace).unwrap()),
+                admitted,
+                "{source}"
+            );
         }
     }
 }

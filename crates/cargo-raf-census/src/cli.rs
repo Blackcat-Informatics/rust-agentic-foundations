@@ -320,6 +320,31 @@ pub(crate) struct EmbeddedArgs {
     /// Cumulative work units that one analysis may use, in place of the default 2147483648.
     #[arg(long, value_name = "UNITS", global = true)]
     pub(crate) max_work: Option<usize>,
+    /// Bytes that one analysis may hold at once, in place of the default 536870912.
+    #[arg(long, value_name = "BYTES", global = true)]
+    pub(crate) max_memory: Option<usize>,
+    /// Indexed atoms, in place of the default 2000000.
+    #[arg(long, value_name = "COUNT", global = true)]
+    pub(crate) max_atoms: Option<usize>,
+    /// Retained seed postings, in place of the default 1000000.
+    #[arg(long, value_name = "COUNT", global = true)]
+    pub(crate) max_postings: Option<usize>,
+    /// Seed pairs with one hash, in place of the default 10000000.
+    #[arg(long, value_name = "COUNT", global = true)]
+    pub(crate) max_seed_pairs: Option<usize>,
+    /// Retained candidates, in place of the default 100000.
+    #[arg(long, value_name = "COUNT", global = true)]
+    pub(crate) max_candidates: Option<usize>,
+    /// Proposed syntax regions, in place of the default 2000000.
+    #[arg(long, value_name = "COUNT", global = true)]
+    pub(crate) max_regions: Option<usize>,
+    /// Verified pairs, in place of the default 100000.
+    #[arg(long, value_name = "COUNT", global = true)]
+    pub(crate) max_verified_pairs: Option<usize>,
+    /// Declare that a derive or attribute macro adds implementations only: its path, then its helper
+    /// attributes, as in `serde::Serialize=serde`. Repeat the option for each macro.
+    #[arg(long, value_name = "PATH[=HELPER,...]", global = true)]
+    pub(crate) implementations_only_macro: Vec<raf_census::embedded::ImplementationsOnlyMacro>,
     #[command(subcommand)]
     pub(crate) command: EmbeddedCommand,
 }

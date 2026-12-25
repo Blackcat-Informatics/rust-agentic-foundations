@@ -326,4 +326,32 @@ pub trait Tree {
     /// [`TreeError::Io`] when the operating system fails. A missing entry is
     /// `Ok(None)`, not an error.
     fn entry(&self, path: &RelPath) -> Result<Option<EntryKind>, TreeError>;
+
+    /// What the symlink at `path` finally names: [`EntryKind::File`] or [`EntryKind::Dir`].
+    ///
+    /// This classifies the link and gives no access through it. The default asks the tree to
+    /// follow the link; a backend that follows none overrides it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TreeError::NotRegular`] when the link names neither,
+    /// [`TreeError::NotFound`] when it names nothing, [`TreeError::OutsideRoot`] when it
+    /// leads out of the root and [`TreeError::SymlinkLoop`] when it does not end.
+    fn resolve_link(&self, path: &RelPath) -> Result<EntryKind, TreeError> {
+        match self.read(path, 0) {
+            Ok(_) | Err(TreeError::TooLarge { .. }) => Ok(EntryKind::File),
+            Err(TreeError::NotRegular { .. }) => {
+                // Only a directory has a parent that `link/..` can name.
+                match self.entry(&path.join("..")?)? {
+                    Some(EntryKind::Dir) => Ok(EntryKind::Dir),
+                    Some(EntryKind::File | EntryKind::Symlink | EntryKind::Other) | None => {
+                        Err(TreeError::NotRegular {
+                            path: path.to_string(),
+                        })
+                    }
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
 }

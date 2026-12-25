@@ -3926,14 +3926,16 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
             .unwrap();
     assert!(analysis.witnesses().len() > 0);
     let analyzed = analysis.usage().0;
-    let expected = analysis.report(|outcome| {
+    let mut expected = Vec::new();
+    analysis.report(|outcome| {
         outcome
             .unwrap()
-            .to_text(Format::NTriples, |text| text.unwrap().as_str().to_owned())
+            .write(Format::NTriples, &mut expected, |outcome| outcome.unwrap())
+            .unwrap();
     });
     let report = run(root, &["embedded", "report"]);
     assert!(report.status.success(), "{report:?}");
-    assert_eq!(report.stdout, expected.as_bytes());
+    assert_eq!(report.stdout, expected);
     // The analysis alone uses `analyzed` units, so that limit refuses the output step.
     refuses_over_the_limit(root, &["embedded", "report"], analyzed - 1);
     refuses_over_the_limit(root, &["embedded", "report"], analyzed);
@@ -3942,7 +3944,7 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
         .max_work
         .to_string();
     let admitted = run(root, &["embedded", "--max-work", &ample, "report"]);
-    assert_eq!(admitted.stdout, expected.as_bytes());
+    assert_eq!(admitted.stdout, expected);
     let missing = run(root, &["embedded", "check"]);
     assert_eq!(missing.status.code(), Some(1), "{missing:?}");
     assert_eq!(missing.stdout, [] as [u8; 0]);
@@ -3988,10 +3990,135 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     ] {
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), dangerous);
     }
-    let shadow = "// café\nmod nested { use foreign::Debug;\n";
+}
+
+/// INVARIANT: a report that a refusal cuts short never passes for a complete one: a file does
+/// not stay, and the text on standard output has a failing status and a digest that an import
+/// refuses.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_embedded_report_that_is_cut_short_is_told_from_a_complete_one() {
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    let tree = DiskTree::new(root).unwrap();
+    let source = raf_source::Workspace::load(&tree, &["."]).unwrap();
+    let analysis =
+        raf_census::embedded::Run::analyze(&source, &raf_census::embedded::Options::default())
+            .unwrap();
+    let mut expected = Vec::new();
+    analysis.report(|outcome| {
+        outcome
+            .unwrap()
+            .write(Format::NTriples, &mut expected, |outcome| outcome.unwrap())
+            .unwrap();
+    });
+    // The end of the text needs its last unit: a file that lacks it does not stay.
+    let least = analysis.usage().0;
+    let limit = least.to_string();
+    let arguments = [
+        "embedded",
+        "--max-work",
+        &limit,
+        "report",
+        "--out",
+        "report.nt",
+    ];
+    let file = root.join("report.nt");
+    assert!(run(root, &arguments).status.success());
+    assert_eq!(fs::read(&file).unwrap(), expected);
+    fs::remove_file(&file).unwrap();
+    let limit = (least - 1).to_string();
+    let arguments = [
+        "embedded",
+        "--max-work",
+        &limit,
+        "report",
+        "--out",
+        "report.nt",
+    ];
+    let refused = run(root, &arguments);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(!file.exists());
+    // Standard output keeps the part that was written. The status and the digest in the
+    // base IRI both tell it from a report.
+    let refused = run(root, &arguments[..4]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(!refused.stdout.is_empty() && refused.stdout.len() < expected.len());
+    assert!(expected.starts_with(&refused.stdout));
+    let part = expected[..expected.len() - 1]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .unwrap();
+    for (text, complete) in [(&expected[..], true), (&expected[..=part], false)] {
+        let text = std::str::from_utf8(text).unwrap();
+        analysis.import_evidence(text, Format::NTriples, |outcome| {
+            assert_eq!(outcome.is_ok(), complete);
+        });
+    }
+}
+
+/// INVARIANT: a caller can declare every limit of the analysis, and each refusal names the
+/// one option that raises its limit.
+#[test]
+fn each_embedded_limit_has_an_option_that_its_refusal_names() {
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    for option in [
+        "--max-memory",
+        "--max-atoms",
+        "--max-postings",
+        "--max-seed-pairs",
+        "--max-candidates",
+        "--max-regions",
+        "--max-verified-pairs",
+    ] {
+        let refused = run(root, &["embedded", option, "0", "report"]);
+        assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+        assert!(refused.stdout.is_empty(), "{refused:?}");
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert_eq!(message.matches("--max-").count(), 1, "{message}");
+        assert!(
+            message.contains(&format!("which is {option} on")),
+            "{message}"
+        );
+        let admitted = run(root, &["embedded", option, "50000000", "report"]);
+        assert!(admitted.status.success(), "{admitted:?}");
+    }
+}
+
+/// INVARIANT: the command names on its diagnostics how much code it did not compare, and an
+/// unknown attribute of a module refuses at its position without a partial report.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute() {
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
     fs::write(
         root.join("build.rs"),
-        format!("{shadow}#[derive(Debug)] struct S; }}"),
+        "use a::*; #[cfg(windows)] fn gone() {} fn main() { open(1); }",
+    )
+    .unwrap();
+    let open = run(root, &["embedded", "report"]);
+    assert!(open.status.success(), "{open:?}");
+    assert!(String::from_utf8_lossy(&open.stderr).contains("places without a proved meaning: 1;"));
+    assert!(String::from_utf8_lossy(&open.stdout).contains("unprovedPlaces"));
+    assert!(
+        String::from_utf8_lossy(&open.stderr)
+            .contains("places left out by the configuration: 1; none was compared (x86_64-")
+    );
+    let before = "// café\n";
+    fs::write(
+        root.join("build.rs"),
+        format!("{before}#[unknown] mod nested {{}}"),
     )
     .unwrap();
     let unknown = run(root, &["embedded", "report"]);
@@ -3999,7 +4126,42 @@ fn embedded_report_uses_static_source_and_requires_existing_exact_debt() {
     assert_eq!(unknown.stdout, [] as [u8; 0]);
     assert!(
         String::from_utf8_lossy(&unknown.stderr)
-            .contains(&format!("build.rs: byte {}:", shadow.len()))
+            .contains(&format!("build.rs: byte {}:", before.len()))
+    );
+}
+
+/// INVARIANT: allowances recorded under one set of declared derives are not compared under
+/// another, and both records state the set.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+fn embedded_records_state_the_derives_that_the_caller_declared() {
+    const DECLARE: [&str; 3] = [
+        "embedded",
+        "--implementations-only-macro",
+        "serde::Serialize=serde",
+    ];
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    let with = |rest: &[&str]| run(root, &[&DECLARE, rest].concat());
+    let report = with(&["report"]);
+    assert!(report.status.success(), "{report:?}");
+    assert!(
+        String::from_utf8_lossy(&report.stdout)
+            .contains("; macros that add implementations only: serde::Serialize=serde")
+    );
+    let created = with(&["debt", "create"]);
+    assert!(created.status.success(), "{created:?}");
+    assert_eq!(with(&["check"]).status.code(), Some(0));
+    let other = run(root, &["embedded", "check"]);
+    assert_eq!(other.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&other.stderr)
+            .contains("[serde::Serialize=serde] and this run declares []"),
+        "{other:?}"
     );
 }
 

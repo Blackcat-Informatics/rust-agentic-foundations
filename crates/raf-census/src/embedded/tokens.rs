@@ -40,6 +40,16 @@ pub(super) struct Lexeme {
     kind: LexicalKind,
 }
 
+impl Lexeme {
+    /// The index after this lexeme, which is at `at`, and after the lexemes that it holds.
+    const fn after(&self, at: usize) -> usize {
+        match self.kind {
+            LexicalKind::Group { end, .. } => end,
+            LexicalKind::Token { .. } => at + 1,
+        }
+    }
+}
+
 /// Consume a source's original stream once. The inventory shares the original
 /// analysis account, and all functions borrow it during this parser callback.
 /// The inverse coordinate table shares this account. Native lexer, span
@@ -66,15 +76,14 @@ fn lexical_span(
 }
 
 fn inventory_token(
-    native: proc_macro2::Span,
+    span: Span,
     identifier: bool,
     punctuation: Option<char>,
     joint: bool,
     out: &mut Scratch<'_, Lexeme>,
-    coordinates: &Coordinates<'_, '_>,
 ) -> Result<(), Refusal> {
     out.push(Lexeme {
-        span: lexical_span(native, coordinates)?,
+        span,
         kind: LexicalKind::Token {
             identifier,
             punctuation,
@@ -103,7 +112,31 @@ fn inventory_stream(
             TokenTree::Group(group) => {
                 let at = out.len();
                 let delimiter = group.delimiter();
-                let span = lexical_span(group.span(), coordinates)?;
+                let punctuation = match delimiter {
+                    Delimiter::Parenthesis => Some(('(', ')')),
+                    Delimiter::Brace => Some(('{', '}')),
+                    Delimiter::Bracket => Some(('[', ']')),
+                    Delimiter::None => None,
+                };
+                let written = match punctuation {
+                    Some(pair) => coordinates.delimiters(&group, pair)?,
+                    None => None,
+                };
+                let (span, open, close) = if let Some(range) = written {
+                    let (start, end) = (range.start, range.end);
+                    let inside = |start, end| Span { start, end };
+                    (
+                        inside(start, end),
+                        inside(start, start + 1),
+                        inside(end - 1, end),
+                    )
+                } else {
+                    (
+                        lexical_span(group.span(), coordinates)?,
+                        lexical_span(group.span_open(), coordinates)?,
+                        lexical_span(group.span_close(), coordinates)?,
+                    )
+                };
                 out.push(Lexeme {
                     span,
                     kind: LexicalKind::Group {
@@ -111,24 +144,16 @@ fn inventory_stream(
                         invisible: delimiter == Delimiter::None,
                     },
                 })?;
-                let punctuation = match delimiter {
-                    Delimiter::Parenthesis => Some(('(', ')')),
-                    Delimiter::Brace => Some(('{', '}')),
-                    Delimiter::Bracket => Some(('[', ']')),
-                    Delimiter::None => None,
-                };
-                let open = group.span_open();
-                let close = group.span_close();
                 let children = group.stream();
                 // The child stream may now be uniquely owned when consumed;
                 // retaining the Group would force a native vector clone.
                 drop(group);
                 if let Some((open_token, _)) = punctuation {
-                    inventory_token(open, false, Some(open_token), false, out, coordinates)?;
+                    inventory_token(open, false, Some(open_token), false, out)?;
                 }
                 inventory_stream(children, depth + 1, out, meter, coordinates)?;
                 if let Some((_, close_token)) = punctuation {
-                    inventory_token(close, false, Some(close_token), false, out, coordinates)?;
+                    inventory_token(close, false, Some(close_token), false, out)?;
                 }
                 let end = out.len();
                 out.as_mut_slice()[at].kind = LexicalKind::Group {
@@ -137,19 +162,40 @@ fn inventory_stream(
                 };
             }
             TokenTree::Ident(token) => {
-                inventory_token(token.span(), true, None, false, out, coordinates)?;
+                inventory_token(
+                    lexical_span(token.span(), coordinates)?,
+                    true,
+                    None,
+                    false,
+                    out,
+                )?;
             }
             TokenTree::Literal(token) => {
-                inventory_token(token.span(), false, None, false, out, coordinates)?;
+                inventory_token(
+                    lexical_span(token.span(), coordinates)?,
+                    false,
+                    None,
+                    false,
+                    out,
+                )?;
             }
-            TokenTree::Punct(token) => inventory_token(
-                token.span(),
-                false,
-                Some(token.as_char()),
-                token.spacing() == Spacing::Joint,
-                out,
-                coordinates,
-            )?,
+            TokenTree::Punct(token) => {
+                let span = if let Some(start) = coordinates.mark(&token)? {
+                    Span {
+                        start,
+                        end: start + 1,
+                    }
+                } else {
+                    lexical_span(token.span(), coordinates)?
+                };
+                inventory_token(
+                    span,
+                    false,
+                    Some(token.as_char()),
+                    token.spacing() == Spacing::Joint,
+                    out,
+                )?;
+            }
         }
     }
     Ok(())
@@ -157,12 +203,14 @@ fn inventory_stream(
 
 /// Input comes from the native lexer of this complete original source, never
 /// an AST-printed stream. All byte ranges are absolute within `source`.
-pub(super) fn join<'source>(
+/// The second result holds each documentation comment that no opaque span holds. It has no
+/// atom, so the caller must make it opaque before a region is admitted.
+pub(super) fn join<'source, 'meter>(
     source: &'source str,
     facts: &Facts<'source>,
     original: &[Lexeme],
-    meter: &Meter,
-) -> Result<Tokens<'source>, Refusal> {
+    meter: &'meter Meter,
+) -> Result<(Tokens<'source>, Scratch<'meter, Span>), Refusal> {
     let body = source
         .get(facts.body.start..facts.body.end)
         .ok_or(Refusal::Invariant(
@@ -174,32 +222,36 @@ pub(super) fn join<'source>(
         ));
     }
     let ordered = ordered_annotations(source, facts, meter)?;
-    for opaque in &facts.opaque {
+    let mut previous = facts.body.start;
+    for span in &facts.opaque {
         meter.work(1)?;
-        if opaque.start >= opaque.end
-            || opaque.start < facts.body.start
-            || opaque.end > facts.body.end
-            || source.get(opaque.start..opaque.end).is_none()
+        if span.start >= span.end
+            || span.start < previous
+            || span.end > facts.body.end
+            || source.get(span.start..span.end).is_none()
         {
             return Err(Refusal::Invariant(
-                "opaque region has no original body span",
+                "opaque region has no original body span in source order",
             ));
         }
+        previous = span.end;
     }
     let mut writer = Join {
         source,
         body: facts.body,
         ordered: ordered.as_slice(),
         opaque: &facts.opaque,
+        reached: 0,
         next: 0,
         previous: 0,
         meter,
+        comments: Scratch::new(meter),
         out: Tokens {
             atoms: Vec::new(),
             spans: Vec::new(),
         },
     };
-    writer.lexemes(original)?;
+    writer.lexemes(original, body_start(original, facts.body, meter)?)?;
     writer.markers(facts.body.end)?;
     if writer.next != writer.ordered.len() {
         return Err(Refusal::Invariant(
@@ -221,7 +273,26 @@ pub(super) fn join<'source>(
             "native token stream omits the original body delimiters",
         ));
     }
-    Ok(writer.out)
+    // A region finds its atoms by a binary search over these starts.
+    if !in_order(&writer.out.spans, |span| span.start, meter)? {
+        return Err(Refusal::Invariant(
+            "lexical anchors are not in source order",
+        ));
+    }
+    Ok((writer.out, writer.comments))
+}
+
+/// Whether the keys never fall, at one unit for each value.
+fn in_order<T>(values: &[T], key: impl Fn(&T) -> usize, meter: &Meter) -> Result<bool, Refusal> {
+    meter.work(values.len())?;
+    Ok(values.is_sorted_by_key(key))
+}
+
+/// The index of the body's own group. The inventory is in source order: a group, its delimiters and its children never start before the lexeme
+/// ahead of them.
+fn body_start(original: &[Lexeme], body: Span, meter: &Meter) -> Result<usize, Refusal> {
+    meter.work(original.len().checked_ilog2().unwrap_or(0) as usize + 2)?;
+    Ok(original.partition_point(|lexeme| lexeme.span.start < body.start))
 }
 
 fn ordered_annotations<'source, 'meter>(
@@ -281,42 +352,56 @@ fn ordered_annotations<'source, 'meter>(
     Ok(ordered)
 }
 
-struct Join<'source, 'borrow> {
+struct Join<'source, 'borrow, 'meter> {
     source: &'source str,
     body: Span,
     ordered: &'borrow [Annotation<'source>],
+    /// Disjoint and in source order.
     opaque: &'borrow [Span],
+    /// The largest end of the opaque spans that start at or before the present lexeme.
+    reached: usize,
     next: usize,
     previous: usize,
-    meter: &'borrow Meter,
+    meter: &'meter Meter,
+    comments: Scratch<'meter, Span>,
     out: Tokens<'source>,
 }
 
-impl Join<'_, '_> {
-    fn lexemes(&mut self, original: &[Lexeme]) -> Result<(), Refusal> {
-        let mut at = 0;
+impl Join<'_, '_, '_> {
+    /// Join from the index `at` to the end of the body.
+    fn lexemes(&mut self, original: &[Lexeme], mut at: usize) -> Result<(), Refusal> {
         while let Some(lexeme) = original.get(at) {
             self.meter.work(1)?;
             let range = lexeme.span;
-            let mut opaque = false;
-            for barrier in self.opaque {
+            if range.start >= self.body.end {
+                break;
+            }
+            while let Some((barrier, rest)) = self.opaque.split_first() {
                 self.meter.work(1)?;
-                if range.start < range.end
-                    && barrier.start <= range.start
-                    && range.end <= barrier.end
-                {
-                    opaque = true;
+                if barrier.start > range.start {
                     break;
                 }
+                self.reached = self.reached.max(barrier.end);
+                self.opaque = rest;
             }
             // Doc attributes inside local items may be native desugarings.
             // Omit that entire owned opaque subtree; source-region admission
             // still refuses every candidate intersecting its original span.
-            if opaque {
-                at = match lexeme.kind {
-                    LexicalKind::Group { end, .. } => end,
-                    LexicalKind::Token { .. } => at + 1,
-                };
+            if range.start < range.end && range.end <= self.reached {
+                // A marker of the code around the opaque span can share its first byte.
+                self.markers(range.start)?;
+                at = lexeme.after(at);
+                continue;
+            }
+            if self.is_comment(lexeme) {
+                self.markers(range.start)?;
+                self.comments.push(range)?;
+                // The lexer lowers the comment to an attribute, and each of its tokens has the
+                // span of the comment.
+                while let Some(part) = original.get(at).filter(|part| part.span == range) {
+                    self.meter.work(1)?;
+                    at = part.after(at);
+                }
                 continue;
             }
             match lexeme.kind {
@@ -337,6 +422,21 @@ impl Join<'_, '_> {
             at += 1;
         }
         Ok(())
+    }
+
+    /// Whether a lexeme is the start of a lowered documentation comment.
+    fn is_comment(&self, lexeme: &Lexeme) -> bool {
+        matches!(
+            lexeme.kind,
+            LexicalKind::Token {
+                punctuation: Some('#'),
+                ..
+            }
+        ) && self.body.start < lexeme.span.start
+            && self
+                .source
+                .get(lexeme.span.start..lexeme.span.end)
+                .is_some_and(|text| text.starts_with("//") || text.starts_with("/*"))
     }
 
     fn token(

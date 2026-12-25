@@ -206,6 +206,8 @@ pub(crate) struct WorkspaceDependency {
 /// table leaves it to cargo's default.
 #[derive(Debug, Default)]
 pub(crate) struct TargetSettings {
+    /// `edition`.
+    pub(crate) edition: Option<u16>,
     /// `harness`.
     pub(crate) harness: Option<bool>,
     /// `required-features`.
@@ -374,7 +376,11 @@ fn settings(
             ));
         }
     };
+    let edition = string(document, table, section, "edition")?
+        .map(|edition| year(&edition, &format!("{section}.edition")))
+        .transpose()?;
     Ok(TargetSettings {
+        edition,
         harness: optional_flag(document, table, section, "harness")?,
         required_features,
         test: optional_flag(document, table, section, "test")?,
@@ -530,7 +536,8 @@ pub(crate) fn validate_dependency_spec(
 }
 
 /// The dependencies of the three tables of `table`, whose keys start with
-/// `prefix` in messages.
+/// `prefix` in messages. Cargo also reads the older spelling with an underscore, and ignores it
+/// beside the current one.
 fn dependency_entries(
     document: &Document<'_>,
     table: &Node,
@@ -538,12 +545,24 @@ fn dependency_entries(
     condition: Option<&str>,
     out: &mut Vec<Dependency>,
 ) -> Result<(), ManifestError> {
-    for (section, kind) in [
-        ("dependencies", DependencyKind::Normal),
-        ("dev-dependencies", DependencyKind::Dev),
-        ("build-dependencies", DependencyKind::Build),
+    for (section, older, kind) in [
+        ("dependencies", None, DependencyKind::Normal),
+        (
+            "dev-dependencies",
+            Some("dev_dependencies"),
+            DependencyKind::Dev,
+        ),
+        (
+            "build-dependencies",
+            Some("build_dependencies"),
+            DependencyKind::Build,
+        ),
     ] {
-        let Some(value) = get(document, table, section) else {
+        let Some((section, value)) = [Some(section), older]
+            .into_iter()
+            .flatten()
+            .find_map(|section| Some((section, get(document, table, section)?)))
+        else {
             continue;
         };
         for (name, entry) in

@@ -23,8 +23,8 @@ use purrdf_lex::allocation::Memory;
 use crate::cost::{btree_entry, btree_map, hash_entry, hash_map, shared_text, vec_first, vec_slot};
 use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::{
-    ConfigurationDependence, FieldShape, ImplFact, ItemFact, ItemKind, ModBody, ModFact, PathFact,
-    SpanFact, TestRole, UseTree, Vis,
+    AttrFact, ConfigurationDependence, Expansion, FieldShape, ImplFact, ItemFact, ItemKind,
+    ModBody, ModFact, PathFact, SpanFact, TestRole, UseTree, Vis, can_replace_item,
 };
 use crate::glob_scope::{GlobTables, ImportReach};
 use crate::intern::Interner;
@@ -216,6 +216,7 @@ pub(crate) struct UseDecl {
     /// True when the declaration has `#[doc(hidden)]`.
     pub(crate) doc_hidden: bool,
     pub(crate) configuration: ConfigurationDependence,
+    pub(crate) expansion: Expansion,
     pub(crate) kind: UseKind,
 }
 
@@ -339,7 +340,28 @@ pub(crate) struct Module {
     /// The target whose crate the module is in.
     pub(crate) target: TargetId,
     pub(crate) defs: Vec<ItemId>,
+    /// Whether a condition is on its declaration or on its file.
     pub(crate) configuration: ConfigurationDependence,
+    /// Whether an attribute on its declaration or on its file can replace its items.
+    pub(crate) replaceable: bool,
+    /// How many bodies its items come from.
+    pub(crate) bodies: Bodies,
+    /// Whether it declares or imports a name that is not ASCII. The compiler compares names in
+    /// their normalized form, and the index compares their text.
+    pub(crate) normalized_names: bool,
+}
+
+/// The bodies that define one module: alternative declarations, and alternative files of
+/// one declaration, are indexed together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Bodies {
+    /// No body has been read.
+    #[default]
+    None,
+    /// Every item comes from one body.
+    One,
+    /// The items of alternatives are mixed.
+    Several,
 }
 
 /// The index of a workspace.
@@ -377,6 +399,9 @@ pub(crate) struct Index {
     /// library (for a target other than the library and the build script) and
     /// the dependencies of its kind.
     pub(crate) preludes: Vec<BTreeMap<String, ExternName>>,
+    /// Whether a dependency that each target's code can name has no loaded package, by target.
+    /// A patch, for one, can still lead it to a loaded crate.
+    pub(crate) unbound_dependencies: Vec<bool>,
     pub(crate) targets: Vec<Target>,
     /// The edition of each target's package, by target.
     pub(crate) target_editions: Vec<u16>,
@@ -689,6 +714,9 @@ impl<'a> Builder<'a> {
             target: self.index.modules[parent].target,
             defs: Vec::new(),
             configuration: ConfigurationDependence::Unconditional,
+            replaceable: false,
+            bodies: Bodies::None,
+            normalized_names: false,
         });
         self.index.module_by_path.insert(key, idx);
         Ok(idx)
@@ -901,7 +929,13 @@ impl<'a> Builder<'a> {
         while let Some(step) = stack.pop() {
             match step {
                 Emit::Enter(body, module, line) => {
+                    let bodies = &mut self.index.modules[module].bodies;
+                    *bodies = match bodies {
+                        Bodies::None => Bodies::One,
+                        Bodies::One | Bodies::Several => Bodies::Several,
+                    };
                     for fact in &body.items {
+                        self.note_name(module, &fact.name);
                         self.item(fact, module, cx)?;
                     }
                     for fact in &body.unexpanded {
@@ -1006,7 +1040,7 @@ impl<'a> Builder<'a> {
             decl.block_segment()
         );
         let child = self.declare(&path, module, cx.file, decl.name_line)?;
-        self.note_module_configuration(child, ConfigurationDependence::of(&decl.attrs));
+        self.note_module_attributes(child, &decl.attrs);
         // One record for each declaring file: files that one module path merges
         // (the alternatives of a `cfg_attr` path) can declare the same child
         // at the same offset, and each file's items need their own site.
@@ -1030,7 +1064,8 @@ impl<'a> Builder<'a> {
     ) -> Result<usize, LoadError> {
         let path = format!("{}::{}", self.index.modules[module].path, decl.name);
         let child = self.declare(&path, module, cx.file, decl.name_line)?;
-        self.note_module_configuration(child, ConfigurationDependence::of(&decl.attrs));
+        self.note_name(module, &decl.name);
+        self.note_module_attributes(child, &decl.attrs);
         let file_docs = self
             .files_at
             .get(&(cx.target, path.as_str()))
@@ -1106,6 +1141,15 @@ impl<'a> Builder<'a> {
         Ok(child)
     }
 
+    fn note_name(&mut self, module: usize, name: &str) {
+        self.index.modules[module].normalized_names |= !name.is_ascii();
+    }
+
+    fn note_module_attributes(&mut self, module: usize, attrs: &[AttrFact]) {
+        self.note_module_configuration(module, ConfigurationDependence::of(attrs));
+        self.index.modules[module].replaceable |= can_replace_item(attrs);
+    }
+
     fn note_module_configuration(&mut self, module: usize, configuration: ConfigurationDependence) {
         if configuration == ConfigurationDependence::Conditional {
             self.index.modules[module].configuration = configuration;
@@ -1129,6 +1173,9 @@ impl<'a> Builder<'a> {
                 )
             })?;
             for kind in kinds {
+                if let UseKind::Named { name, .. } = &kind {
+                    self.note_name(module, name);
+                }
                 let entry = UseDecl {
                     module,
                     file: cx.file.clone(),
@@ -1138,6 +1185,7 @@ impl<'a> Builder<'a> {
                     test: decl.test != TestRole::None || cx.reach_test,
                     doc_hidden: decl.doc_hidden,
                     configuration: decl.configuration,
+                    expansion: decl.expansion,
                     kind,
                 };
                 self.store.charge(entry.bytes(), cx.file, Some(decl.line))?;
@@ -1217,6 +1265,7 @@ impl Index {
             crate_roots: BTreeMap::new(),
             target_roots: Vec::new(),
             preludes: Vec::new(),
+            unbound_dependencies: Vec::new(),
             targets: targets.to_vec(),
             target_editions: Vec::new(),
             target_no_std: Vec::new(),
@@ -1331,8 +1380,7 @@ impl Index {
                         reach.module_path
                     ))
                 })?;
-            builder
-                .note_module_configuration(module, ConfigurationDependence::of(&file.facts.attrs));
+            builder.note_module_attributes(module, &file.facts.attrs);
             if reach.predicate.is_some() {
                 builder.note_module_configuration(module, ConfigurationDependence::Conditional);
             }
@@ -1837,7 +1885,7 @@ fn library_roots<'a>(
 fn edition_of(target: &Target, infos: &[PackageInfo]) -> Result<u16, LoadError> {
     infos
         .get(target.package_id.index())
-        .map(|info| info.edition)
+        .map(|info| target.edition.unwrap_or(info.edition))
         .ok_or_else(|| {
             LoadError::new(
                 &target.root,
@@ -1890,6 +1938,9 @@ impl Builder<'_> {
             target: id,
             defs: Vec::new(),
             configuration: ConfigurationDependence::Unconditional,
+            replaceable: false,
+            bodies: Bodies::None,
+            normalized_names: false,
         });
         self.index.module_by_path.insert((idx, shared), idx);
         self.index
@@ -1959,6 +2010,7 @@ impl Builder<'_> {
             let dependencies = infos
                 .get(target.package_id.index())
                 .map_or(&[][..], |info| info.dependencies.as_slice());
+            let mut unbound = false;
             for dependency in dependencies {
                 self.store.meter.work(
                     dependency.active_targets.as_ref().map_or(0, Vec::len),
@@ -1969,6 +2021,7 @@ impl Builder<'_> {
                 else {
                     continue;
                 };
+                unbound |= dependency.package.is_none();
                 let library = match dependency.package {
                     None => None,
                     Some(package) => libraries
@@ -2001,11 +2054,14 @@ impl Builder<'_> {
                 )?;
             }
             self.store.charge(
-                vec_slot::<BTreeMap<String, ExternName>>() + btree_map::<String, ExternName>(),
+                vec_slot::<BTreeMap<String, ExternName>>()
+                    + btree_map::<String, ExternName>()
+                    + vec_slot::<bool>(),
                 &target.root,
                 None,
             )?;
             self.index.preludes.push(names);
+            self.index.unbound_dependencies.push(unbound);
         }
         Ok(())
     }

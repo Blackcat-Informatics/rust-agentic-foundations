@@ -4,7 +4,7 @@
 //! What `resolve` accepts as a canonical path, and what it answers for a path
 //! whose lookups read a glob that names nothing.
 
-use raf_source::{MemoryTree, Namespace, ResolveError, Workspace};
+use raf_source::{ImportedValue, MemoryTree, Namespace, ResolveError, Workspace};
 
 mod support;
 
@@ -838,4 +838,427 @@ fn two_different_modules_of_one_name_stay_ambiguous_beside_the_cfg_alternatives_
     let both = "ambiguous [\"demo::p::sys\", \"demo::p::sys\", \"demo::q::sys\"]";
     assert_eq!(found, vec![both; reads.len()]);
     assert_eq!(loads, 6 * 2);
+}
+
+/// INVARIANT: a path starts at a crate of the toolchain only when nothing that the module can
+/// see stands for its first name, whatever condition is on it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading must succeed and the crate must have one target"
+)]
+fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
+    for (edition, dependencies, root, unclaimed) in [
+        ("2024", "", "mod m {}", true),
+        ("2024", "", "extern crate core; mod m {}", true),
+        ("2024", "", "mod m { use core::{self}; }", true),
+        ("2024", "", "mod m { fn core() {} }", true),
+        ("2024", "", "mod m { mod core {} }", false),
+        ("2024", "", "mod m { #[cfg(windows)] mod core {} }", false),
+        ("2024", "", "mod m { use a::core; }", false),
+        ("2024", "", "mod m { use a::b as core; }", false),
+        // The root of the crate is not in scope below it, apart from its extern crates.
+        ("2024", "", "mod core {} mod m {}", true),
+        ("2024", "", "extern crate a as core; mod m {}", false),
+        // An import path of edition 2015 starts at the root, where a glob can bring in the name.
+        ("2015", "", "mod core {} mod m {}", false),
+        ("2015", "", "use a::*; mod m {}", false),
+        ("2018", "", "use a::*; mod m {}", true),
+        (
+            "2024",
+            "core = { package = \"a\", version = \"1\" }",
+            "mod m {}",
+            false,
+        ),
+        // The library of a loaded package can have another name than the dependency shows.
+        ("2024", "a = { path = \"a\" }", "mod m {}", false),
+        (
+            "2024",
+            "a = { path = \"b\", package = \"b\" }",
+            "mod m {}",
+            true,
+        ),
+    ] {
+        let manifest = format!(
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\n{dependencies}\n[workspace]\n"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/lib.rs", root),
+            (
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\n[lib]\nname = \"core\"\n",
+            ),
+            ("a/src/lib.rs", ""),
+            (
+                "b/Cargo.toml",
+                "[package]\nname = \"b\"\nversion = \"0.1.0\"\n",
+            ),
+            ("b/src/lib.rs", ""),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
+        let found = workspace.name_is_unclaimed(target, "x::m", "core");
+        assert_eq!(found, unclaimed, "{edition} {dependencies} {root}");
+        assert!(!workspace.name_is_unclaimed(target, "x::absent", "core"));
+    }
+}
+
+/// INVARIANT: a loaded library keeps its name from being a crate of the toolchain, also when a
+/// patch or a path that leaves the tree and comes back leads to it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading must succeed and the crate must have one target"
+)]
+fn a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it() {
+    for (dependency, library, unclaimed) in [
+        (
+            "a = \"0.1\"\n[patch.crates-io]\na = { path = \"a\" }",
+            "core",
+            false,
+        ),
+        ("a = { path = \"../fixture/a\" }", "core", false),
+        (
+            "a = \"0.1\"\n[patch.crates-io]\na = { path = \"a\" }",
+            "other",
+            true,
+        ),
+        // The package in the directory has another name, so a patch supplies the dependency.
+        ("b = { path = \"c\" }", "core", false),
+        ("c = { path = \"c\" }", "core", true),
+        ("b = { path = \"c\", package = \"c\" }", "core", true),
+        (
+            "b.workspace = true\n[workspace.dependencies]\nb = { path = \"c\" }",
+            "core",
+            false,
+        ),
+        (
+            "b.workspace = true\n[workspace.dependencies]\nb = { path = \"c\", package = \"c\" }",
+            "core",
+            true,
+        ),
+        // A target that depends on nothing cannot name the library.
+        ("", "core", true),
+    ] {
+        let manifest = format!(
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{dependency}\n[workspace]\nmembers = [\"a\", \"c\"]\n"
+        );
+        let loaded = format!(
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nname = \"{library}\"\n"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/lib.rs", "mod m {}"),
+            ("a/Cargo.toml", loaded.as_str()),
+            ("a/src/lib.rs", ""),
+            (
+                "c/Cargo.toml",
+                "[package]\nname = \"c\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
+            ("c/src/lib.rs", ""),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
+        let found = workspace.name_is_unclaimed(target, "x::m", "core");
+        assert_eq!(found, unclaimed, "{dependency} {library}");
+    }
+}
+
+/// What `n` means in the library `x` with the root `root`, a module file `file` and a
+/// dependency `a` that has a value `n` at its root and in its module `b`. The number is the
+/// work of the query.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn imported_n(root: &str) -> (ImportedValue, usize) {
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\na = { path = \"a\" }\n[workspace]\nmembers = [\"a\"]\n",
+        ),
+        ("src/lib.rs", root),
+        ("src/file.rs", "pub fn n() {}"),
+        (
+            "a/Cargo.toml",
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        ),
+        (
+            "a/src/lib.rs",
+            "pub const n: u8 = 1; pub mod b { pub const n: u8 = 1; }",
+        ),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let target = workspace
+        .target_ids()
+        .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+        .unwrap();
+    let (value, usage) = workspace.imported_value(target, "x", "n").unwrap();
+    (value, usage.work)
+}
+
+/// INVARIANT: the query charges each attribute that it reads, and the text of a derive list, so
+/// that its work limit bounds them. The attributes of the root file, of an `extern crate` and of
+/// the items of the home module are read.
+#[test]
+fn an_import_query_charges_the_attributes_that_it_reads() {
+    let allow = "#[allow(dead_code)] ".repeat(500);
+    let derive = format!("#[derive(Clone{})] ", ", Clone".repeat(500));
+    for (before, attributes, after, added) in [
+        ("mod m { ", allow.as_str(), "pub fn n() {} } use m::n;", 500),
+        (
+            "mod m { pub fn n() {} ",
+            allow.as_str(),
+            "mod o {} } use m::n;",
+            500,
+        ),
+        (
+            "mod m { pub fn n() {} ",
+            derive.as_str(),
+            "struct S; } use m::n;",
+            500 * 7,
+        ),
+        (
+            "",
+            allow.as_str(),
+            "extern crate a; mod m { pub fn n() {} } use m::n;",
+            500,
+        ),
+    ] {
+        let (value, work) = imported_n(&format!("{before}{after}"));
+        let (same, more) = imported_n(&format!("{before}{attributes}{after}"));
+        assert_eq!(
+            (value, same),
+            (ImportedValue::Function, ImportedValue::Function),
+            "{after}"
+        );
+        assert!(more >= work + added, "{work} {more} {after}");
+    }
+}
+
+/// INVARIANT: an attribute that can replace a module leaves every value inside it open, also
+/// the values of a module that is nested in it. A condition on a module of the written path
+/// does the same, because the path can then name a crate; `a` is one here.
+#[test]
+fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
+    for (root, value) in [
+        (
+            "pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "#[doc(hidden)] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "#[other] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "pub mod a { #[other] pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "#![other] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "#[cfg(any())] mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod a { #[cfg(any())] pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        ("#[cfg(any())] mod file; use file::n;", ImportedValue::Open),
+        ("#[other] mod file; use file::n;", ImportedValue::Open),
+        // The compiler refuses the built-in `test` on a module, so this is an imported macro.
+        (
+            "use a::test; #[test] mod m { pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "use a::test; #[test] mod file; use file::n;",
+            ImportedValue::Open,
+        ),
+        // An attribute on the import itself.
+        (
+            "mod m { pub fn n() {} } #[other] use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} } #[allow(unused_imports)] use m::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "mod m { pub fn n() {} } #[other] use m::o; use m::n;",
+            ImportedValue::Function,
+        ),
+        ("mod file; use file::n;", ImportedValue::Function),
+        ("mod file; use crate::file::n;", ImportedValue::Function),
+        ("mod file; use self::file::n;", ImportedValue::Function),
+        // The manifests and Cargo decide what the name of a crate means.
+        ("use a::n;", ImportedValue::Open),
+        ("use ::a::n;", ImportedValue::Open),
+        ("use a::b::n;", ImportedValue::Open),
+        ("mod a {} use ::a::n;", ImportedValue::Open),
+        (
+            "mod file; #[cfg(any())] use self::file as a; use a::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod file; use self::file as a; use a::n;",
+            ImportedValue::Open,
+        ),
+        ("use a::*; use a::n;", ImportedValue::Open),
+    ] {
+        assert_eq!(imported_n(root).0, value, "{root}");
+    }
+}
+
+/// INVARIANT: a value is settled only when no derive of its module can be replaced, when no
+/// other name of the module can be the same name in the compiler's normalized form, and when
+/// the `extern` block that declares it has no condition.
+#[test]
+fn an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block() {
+    for (root, value) in [
+        // A crate or an unstable feature can replace the built-in derives of every module.
+        (
+            "extern crate a; mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "#[macro_use] extern crate a; mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "#![feature(macro_derive)] mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "make!(); mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "make!(); mod m { pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
+        // The compiler compares names in their normalized form; the two spellings are one name.
+        (
+            "mod m { pub struct \u{e9} {} pub const e\u{301}: u8 = 1; } use m::\u{e9} as n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} pub use self::n as \u{212a}; } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} } fn \u{e9}() {} use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} mod o { fn \u{e9}() {} } } use m::n;",
+            ImportedValue::Function,
+        ),
+        // The compiler refuses the built-in `test` on these three, so it is an imported macro.
+        (
+            "mod m { use a::test; struct S; #[test] impl S {} pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { use a::test; #[test] use core::fmt; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { use a::test; #[test] unsafe extern \"C\" {} pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { struct S; #[allow(dead_code)] impl S {} pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
+        // The items of an `extern` block have its condition.
+        (
+            "mod m { #[cfg(windows)] unsafe extern \"C\" { pub fn n(); } pub struct n {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { unsafe extern \"C\" { pub fn n(); } } use m::n;",
+            ImportedValue::Function,
+        ),
+    ] {
+        assert_eq!(imported_n(root).0, value, "{root}");
+    }
+}
+
+/// INVARIANT: the start of an import path is settled only in the forms that the loaded source
+/// fixes in every edition. The index joins the names of two alternatives of a module, and a
+/// bare name below the crate root means another module, or a crate, in another edition.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() {
+    const TWO: &str = "#[cfg(windows)] #[path = \"p1.rs\"] mod p; #[cfg(unix)] mod p;";
+    const ONE: &str = "#[path = \"p1.rs\"] mod other; mod p;";
+    const BARE: &str = "mod a { pub fn n() {} } use a::n;";
+    const HERE: &str = "mod a { pub fn n() {} } use self::a::n;";
+    const ROOT: &str = "mod a { pub fn n() {} } mod p;";
+    const REPLACED: &str = "mod a { pub fn n() {} } #[other] mod p;";
+    const MODULE: &str = "mod a { pub mod n {} } mod p;";
+    const MODULE_REPLACED: &str = "mod a { pub mod n {} } #[other] mod p;";
+    const LISTED: &str = "use super::a::n::{self};";
+    const TESTED: &str = "use a::test; mod m { pub fn n() {} } #[test] mod p;";
+    const ALLOWED: &str = "mod a { pub fn n() {} } #[allow(dead_code)] mod p;";
+    const FEATURE: &str = "#![cfg_attr(docsrs, feature(doc_cfg))] mod p;";
+    for (edition, root, reader, value) in [
+        ("2024", TWO, "use self::a::n;", ImportedValue::Open),
+        ("2024", ONE, "use a::n;", ImportedValue::Open),
+        ("2024", ONE, BARE, ImportedValue::Open),
+        ("2024", ONE, HERE, ImportedValue::Function),
+        ("2015", ONE, HERE, ImportedValue::Function),
+        ("2015", ROOT, "use a::n;", ImportedValue::Open),
+        ("2015", ROOT, "use crate::a::n;", ImportedValue::Function),
+        ("2024", ROOT, "use super::a::n;", ImportedValue::Function),
+        // An attribute on the declaration of the reading module can replace the module.
+        ("2024", REPLACED, HERE, ImportedValue::Open),
+        ("2024", REPLACED, "use super::a::n;", ImportedValue::Open),
+        ("2024", TESTED, "use super::m::n;", ImportedValue::Open),
+        // The same holds for an import that brings in no value as it is written.
+        ("2024", MODULE, LISTED, ImportedValue::Absent),
+        ("2024", MODULE_REPLACED, LISTED, ImportedValue::Open),
+        ("2024", ALLOWED, HERE, ImportedValue::Function),
+        // An attribute of the crate root replaces nothing on a stable compiler.
+        ("2024", FEATURE, HERE, ImportedValue::Function),
+    ] {
+        let manifest = format!(
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\na = {{ path = \"a\" }}\n[workspace]\nmembers = [\"a\"]\n"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/lib.rs", root),
+            ("src/p.rs", reader),
+            ("src/p1.rs", "pub mod a { pub fn n() {} }"),
+            (
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
+            ("a/src/lib.rs", "pub const n: u8 = 1;"),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
+        let (found, _) = workspace.imported_value(target, "x::p", "n").unwrap();
+        assert_eq!(found, value, "{edition} {root} {reader}");
+    }
 }

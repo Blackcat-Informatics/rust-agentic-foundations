@@ -8,15 +8,18 @@ use raf_source::{Item, SourceFile, SymbolKind, Workspace};
 use syn::punctuated::Pair;
 
 use super::analysis::{Analysis, Function, Origin, SourceFailure};
-use super::attributes;
+use super::attributes::{self, Presence};
 use super::collect::{self, Failure};
-use super::context::{Ancestry, Policy};
+use super::context::{Ancestry, Policy, Records};
 use super::coordinates::Coordinates;
+use super::derives::Derives;
 use super::names;
 use super::native_spans;
-use super::resource::{Meter, Refusal};
-use super::scopes::Scopes;
+use super::prelude::Prelude;
+use super::resource::{Meter, Refusal, Scratch};
+use super::scopes::{FilePolicy, Scopes};
 use super::tokens;
+use crate::syntax::item_attributes;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -40,25 +43,33 @@ impl Kind {
 
 /// Collect only original source data. Native parser/lexer storage still has
 /// its separate envelope; these limits cover retained facts and metered work.
-pub(super) fn collect(
+pub(super) fn collect_with(
     workspace: &Workspace,
     work_limit: usize,
     memory_limit: usize,
+    derives: Derives,
 ) -> Result<Analysis<'_>, SourceFailure<'_>> {
     let mut analysis = Analysis::new(work_limit, memory_limit);
+    analysis.derives = derives;
     let mut ancestry = Ancestry::new(workspace, &analysis.meter)?;
     while let Some(ready) = ancestry.next(&analysis.meter)? {
         let (file, profile) = (ready.file, ready.profile);
-        let policies = ancestry.policies();
-        let closed;
-        (analysis, closed) =
+        let Records { policies, left_out } = ancestry.records();
+        let own;
+        (analysis, own) =
             analysis.inspect_source_with_tokens(file, move |analysis, syntax, original| {
-                let coordinates =
-                    Coordinates::new(&file.text, syntax.shebang.as_deref(), &analysis.meter)
-                        .map_err(|cause| Failure { byte: 0, cause })?;
+                let coordinates = Coordinates::new(
+                    &file.text,
+                    syntax.shebang.as_deref(),
+                    analysis.registered,
+                    &analysis.meter,
+                )
+                .map_err(|cause| Failure { byte: 0, cause })?;
                 let mut failure = None;
                 let result = (|| {
-                    let mut crate_root = true;
+                    // A crate root is always selected. The ancestry refuses a root attribute
+                    // when another selected path makes the file a module.
+                    let mut crate_root = false;
                     for reach in &file.reached {
                         analysis.meter.work(1)?;
                         let target = workspace
@@ -67,7 +78,7 @@ pub(super) fn collect(
                         analysis
                             .meter
                             .work(reach.module_path.len().max(target.crate_path.len()))?;
-                        crate_root &= reach.module_path.as_str() == target.crate_path;
+                        crate_root |= reach.module_path.as_str() == target.crate_path;
                     }
                     analysis.meter.work(file.text.len())?;
                     let original = tokens::inventory(original, &analysis.meter, &coordinates)?;
@@ -75,20 +86,38 @@ pub(super) fn collect(
                     // on every exit they must drop before that inventory.
                     let mut scopes =
                         Scopes::with_prelude(&file.text, &analysis.meter, profile, &coordinates);
-                    scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)?;
+                    scopes.resolve_imports(workspace, file);
+                    scopes.declare(&analysis.derives);
+                    if !scopes.enter_module(&syntax.items, &syntax.attrs, crate_root)? {
+                        // The file's own attributes remove everything in it.
+                        let whole = collect::Span {
+                            start: 0,
+                            end: file.text.len(),
+                        };
+                        analysis
+                            .meter
+                            .push_retained(left_out, LeftOut { file, span: whole })?;
+                        return Ok(FilePolicy {
+                            absent: true,
+                            ..FilePolicy::default()
+                        });
+                    }
                     scopes.descendant_prelude().inspect_err(|&cause| {
                         failure = Some(Failure {
                             byte: scopes.refusal_byte().unwrap_or(0),
                             cause,
                         });
                     })?;
-                    let closed = scopes.closes_prelude(&syntax.attrs)?;
+                    let own = scopes.file_policy(&syntax.attrs)?;
                     let first = analysis.functions.len();
+                    let first_left_out = left_out.len();
                     let mut walk = Walk {
                         workspace,
                         file,
                         functions: &mut analysis.functions,
                         policies,
+                        modules: Scratch::new(&analysis.meter),
+                        left_out,
                         meter: &analysis.meter,
                         original: original.as_slice(),
                         coordinates: &coordinates,
@@ -96,20 +125,26 @@ pub(super) fn collect(
                     };
                     let result = walk
                         .items(&syntax.items, &mut scopes)
-                        .and_then(|()| walk.closed(first));
+                        .and_then(|()| walk.closed(first, first_left_out, &scopes));
                     failure = walk.failure;
-                    result.map(|()| closed)
+                    result.map(|()| own)
                 })();
-                let closed =
-                    result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
+                let own = result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
                 drop(coordinates);
-                Ok(closed)
+                Ok(own)
             })?;
-        ancestry.collected(&ready, closed);
+        ancestry.collected(&ready, own);
     }
-    ancestry.release(&analysis.meter);
+    analysis.left_out = ancestry.release(&analysis.meter);
     analysis.order_functions()?;
     Ok(analysis)
+}
+
+/// Code that the declared configuration removes. Nothing in it is compared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LeftOut<'source> {
+    pub(super) file: &'source SourceFile,
+    pub(super) span: collect::Span,
 }
 
 struct Walk<'source, 'borrow> {
@@ -118,6 +153,10 @@ struct Walk<'source, 'borrow> {
     functions: &'borrow mut Vec<Function<'source>>,
     /// The prelude policy of each outline module, for the file that it declares.
     policies: &'borrow mut Vec<Policy>,
+    /// The prelude policy of each inline module, an outer one before the ones inside it.
+    modules: Scratch<'borrow, Policy>,
+    /// The items that the declared configuration leaves out, in source order.
+    left_out: &'borrow mut Vec<LeftOut<'source>>,
     meter: &'borrow Meter,
     original: &'borrow [tokens::Lexeme],
     coordinates: &'borrow Coordinates<'source, 'borrow>,
@@ -136,6 +175,13 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             let byte = self.coordinates.range(anchor)?.start;
             let result = (|| {
                 self.meter.work(1)?;
+                let attrs = item_attributes(item);
+                if attributes::list(attrs, self.coordinates)? == Presence::LeftOut {
+                    let ends = native_spans::statement::item_ends(item, self.coordinates)?.ok_or(
+                        Refusal::Invariant("an item with an attribute has no source span"),
+                    )?;
+                    return self.leave_out(ends);
+                }
                 match item {
                     syn::Item::Fn(function) => self.function(
                         &function.sig,
@@ -143,30 +189,31 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         &function.attrs,
                         native_spans::function(function, self.meter)?,
                         Kind::Free,
+                        Presence::Present,
                         scopes,
                     )?,
                     syn::Item::Mod(module) => {
                         scopes.enter_declared_module(module)?;
                         scopes.descendant_prelude()?;
+                        let (first, last) = native_spans::module(module, self.meter)?;
+                        let span = self.coordinates.between(first, last)?;
+                        let policy = Policy {
+                            declaration: collect::Span {
+                                start: span.start,
+                                end: span.end,
+                            },
+                            profile: scopes.profile()?,
+                        };
                         if let Some((_, items)) = &module.content {
+                            self.modules.push(policy)?;
                             self.items(items, scopes)?;
                         } else {
-                            let (first, last) = native_spans::module(module, self.meter)?;
-                            let span = self.coordinates.between(first, last)?;
-                            let policy = Policy {
-                                declaration: collect::Span {
-                                    start: span.start,
-                                    end: span.end,
-                                },
-                                profile: scopes.profile()?,
-                            };
                             self.meter.push_retained(self.policies, policy)?;
                         }
                         scopes.leave()?;
                     }
                     syn::Item::Impl(block) => {
-                        attributes::list(&block.attrs, self.meter, self.coordinates)?;
-                        self.generics(&block.generics, scopes)?;
+                        let presence = self.block(&block.attrs, &block.generics, scopes)?;
                         let kind = if block.trait_.is_some() {
                             Kind::TraitImpl
                         } else {
@@ -181,6 +228,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                                     &function.attrs,
                                     native_spans::method(function, self.meter)?,
                                     kind,
+                                    presence,
                                     scopes,
                                 )?;
                             }
@@ -188,8 +236,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         scopes.leave()?;
                     }
                     syn::Item::Trait(block) => {
-                        attributes::list(&block.attrs, self.meter, self.coordinates)?;
-                        self.generics(&block.generics, scopes)?;
+                        let presence = self.block(&block.attrs, &block.generics, scopes)?;
                         for item in &block.items {
                             self.meter.work(1)?;
                             if let syn::TraitItem::Fn(function) = item
@@ -201,6 +248,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                                     &function.attrs,
                                     native_spans::trait_function(function, self.meter)?,
                                     Kind::TraitDefault,
+                                    presence,
                                     scopes,
                                 )?;
                             }
@@ -220,27 +268,50 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         Ok(())
     }
 
-    fn generics(
+    /// Enter the generic parameters of an impl or a trait. The result is what its attributes
+    /// and those of the parameters decide about each body in it.
+    fn block(
         &self,
+        attrs: &[syn::Attribute],
         generics: &syn::Generics,
         scopes: &mut Scopes<'source, 'meter>,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Presence, Refusal> {
+        let presence = scopes
+            .presence(attrs)?
+            .and(scopes.generic_parameters(generics)?);
         scopes.enter_values()?;
         for parameter in generics.params.pairs().map(Pair::into_value) {
             self.meter.work(1)?;
-            let attrs = match parameter {
-                syn::GenericParam::Const(parameter) => &parameter.attrs,
-                syn::GenericParam::Type(parameter) => &parameter.attrs,
-                syn::GenericParam::Lifetime(parameter) => &parameter.attrs,
-            };
-            attributes::list(attrs, self.meter, self.coordinates)?;
+            // An unproved parameter leaves every body of the block unproved.
+            if scopes.parameter_presence(attributes::generic(parameter))? == Presence::LeftOut {
+                continue;
+            }
             if let syn::GenericParam::Const(parameter) = parameter {
                 scopes.constant(scopes.ident(&parameter.ident)?)?;
             }
         }
-        Ok(())
+        Ok(presence)
     }
 
+    fn leave_out(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
+        let span = self.coordinates.between(ends.0, ends.1)?;
+        let span = collect::Span {
+            start: span.start,
+            end: span.end,
+        };
+        self.meter.push_retained(
+            self.left_out,
+            LeftOut {
+                file: self.file,
+                span,
+            },
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the three kinds of function share no parsed type that holds these parts"
+    )]
     fn function(
         &mut self,
         signature: &syn::Signature,
@@ -248,17 +319,25 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         attrs: &[syn::Attribute],
         native_span: native_spans::Ends,
         kind: Kind,
+        enclosing: Presence,
         scopes: &mut Scopes<'source, 'meter>,
     ) -> Result<(), Refusal> {
         // Attribute safety is unconditional, including empty functions whose
         // collection performs no value-name lookup.
         let span = self.coordinates.between(native_span.0, native_span.1)?;
-        attributes::list(attrs, self.meter, self.coordinates).inspect_err(|&cause| {
-            self.failure.get_or_insert(Failure {
-                byte: span.start,
-                cause,
-            });
-        })?;
+        let presence = scopes
+            .presence(attrs)
+            .map(|own| own.and(enclosing))
+            .inspect_err(|&cause| {
+                self.failure.get_or_insert(Failure {
+                    byte: span.start,
+                    cause,
+                });
+            })?;
+        if presence == Presence::LeftOut {
+            return self.leave_out(native_span);
+        }
+        let presence = presence.and(scopes.parameters(signature)?);
         // Block::span prints all statements merely to recover this same
         // stored group span. Keep endpoint lookup independent of body size.
         let body_span = self.coordinates.range(body.brace_token.span.join())?;
@@ -293,12 +372,35 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             ));
         }
         let profile = scopes.profile()?;
-        let facts = collect::function(&self.file.text, signature, body, scopes, self.meter)
-            .map_err(|failure| {
-                self.failure.get_or_insert(failure);
-                failure.cause
-            })?;
-        let tokens = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
+        let whole = collect::Span {
+            start: body_span.start,
+            end: body_span.end,
+        };
+        let mut facts = if let Presence::Unproved(reason) = presence {
+            collect::unproved(whole, reason, self.meter)?
+        } else {
+            let depth = scopes.depth();
+            match collect::function(&self.file.text, signature, body, scopes, self.meter) {
+                Ok(facts) => facts,
+                // Syntax that the collector does not model leaves this body unproved. It never
+                // refuses the report, because every other function can still be compared.
+                Err(Failure {
+                    cause: Refusal::Unsupported(reason),
+                    ..
+                }) => {
+                    scopes.leave_to(depth)?;
+                    collect::unproved(whole, reason, self.meter)?
+                }
+                Err(failure) => {
+                    self.failure.get_or_insert(failure);
+                    return Err(failure.cause);
+                }
+            }
+        };
+        let line = self.coordinates.line(body.brace_token.span.open())?;
+        let (tokens, comments) = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
+        facts.documentation(&comments, self.meter)?;
+        drop(comments);
         self.meter.push_retained(
             self.functions,
             Function {
@@ -309,6 +411,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                     owners,
                     profile,
                 },
+                line,
                 facts,
                 tokens,
             },
@@ -316,13 +419,32 @@ impl<'source, 'meter> Walk<'source, 'meter> {
     }
 
     /// The indexed bodies and traversed bodies must account for each other.
-    fn closed(&self, first: usize) -> Result<(), Refusal> {
+    /// A body that the traversal does not reach is in a block module of an expression outside
+    /// every function body, such as the value of a constant. It is recorded as unproved.
+    fn closed(
+        &mut self,
+        first: usize,
+        first_left_out: usize,
+        scopes: &Scopes<'source, 'meter>,
+    ) -> Result<(), Refusal> {
         for item in self.workspace.items_in(&self.file.path) {
             self.meter.work(1)?;
             if !eligible(item) {
                 continue;
             }
+            // A function of a block module is part of the body that holds it, as any local item.
+            self.meter.work(self.functions.len() - first)?;
+            if self.functions[first..]
+                .iter()
+                .any(|function| function.facts.body.holds(&item.span))
+            {
+                continue;
+            }
             let mut count = 0_usize;
+            for removed in &self.left_out[first_left_out..] {
+                self.meter.work(1)?;
+                count += usize::from(removed.span.holds(&item.span));
+            }
             for function in &self.functions[first..] {
                 self.meter.work(1)?;
                 let (file, owners) = function.origin.source().ok_or(Refusal::Invariant(
@@ -342,6 +464,19 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                     }
                 }
             }
+            if count == 0 {
+                self.meter.work(self.modules.len())?;
+                let inner = self.modules.iter().rev();
+                let inner = inner
+                    .copied()
+                    .find(|module| module.declaration.holds(&item.span));
+                let profile = match inner {
+                    Some(module) => module.profile,
+                    None => scopes.profile()?,
+                };
+                self.unreached(item, profile)?;
+                continue;
+            }
             if count != 1 {
                 return Err(Refusal::Unsupported(
                     "indexed function selection is not accounted for exactly once by original source",
@@ -349,6 +484,45 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             }
         }
         Ok(())
+    }
+
+    /// Record an indexed function that is no item of a traversed module as unproved.
+    fn unreached(&mut self, item: &'source Item, profile: Prelude) -> Result<(), Refusal> {
+        let body = item
+            .body
+            .as_ref()
+            .ok_or(Refusal::Invariant("eligible Source function has no body"))?;
+        let mut owners = Vec::new();
+        for other in self.workspace.items_in(&self.file.path) {
+            self.meter.work(1)?;
+            if eligible(other) && other.span == item.span {
+                self.meter.push_retained(&mut owners, other)?;
+            }
+        }
+        let facts = collect::unproved(
+            collect::Span {
+                start: body.start_byte,
+                end: body.end_byte,
+            },
+            "a function in an expression outside every function body is not compared",
+            self.meter,
+        )?;
+        let (tokens, _) = tokens::join(&self.file.text, &facts, self.original, self.meter)?;
+        self.meter.push_retained(
+            self.functions,
+            Function {
+                source: &self.file.text,
+                origin: Origin::Source {
+                    workspace: self.workspace,
+                    file: self.file,
+                    owners,
+                    profile,
+                },
+                line: body.lines.start,
+                facts,
+                tokens,
+            },
+        )
     }
 }
 
@@ -361,6 +535,16 @@ fn eligible(item: &Item) -> bool {
                 | SymbolKind::TraitImplMethod
                 | SymbolKind::TraitDefaultMethod
         )
+}
+
+/// Collect without a declared derive.
+#[cfg(test)]
+pub(super) fn collect(
+    workspace: &Workspace,
+    work_limit: usize,
+    memory_limit: usize,
+) -> Result<Analysis<'_>, SourceFailure<'_>> {
+    collect_with(workspace, work_limit, memory_limit, Derives::new(&[]))
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: ede051131ca8583c106a8589f5b6a1156ae4b99fe45cb31ab32ee39d06f7c45b
+    digest: 91ad9abb5e3f04d1bf0e102c287c7020355b278ec7ebe5a9ac2405759d6c8920
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -53,6 +53,15 @@ inputs:
   - kind: symbol
     name: raf_source::CompilerPlatformError
     digest: c0687f259fd02097d1700f0d2721535415e6561180cfb4ffd0b3f3a0e184353f
+  - kind: symbol
+    name: raf_source::DeclaredCfg
+    digest: 19f303ce4d17304b7a8ebb3ea1bf308005c7a24a494524df4bb8a9b09ff2acaa
+  - kind: symbol
+    name: raf_source::DeclaredCfg::atoms
+    digest: 4b3bd66370c5f7759e987495a0572d44730df5a049b4ac53228777d90799aae0
+  - kind: symbol
+    name: raf_source::DeclaredCfg::triple
+    digest: 8b5241d6586825e8d32e3780329df939138f83aab379b8835786bc3020f155b4
   - kind: symbol
     name: raf_source::DependencyDeclaration
     digest: '0bfb96d2b1176c641c5996a485d31f9ec5431176a27e6d8c52e8ba43db60f5c2'
@@ -116,6 +125,9 @@ inputs:
   - kind: symbol
     name: raf_source::ImplId
     digest: 9bb0ed63e4c24316d5b0070b2cb4a32af5d8b23074f6308251d6e29cfc748f12
+  - kind: symbol
+    name: raf_source::ImportedValue
+    digest: 076046c578397cccfc8f6e05cf37a282ac96bffe1611539747e0b4cf2a4ad7c1
   - kind: symbol
     name: raf_source::Item
     digest: 731545635ec8ab112c3c8650f35b33de92ab2f9a33705f44704c560630bc94ed
@@ -252,6 +264,9 @@ inputs:
     name: raf_source::Reach
     digest: 477c0e497a2c4f92942dbb6eab84b4a1ffb8c34d994783067685b31635b79e78
   - kind: symbol
+    name: raf_source::Reach::declaration
+    digest: 1322e90eca0a40d2d0f0a1af53792fac1cc6e2656e4cd25b10aed4ef9d052060
+  - kind: symbol
     name: raf_source::ReachError
     digest: 93c8385afc497fe68fdc31b5e060f37564e6b36b83d83b31f197883ad27e372c
   - kind: symbol
@@ -288,6 +303,9 @@ inputs:
     name: raf_source::Resolution
     digest: 22c93607cd8530401f137cb20d8dc0bc5936c190e1f4ff8b09c59872788f9b84
   - kind: symbol
+    name: raf_source::ResolveError
+    digest: d34d8f56750217db463245e918fcf11e1dfba256d4a196ddd24e1007e2c6aa64
+  - kind: symbol
     name: raf_source::SYNTAX_BYTES_PER_BYTE_DEN
     digest: 742af4286f24597578bd119e3af98fea584adf591be1dd4ed324eba1e886b30d
   - kind: symbol
@@ -313,7 +331,7 @@ inputs:
     digest: 32935cfbdd6ae96abc26e8051650d785a1b8e9e62fef8bc270844863866b08aa
   - kind: symbol
     name: raf_source::Target
-    digest: 3454a0071bcf114c264df5fd7d44d375e85b7fff9da793969fdaeea9c5ed78b0
+    digest: 727da648420f1313e57b2b27cffeb2def00c62338843580c39f0b6095c06811e
   - kind: symbol
     name: raf_source::TestFn
     digest: a0464632eedccf5eb5be5e72eebd4871b6717d8c33e23383b582731af4611f05
@@ -322,7 +340,7 @@ inputs:
     digest: cb04b33807694255f1b153b224d9ed22f61ff8a4be002811b093e0b5c43970e1
   - kind: symbol
     name: raf_source::Tree
-    digest: 47e9968759c245bf187497fad588f8c41a39b2356fc4031b4082b1f8a3223d64
+    digest: 988818c7441186777c2c1ce0a8119183252d61d6bf84cc1f26449c3ade088d8d
   - kind: symbol
     name: raf_source::Tree::read_bytes
     digest: be62a987879e97b448aadd9b504c5f23f57218c5b7e0cdd361846c7144fc4438
@@ -360,6 +378,9 @@ inputs:
     name: raf_source::Workspace::impls
     digest: bcc416debd7ae6ba8ec0973cb5c0567395dba19a04e8974c8b4f58abae34209b
   - kind: symbol
+    name: raf_source::Workspace::imported_value
+    digest: 9587e9a4b5180c8353ccf8c38bd2d2d31a9728498dc8d579440a21365d86c465
+  - kind: symbol
     name: raf_source::Workspace::item_count_in
     digest: c3b031e1117a74f2062b94f7a8178bdb4798c238a0600edd642b5b18fa9e2448
   - kind: symbol
@@ -371,6 +392,9 @@ inputs:
   - kind: symbol
     name: raf_source::Workspace::locked_binding
     digest: f84151b4e181d69f1c3ca5b7798c7f22042fe8e3b96979b6f27873c31a5ce093
+  - kind: symbol
+    name: raf_source::Workspace::name_is_unclaimed
+    digest: 9f995a2ef62daea70bb9f3964f92c9e9f852df6ac3de3c15c8a1dfc2412dd570
   - kind: symbol
     name: raf_source::Workspace::par_load
     digest: 18422716e62aae10c723656efe6562e89b9103ac5d220b9af5884bd14eb1fc6c
@@ -406,7 +430,7 @@ inputs:
     digest: 5b171fdfe124dc8a00540feb4a58eba64528fa2f2e4022dea048fd58dafd227e
   - kind: symbol
     name: raf_source::Workspace::target_edition
-    digest: 5c2db7d9a424f8826a10e5e0c53de0f08a44d816c99add63f3f0ac61c0f40ae8
+    digest: aa78fa17542bfd193036e7c81df68f934ae8ba6215040f3d1147c225b5ba557d
   - kind: symbol
     name: raf_source::Workspace::test_platform_guard
     digest: deaa8c08fe44c196d7c9556a65e7f64362021177a895d61d543c22cd78599615
@@ -419,6 +443,12 @@ inputs:
   - kind: symbol
     name: raf_source::cargo_version
     digest: b8b5f637a14a46e6d191d1b38cfa7f9558663d1cb966c5ca1dae800c716201dd
+  - kind: symbol
+    name: raf_source::cfg_attr_selected
+    digest: 4fbc732deb3af628a1cd6d65a790ba6d028d06f5eb2af25175b3688e561ff474
+  - kind: symbol
+    name: raf_source::cfg_selected
+    digest: 7e9c4569e9d8381c5e32515c0d388e44a5cb1032f9fb0a0de4f5f7a2b2019cb2
   - kind: symbol
     name: raf_source::cost::shared_text
     digest: 417543dec94f58efe64575df018bc4b13589e906d90c4db5a4f0693d372ab4f1
@@ -448,13 +478,13 @@ inputs:
     digest: 3ee8da64e0c440f7e23557399b734139448bac61e54dfba6a88a04b7ec95eb77
   - kind: symbol
     name: raf_source::resolve
-    digest: 539dd6c8112a1642b4b9e249b8920571ad932212e467f9b3862caaeeb58d6181
+    digest: 04c986311e34ff54a39b5aeadb8e96edc42c6e8032ab98e18ab92d91eb82cbcf
   - kind: symbol
     name: raf_source::syntax_storage::syntax_held
     digest: a9f208ca5d3128541cfeb6e44036130de7596532225af3cc093dd92c4e30084b
   - kind: symbol
     name: raf_source::tree
-    digest: af31d4eb6ae97268945f07a8c09c6cf0786ee1fcc50e5984434d1fcbc2093eeb
+    digest: 74e4dd4ef1a715c9c529856c7d6bee4f65a3201119b73aef66bc22a37c5cc456
   - kind: symbol
     name: raf_source::visit_pattern_bindings
     digest: 27019e74a30a0147f477718f5c4d7d4fd9cd0c9ed93f86efddf4718b98e98fcf

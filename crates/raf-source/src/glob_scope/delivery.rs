@@ -161,6 +161,7 @@ fn declaration() -> UseDecl {
         test: false,
         doc_hidden: false,
         configuration: crate::facts::ConfigurationDependence::Unconditional,
+        expansion: crate::facts::Expansion::AsWritten,
         kind: crate::index::UseKind::Glob {
             segs: vec!["source".to_owned()],
         },

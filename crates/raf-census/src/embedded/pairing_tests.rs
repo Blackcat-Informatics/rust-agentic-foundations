@@ -265,7 +265,7 @@ fn selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof() 
             - 2;
         // Only the digest is synthetic; both seed ranges and all source owners
         // are actual production records. No fixture program is executed.
-        let mut postings = [
+        let postings = [
             Posting {
                 digest: [0; 32],
                 anchor: Anchor {
@@ -286,7 +286,7 @@ fn selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof() 
         let mut counts = Counts::default();
         run(
             &analysis,
-            &mut postings,
+            &postings,
             Limits::default(),
             &mut candidates,
             &mut witnesses,
@@ -339,6 +339,12 @@ fn indexing_repetition_and_failed_candidates_share_exact_original_grants_without
     };
     let (work, bytes) = measured.analysis.meter.usage();
     assert!(analyze(&workspace, work, bytes, exact).is_ok());
+    // The default counts admit this input, so the storage grant alone decides here.
+    assert!(analyze(&workspace, work, bytes, Limits::default()).is_ok());
+    assert!(matches!(
+        analyze(&workspace, work, bytes - 1, Limits::default()),
+        Err(Refusal::Memory { .. })
+    ));
     assert!(matches!(
         analyze(&workspace, work - 1, bytes, exact),
         Err(Refusal::Work { .. })
@@ -388,7 +394,7 @@ fn indexing_repetition_and_failed_candidates_share_exact_original_grants_without
                 verified: exact.verified - 1,
                 ..exact
             },
-            "verified region pairs before containment",
+            "verified region pairs",
         ),
     ] {
         assert!(

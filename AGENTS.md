@@ -133,11 +133,21 @@ controlled RAF fixtures as data.
   the fuzz harness. Raising it is a changelog-recorded change on a minor bump.
 - The source uses **no unstable features**; a `#![feature(...)]` attribute is
   rejected.
+- **Dependencies stay current.** Holding an old crate or package is forbidden. Upgrade every
+  crate in both workspaces at every opportunity, major versions and exact pins included,
+  and fix what the upgrade breaks. An exact pin records what was qualified; it is no reason
+  to stay behind. An older release remains only while the newest release of another crate
+  requires it, and `deny.toml` names that crate when the older release is a duplicate.
+- **No release proceeds without current pins.** `make pins` fails while Cargo reports a newer
+  release that a requirement or a lock file holds back, and the publish workflow runs it.
+  Cargo reports each newer release of a direct dependency and each compatible one of a
+  transitive crate. An incompatible newer release of a transitive crate comes with the
+  release of the crate that requires it.
 - `syn`, `proc-macro2` and `quote` use exact shared requirements in
   `[workspace.dependencies]`, mirrored in the fuzz workspace, because the native
   parser resource bounds were measured on those implementations. A consumer must
   align its requirements with these pins; conflicting requirements fail during Cargo
-  resolution. Changing a pin requires inspecting the replacement and re-measuring.
+  resolution. An upgrade inspects the replacement and re-measures the bounds.
 - PurRDF crates come from crates.io with the requirement `=5`.
 - **Path containment** in `raf-source` verifies every handle against the workspace
   root before and after use, and reads contents only through a verified handle. Only

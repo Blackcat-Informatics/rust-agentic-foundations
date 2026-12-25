@@ -36,8 +36,8 @@ exclude = ["fuzz"]
 [workspace.dependencies]
 rust-agentic-foundations = { path = ".", version = "0.10.1" }
 cap = "0.1.2"
-clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
-windows-sys = { version = "0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+windows-sys = { version = "0.101.0", default-features = false, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 raf-fixtures = { path = "crates/raf-fixtures" }
 raf-census = { path = "crates/raf-census", version = "0.10.1" }
 raf-okf = { path = "crates/raf-okf", version = "0.10.1" }
@@ -47,14 +47,14 @@ raf-workplan = { path = "crates/raf-workplan", version = "0.10.1" }
 
 # Native parser resource audits depend on these exact implementations.
 # Keep feature selection at each caller; pins do not freeze unified features.
-syn = { version = "=3.0.8", default-features = false }
+syn = { version = "=3.0.10", default-features = false }
 proc-macro2 = { version = "=1.0.107", default-features = false }
 quote = { version = "=1.0.47", default-features = false }
 unicode-ident = "=1.0.27"
-rustix = { version = "1.1.5", default-features = false, features = ["fs", "std"] }
-gix = { version = "=0.90.0", default-features = false, features = ["revision", "index", "sha1", "sha256"] }
+rustix = { version = "1.1.7", default-features = false, features = ["fs", "std"] }
+gix = { version = "=0.91.0", default-features = false, features = ["revision", "index", "sha1", "sha256"] }
 imara-diff = { version = "=0.2.0", default-features = false }
-capnp = { version = "=0.28.1", features = ["unaligned"] }
+capnp = { version = "=0.28.7", features = ["unaligned"] }
 purrdf-markdown = { version = "=5" }
 purrdf-toml = { version = "=5" }
 purrdf-alloc-probe = { version = "=5" }

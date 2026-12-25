@@ -10,15 +10,22 @@
 use syn::punctuated::Pair;
 use syn::visit::Visit;
 
-use super::attributes;
+use super::attributes::{self, Presence};
 use super::proof::{Declaration, Event, Family, Occurrence};
 use super::resource::{Meter, Refusal, Scratch};
-use super::scopes::{PatternMeaning, Scopes};
+use super::scopes::{PatternMeaning, Scopes, ValueMeaning};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Span {
     pub(super) start: usize,
     pub(super) end: usize,
+}
+
+impl Span {
+    /// Whether an indexed range lies in this one.
+    pub(super) const fn holds(self, item: &raf_source::SpanFact) -> bool {
+        self.start <= item.start_byte && item.end_byte <= self.end
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -45,6 +52,17 @@ pub(super) struct Facts<'source> {
     pub(super) expressions: Vec<Span>,
     pub(super) statements: Vec<Statement>,
     pub(super) opaque: Vec<Span>,
+    /// The names whose meaning is not proved, with the reason. Each one is also opaque.
+    pub(super) unproved: Vec<Unproved>,
+    /// The parts of the function that the declared configuration leaves out.
+    pub(super) left_out: Vec<Span>,
+}
+
+/// One name, or one piece of code, that no accepted proof may compare.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Unproved {
+    pub(super) span: Span,
+    pub(super) reason: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +74,26 @@ pub(super) struct Failure {
 #[derive(Clone, Copy)]
 struct Pending<'source> {
     name: &'source str,
-    id: usize,
+    meaning: Pattern,
     mode: u8,
+}
+
+/// The binding of one pattern name, or the reason that its meaning is not proved.
+#[derive(Clone, Copy)]
+enum Pattern {
+    Binding {
+        id: usize,
+        explicit: bool,
+    },
+    Unproved(&'static str),
+    /// Code in the pattern that can bind any name. It has no name of its own.
+    Opens(&'static str),
+}
+
+impl Pattern {
+    const fn binds(self) -> bool {
+        matches!(self, Self::Binding { .. })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +137,8 @@ pub(super) fn function<'source, 'meter>(
             expressions: Vec::new(),
             statements: Vec::new(),
             opaque: Vec::new(),
+            unproved: Vec::new(),
+            left_out: Vec::new(),
         },
         controls: Scratch::new(meter),
         failure: None,
@@ -108,14 +146,124 @@ pub(super) fn function<'source, 'meter>(
         next_block: 0,
     };
     let result = collector.start(signature, body);
-    if let Some(failure) = collector.failure {
+    let (mut facts, failure) = (collector.facts, collector.failure);
+    let result = match failure {
+        Some(failure) => Err(failure),
+        None => result
+            .and_then(|()| facts.arrange(meter))
+            .map_err(|cause| Failure {
+                byte: body_span.start,
+                cause,
+            }),
+    };
+    if let Err(failure) = result {
+        // The report can continue after this body, so its account must not keep these.
+        facts.release(meter);
         return Err(failure);
     }
-    result.map_err(|cause| Failure {
-        byte: body_span.start,
-        cause,
-    })?;
-    Ok(collector.facts)
+    Ok(facts)
+}
+
+/// The facts of a body that an unexpanded attribute can replace: nothing in it is compared.
+pub(super) fn unproved<'source>(
+    body: Span,
+    reason: &'static str,
+    meter: &Meter,
+) -> Result<Facts<'source>, Refusal> {
+    let mut facts = Facts {
+        body,
+        declarations: Vec::new(),
+        annotations: Vec::new(),
+        expressions: Vec::new(),
+        statements: Vec::new(),
+        opaque: Vec::new(),
+        unproved: Vec::new(),
+        left_out: Vec::new(),
+    };
+    // The braces stay, because the token view of a function begins and ends with them.
+    let interior = Span {
+        start: body.start + 1,
+        end: body.end.saturating_sub(1),
+    };
+    if interior.start < interior.end {
+        meter.push_retained(&mut facts.opaque, interior)?;
+    }
+    meter.push_retained(&mut facts.unproved, Unproved { span: body, reason })?;
+    Ok(facts)
+}
+
+impl Facts<'_> {
+    fn release(self, meter: &Meter) {
+        let Self {
+            body: _,
+            declarations,
+            annotations,
+            expressions,
+            statements,
+            opaque,
+            unproved,
+            left_out,
+        } = self;
+        meter.release_buffer(declarations);
+        meter.release_buffer(annotations);
+        meter.release_buffer(expressions);
+        meter.release_buffer(statements);
+        meter.release_buffer(opaque);
+        meter.release_buffer(unproved);
+        meter.release_buffer(left_out);
+    }
+
+    /// Leave each of these documentation comments unproved. The language reads one as an
+    /// attribute, and the token view has no atom for it.
+    pub(super) fn documentation(
+        &mut self,
+        comments: &Scratch<'_, Span>,
+        meter: &Meter,
+    ) -> Result<(), Refusal> {
+        if comments.is_empty() {
+            return Ok(());
+        }
+        for &span in comments.iter() {
+            meter.push_retained(&mut self.opaque, span)?;
+            meter.push_retained(
+                &mut self.unproved,
+                Unproved {
+                    span,
+                    reason: "a documentation comment in a body is not compared",
+                },
+            )?;
+        }
+        self.arrange(meter)
+    }
+
+    /// Put the regions in source order, an outer one before the ones inside it, and join
+    /// the opaque spans that overlap. Traversal order is this order apart from a few forms.
+    fn arrange(&mut self, meter: &Meter) -> Result<(), Refusal> {
+        arrange(&mut self.expressions, |span| *span, meter)?;
+        arrange(&mut self.statements, |statement| statement.span, meter)?;
+        arrange(&mut self.opaque, |span| *span, meter)?;
+        meter.work(self.opaque.len())?;
+        self.opaque.dedup_by(|next, prior| {
+            let joined = next.start < prior.end;
+            if joined {
+                prior.end = prior.end.max(next.end);
+            }
+            joined
+        });
+        Ok(())
+    }
+}
+
+fn arrange<T>(values: &mut [T], span: impl Fn(&T) -> Span, meter: &Meter) -> Result<(), Refusal> {
+    let key = |value: &T| {
+        let span = span(value);
+        (span.start, std::cmp::Reverse(span.end))
+    };
+    meter.work(values.len())?;
+    if values.is_sorted_by_key(key) {
+        return Ok(());
+    }
+    meter.sort(values, |a, b| Ok(key(a).cmp(&key(b))))
 }
 
 struct Collector<'source, 'borrow, 'meter> {
@@ -188,6 +336,33 @@ impl<'source> Collector<'source, '_, '_> {
         self.facts.body.start <= span.start && span.end <= self.facts.body.end
     }
 
+    /// A const parameter names a fixed value. A parameter that is left out names nothing.
+    fn generic_parameter(&mut self, parameter: &syn::GenericParam) -> Result<(), Refusal> {
+        let first = super::native_spans::generic_start(parameter, self.meter)?;
+        let byte = self.scopes.range(first)?.start;
+        self.meter.work(1)?;
+        let attrs = attributes::generic(parameter);
+        let present = self
+            .scopes
+            .presence(attrs)
+            .and_then(Presence::admitted)
+            .inspect_err(|&cause| self.record(byte, cause))?;
+        if !present {
+            let name = match parameter {
+                syn::GenericParam::Const(parameter) => parameter.ident.span(),
+                syn::GenericParam::Type(parameter) => parameter.ident.span(),
+                syn::GenericParam::Lifetime(parameter) => parameter.lifetime.ident.span(),
+            };
+            self.leave_out_attributed(attrs, name)?;
+            return Ok(());
+        }
+        if let syn::GenericParam::Const(parameter) = parameter {
+            let name = self.scopes.ident(&parameter.ident)?;
+            self.scopes.constant(name)?;
+        }
+        Ok(())
+    }
+
     fn start(&mut self, signature: &syn::Signature, body: &syn::Block) -> Result<(), Refusal> {
         let source_body = self
             .source
@@ -198,7 +373,22 @@ impl<'source> Collector<'source, '_, '_> {
                 "function body is not an original braced block",
             ));
         }
-        if signature.asyncness.is_some() && signature.constness.is_some() {
+        // Complete on purpose: a parser that adds a field here must have it decided.
+        let syn::Signature {
+            constness,
+            asyncness,
+            ident,
+            generics,
+            inputs,
+            variadic,
+            // These declare no name in the body.
+            safety: _,
+            abi: _,
+            fn_token: _,
+            paren_token: _,
+            output: _,
+        } = signature;
+        if asyncness.is_some() && constness.is_some() {
             let byte = self
                 .scopes
                 .range(super::native_spans::signature_start(signature))?
@@ -209,28 +399,12 @@ impl<'source> Collector<'source, '_, '_> {
             return Err(cause);
         }
         self.scopes.enter_values()?;
-        for parameter in signature.generics.params.pairs().map(Pair::into_value) {
-            let first = super::native_spans::generic_start(parameter, self.meter)?;
-            let byte = self.scopes.range(first)?.start;
-            self.meter.work(1)?;
-            let attrs = match parameter {
-                syn::GenericParam::Const(parameter) => &parameter.attrs,
-                syn::GenericParam::Type(parameter) => &parameter.attrs,
-                syn::GenericParam::Lifetime(parameter) => &parameter.attrs,
-            };
-            attributes::list(attrs, self.meter, self.scopes.coordinates()).inspect_err(
-                |&cause| {
-                    self.record(byte, cause);
-                },
-            )?;
-            if let syn::GenericParam::Const(parameter) = parameter {
-                let name = self.scopes.ident(&parameter.ident)?;
-                self.scopes.constant(name)?;
-            }
+        for parameter in generics.params.pairs().map(Pair::into_value) {
+            self.generic_parameter(parameter)?;
         }
-        let family = if signature.asyncness.is_some() {
+        let family = if asyncness.is_some() {
             Family::AsyncFunction
-        } else if signature.constness.is_some() {
+        } else if constness.is_some() {
             Family::ConstFunction
         } else {
             Family::Function
@@ -238,33 +412,22 @@ impl<'source> Collector<'source, '_, '_> {
         if family.asynchronous() {
             self.scopes.asynchronous_profile()?;
         }
-        let target = self.declaration(signature.ident.span(), family)?;
+        let target = self.declaration(ident.span(), family)?;
         self.controls.push(Control {
             id: target,
             family,
             label: None,
         })?;
         let mut pending = Scratch::new(self.meter);
-        for argument in signature.inputs.pairs().map(Pair::into_value) {
+        for argument in inputs.pairs().map(Pair::into_value) {
+            self.argument(argument, &mut pending)?;
+        }
+        if let Some(variadic) = variadic {
             self.meter.work(1)?;
-            match argument {
-                syn::FnArg::Typed(argument) => {
-                    attributes::list(&argument.attrs, self.meter, self.scopes.coordinates())?;
-                    self.pattern(&argument.pat, &mut pending, None, None)?;
-                }
-                syn::FnArg::Receiver(receiver) => {
-                    attributes::list(&receiver.attrs, self.meter, self.scopes.coordinates())?;
-                    let span = self.checked(receiver.self_token.span)?;
-                    let name = self
-                        .source
-                        .get(span.start..span.end)
-                        .filter(|name| *name == "self")
-                        .ok_or(Refusal::Invariant(
-                            "method receiver has no original self token",
-                        ))?;
-                    let id = self.declaration(receiver.self_token.span, Family::Receiver)?;
-                    pending.push(Pending { name, id, mode: 0 })?;
-                }
+            if !self.scopes.presence(&variadic.attrs)?.admitted()? {
+                self.leave_out_attributed(&variadic.attrs, variadic.dots.spans[2])?;
+            } else if let Some((pattern, _)) = &variadic.pat {
+                self.pattern(pattern, &mut pending, None, None)?;
             }
         }
         self.activate(&pending)?;
@@ -272,6 +435,52 @@ impl<'source> Collector<'source, '_, '_> {
         self.check_failure()?;
         let _ = self.controls.pop()?;
         self.scopes.leave()
+    }
+
+    fn argument(
+        &mut self,
+        argument: &syn::FnArg,
+        pending: &mut Scratch<'_, Pending<'source>>,
+    ) -> Result<(), Refusal> {
+        self.meter.work(1)?;
+        match argument {
+            syn::FnArg::Typed(argument) => {
+                if !self.scopes.presence(&argument.attrs)?.admitted()? {
+                    let last =
+                        super::native_spans::ty::end(&argument.ty, self.scopes.coordinates())?
+                            .unwrap_or_else(proc_macro2::Span::call_site);
+                    self.leave_out_attributed(&argument.attrs, last)?;
+                    return Ok(());
+                }
+                self.pattern(&argument.pat, pending, None, None)?;
+            }
+            syn::FnArg::Receiver(receiver) => {
+                if !self.scopes.presence(&receiver.attrs)?.admitted()? {
+                    return Err(Refusal::Unsupported(
+                        "a method receiver that the configuration leaves out has no profile",
+                    ));
+                }
+                let span = self.checked(receiver.self_token.span)?;
+                let name = self
+                    .source
+                    .get(span.start..span.end)
+                    .filter(|name| *name == "self")
+                    .ok_or(Refusal::Invariant(
+                        "method receiver has no original self token",
+                    ))?;
+                let id = self.declaration(receiver.self_token.span, Family::Receiver)?;
+                pending.push(Pending {
+                    name,
+                    meaning: Pattern::Binding {
+                        id,
+                        // No declaration can be named `self`.
+                        explicit: true,
+                    },
+                    mode: 0,
+                })?;
+            }
+        }
+        Ok(())
     }
 
     fn declaration(&mut self, span: proc_macro2::Span, family: Family) -> Result<usize, Refusal> {
@@ -369,7 +578,20 @@ impl<'source> Collector<'source, '_, '_> {
     fn activate(&mut self, pending: &Scratch<'_, Pending<'source>>) -> Result<(), Refusal> {
         for binding in pending.iter() {
             self.meter.work(1)?;
-            self.scopes.bind(binding.name, binding.id)?;
+            match binding.meaning {
+                Pattern::Binding { id, explicit } => {
+                    self.scopes.bind(binding.name, id, explicit)?;
+                }
+                Pattern::Unproved(reason) => self.scopes.unproved(binding.name, reason)?,
+                Pattern::Opens(_) => {}
+            }
+        }
+        // It can bind the names of its own pattern again, so it follows them.
+        for binding in pending.iter() {
+            self.meter.work(1)?;
+            if let Pattern::Opens(reason) = binding.meaning {
+                self.scopes.open(reason)?;
+            }
         }
         Ok(())
     }
@@ -407,6 +629,56 @@ impl<'source> Collector<'source, '_, '_> {
         self.meter.push_retained(&mut self.facts.opaque, span)
     }
 
+    /// Record code that the configuration removes. No region holds it, and no name in it binds.
+    fn leave_out(&mut self, span: Span) -> Result<(), Refusal> {
+        if self.inside(span) {
+            self.opaque_at(span)?;
+        }
+        self.meter.push_retained(&mut self.facts.left_out, span)
+    }
+
+    /// Removed code starts at its first attribute.
+    fn leave_out_attributed(
+        &mut self,
+        attrs: &[syn::Attribute],
+        last: proc_macro2::Span,
+    ) -> Result<(), Refusal> {
+        let first = attrs
+            .first()
+            .ok_or(Refusal::Invariant("code without an attribute was left out"))?;
+        let span = self.checked_ends((first.pound_token.span, last))?;
+        self.leave_out(span)
+    }
+
+    /// Whether to collect code with these attributes. Other code is recorded as left out or
+    /// unproved instead.
+    fn collects(&mut self, presence: Presence, span: Span) -> Result<bool, Refusal> {
+        match presence {
+            Presence::Present => Ok(true),
+            Presence::LeftOut => self.leave_out(span).map(|()| false),
+            Presence::Unproved(reason) => self.unproved_at(span, reason).map(|()| false),
+        }
+    }
+
+    fn unproved_at(&mut self, span: Span, reason: &'static str) -> Result<(), Refusal> {
+        self.opaque_at(span)?;
+        self.meter
+            .push_retained(&mut self.facts.unproved, Unproved { span, reason })
+    }
+
+    /// Record a name that no region may compare. Names outside the body are not compared.
+    fn unproved(&mut self, name: proc_macro2::Span, reason: &'static str) -> Result<(), Refusal> {
+        let range = self.scopes.range(name)?;
+        let span = Span {
+            start: range.start,
+            end: range.end,
+        };
+        if !self.inside(span) {
+            return Ok(());
+        }
+        self.unproved_at(span, reason)
+    }
+
     fn opaque_ends(&mut self, ends: Result<Option<super::native_spans::Ends>, Refusal>) {
         let ends = match ends {
             Ok(Some(ends)) => ends,
@@ -438,7 +710,18 @@ impl<'source> Collector<'source, '_, '_> {
         field: Option<&'source str>,
     ) -> Result<(), Refusal> {
         self.meter.work(1)?;
-        attributes::pattern(pattern, self.meter, self.scopes.coordinates())?;
+        // The grammar has attributes on the parameter of a closure and on no other pattern
+        // that is not a struct field.
+        match self.scopes.pattern_presence(pattern)? {
+            Presence::Present => {}
+            Presence::LeftOut => {
+                let span = self.pattern_span(pattern)?;
+                return self.leave_out(span);
+            }
+            Presence::Unproved(reason) => {
+                return self.opening_pattern(pattern, reason, pending);
+            }
+        }
         // Parameter binders belong to this function, but signature-owned
         // const/type syntax is outside the body analyzed by fragment proof.
         let in_body = self.inside(self.pattern_span(pattern)?);
@@ -489,19 +772,42 @@ impl<'source> Collector<'source, '_, '_> {
                     self.visit_path(&pattern.path);
                     self.check_failure()?;
                 }
-                for member in pattern.fields.pairs().map(Pair::into_value) {
-                    let fixed = self.shorthand(member)?;
-                    self.pattern(&member.pat, pending, expected, fixed)?;
-                }
+                self.pattern_fields(pattern, pending, expected)?;
             }
-            syn::Pat::Path(pattern) if in_body => {
+            syn::Pat::Path(_) | syn::Pat::Range(_) | syn::Pat::Const(_) if in_body => {
+                self.pattern_constant(pattern)?;
+            }
+            syn::Pat::Lit(_)
+            | syn::Pat::Rest(_)
+            | syn::Pat::Wild(_)
+            | syn::Pat::Path(_)
+            | syn::Pat::Range(_)
+            | syn::Pat::Const(_) => {}
+            syn::Pat::Macro(_) => self.opening_pattern(
+                pattern,
+                "an unexpanded pattern macro may bind names",
+                pending,
+            )?,
+            _ => self.opening_pattern(
+                pattern,
+                "a pattern without a modeled form may bind names",
+                pending,
+            )?,
+        }
+        Ok(())
+    }
+
+    /// Collect a pattern of the body that compares with a constant and binds nothing.
+    fn pattern_constant(&mut self, pattern: &syn::Pat) -> Result<(), Refusal> {
+        match pattern {
+            syn::Pat::Path(pattern) => {
                 if let Some(qself) = &pattern.qself {
                     self.visit_type(&qself.ty);
                 }
                 self.visit_path(&pattern.path);
                 self.check_failure()?;
             }
-            syn::Pat::Range(pattern) if in_body => {
+            syn::Pat::Range(pattern) => {
                 if let Some(start) = &pattern.start {
                     self.const_expression(start, "pattern-bound")?;
                 }
@@ -509,7 +815,7 @@ impl<'source> Collector<'source, '_, '_> {
                     self.const_expression(end, "pattern-bound")?;
                 }
             }
-            syn::Pat::Const(pattern) if in_body => {
+            syn::Pat::Const(pattern) => {
                 if pattern.modifiers.require_empty().is_err() {
                     return Err(Refusal::Unsupported(
                         "const pattern modifiers have no admitted profile",
@@ -522,17 +828,60 @@ impl<'source> Collector<'source, '_, '_> {
                     "const-pattern",
                 )?;
             }
-            syn::Pat::Lit(_)
-            | syn::Pat::Rest(_)
-            | syn::Pat::Wild(_)
-            | syn::Pat::Path(_)
-            | syn::Pat::Range(_)
-            | syn::Pat::Const(_) => {}
-            _ => {
-                return Err(Refusal::Unsupported(
-                    "pattern binding meaning is not modeled for this syntax",
-                ));
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Keep a pattern that can bind names which the source does not show.
+    fn opening_pattern(
+        &mut self,
+        pattern: &syn::Pat,
+        reason: &'static str,
+        pending: &mut Scratch<'_, Pending<'source>>,
+    ) -> Result<(), Refusal> {
+        let span = self.pattern_span(pattern)?;
+        if self.inside(span) {
+            self.unproved_at(span, reason)?;
+        }
+        pending.push(Pending {
+            name: "",
+            meaning: Pattern::Opens(reason),
+            mode: 0,
+        })
+    }
+
+    /// The reason that some alternative can bind names which the source does not show.
+    fn opened(pending: &[Pending<'source>]) -> Option<&'static str> {
+        pending.iter().find_map(|name| match name.meaning {
+            Pattern::Opens(reason) => Some(reason),
+            Pattern::Binding { .. } | Pattern::Unproved(_) => None,
+        })
+    }
+
+    fn pattern_fields(
+        &mut self,
+        pattern: &syn::PatStruct,
+        pending: &mut Scratch<'_, Pending<'source>>,
+        expected: Option<&[Pending<'source>]>,
+    ) -> Result<(), Refusal> {
+        for member in pattern.fields.pairs().map(Pair::into_value) {
+            match self.scopes.presence(&member.attrs)? {
+                Presence::Present => {}
+                Presence::LeftOut => {
+                    let last =
+                        super::native_spans::pattern::ends(&member.pat, self.scopes.coordinates())?
+                            .map_or_else(proc_macro2::Span::call_site, |ends| ends.1);
+                    self.leave_out_attributed(&member.attrs, last)?;
+                    continue;
+                }
+                Presence::Unproved(reason) => {
+                    self.opening_pattern(&member.pat, reason, pending)?;
+                    continue;
+                }
             }
+            let fixed = self.shorthand(member)?;
+            self.pattern(&member.pat, pending, expected, fixed)?;
         }
         Ok(())
     }
@@ -554,19 +903,28 @@ impl<'source> Collector<'source, '_, '_> {
         expected: Option<&[Pending<'source>]>,
         fixed: Option<&'source str>,
     ) -> Result<(), Refusal> {
-        attributes::list(&pattern.attrs, self.meter, self.scopes.coordinates())?;
         let name = self.scopes.ident(&pattern.ident)?;
         let mode =
             u8::from(pattern.by_ref.is_some()) | (u8::from(pattern.mutability.is_some()) << 1);
+        // A fixed name accepts none of these forms, so each one always binds.
+        let explicit = mode != 0 || pattern.subpat.is_some();
         match self.scopes.pattern(name)? {
-            PatternMeaning::Fixed if mode == 0 && pattern.subpat.is_none() => return Ok(()),
+            PatternMeaning::Fixed if !explicit => return Ok(()),
             PatternMeaning::Fixed => {
                 return Err(Refusal::Unsupported(
                     "an explicit binding conflicts with a fixed pattern name",
                 ));
             }
             PatternMeaning::Unsupported(reason) => return Err(Refusal::Unsupported(reason)),
-            PatternMeaning::Binding => {}
+            PatternMeaning::Unproved(reason) if !explicit => {
+                self.unproved(pattern.ident.span(), reason)?;
+                return pending.push(Pending {
+                    name,
+                    meaning: Pattern::Unproved(reason),
+                    mode,
+                });
+            }
+            PatternMeaning::Binding | PatternMeaning::Unproved(_) => {}
         }
         for prior in pending.iter() {
             self.meter.work(1)?;
@@ -586,16 +944,35 @@ impl<'source> Collector<'source, '_, '_> {
                             "or-pattern alternatives change a binding mode",
                         ));
                     }
-                    found = Some(prior.id);
+                    if let Pattern::Binding { id, .. } = prior.meaning {
+                        found = Some(id);
+                    }
                 }
             }
-            found.ok_or(Refusal::Unsupported(
-                "or-pattern alternatives bind different names",
-            ))?
+            match (found, Self::opened(expected)) {
+                (Some(id), _) => id,
+                (None, Some(reason)) => {
+                    self.unproved(pattern.ident.span(), reason)?;
+                    return pending.push(Pending {
+                        name,
+                        meaning: Pattern::Unproved(reason),
+                        mode,
+                    });
+                }
+                (None, None) => {
+                    return Err(Refusal::Unsupported(
+                        "or-pattern alternatives bind different names",
+                    ));
+                }
+            }
         } else {
             self.declaration(pattern.ident.span(), Family::Value)?
         };
-        pending.push(Pending { name, id, mode })?;
+        pending.push(Pending {
+            name,
+            meaning: Pattern::Binding { id, explicit },
+            mode,
+        })?;
         self.annotate(
             pattern.ident.span(),
             Occurrence {
@@ -621,13 +998,34 @@ impl<'source> Collector<'source, '_, '_> {
         for case in cases {
             let mut alternative = Scratch::new(self.meter);
             self.pattern(case, &mut alternative, Some(names.as_slice()), None)?;
-            if names.len() != alternative.len() {
+            // A name with an unproved meaning can be a constant of one alternative only.
+            let mut bound = 0_usize;
+            for name in alternative.iter() {
+                self.meter.work(1)?;
+                if name.meaning.binds() {
+                    bound += 1;
+                } else {
+                    pending.push(*name)?;
+                }
+            }
+            let mut wanted = 0_usize;
+            for name in names.iter() {
+                self.meter.work(1)?;
+                wanted += usize::from(name.meaning.binds());
+            }
+            let shown = Self::opened(names.as_slice()).is_none()
+                && Self::opened(alternative.as_slice()).is_none();
+            if wanted != bound && shown {
                 return Err(Refusal::Unsupported(
                     "or-pattern alternatives bind different names",
                 ));
             }
         }
         for name in names.iter() {
+            if !name.meaning.binds() {
+                pending.push(*name)?;
+                continue;
+            }
             for prior in pending.iter() {
                 self.meter.work(1)?;
                 if self.scopes.same_name(prior.name, name.name)? {
@@ -643,12 +1041,15 @@ impl<'source> Collector<'source, '_, '_> {
 
     fn expression(&mut self, expression: &syn::Expr) -> Result<(), Refusal> {
         self.meter.work(1)?;
-        attributes::expression(expression, self.meter, self.scopes.coordinates())?;
+        let presence = attributes::expression(expression, self.scopes.coordinates())?;
         let span = self.expression_span(expression)?;
         if !self.inside(span) {
             return Err(Refusal::Invariant(
                 "an expression region is outside its source owner",
             ));
+        }
+        if !self.collects(presence, span)? {
+            return Ok(());
         }
         self.meter
             .push_retained(&mut self.facts.expressions, span)?;
@@ -795,15 +1196,17 @@ impl<'source> Collector<'source, '_, '_> {
             && path.path.segments.len() == 1
         {
             let name = &path.path.segments[0].ident;
-            if let Some(id) = self.scopes.value(self.scopes.ident(name)?)? {
-                self.annotate(
+            match self.scopes.value(self.scopes.ident(name)?)? {
+                ValueMeaning::Local(id) => self.annotate(
                     name.span(),
                     Occurrence {
                         binding: id,
                         event: Event::Use,
                         fixed: None,
                     },
-                )?;
+                )?,
+                ValueMeaning::Written => {}
+                ValueMeaning::Unproved(reason) => self.unproved(name.span(), reason)?,
             }
         }
         // Type names stay fixed. Explicit const expressions in generic
@@ -834,28 +1237,43 @@ impl<'source> Collector<'source, '_, '_> {
     }
 
     fn closure(&mut self, node: &syn::ExprClosure) -> Result<(), Refusal> {
-        if node.asyncness.is_some() {
+        // Complete for the reason given for a signature.
+        let syn::ExprClosure {
+            modifiers,
+            constness,
+            asyncness,
+            inputs,
+            output,
+            body,
+            // The attributes are judged with the expression, and these declare no value.
+            attrs: _,
+            lifetimes: _,
+            capture: _,
+            inputs_begin: _,
+            inputs_end: _,
+        } = node;
+        if asyncness.is_some() {
             self.scopes.asynchronous_profile()?;
         }
-        if node.constness.is_some() {
+        if constness.is_some() {
             return Err(Refusal::Unsupported(
                 "const closures have no admitted capture profile",
             ));
         }
-        if node.modifiers.require_empty().is_err() {
+        if modifiers.require_empty().is_err() {
             return Err(Refusal::Unsupported(
                 "closure modifiers have no admitted profile",
             ));
         }
         self.scopes.enter_values()?;
-        let family = if node.asyncness.is_some() {
+        let family = if asyncness.is_some() {
             Family::AsyncClosure
         } else {
             Family::Closure
         };
         let start =
             super::native_spans::expression::closure_start(node, self.scopes.coordinates())?;
-        let end = super::native_spans::expression::end(&node.body, self.scopes.coordinates())?;
+        let end = super::native_spans::expression::end(body, self.scopes.coordinates())?;
         let origin = self.checked_ends((start, end))?;
         let id = self.declaration_at(origin, family)?;
         self.controls.push(Control {
@@ -866,22 +1284,22 @@ impl<'source> Collector<'source, '_, '_> {
         self.entry(
             origin,
             id,
-            if node.asyncness.is_some() {
+            if asyncness.is_some() {
                 "async-closure"
             } else {
                 "closure"
             },
         )?;
         let mut pending = Scratch::new(self.meter);
-        for parameter in node.inputs.pairs().map(Pair::into_value) {
+        for parameter in inputs.pairs().map(Pair::into_value) {
             self.pattern(parameter, &mut pending, None, None)?;
         }
         self.activate(&pending)?;
-        self.visit_return_type(&node.output);
+        self.visit_return_type(output);
         self.check_failure()?;
         let prior = self.condition;
         self.condition = false;
-        self.visit_expr(&node.body);
+        self.visit_expr(body);
         self.condition = prior;
         self.check_failure()?;
         let _ = self.controls.pop()?;
@@ -1053,7 +1471,6 @@ impl<'source> Collector<'source, '_, '_> {
     }
 
     fn arm_pattern(&mut self, pattern: &syn::Pat) -> Result<(), Refusal> {
-        attributes::pattern(pattern, self.meter, self.scopes.coordinates())?;
         if let syn::Pat::Guard(guard) = pattern {
             self.arm_pattern(&guard.pat)?;
             self.condition = true;
@@ -1136,7 +1553,11 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
         };
         let result = (|| {
             self.meter.work(1)?;
-            attributes::ty(ty, self.meter, self.scopes.coordinates())?;
+            let presence = attributes::ty(ty, self.scopes.coordinates())?;
+            if presence != Presence::Present {
+                let span = self.type_span(ty)?;
+                return self.collects(presence, span).map(drop);
+            }
             match ty {
                 syn::Type::Macro(_) | syn::Type::Verbatim(_) => {
                     let span = self.type_span(ty)?;
@@ -1254,6 +1675,10 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
                 if !self.inside(span) {
                     return Err(Refusal::Invariant("statement is outside its source owner"));
                 }
+                let presence = attributes::statement(statement, self.scopes.coordinates())?;
+                if !self.collects(presence, span)? {
+                    continue;
+                }
                 self.meter
                     .push_retained(&mut self.facts.statements, Statement { block: id, span })?;
                 // A lone semicolon is a complete statement whose expression is
@@ -1283,7 +1708,11 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
             return;
         };
         let result = (|| {
-            attributes::list(&local.attrs, self.meter, self.scopes.coordinates())?;
+            if local.modifiers.require_empty().is_err() {
+                return Err(Refusal::Unsupported(
+                    "local modifiers have no admitted profile",
+                ));
+            }
             if let Some(init) = &local.init {
                 self.visit_expr(&init.expr);
                 if let Some((_, diverge)) = &init.diverge {
@@ -1310,7 +1739,17 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
             return;
         };
         let result = (|| {
-            attributes::list(&arm.attrs, self.meter, self.scopes.coordinates())?;
+            let presence = attributes::list(&arm.attrs, self.scopes.coordinates())?;
+            let last = self.expression_span(&arm.body)?;
+            if !self.collects(
+                presence,
+                Span {
+                    start: byte,
+                    end: last.end,
+                },
+            )? {
+                return Ok(());
+            }
             self.scopes.enter_values()?;
             let prior = self.condition;
             self.arm_pattern(&arm.pat)?;
@@ -1341,11 +1780,22 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
         let Some(byte) = self.anchor_result(first) else {
             return;
         };
-        if field.colon_token.is_some() {
-            self.visit_expr(&field.expr);
-            return;
-        }
         let result = (|| {
+            let presence = attributes::list(&field.attrs, self.scopes.coordinates())?;
+            let last = self.expression_span(&field.expr)?;
+            if !self.collects(
+                presence,
+                Span {
+                    start: byte,
+                    end: last.end,
+                },
+            )? {
+                return Ok(());
+            }
+            if field.colon_token.is_some() {
+                self.visit_expr(&field.expr);
+                return Ok(());
+            }
             let syn::Member::Named(member) = &field.member else {
                 return Err(Refusal::Invariant("a shorthand value has no named field"));
             };
@@ -1369,15 +1819,18 @@ impl<'ast> Visit<'ast> for Collector<'_, '_, '_> {
                     "shorthand source and field names disagree",
                 ));
             }
-            if let Some(id) = self.scopes.value(name)? {
-                self.annotate(
-                    path.path.segments[0].ident.span(),
+            let span = path.path.segments[0].ident.span();
+            match self.scopes.value(name)? {
+                ValueMeaning::Local(id) => self.annotate(
+                    span,
                     Occurrence {
                         binding: id,
                         event: Event::Use,
                         fixed: Some(fixed),
                     },
-                )?;
+                )?,
+                ValueMeaning::Written => {}
+                ValueMeaning::Unproved(reason) => self.unproved(span, reason)?,
             }
             Ok(())
         })();

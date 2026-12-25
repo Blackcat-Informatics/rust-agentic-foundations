@@ -74,6 +74,8 @@ impl<'source> Origin<'source> {
 pub(super) struct Function<'source> {
     pub(super) source: &'source str,
     pub(super) origin: Origin<'source>,
+    /// The line on which the body starts, counted from one.
+    pub(super) line: usize,
     pub(super) facts: Facts<'source>,
     pub(super) tokens: Tokens<'source>,
 }
@@ -84,6 +86,12 @@ pub(super) struct Function<'source> {
 pub(super) struct Analysis<'source> {
     pub(super) functions: Vec<Function<'source>>,
     pub(super) excesses: Vec<SyntaxExcess<'source>>,
+    /// The macros that the caller declared to add implementations only.
+    pub(super) derives: super::derives::Derives,
+    /// The items and files that the declared configuration leaves out, in path order.
+    pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,
+    /// The files that the native registry can hold for the source under inspection.
+    pub(super) registered: usize,
     pub(super) meter: Meter,
 }
 
@@ -223,10 +231,13 @@ struct PreparedInspection<'source> {
 }
 
 impl<'source> Analysis<'source> {
-    pub(super) const fn new(work_limit: usize, memory_limit: usize) -> Self {
+    pub(super) fn new(work_limit: usize, memory_limit: usize) -> Self {
         Self {
             functions: Vec::new(),
             excesses: Vec::new(),
+            left_out: Vec::new(),
+            registered: 0,
+            derives: super::derives::Derives::new(&[]),
             meter: Meter::new(work_limit, memory_limit),
         }
     }
@@ -245,9 +256,13 @@ impl<'source> Analysis<'source> {
         context: impl FnOnce(&mut Scopes<'source, '_>) -> Result<(), Refusal>,
     ) -> Result<(), Failure> {
         let (syntax, original) = parsed;
-        let coordinates =
-            super::coordinates::Coordinates::new(source, syntax.shebang.as_deref(), &self.meter)
-                .map_err(|cause| Failure { byte: 0, cause })?;
+        let coordinates = super::coordinates::Coordinates::new(
+            source,
+            syntax.shebang.as_deref(),
+            usize::MAX,
+            &self.meter,
+        )
+        .map_err(|cause| Failure { byte: 0, cause })?;
         let byte = coordinates
             .range(body.brace_token.span.open())
             .map_err(|cause| Failure { byte: 0, cause })?
@@ -257,12 +272,19 @@ impl<'source> Analysis<'source> {
             None => Scopes::new(source, &self.meter, &coordinates),
         };
         context(&mut scopes).map_err(|cause| Failure { byte, cause })?;
-        let facts = collect::function(source, signature, body, &mut scopes, &self.meter)?;
+        let mut facts = collect::function(source, signature, body, &mut scopes, &self.meter)?;
         drop(scopes);
+        let line = coordinates
+            .line(body.brace_token.span.open())
+            .map_err(|cause| Failure { byte, cause })?;
         let original = tokens::inventory(original, &self.meter, &coordinates)
             .map_err(|cause| Failure { byte, cause })?;
-        let tokens = tokens::join(source, &facts, original.as_slice(), &self.meter)
+        let (tokens, comments) = tokens::join(source, &facts, original.as_slice(), &self.meter)
             .map_err(|cause| Failure { byte, cause })?;
+        facts
+            .documentation(&comments, &self.meter)
+            .map_err(|cause| Failure { byte, cause })?;
+        drop(comments);
         drop(original);
         drop(coordinates);
         // Facts payload buffers have already been admitted by this same meter.
@@ -273,6 +295,7 @@ impl<'source> Analysis<'source> {
                 Function {
                     source,
                     origin: Origin::Text,
+                    line,
                     facts,
                     tokens,
                 },
@@ -281,8 +304,8 @@ impl<'source> Analysis<'source> {
         Ok(())
     }
 
-    /// Put the functions in file order. Files are collected after their parents, and the
-    /// functions of one file are already in source order.
+    /// Put the functions in the order of their files and of their positions in a file. Files
+    /// are collected after their parents, and unreached functions after the other ones.
     pub(super) fn order_functions(&mut self) -> Result<(), SourceFailure<'source>> {
         let Some((first, _)) = self.functions.first().and_then(|f| f.origin.source()) else {
             return Ok(());
@@ -378,7 +401,7 @@ impl<'source> Analysis<'source> {
         let result = prepared
             .source
             .with_lexed(|lexed| {
-                let (nodes, prepaid) = match prepared.analysis.admit_literals(
+                let (nodes, prepaid, registered) = match prepared.analysis.admit_literals(
                     lexed.tokens(),
                     most,
                     (file.text.len(), bound),
@@ -387,6 +410,7 @@ impl<'source> Analysis<'source> {
                     Ok(admitted) => admitted,
                     Err(cause) => return Ok(Err(Failure { byte: 0, cause })),
                 };
+                prepared.analysis.registered = registered;
                 let reconcile = Reconciliation {
                     file,
                     nodes,
@@ -402,14 +426,15 @@ impl<'source> Analysis<'source> {
     }
 
     /// Prepay the literal conversion storage and the syntax tree bound before
-    /// the parser starts. Returns the exact node count and the tree bytes.
+    /// the parser starts. Returns the exact node count, the tree bytes and the most
+    /// files that the native registry can hold.
     fn admit_literals(
         &self,
         tokens: &proc_macro2::TokenStream,
         most: Bounds,
         (text_bytes, bound): (usize, SyntaxBound),
         reserved: &mut usize,
-    ) -> Result<(usize, usize), Refusal> {
+    ) -> Result<(usize, usize, usize), Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let measured = Literals::measure(tokens, most)?;
         let (registrations, text) = measured.registrations()?;
@@ -431,7 +456,9 @@ impl<'source> Analysis<'source> {
         // Change the caller-owned receipt immediately after admission, before
         // parsing or another fallible operation can begin.
         *reserved = combined;
-        Ok((measured.nodes(), tree))
+        // The dummy and the root precede the numeric registrations.
+        let registered = registrations.checked_add(2).ok_or(overflow)?;
+        Ok((measured.nodes(), tree, registered))
     }
 
     /// Bind tracking and error storage to the exact source before native parsing.
@@ -477,8 +504,13 @@ impl<'source> Analysis<'source> {
                 .and_then(|n| n.checked_mul(block))
                 .ok_or(overflow)?;
             let errors = Self::parser_error_bytes(source.native_token_bound())?;
+            let bounds = Bounds::of(&source);
+            let lexer = Self::original_lexer_bytes(file.text.len(), bounds)?;
+            let parser_input = Self::parser_input_bytes(file.text.len(), bounds)?;
             let extra = tracking
                 .checked_add(errors)
+                .and_then(|n| n.checked_add(lexer))
+                .and_then(|n| n.checked_add(parser_input))
                 .and_then(|n| n.checked_add(SOURCE_ERROR_BYTES))
                 .ok_or(overflow)?;
             let combined = original.checked_add(extra).ok_or(overflow)?;
@@ -508,7 +540,9 @@ impl<'source> Analysis<'source> {
         scratch.captured().map_or(Ok(result), Err)
     }
 
-    /// Fund source preparation, lexer buffers and parser-input storage.
+    /// Fund the root text, its line offsets, the first registry records and the header copy.
+    /// The guard scan then bounds the native nodes and groups, which fund the lexer
+    /// buffers and the parser input before the native lexer starts.
     /// A possible header is deliberately broader than Source's trivia grammar.
     /// Returns the reserved bytes and the count of bytes that escaping can expand.
     fn prepay_source(
@@ -528,8 +562,6 @@ impl<'source> Analysis<'source> {
                 .checked_mul(size_of::<usize>())
                 .and_then(|bytes| bytes.checked_add(source))
                 .ok_or(overflow)?;
-            let lexer = Self::original_lexer_bytes(source)?;
-            let parser_input = Self::parser_input_bytes(source)?;
             let (registry, registry_work) = Self::root_registry(source)?;
             // One diagnostic line search plus fixed search/span comparisons and
             // message-copy reads/writes. The two registry searches are below.
@@ -563,8 +595,6 @@ impl<'source> Analysis<'source> {
             self.meter.work(header)?;
             let bytes = root
                 .checked_add(registry)
-                .and_then(|n| n.checked_add(lexer))
-                .and_then(|n| n.checked_add(parser_input))
                 .and_then(|n| n.checked_add(header))
                 .ok_or(overflow)?;
             self.meter.prepay_native(bytes)?;
@@ -644,13 +674,14 @@ impl<'source> Analysis<'source> {
 
     /// Syn's root input and its one possible live numeric Index input.
     /// This covers input storage alone; `parser_work` charges the parser's work.
-    fn parser_input_bytes(source: usize) -> Result<usize, Refusal> {
+    fn parser_input_bytes(source: usize, most: Bounds) -> Result<usize, Refusal> {
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let entry = Self::token_buffer_entry_bytes()?;
         // One entry per original node, one End per group and one root End.
-        // N <= 2b, so E <= 4b+1. Include Vec growth and boxed-slice shrink overlap.
-        let root = source
-            .checked_mul(4)
+        // Include Vec growth and boxed-slice shrink overlap.
+        let root = most
+            .nodes
+            .checked_add(most.groups)
             .and_then(|n| n.checked_add(1))
             .and_then(|n| n.checked_mul(3))
             .and_then(|n| n.checked_add(4))
@@ -659,11 +690,10 @@ impl<'source> Analysis<'source> {
         // Conversion clones each shared original vector at most once, at its
         // exact length. Ident/String clones copy no more than the funded 30b
         // original spelling allowance, including documentation lowering.
-        let copies = size_of::<proc_macro2::TokenTree>()
-            .checked_mul(2)
-            .and_then(|n| n.checked_add(30))
-            .and_then(|n| n.checked_mul(source))
-            .ok_or(overflow)?;
+        let copies = weighted(&[
+            (most.nodes, size_of::<proc_macro2::TokenTree>()),
+            (source, 30),
+        ])?;
         // Index parsing cannot recurse into another Index root. Numeric
         // parts have at most two leaves and no groups: at most three Entry
         // slots, four native vector slots, one Rc block and b+1 leaf bytes.
@@ -807,24 +837,27 @@ impl<'source> Analysis<'source> {
 
     /// Original raw-source lexer payload only, under the inspected profiles.
     /// Later streams/clones, TLS, parser errors/AST and native work are separate.
-    fn original_lexer_bytes(source: usize) -> Result<usize, Refusal> {
+    fn original_lexer_bytes(source: usize, most: Bounds) -> Result<usize, Refusal> {
         type Tokens = Vec<proc_macro2::TokenTree>;
         type Iter = std::vec::IntoIter<proc_macro2::TokenTree>;
 
         let overflow = Refusal::Storage(purrdf_lex::allocation::StorageError::SizeOverflow);
         let block = Self::stream_block_bytes()?;
         // One completed stream per written/doc group, plus even an empty root.
-        let references = source
+        let references = most
+            .groups
             .checked_add(1)
             .and_then(|n| n.checked_mul(block))
             .ok_or(overflow)?;
         // Exact ordinary copies and escaped documentation spelling capacities,
         // including the single active old/new String growth, fit 30b.
         let spellings = source.checked_mul(30).ok_or(overflow)?;
-        // Source-credited nodes include pending doc/group nodes and fit 2b.
+        // The scan credits each node where the lexer starts it, pending doc and group
+        // nodes included, so the bound also covers a prefix that fails to lex.
         // Live Vec capacities fit 4 times those credits plus one old allocation.
-        let vectors = source
-            .checked_mul(10)
+        let vectors = most
+            .nodes
+            .checked_mul(5)
             .and_then(|n| n.checked_mul(size_of::<proc_macro2::TokenTree>()))
             .ok_or(overflow)?;
 
@@ -971,7 +1004,9 @@ mod tests {
                 |scopes| {
                     // Positive closed context for these source-only fixtures.
                     // Ambient state does not grant a prelude profile.
-                    scopes.enter_module(&syntax.items, &syntax.attrs, true)
+                    scopes
+                        .enter_module(&syntax.items, &syntax.attrs, true)
+                        .map(drop)
                 },
             )
         })
@@ -1476,6 +1511,60 @@ mod tests {
         }
     }
 
+    /// INVARIANT: the storage reserved before the native lexer starts follows the nodes and
+    /// groups that the guard scan bounds, so a comment pays for its bytes only. The exact
+    /// peak is admitted and one byte below it is refused.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length() {
+        // The text itself, twice 30 bytes of spellings, and a leaf of a numeric index.
+        const BYTE: usize = 62;
+        // Five token slots in the lexer and one in the copy, three buffer entries, 71
+        // tracking cells, and one error record with its text.
+        const NODE: usize = 6 * 40 + 3 * 68 + 71 * 64 + 230;
+        // One stream block and three entries for its end.
+        const GROUP: usize = 40 + 3 * 68;
+        // The base is longer than the delimiter limit, which caps the lexer frames.
+        let base = format!("//{}\n", " ".repeat(raf_source::Budget::Delimiters.limit()));
+        let peak = |added: &str| {
+            let workspace = text_workspace(&format!("{base}m! {{{added}}}\n"));
+            let file = library(&workspace);
+            let prepared = Analysis::new(AMPLE_WORK, AMPLE_BYTES)
+                .prepare_source(file)
+                .expect("an ample grant prepares the file");
+            let peak = prepared.analysis.meter().usage().1;
+            assert!(
+                Analysis::new(AMPLE_WORK, peak).prepare_source(file).is_ok(),
+                "the exact peak admits {added:?}"
+            );
+            assert!(
+                matches!(
+                    Analysis::new(AMPLE_WORK, peak - 1).prepare_source(file),
+                    Err(SourceFailure::Located {
+                        cause: Failure {
+                            cause: Refusal::Memory { .. },
+                            ..
+                        },
+                        ..
+                    })
+                ),
+                "one byte below the peak refuses {added:?}"
+            );
+            peak
+        };
+        let fixed = peak("");
+        for (added, nodes, groups) in [("/* a comment */", 0, 0), (";;;;", 4, 0), ("()", 1, 1)] {
+            let expected = added.len() * BYTE + nodes * NODE + groups * GROUP;
+            assert_eq!(peak(added) - fixed, expected, "storage for {added:?}");
+        }
+    }
+
     /// INVARIANT: the measuring walk refuses a stream with more nodes or groups than its
     /// charge covers, and admits the exact counts.
     #[test]
@@ -1743,7 +1832,7 @@ mod tests {
             &nodes.to_string(),
             &prepaid.to_string(),
             &held.to_string(),
-            "reduce input or increase the selected resource limit",
+            "--max-memory",
         ] {
             assert!(message.contains(part), "{part:?} missing from {message}");
         }
@@ -1855,7 +1944,7 @@ mod tests {
         ));
         let message = error.to_string();
         assert!(message.starts_with("src/lib.rs: byte 0: Memory { limit: "));
-        assert!(message.ends_with("; reduce input or increase the selected resource limit"));
+        assert!(message.ends_with("which is --max-memory on the command line"));
         let options = Options {
             max_memory_bytes: peak,
             ..Options::default()

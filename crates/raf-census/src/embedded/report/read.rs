@@ -3,14 +3,15 @@
 
 //! Closed admitted shapes and relationships of inert evidence claims.
 
-use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
+use super::super::derives::{Configuration, Derives};
+use super::{ASSUMPTION, FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
 use crate::embedded::{
     discovery::GRAM,
     names,
     output::Failure,
     policy,
-    resource::{Meter, Text},
+    resource::{Meter, Scratch, Text},
     schema::{BorrowedSet, Graph, Node, Schema},
 };
 
@@ -19,6 +20,7 @@ const MANY: usize = usize::MAX;
 struct Reader<'a, 'm> {
     graph: &'a Graph<'m>,
     schema: Schema<'m>,
+    derives: &'a Derives,
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
@@ -36,7 +38,10 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "matchingProfile",
                 "identifierProfile",
                 "preludeProfile",
+                "assumption",
+                "configuration",
             ],
+            "LeftOut" => &["source", "startByte", "endByte"],
             "Source" => &[
                 "sourceAuthority",
                 "file",
@@ -71,6 +76,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "seedDigest",
             ],
             "Witness" => &["left", "right", "digest", "candidate"],
+            "UnprovedReason" => &["reason", "placeCount"],
             _ => return Err(self.error(E::Class, &class)),
         };
         let extra: &'static [Rule] = match class {
@@ -78,8 +84,10 @@ impl<'a, 'm> Reader<'a, 'm> {
                 ("function", 0, MANY),
                 ("candidate", 0, MANY),
                 ("witness", 0, MANY),
+                ("unprovedReason", 0, MANY),
+                ("leftOut", 0, MANY),
             ],
-            "Function" => &[("owner", 1, MANY)],
+            "Function" => &[("owner", 1, MANY), ("unprovedPlaces", 0, 1)],
             "Candidate" => &[
                 ("alignmentLeft", 0, 1),
                 ("alignmentRight", 0, 1),
@@ -139,14 +147,17 @@ impl<'a, 'm> Reader<'a, 'm> {
         self.typed(self.schema.reference(node, field)?, expected)
     }
     fn root(&self, node: Node<'a>) -> Result<(), Failure<'m>> {
+        let configuration = Text::display(self.schema.meter, &Configuration(self.derives))?;
         if self.schema.count(node, "reportForm")? != FORM
             || !self.eq(self.schema.text(node, "matchingProfile")?, policy::PROFILE)?
             || !self.eq(self.schema.text(node, "identifierProfile")?, names::PROFILE)?
             || !self.eq(self.schema.text(node, "preludeProfile")?, PRELUDE_PROFILE)?
+            || !self.eq(self.schema.text(node, "assumption")?, ASSUMPTION)?
+            || !self.eq(self.schema.text(node, "configuration")?, &configuration)?
         {
             return Err(self.error(
                 E::Value,
-                &"unsupported embedded report or declared language profile",
+                &"unsupported embedded report, declared language profile, assumption or configuration",
             ));
         }
         Ok(())
@@ -167,8 +178,9 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         Ok(())
     }
-    fn function_key(
+    fn ranged_key(
         &self,
+        kind: &str,
         authority: usize,
         path: &str,
         start: usize,
@@ -176,7 +188,7 @@ impl<'a, 'm> Reader<'a, 'm> {
     ) -> Result<Text<'m>, Failure<'m>> {
         let authority = Text::display(self.schema.meter, &authority)?;
         self.schema
-            .numbered_key("function", &[authority.as_ref(), path], &[start, end], &[])
+            .numbered_key(kind, &[authority.as_ref(), path], &[start, end], &[])
     }
     fn source(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
         self.path(node, "file", false)?;
@@ -209,7 +221,8 @@ impl<'a, 'm> Reader<'a, 'm> {
         {
             return Err(self.error(E::Inconsistent, &"function range or original atom count"));
         }
-        let expected = self.function_key(
+        let expected = self.ranged_key(
+            "function",
             self.schema.count(source, "sourceAuthority")?,
             self.schema.text(source, "file")?,
             start,
@@ -226,6 +239,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         self.schema.boolean(node, "noImplicitPrelude")?;
         self.schema.boolean(node, "noStd")?;
+        self.unproved_places(node)?;
         for &value in self.schema.values(node, "owner")?.iter() {
             let owner = self.typed(
                 self.schema
@@ -239,16 +253,59 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         Ok(())
     }
+    fn left_out(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
+        let source = self.target(node, "source", "Source")?;
+        let (start, end) = (
+            self.schema.count(node, "startByte")?,
+            self.schema.count(node, "endByte")?,
+        );
+        if start > end || end > self.schema.count(source, "sourceBytes")? {
+            return Err(self.error(E::Inconsistent, &"left-out range"));
+        }
+        let expected = self.ranged_key(
+            "left-out",
+            self.schema.count(source, "sourceAuthority")?,
+            self.schema.text(source, "file")?,
+            start,
+            end,
+        )?;
+        if !self.eq(id, &expected)? {
+            return Err(self.error(E::Name, &id));
+        }
+        Ok(())
+    }
+    /// The unproved places of a function. The property is absent when all are proved.
+    fn unproved_places(&self, node: Node<'a>) -> Result<usize, Failure<'m>> {
+        if !self.schema.exists(node, "unprovedPlaces")? {
+            return Ok(0);
+        }
+        match self.schema.count(node, "unprovedPlaces")? {
+            0 => Err(self.error(E::Value, &"an unproved place count of zero is omitted")),
+            count => Ok(count),
+        }
+    }
+    fn unproved_reason(&self, id: &str, node: Node<'a>) -> Result<usize, Failure<'m>> {
+        let reason = self.schema.text(node, "reason")?;
+        let expected = self.schema.key("unproved", [reason])?;
+        if !self.eq(id, &expected)? {
+            return Err(self.error(E::Name, &id));
+        }
+        match self.schema.count(node, "placeCount")? {
+            0 => Err(self.error(E::Value, &"an unproved reason has at least one place")),
+            _ if reason.is_empty() => Err(self.error(E::Value, &"empty unproved reason")),
+            count => Ok(count),
+        }
+    }
     fn owner(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
         let function_id = self.schema.reference(node, "function")?;
         let function = self.typed(function_id, "Function")?;
         let source = self.target(function, "source", "Source")?;
-        let mut parts = crate::embedded::resource::Scratch::new(self.schema.meter);
+        let mut parts = Scratch::new(self.schema.meter);
         parts.push(function_id)?;
         for field in OWNER_TEXT {
             parts.push(self.schema.text(node, field)?)?;
         }
-        let mut numbers = crate::embedded::resource::Scratch::new(self.schema.meter);
+        let mut numbers = Scratch::new(self.schema.meter);
         for field in OWNER_NUMBERS {
             numbers.push(Text::display(
                 self.schema.meter,
@@ -351,18 +408,20 @@ impl<'a, 'm> Reader<'a, 'm> {
             _ => Err(self.error(E::Inconsistent, &"partial coarse alignment")),
         }
     }
-    fn candidate(&self, id: &str, node: Node<'a>) -> Result<(), Failure<'m>> {
+    fn candidate(&self, id: &str, node: Node<'a>) -> Result<Option<Run>, Failure<'m>> {
         let left = self.schema.reference(node, "leftFunction")?;
         let right = self.schema.reference(node, "rightFunction")?;
-        let l = self.typed(left, "Function")?;
-        let r = self.typed(right, "Function")?;
+        let owners = (
+            self.typed(left, "Function")?,
+            self.typed(right, "Function")?,
+        );
         let (a, b) = (
             self.schema.count(node, "leftAtom")?,
             self.schema.count(node, "rightAtom")?,
         );
         let (left_count, right_count) = (
-            self.schema.count(l, "atomCount")?,
-            self.schema.count(r, "atomCount")?,
+            self.schema.count(owners.0, "atomCount")?,
+            self.schema.count(owners.1, "atomCount")?,
         );
         let order = self.schema.meter.compare(left, right)?;
         if order.is_gt()
@@ -381,20 +440,46 @@ impl<'a, 'm> Reader<'a, 'm> {
         if !self.eq(id, &expected)? {
             return Err(self.error(E::Name, &id));
         }
-        if let Some((x, y, len)) = self.alignment(node)?
-            && (len < GRAM
-                || x > a
-                || y > b
-                || !fits(x, len, left_count)
-                || !fits(y, len, right_count)
-                || !fits(a - x, GRAM, len)
-                || !fits(b - y, GRAM, len)
-                || a - x != b - y)
+        let Some((x, y, len)) = self.alignment(node)? else {
+            return Ok(None);
+        };
+        if len < GRAM
+            || x > a
+            || y > b
+            || !fits(x, len, left_count)
+            || !fits(y, len, right_count)
+            || !fits(a - x, GRAM, len)
+            || !fits(b - y, GRAM, len)
+            || a - x != b - y
         {
             return Err(self.error(
                 E::Inconsistent,
                 &"coarse alignment does not contain its seed",
             ));
+        }
+        Ok(Some(Run {
+            functions: (owners.0.native_id(), owners.1.native_id()),
+            offset: x.wrapping_sub(y),
+            start: x,
+            end: x + len,
+        }))
+    }
+    /// A witness names the one candidate that holds it, because no two runs of equal atoms
+    /// at one offset between two functions meet.
+    fn disjoint(&self, runs: &mut Scratch<'m, Run>) -> Result<(), Failure<'m>> {
+        self.schema
+            .meter
+            .sort(runs.as_mut_slice(), |a, b| Ok(a.cmp(b)))?;
+        for pair in runs.windows(2) {
+            self.schema.meter.work(1)?;
+            if (pair[0].functions, pair[0].offset) == (pair[1].functions, pair[1].offset)
+                && pair[1].start < pair[0].end
+            {
+                return Err(self.error(
+                    E::Inconsistent,
+                    &"two coarse alignments at one offset share atoms",
+                ));
+            }
         }
         Ok(())
     }
@@ -470,21 +555,6 @@ impl<'a, 'm> Reader<'a, 'm> {
                 &"witness is outside its supporting coarse alignment",
             ));
         }
-        for &value in self
-            .schema
-            .values(self.typed("", "EmbeddedReport")?, "candidate")?
-            .iter()
-        {
-            let other = self
-                .schema
-                .iri(value)?
-                .ok_or_else(|| self.error(E::Value, &"candidate reference required"))?;
-            if self.schema.meter.compare(other, support)?.is_lt()
-                && self.supports(self.typed(other, "Candidate")?, left, right)?
-            {
-                return Err(self.error(E::Inconsistent, &"witness support is not canonical"));
-            }
-        }
         Ok(())
     }
     fn reach(&self) -> Result<BorrowedSet<'m, 'a>, Failure<'m>> {
@@ -495,6 +565,8 @@ impl<'a, 'm> Reader<'a, 'm> {
             ("function", "Function"),
             ("candidate", "Candidate"),
             ("witness", "Witness"),
+            ("unprovedReason", "UnprovedReason"),
+            ("leftOut", "LeftOut"),
         ] {
             for &value in self.schema.values(root, field)?.iter() {
                 let id = self
@@ -503,8 +575,10 @@ impl<'a, 'm> Reader<'a, 'm> {
                     .ok_or_else(|| self.error(E::Value, &"owned report reference required"))?;
                 let node = self.typed(id, expected)?;
                 seen.insert(id)?;
-                if expected == "Function" {
+                if matches!(expected, "Function" | "LeftOut") {
                     seen.insert(self.schema.reference(node, "source")?)?;
+                }
+                if expected == "Function" {
                     for &owner in self.schema.values(node, "owner")?.iter() {
                         seen.insert(
                             self.schema
@@ -524,6 +598,9 @@ impl<'a, 'm> Reader<'a, 'm> {
     }
     fn validate(&self) -> Result<(), Failure<'m>> {
         let nodes = self.schema.nodes(self.graph)?;
+        let mut places = 0_usize;
+        let mut explained = 0_usize;
+        let mut runs = Scratch::new(self.schema.meter);
         for &(id, node) in nodes.iter() {
             self.shape(node)?;
             let class = self.schema.class(node)?;
@@ -531,10 +608,25 @@ impl<'a, 'm> Reader<'a, 'm> {
             match class {
                 "EmbeddedReport" if id.is_empty() => self.root(node)?,
                 "Source" => self.source(id, node)?,
-                "Function" => self.function(id, node)?,
+                "Function" => {
+                    self.function(id, node)?;
+                    places = places
+                        .checked_add(self.unproved_places(node)?)
+                        .ok_or(Failure::Overflow)?;
+                }
+                "UnprovedReason" => {
+                    explained = explained
+                        .checked_add(self.unproved_reason(id, node)?)
+                        .ok_or(Failure::Overflow)?;
+                }
+                "LeftOut" => self.left_out(id, node)?,
                 "Owner" => self.owner(id, node)?,
                 "Region" => self.region(id, node)?,
-                "Candidate" => self.candidate(id, node)?,
+                "Candidate" => {
+                    if let Some(run) = self.candidate(id, node)? {
+                        runs.push(run)?;
+                    }
+                }
                 "Witness" => {
                     self.schema.digest(node, "digest")?;
                 }
@@ -545,6 +637,13 @@ impl<'a, 'm> Reader<'a, 'm> {
                 }
             }
         }
+        if places != explained {
+            return Err(self.error(
+                E::Inconsistent,
+                &"the unproved places of the functions and of the reasons differ",
+            ));
+        }
+        self.disjoint(&mut runs)?;
         let reachable = self.reach()?;
         for &(id, node) in nodes.iter() {
             if !reachable.contains(id)? {
@@ -557,12 +656,27 @@ impl<'a, 'm> Reader<'a, 'm> {
         Ok(())
     }
 }
+/// The coarse alignment of one candidate, in the order of its functions and offset.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Run {
+    functions: (purrdf_core::TermId, purrdf_core::TermId),
+    /// The left atom position less the right one, modulo the size of `usize`.
+    offset: usize,
+    start: usize,
+    end: usize,
+}
+
 fn fits(start: usize, len: usize, end: usize) -> bool {
     start.checked_add(len).is_some_and(|limit| limit <= end)
 }
-pub(super) fn validate<'m>(graph: &Graph<'m>, meter: &'m Meter) -> Result<(), Failure<'m>> {
+pub(super) fn validate<'m>(
+    graph: &Graph<'m>,
+    meter: &'m Meter,
+    derives: &Derives,
+) -> Result<(), Failure<'m>> {
     Reader {
         graph,
+        derives,
         schema: Schema {
             meter,
             vocab: VOCAB,

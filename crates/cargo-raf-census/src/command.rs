@@ -18,7 +18,11 @@ use raf_census::{
     migrate_index, migrate_legacy,
 };
 use raf_source::{DiskTree, RelPath, Tree as _};
-use std::{fmt::Display, io::Write, path::Path};
+use std::{
+    fmt::Display,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 pub(crate) fn run(
     args: &Args,
@@ -950,50 +954,76 @@ pub(crate) fn write_report(
     out: Option<&Path>,
     output: &mut dyn Write,
 ) -> Result<(), Error> {
-    if let Some(path) = out {
-        let refuse = |message: &str| Error::Options(format!("{}: {message}", path.display()));
-        if !matches!(
-            path.extension().and_then(std::ffi::OsStr::to_str),
-            Some("ttl" | "nt")
-        ) {
-            return Err(refuse(
-                "report destinations require a .ttl or .nt extension",
-            ));
-        }
-        let parent = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let parent = parent.canonicalize().map_err(|source| Error::Io {
-            file: parent.display().to_string(),
+    stream_report(root, out, output, |destination| {
+        destination.write_all(text.as_bytes())?;
+        Ok(Ok::<_, Error>(0))
+    })?;
+    Ok(())
+}
+
+/// Let a producer write one report to a new file, or to standard output. The producer
+/// returns the exit status of the command. A file stays only when that status is zero.
+pub(crate) fn stream_report<E: From<Error>>(
+    root: &Path,
+    out: Option<&Path>,
+    output: &mut dyn Write,
+    produce: impl FnOnce(&mut dyn Write) -> std::io::Result<Result<u8, E>>,
+) -> Result<u8, E> {
+    let Some(path) = out else {
+        return produce(output).map_err(stdout)?;
+    };
+    let destination = report_destination(root, path)?;
+    let failed = |source| Error::Io {
+        file: destination.display().to_string(),
+        source,
+    };
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&destination)
+        .map_err(|source| Error::Io {
+            file: path.display().to_string(),
             source,
         })?;
-        if git_administration(root, &parent)? {
-            return Err(refuse(
-                "report destinations cannot enter Git administration",
-            ));
-        }
-        let destination = parent.join(
-            path.file_name()
-                .ok_or_else(|| refuse("report filename is absent"))?,
-        );
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&destination)
-            .map_err(|source| Error::Io {
-                file: path.display().to_string(),
-                source,
-            })?;
-        file.write_all(text.as_bytes())
-            .map_err(|source| Error::Io {
-                file: destination.display().to_string(),
-                source,
-            })?;
-    } else {
-        output.write_all(text.as_bytes()).map_err(stdout)?;
+    let mut file = std::io::BufWriter::new(file);
+    let result = produce(&mut file)
+        .and_then(|status| file.flush().map(|()| status))
+        .map_err(|source| failed(source).into())
+        .and_then(std::convert::identity);
+    if !matches!(result, Ok(0)) {
+        // This call created the file, and it holds a part of a report at most.
+        std::fs::remove_file(&destination).map_err(failed)?;
     }
-    Ok(())
+    result
+}
+
+fn report_destination(root: &Path, path: &Path) -> Result<PathBuf, Error> {
+    let refuse = |message: &str| Error::Options(format!("{}: {message}", path.display()));
+    if !matches!(
+        path.extension().and_then(std::ffi::OsStr::to_str),
+        Some("ttl" | "nt")
+    ) {
+        return Err(refuse(
+            "report destinations require a .ttl or .nt extension",
+        ));
+    }
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let parent = parent.canonicalize().map_err(|source| Error::Io {
+        file: parent.display().to_string(),
+        source,
+    })?;
+    if git_administration(root, &parent)? {
+        return Err(refuse(
+            "report destinations cannot enter Git administration",
+        ));
+    }
+    Ok(parent.join(
+        path.file_name()
+            .ok_or_else(|| refuse("report filename is absent"))?,
+    ))
 }
 
 pub(crate) fn git_administration(root: &Path, parent: &Path) -> Result<bool, Error> {

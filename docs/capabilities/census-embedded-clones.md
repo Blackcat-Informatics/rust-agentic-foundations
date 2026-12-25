@@ -27,7 +27,8 @@ bindings:
     - raf_census::embedded::context::Ancestry
     - raf_census::embedded::coordinates::Coordinates
     - raf_census::embedded::native_spans
-    - raf_census::embedded::workspace::collect
+    - raf_census::embedded::workspace::collect_with
+    - raf_census::embedded::derives::ImplementationsOnlyMacro
     - raf_census::embedded::pairing::find
     - raf_census::embedded::policy::eligible
     - raf_census::embedded::proof::digest
@@ -77,6 +78,7 @@ bindings:
     - raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings
     - raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags
     - raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation
+    - raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files
     - raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order
     - raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree
     - raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions
@@ -86,8 +88,12 @@ bindings:
     - raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets
     - raf_census::embedded::boundaries_tests::try_scopes_intercept_question_marks_without_intercepting_return_or_loop_labels
     - raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns
-    - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours
+    - raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours
     - raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity
+    - cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute
+    - cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared
+    - cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names
+    - cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records
@@ -96,6 +102,7 @@ bindings:
     - raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof
     - raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results
     - raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering
+    - raf_census::embedded::report::tests::alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate
     - raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence
     - raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor
     - raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink
@@ -116,10 +123,28 @@ bindings:
     - raf_census::embedded::prelude::tests::disabled_preludes_have_no_fixed_variants_and_custom_or_malformed_flags_refuse
     - raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items
     - raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence
+    - raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it
+    - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own
+    - raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes
+    - raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open
+    - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
+    - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
+    - raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved
+    - raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning
+    - raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning
+    - raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body
+    - raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared
+    - raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern
+    - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
+    - raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant
+    - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
+    - raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse
+    - raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length
     - raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names
     - raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed
     - raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses
-    - raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it
+    - raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error
     - raf_census::test_crate::embedded::copied_helper_pairs_with_larger_at_its_verified_spans
     - raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness
   examples:
@@ -158,39 +183,198 @@ unmodeled prelude, import and expansion context cannot prove binding absence.
 **Fixed imports.** An unconditional explicit import preserves its written name in a value
 expression when lookup through the enclosing module finds no conflicting
 declaration. A block import may leave an outer local visible, so the collector
-checks every enclosing frame up to that boundary. A bare pattern with an
-imported name still refuses because the import might supply a constant.
-Conditional and conflicting imports cannot establish a fixed value.
-Unresolved globs cannot establish binding absence.
+checks every enclosing frame up to that boundary.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence -->
 
+A function inside a body, also in a module of that body, is a local item. The collector compares the
+body around it and lists no function of its own for it.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
+
+**Unproved names.** The source can leave the meaning of a name open. A glob import, a
+statement or item macro can each declare a value that the source
+does not show, and conflicting declarations leave the choice open. The collector
+records such a name with its reason and continues. No region that holds the name is
+admitted, so no proof compares it. The later uses of an unproved pattern name are
+unproved too, until a proved binding of the name hides it. The pattern forms `mut`, `ref` and `@` always bind, because no accepted
+program writes them with the name of a constant. Alternatives of an or-pattern must
+agree on their proved names only. They may differ when one of them has an unmodeled form. No declaration can be named `self`, so a receiver always
+binds.
+
+A bare pattern with an imported name binds a local or compares with an imported constant.
+The source index settles which one, through the named import of the module and the home module
+of the item. A function lets the pattern bind; a constant or a unit struct makes it a
+comparison. An import of a type, a trait or a module declares no value, so the pattern has the
+meaning that the prelude gives to its name: `None` still compares. The name stays unproved when the import passes through
+another import or a glob, when the import is inside a block, or when the home
+module can hold a value that its text does not prove. An unexpanded macro, a glob import, a
+derive other than the built-in ones, an attribute that can expand, and a condition on the
+item each do that. `self` in an import list names a module in the type name space, so it
+declares no value.
+
+A statement macro leaves open every name of its block that no inner block declares,
+because a macro that receives a name can bind that name again. A macro in a pattern, and a
+pattern form without a model, is one unproved place and leaves open the names of the scope
+that the pattern binds in.
+
+The collector decides each form that can declare a name in a body:
+
+| Form | Meaning of the name |
+|---|---|
+| Parameter of a function, a method or a closure, `self` and a named C-variadic parameter | local |
+| Pattern of `let`, `let` with `else`, `if let`, `while let`, `for` and a match arm, with its guard | local, or a fixed name when a constant has it |
+| Const parameter of a function, an impl or a trait | fixed |
+| Constant, static, function, type or module of a block | fixed |
+| Named import of a block | fixed in an expression; a pattern with the name is proved only by the source index |
+| Glob import, statement macro, item macro and foreign macro | unproved |
+| Pattern macro, and a pattern without a modeled form | unproved, with every name of its scope |
+| Label, lifetime and generic type | no value |
+| Function or static of a foreign block in a body | fixed |
+| Any other syntax that parses | the whole body is unproved |
+
+The last row is the default. Syntax without a model never counts as proved, and it leaves the
+bodies of other functions compared. A file that the pinned parser cannot read, such as one with
+`super let`, stops the report, and the message names the file, the line and the column.
+A module in a block whose body is another file also stops the report.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning -->
+
+Code can be unproved as well as a name. An attribute that is neither inert nor decided
+by the declared configuration can replace the code that it marks, so that code is
+recorded as one unproved place with its reason. For a function, the place is its whole body,
+and such an attribute on one of its parameters has the same effect. On the parameter of a
+closure or on a field of a pattern, the place is that pattern.
+
+A documentation comment in the compared code of a body is one unproved place, because the
+language reads it as an attribute. One in a local item, in the input of a macro or in code that is
+already unproved or left out adds no place. An ordinary comment is no part of the compared code.
+
+The report compares function bodies only. An expression outside every function body, such as the
+value of a constant or a static, is not compared. The report lists a function there only when the
+source index does: in a module inside the value of a constant, a static or an associated
+constant, or inside a const argument of the trait of an impl. Its whole body is then unproved,
+also when a condition inside the expression or on an associated constant removes it, and it has
+the prelude flags of the module that holds the expression. A predicate there that the source
+index cannot read refuses the load. A function in any other place outside every function body,
+such as one written in a value directly or in the length of an array type, is not counted.
+<!-- raf:tested-by raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant,raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
+
+The report states the number of unproved places for each function and for each reason, and
+the command writes the total to its diagnostics. A copy in an unproved place is
+not found, so an empty result covers the compared regions only.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it,raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern,raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open,raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse -->
+
+**Declared configuration.** One fixed configuration decides every `cfg` and `cfg_attr` predicate.
+It is the target `x86_64-unknown-linux-gnu` with `test`, `unix`, `target_os = "linux"`,
+`target_family = "unix"`, `target_arch = "x86_64"`, `target_endian = "little"` and
+`target_pointer_width = "64"`. Every other predicate is false, each `feature` included. The
+configuration does not depend on the host, the environment or the workspace. A
+predicate that cannot be parsed leaves unproved the body that holds it. On a parameter or a
+generic parameter it leaves unproved each body of that item, and on an item, a module or a file
+it refuses the report.
+
+The attributes that an active `cfg_attr` applies are judged as if they were written
+directly. Code that a false predicate removes is recorded as left out, and it is never
+compared or counted as proved. This applies to a file, a module, an item, a method and, in a
+function, to a statement, an expression, a match arm, a field, a parameter and a generic
+parameter. A removed field of a type, foreign item, associated constant or generic parameter of
+an impl holds no compared code and is not recorded. A removed item declares no name in its scope.
+A conditional part of a type, of a closure header or of a struct pattern's `..` makes the code
+that holds it unproved.
+
+Each path of a shared or alternative module file is selected on its own. A file is
+collected when at least one of its paths is selected, and only the selected paths must
+agree. A file with no selected path is recorded whole as left out. A module path that
+a `cfg_attr` sets refuses.
+
+`#[test]` is the built-in attribute, and the body of a marked function is compared. An import
+named `test` in the scope of the function replaces the built-in, so that body is unproved and
+the names of the module stay open, unless the caller declared the imported macro. The same
+holds for `global_allocator` and `derive`, the other macros that the prelude supplies, and for
+all three in a module with `no_implicit_prelude`.
+A macro named `test` that only a glob import brings in is taken as the built-in, as the
+source index does.
+
+The report root states the configuration, and links each place that was left out. The
+command writes the number of those places to its diagnostics with the configuration.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes,raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared,raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved,raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own,raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute -->
+
 **Inert attributes and derives.** The collector admits inert documentation, lint, code generation and layout
-attributes, including `#[unsafe(no_mangle)]`. A module struct, enum or union
+attributes, including `#[unsafe(no_mangle)]`. It also admits `ignore`, `should_panic`,
+`target_feature`, `global_allocator`, `macro_export`, `link`, `no_main`, `recursion_limit`
+and `rustfmt::skip`, and `macro_use` on a module. A module struct, enum or union
 can derive `Clone`, `Copy`, `Debug`, `Default`, `Eq`, `Hash`, `Ord`, `PartialEq`
 and `PartialOrd` under the declared standard prelude. The parenthesized
-list contains bare names, commas and optional ASCII whitespace. All imports
+list contains names or paths, commas and optional ASCII whitespace. All imports
 and macro definitions in the module participate in the shadow check,
-including those below the declaration. An unknown or potentially shadowed
-derive refuses at the attribute's original byte position.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
+including those below the declaration. An import does not shadow a built-in derive when its
+written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. The path
+names the standard library only when the source index shows that no item, import, `extern crate`
+alias or dependency claims its first name. In a crate with `no_std`, only `core` can be that
+first name, because a macro of the crate root can supply another `std`. `rustfmt::skip` has the
+same condition as `core`, and no block around the item can declare that name. A manifest does
+not show the library name of a package that is not loaded. The report supposes that no such
+library is named `core`, `std` or `rustfmt`, and its root states this in `assumption`. A loaded
+library with such a name leaves the name open in each target whose code can name it so. It also
+does so in each target with a dependency whose package is not found in the loaded source.
+
+A caller can declare that another derive or attribute macro keeps the item that it marks as
+written, and adds implementations and no other item:
+`--implementations-only-macro serde::Serialize=serde`, or
+`Options::implementations_only_macros`. The declaration is the written path of the macro in
+an import or at its use, and then the names of its helper attributes. It is the caller's
+statement; the macro is never run. A bare name needs an import with the declared path. A
+declared attribute and a helper attribute are admitted on an item of a module, on a method
+and on the block that holds the method. A helper attribute is not admitted when another import
+or a macro definition of the module has its name. On a function or its block, a glob import or
+an unexpanded item macro of the module excludes it too. The report states the declarations
+in its configuration, and the debt record states them in `implementationsOnlyMacros` when
+there are some. A run with other declarations refuses to import either of them.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own,raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item,cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
+
+An attribute that is neither built in nor declared has one of these results:
+
+| Place of the attribute | Result |
+|---|---|
+| Function, method, impl or trait, and a parameter or generic parameter of one | each body in it is unproved |
+| Struct, enum, union, import, foreign item and any other item | the names of the module or block are unproved |
+| Statement | the names of its block are unproved |
+| Closure parameter and field of a pattern | that pattern is unproved, with every name of its scope |
+| Other expression, match arm and field of a value | that code is unproved |
+| Field, variant or generic parameter of a type | none, because only a macro on the type reads it |
+| Associated constant or type, method without a body, and `where` predicate | none, because it declares no value name of a body |
+| Module or file, and `prelude_import` or `macro_use` on an item of a module | the report refuses |
+
+Inside a body the last row does not refuse: the names of the block are unproved.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning,raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body -->
+
+An undeclared derive, a derive that another declaration can shadow and an undeclared attribute on
+an item can add declarations beside their item. They leave open the names of their own
+module, as an unexpanded item macro does, and no name of another module. An unknown
+attribute on a module or a file can replace everything in it. `macro_use` on an
+`extern crate` and `prelude_import` change the names of the whole crate. These refuse the
+report at the attribute's original byte position.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
 **File context.** File context joins actual indexed module declarations, their exact original
 syntax spans and the unique body files reached by the actual target. Inline
 ancestry follows lexical modules; outline ancestry follows Source's loaded
-reaches. Unconditional literal path attributes are admitted only on module
-declarations. Every shared-file reach must independently agree on its edition,
+reaches. Literal path attributes are admitted only on module
+declarations. Every selected reach of a shared file must independently agree on its edition,
 disabled-prelude and crate `no_std` profile. The profiles are compared as they apply
 inside the file, so a file whose own attributes disable its prelude has the same
 disabled-prelude value on every path. Parent values are not inherited;
-unknown ancestor expansion remains a refusal even with the standard prelude
-disabled. Conditional module context and non-root `no_std` placement refuse.
+an unmodeled attribute on an ancestor module or file refuses even with the standard prelude
+disabled. An unexpanded item macro or derive leaves names open in its own module only,
+because a module below it inherits neither value names nor attributes. Non-root `no_std` placement refuses.
+A file with an inner `no_std` or `feature` attribute is a crate root on every selected path;
+a selected declaration that makes it a module as well refuses. A file that its own
+configuration leaves out has no other attribute to judge and no profile to agree on.
 Each file is parsed once. A file is collected after the file that declares one
 of its module paths, and its other module paths must agree when every file is
 collected. Files can therefore declare each other through different targets. The
 collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree -->
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -302,12 +486,14 @@ byte-offset maps remain empty. Other Source operations have independent
 contracts and may populate such maps. TLS machinery and other native
 obligations remain separate.
 
-The same reservation prepays original native lexer token-vector backing at
-`10 * b * size_of::<TokenTree>()` requested bytes, using the public token type.
-Source-credited nodes include nodes under construction before insertion. Their
-count is at most `2 * b`: ordinary nodes have disjoint source anchors, written
-groups have delimiter anchors, and documentation comments produce at most six
-nodes from at least three bytes. This also bounds malformed source prefixes.
+The storage of the lexer and of the parser input is reserved after the guard scan
+and before the native lexer starts. Let `N_s` be the scan's `native_token_bound` and
+`G_s` its `native_group_bound`. The reservation prepays original native lexer
+token-vector backing at `5 * N_s * size_of::<TokenTree>()` requested bytes, using the
+public token type. The scan reads the text from left to right and credits each node
+where the native lexer starts it: a group at its opening delimiter, and all nodes of a
+documentation comment at that comment. `N_s` therefore includes nodes under construction
+before insertion, and it also bounds the nodes of a source prefix that fails to lex.
 Under the inspected native Vec growth rules, all live builder and completed
 stream capacities total at most four times these credits. The documentation
 builder's exact three-slot allocation is credited before its first insertion.
@@ -315,7 +501,7 @@ One active growth can additionally retain old capacity no greater than the
 credited node count. Building a stream moves the vector without copying its
 backing. The reservation remains live through the worker join.
 
-Original completed streams also reserve `(b + 1) * B` bytes for their Rc
+Original completed streams also reserve `(G_s + 1) * B` bytes for their Rc
 blocks, including an empty root. Each written or documentation group accounts
 for at most one other stream. The inspected Rc representation has C layout,
 alignment at least two, two `Cell<usize>` counters and the `Vec<TokenTree>`
@@ -354,8 +540,8 @@ remain separate obligations; these payload reservations are not complete
 native resource admission.
 
 Syn's original input conversion also reserves its flattened token buffer and
-native iteration copies. For `N` complete original token nodes and `G` groups,
-the flattened buffer has `E_buffer = N + G + 1 <= 4 * b + 1` entries. Each
+native iteration copies. The flattened buffer has at most
+`E_buffer = N_s + G_s + 1` entries. Each
 group adds one End entry and the root adds one terminal End. Replacing a group
 placeholder adds no entry. Growing the entry vector and shrinking it to a
 boxed slice reserve at most `(3 * E_buffer + 4) * B_entry` bytes, including
@@ -386,12 +572,12 @@ base alignment is one byte, and enum alignment is bounded by `A_entry`.
 
 Root conversion visits each original stream once. Shared vectors clone at
 their exact lengths; copied native token arrays total at most
-`2 * b * size_of::<TokenTree>()` bytes. Identifier and String clones copy exact
+`N_s * size_of::<TokenTree>()` bytes. Identifier and String clones copy exact
 spelling lengths, bounded by the original lexer spelling allowance of
 `30 * b`, including expanded documentation strings. Moving those tokens into
 Entry values makes no additional spelling clone. Group streams share their
 existing Rc allocation. The combined root conversion-copy reservation is
-`(2 * size_of::<TokenTree>() + 30) * b` bytes.
+`N_s * size_of::<TokenTree>() + 30 * b` bytes.
 
 Tuple-index parsing can keep one additional buffer live alongside the root.
 Index parsing cannot recursively enter another tuple-index parser. Its
@@ -404,9 +590,10 @@ token-vector or spelling clone. Numeric registration storage retains its
 separate allowance above. These parser-input reservations remain live through
 the worker join. The syntax tree and the parser work have their own admission,
 stated under Constraints; this reservation is not a complete native parser bound.
+<!-- raf:tested-by raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length -->
 
-The same reservation includes the possible retained shebang and padded
-lexical-input buffers from that same account. Five work units prepay at most
+The reservation before the guard scan includes the possible retained shebang and
+padded lexical-input buffers from the same account. Five work units prepay at most
 five prefix-byte inspections for the necessary-condition check for an optional
 BOM and `#!`; this does not duplicate Source's header-trivia grammar. A possible header reserves
 `4 * b + 8` requested payload bytes and the same ceiling of logical copy work,
@@ -430,12 +617,14 @@ body spans, name and function kind to every compatible actual indexed owner.
 Every eligible indexed body is accounted for exactly once. Each retained
 function borrows its actual workspace, source file and every indexed owner,
 and retains the effective declared edition and prelude flags of its lexical
-module. Enclosing impl or trait generic frames do not hide that module policy.
+module, or for a function in an expression outside every body, of the module that holds the
+expression. Enclosing impl or trait generic frames do not hide that module policy.
 Joined original tokens are mandatory; raw-text ownership exists only in
 controlled fixtures. The collector carries enclosing impl and
 trait const parameters into method value scope. A receiver has its own original
 `self` declaration and retains that capture identity in the body. Owner and
-generic-parameter attributes are validated even for empty bodies.
+generic-parameter attributes are judged even for empty bodies. A function that the
+declared configuration leaves out is recorded as left out in place of a body.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions,raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies,raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
 
 **Control destinations.** Async functions, closures and blocks have distinct control identities. Their
@@ -457,20 +646,24 @@ Language feature declarations admit only inner crate-root lists containing
 Function parameter patterns supply declarations, while their signature-owned
 const and type syntax remains outside the body analysis. Closures and local
 patterns inside the body retain their embedded const and type boundaries.
-<!-- raf:tested-by raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns,raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours -->
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns,raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours -->
 
 **Token join.** The private token join checks original native lexical spans, keeps delimiters
 and punctuation spacing, and requires each binding annotation to cover one
 original identifier. Stable marker ordering preserves traversal ties. Every
 control marker retains its owning source anchor. Region admission accepts a
 complete expression, body or consecutive statements within one block, excludes
-opaque interiors, and checks UTF-8 containment and line ranges.
+opaque interiors, and checks UTF-8 containment. A line range is computed from the
+retained line starts only for a region that a witness names.
 
 One flat lexical inventory per file is built under the original work and live
 storage grants. Every function join borrows that inventory; it does not consume
 a clone of the native file stream. Group envelopes retain exact subtree ends
 so opaque source regions can skip a complete original subtree before lexical
-validation. Native token and span objects remain inside the parser callback.
+validation. The inventory is in source order. A join finds the start of its body by binary
+search, stops at the end of the body, and passes the opaque regions once in the order of
+their starts. A control marker that shares its first byte with an opaque region belongs to
+the code around the region and is kept. Native token and span objects remain inside the parser callback.
 Native tree traversal reserves one extra group for documentation-comment
 lowering beyond the admitted written delimiter depth.
 
@@ -515,7 +708,7 @@ select their first stored token through these same endpoint helpers.
 Pattern extents and match-arm diagnostic starts use the same original source
 fields and metered traversal. Range and guard patterns borrow expression
 endpoints; type ascriptions borrow type endpoints without cloning alias nodes.
-The binding model retains its existing refusals for unsupported patterns.
+A pattern without a modeled form is one unproved place.
 Local, item and macro statement extents end at their stored semicolon or real
 delimiter. Tuple-struct extents include the trailing where clause and semicolon.
 Opaque item and macro endpoints are cached before recording their regions.
@@ -572,11 +765,16 @@ it retains fixed spellings and occurrence roles. Neither a seed nor its digest
 establishes a finding.
 <!-- raf:tested-by raf_census::embedded::discovery::tests::rightmost_ties_and_persistent_minima_keep_original_positions_without_duplicate_seeds,raf_census::embedded::discovery::tests::an_embedded_renamed_sequence_keeps_a_shared_seed_after_unrelated_prefix_atoms,raf_census::embedded::discovery::tests::colliding_candidate_hashes_do_not_establish_a_binding_correspondence,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause -->
 
-**Pairing.** Pairing counts every unordered distinct matching-hash seed pair before any
-coarse, overlap or proof rejection. Exact coarse comparison precedes expansion
-to a maximal identical coarse alignment. Every complete expression, body and
-consecutive same-block statement sequence inside that alignment is considered
-independently. The admitted left atom range maps to the right; original lexical
+**Pairing.** Pairing groups the seed positions by their complete digest and counts every
+unordered distinct matching-hash seed pair before any coarse, overlap or proof
+rejection. Exact coarse comparison precedes expansion to a maximal identical coarse
+alignment. A seed pair inside an alignment that is already expanded at the same offset
+between the same two functions adds nothing, so no two alignments at one offset share
+atoms. An alignment whose atoms together miss the size or diversity floor of an eligible
+region holds no eligible region, and is dropped before it becomes a candidate. A seed
+pair with equal digests and unequal coarse atoms stays a candidate without an alignment.
+Every complete expression, body and consecutive same-block statement sequence inside a
+retained alignment is considered independently. The admitted left atom range maps to the right; original lexical
 tokens supply its byte endpoints, and right-side admission must reproduce that
 exact atom range. A conflicting surrounding binding map cannot poison the
 fresh ordered proof of a smaller region.
@@ -614,10 +812,11 @@ a candidate hash as a witness identity or changes body/shim fingerprints.
 <!-- raf:tested-by raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty,raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof,raf_census::test_crate::embedded::copied_helper_pairs_with_larger_at_its_verified_spans,raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness -->
 
 **Evidence report.** The private RDF evidence uses the independent namespace
-`https://blackcatinformatics.ca/raf/census/embedded/1#` and report form one.
+`https://blackcatinformatics.ca/raf/census/embedded/1#` and report form two.
 The existing whole-unit report form is unchanged. Native shared RDF storage,
 canonical Turtle 1.2 and N-Triples output supply one serialization path.
-The root binds the matching, identifier and declared-prelude model profiles.
+The root binds the matching, identifier and declared-prelude model profiles and the
+declared configuration.
 Source records retain the load-local authority, exact relative path, full
 original file digest, byte length and line bound. Function records retain body
 bounds, atom count and effective declared edition and prelude flags. Every
@@ -627,10 +826,15 @@ and item bounds. Target vector positions do not identify owners.
 Candidate records contain original seed positions and hashes, with optional
 complete coarse alignments. Witness records retain exact region byte, line and
 atom ranges and the independent verified digest. Endpoint orientation uses
-source identities. A witness selects the smallest semantic name among actual
-supporting candidates, independently of traversal order. Region records may be
-shared by different physical occurrence pairs. Operational work and traversal
+source identities. A witness names the one candidate whose alignment holds both of its
+regions; it is unique because alignments at one offset do not share atoms. Region records
+may be shared by different physical occurrence pairs. Operational work and traversal
 counters are not part of canonical evidence identity.
+
+`Evidence::write` writes the canonical text to a caller's destination row by row and keeps
+no part of it. The base IRI of the text names a digest of every row, so the rows are
+produced twice: the first pass hashes them and the second writes them. The order of the
+rows is held as native keys. A refusal can therefore follow text that is already written.
 <!-- raf:tested-by raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering -->
 
 **Imported evidence.** Imported reports are separate claims. Closed shapes validate profiles,
@@ -645,22 +849,27 @@ Every evidence node has exactly one `rdf:type`. The closed record shapes are:
 
 | Class | Required properties | Repeated or optional properties |
 |---|---|---|
-| `EmbeddedReport` | `reportForm` integer one; `matchingProfile`, `identifierProfile`, `preludeProfile` strings | Zero or more `function`, `candidate`, `witness` links |
+| `EmbeddedReport` | `reportForm` integer two; `matchingProfile`, `identifierProfile`, `preludeProfile`, `assumption`, `configuration` strings | Zero or more `function`, `candidate`, `witness`, `unprovedReason`, `leftOut` links |
 | `Source` | `sourceAuthority`, `sourceBytes`, `sourceLines` integers; `file`, `sourceDigest` strings | None |
-| `Function` | `source` link; `startByte`, `endByte`, `atomCount`, `edition` integers; `noImplicitPrelude`, `noStd` booleans | One or more `owner` links |
+| `Function` | `source` link; `startByte`, `endByte`, `atomCount`, `edition` integers; `noImplicitPrelude`, `noStd` booleans | One or more `owner` links; `unprovedPlaces` integer, omitted at zero |
 | `Owner` | `function` link; `manifest`, `package`, `targetRoot`, `targetKind`, `targetName`, `cratePath`, `symbol` strings; `manifestAuthority`, `targetRootAuthority`, `itemStartByte`, `itemEndByte` integers | None |
 | `Region` | `function` link; `startByte`, `endByte`, `firstLine`, `lastLine`, `atomStart`, `atomEnd` integers | None |
 | `Candidate` | `leftFunction`, `rightFunction` links; `leftAtom`, `rightAtom` integers; `seedDigest` string | Either all of `alignmentLeft`, `alignmentRight`, `alignmentLength` integers, or none |
 | `Witness` | `left`, `right` region links; `digest` string; `candidate` link | None |
+| `UnprovedReason` | `reason` string; `placeCount` integer | None |
+| `LeftOut` | `source` link; `startByte`, `endByte` integers | None |
 
 Integers and booleans have canonical typed spellings. Digests are complete
 lowercase BLAKE3 values. Source, manifest and target-root paths retain canonical
-Source spelling; redundant empty and dot segments cannot mint aliases. Item
-and region bounds fit their source. A witness needs at least twenty-four total
+Source spelling; redundant empty and dot segments cannot mint aliases. Item,
+region and left-out bounds fit their source. An import refuses any configuration other
+than the declared one and any other assumption. A witness needs at least twenty-four total
 atoms, equal endpoint lengths and disjoint physical regions within its linked
 coarse alignment. This necessary atom floor does not establish the lexical or
-diversity floors without actual source proof. Unreferenced nodes refuse.
-<!-- raf:tested-by raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence,raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor -->
+diversity floors without actual source proof. Two candidate alignments between the same
+functions at one offset that share atoms refuse. Unreferenced nodes refuse.
+The `unprovedPlaces` of all functions and the `placeCount` of all reasons have equal sums.
+<!-- raf:tested-by raf_census::embedded::report::tests::alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence,raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor -->
 
 **Debt descriptors.** Private debt adoption consumes source-owned verified matches. It counts retained
 physical occurrence pairs by the independent verified digest and the sorted
@@ -711,8 +920,8 @@ encoding, source and target roles, canonical file paths, optional identity
 framing, native absolute repository IRIs and stored query/fragment laws.
 Unresolved trait candidates are nonempty, sorted and unique; one candidate can
 represent distinct native target identities with the same canonical path.
-The sixteen MiB serialized limit applies before import and before publication;
-it is not a native heap bound. Reading this normative allowance never creates
+The sixteen MiB serialized limit of a debt record applies before import and before
+publication; it is not a native heap bound. Reading this normative allowance never creates
 source proof. Neither adoption nor comparison writes any file.
 <!-- raf:tested-by raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow,raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target,cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records -->
 
@@ -720,8 +929,8 @@ source proof. Neither adoption nor comparison writes any file.
 activation, captures, shadowing and control destinations before candidate
 verification. Syntactically ambiguous pattern names require positive binding
 classification or closed absence of a constant or constructor. Missing
-resolution alone never proves a new binding. Unsupported required context
-refuses with its source location.
+resolution alone never proves a new binding: such a name stays unproved. Unsupported
+required context refuses with its source location.
 <!-- raf:tested-by raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,raf_census::embedded::scopes::tests::local_activation_and_scope_exit_preserve_shadow_identity_and_raw_names,raf_census::embedded::scopes::tests::unmodeled_preludes_refuse_while_explicit_const_parameters_remain_fixed -->
 
 **Region boundaries.** Verified regions are complete expressions or contiguous complete statements
@@ -743,8 +952,9 @@ Load an explicit Source `Workspace` with its selected load options, then call
 witnesses borrow their actual source files and indexed owners. `report` produces
 closed RDF evidence; `import_evidence` reads inert claims and cannot create
 witnesses or debt. `adopt_debt`, `import_debt`, `compare_debt` and `shrink_debt`
-operate on exact allowances tied to the original run. Serialized output retains
-its original grant and exposes borrowed text, without detaching its payload.
+operate on exact allowances tied to the original run. `Evidence::write` sends its text to
+a destination. Serialized debt retains its original grant and exposes borrowed text,
+without detaching its payload.
 These report, import, comparison, shrink and serialization methods accept a
 scoped observer. Successful evidence, debt and text retain their original
 grants; an `OutputFailure` borrows the unchanged diagnostic only while the
@@ -774,10 +984,24 @@ this repository at `a6df09ac`, with 710 files, 12,410,392 source bytes and 1,980
 nodes, they are 1,937,101,322 units together, 9.8 percent below the default. For PurRDF
 at `842707f7`, with 3,866 files and 111,877,314 source bytes, they are 19,302,182,119
 units, so a run there needs a higher limit. Collection, discovery, proof and reporting
-add their own work to these totals. Live storage has its own
-limit, which has no command option: the reservation of the largest file here peaks at
-753,208,168 bytes, above the default of `Options::max_memory_bytes`.
-<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
+add their own work to these totals. The complete report of this repository needs about
+14.2 billion units and 467 MB of live storage, so a run here also needs a higher limit. A
+refusal cannot state the limit that would be enough, because the work stops where the
+limit ends. Live storage has its own
+limit, 536,870,912 bytes by default, which `--max-memory BYTES` sets as
+`Options::max_memory_bytes` does. The reservation of the largest file here peaks at
+356,784,364 bytes. `--max-atoms`, `--max-postings`, `--max-seed-pairs`, `--max-candidates`,
+`--max-regions` and `--max-verified-pairs` set the count limits of the same names in
+`Options`. A refusal names the one option that raises its limit.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names -->
+
+A report is written while it is produced. When `report` refuses during that step,
+standard output can hold an incomplete text, and the exit status is not zero. A reader
+that has only the text notices it by the digest: the base IRI, in the `BASE` line of Turtle
+and in the subjects of N-Triples, names the digest of the complete rows, and an import
+refuses a text whose rows have another digest. A file that `--out` created is removed
+unless the command succeeds.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one -->
 
 On native Linux, `cargo raf-census embedded debt create` explicitly adopts fresh
 exact allowances only when the destination is absent. `debt shrink` requires
@@ -822,11 +1046,12 @@ native heap bound.
 
 Canonical rendering admits selection buffers, native term
 copies, ordering and digest work, and output growth before construction.
-Returned text retains its original grant until destruction. Scratch and
-output overlap in the same aggregate limit. Embedded evidence output uses
-the same sixteen MiB ceiling as its importer. A rendering refusal exposes
-no partial text and preserves the original typed resource cause.
-<!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it -->
+Returned debt text retains its original grant until destruction. Scratch and
+output overlap in the same aggregate limit. A refusal while debt text is rendered exposes
+no partial text. Evidence text has no byte limit and is not retained; its rows spend the
+work grant in both passes. A refusal of the destination is reported as its own error, and
+a resource refusal keeps its original typed cause.
+<!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage,raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error -->
 
 - Publication requires native Linux directory locking, hard-link creation for
   atomic initial adoption, and directory synchronization. Unsupported operations
@@ -835,17 +1060,17 @@ no partial text and preserves the original typed resource cause.
   snapshot nor authentication of arbitrary concurrent directory mutation.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target,cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records -->
 
-- Imported text has a sixteen MiB input limit and RDF work and storage admission
+- Imported evidence has no input byte limit. Its RDF work and storage are admitted
   under the original account. This does not establish a total native resource
   guarantee: allocator execution, thread-local state and the heap behind the
   syntax types that the reconciliation does not list remain outside it.
-<!-- raf:tested-by raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence -->
+<!-- raf:tested-by raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error,raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence -->
 
-- Source collection refuses const closures, yield expressions, unmodeled syntax and simultaneous async and
-  const function signatures. Declared prelude profiles require
-  unambiguous actual source ancestry; unevaluated conditional or expanding
-  ancestor context remains unsupported.
-<!-- raf:tested-by raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
+- Const closures, yield expressions, modifiers, unmodeled syntax and simultaneous async and
+  const function signatures leave the body of their function unproved. Declared prelude profiles require
+  unambiguous actual source ancestry; a module path set by a `cfg_attr` and an expanding
+  ancestor context remain unsupported.
+<!-- raf:tested-by raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation -->
 
 The workspace collector refuses original syntax that disagrees with indexed
 source selection. It never restores a configured load's pruned function from
@@ -854,10 +1079,13 @@ These private components do not establish classification of arbitrary Rust.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners -->
 
 Original work and live-storage grants cover retained facts, lexical inventory,
-join buffers and proof scratch, seed postings, candidates and witnesses. Explicit count limits
+join buffers and proof scratch, seed postings, candidates and witnesses. The default count
+limits admit 1,000,000 postings and 10,000,000 matching-hash seed pairs; this repository has
+about 490,000 and 4.05 million. A tree within these counts still refuses when it exceeds the
+storage limit. Explicit count limits
 bound all retained atoms, postings, matching-hash seed pairs, discovery
-candidates, unique syntax-region proposals and distinct verified pairs before
-containment suppression. Every attempted comparison, including a rejected
+candidates, unique syntax-region proposals and distinct verified pairs that no other
+pair contains. Every attempted comparison, including a rejected
 candidate, spends the original work grant. Exhaustion returns no partial
 analysis. The counters do not claim a bound on the complete analysis heap.
 <!-- raf:tested-by raf_census::embedded::proof::tests::exact_shared_work_and_storage_grants_succeed_and_one_unit_short_refuses,raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation,raf_census::embedded::discovery::tests::discovery_refuses_exhaustion_and_preserves_the_first_input_cause,raf_census::embedded::pairing::tests::indexing_repetition_and_failed_candidates_share_exact_original_grants_without_partial_results -->
@@ -885,8 +1113,7 @@ SYNTAX_BYTES_PER_BYTE_DEN)`, in checked integer arithmetic that refuses an
 overflow (978, and the ratio 417/100). `nodes` is the exact native token-tree node count that the literal
 measurement already counts, and `text_bytes` is the source length. The bound is
 added to the one prepaid receipt, so exhaustion refuses before the tree exists
-with a located memory refusal and the remedy to reduce input or increase the
-selected resource limit, and the joined worker refunds it. The two constants are
+with a located memory refusal that names `Options::max_memory_bytes` and `--max-memory`, and the joined worker refunds it. The two constants are
 measured, not proven: they are the peak of the parse alone over a closed reference table of shapes (statement
 runs that double their vector, items, members, arms, tuples, generic
 comparisons, attributes, macros, numeric fields, documentation items and
@@ -982,7 +1209,7 @@ policy. The shared native BLAKE3 and allocation primitives provide hashing and
 fallible physical storage; RAF owns the matching policy and original work and
 live-storage grants.
 
-Native parser dependency requirements pin Syn 3.0.8, proc-macro2 1.0.107 and
+Native parser dependency requirements pin Syn 3.0.10, proc-macro2 1.0.107 and
 quote 1.0.47, including when RAF is consumed without its repository lockfile.
 Resource audits apply to those implementations. Exact versions do not fix
 features unified by other consumers, compiler configuration or target layout,
@@ -1092,8 +1319,9 @@ layouts and applies `RcInner`'s minimum alignment of two to obtain block
 ceiling `G`. Sized `Rc` handles use the same thin-pointer layout for this
 profile; no private Rust-layout surrogate is constructed.
 
-Actual Source inspection first prepays the byte-derived storage, then obtains
-the immutable `PreparedSource` and prepays `(71 * native_token_bound + 4) * G`
+Actual Source inspection first prepays the storage of the text, its lines, the
+registry and the header, then obtains the immutable `PreparedSource`. It prepays
+`(71 * native_token_bound + 4) * G` with the lexer and parser-input storage
 before consuming it. Both reservations remain live through Source's explicit
 worker join and cleanup; preparation refusal refunds the original reservation,
 and tracking admission failure drops the owning analysis before any parse.
@@ -1781,6 +2009,8 @@ work and storage exhaustion.
 Workspace fixtures exercise actual Source owners and matching regions, every
 reach of a shared function, enclosing const parameters, receiver captures,
 empty-body attributes, all generic-parameter kinds and configured pruning.
+Configuration fixtures pair kept, left-out and unproved code at each position that can
+hold an attribute, and module paths under opposite predicates.
 They pair explicit import expressions with ambiguous patterns and test
 unshadowed derives beside aliases, globs and disabled preludes. The command
 fixture checks the refusal location and exercises reporting, debt publication
@@ -1797,8 +2027,8 @@ result.
 Boundary fixtures cover async function, closure and block destinations, nested
 try destinations, const functions, const-local shadowing and retained generic
 parameters. Invalid dynamic captures, outward control transfers, unavailable
-async edition profiles and unsupported feature declarations refuse beside
-valid lexical neighbours. Explicit type and generic const positions retain
+async edition profiles leave their body unproved, and unsupported feature declarations
+refuse, beside valid lexical neighbours. Explicit type and generic const positions retain
 their own boundaries. Fixture acceptance makes no compiler-validity claim.
 Public collection diagnostics escape untrusted path spellings, including
 newlines, terminal escapes and bidi controls, while preserving typed source
@@ -1876,9 +2106,13 @@ retain exact occurrence multiplicity.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one` | test | [Usage](#usage) |
+| `cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
-| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Usage](#usage), [Constraints](#constraints) |
+| `cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::embedded_excess_over_the_prepaid_bound_is_detected_charged_or_refused_and_reported` | test | [Constraints](#constraints) |
@@ -1890,9 +2124,10 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::analysis::tests::the_charge_of_each_token_kind_and_literal_position_is_admitted_exactly_and_refused_one_unit_below` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::the_measuring_walk_refuses_more_nodes_or_groups_than_the_prepared_source_admits` | test | [Explanation](#explanation) |
 | `raf_census::embedded::analysis::tests::the_preparation_and_measurement_of_a_file_are_admitted_exactly_and_refused_one_unit_below` | test | [Explanation](#explanation) |
+| `raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::async_function_block_and_closure_transfers_keep_their_own_future_targets` | test | [Contract](#contract) |
 | `raf_census::embedded::boundaries_tests::const_scopes_keep_generic_items_inner_bindings_and_const_function_returns` | test | [Contract](#contract) |
-| `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_refuse_beside_valid_lexical_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::boundaries_tests::constant_capture_and_control_fences_leave_their_body_unproved_beside_valid_neighbours` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::boundaries_tests::public_collection_refusals_escape_untrusted_paths_and_preserve_their_identity` | test | [Verification](#verification) |
 | `raf_census::embedded::boundaries_tests::try_scopes_intercept_question_marks_without_intercepting_return_or_loop_labels` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::a_lone_semicolon_is_a_statement_and_a_separate_async_fixture_refuses` | test | [Contract](#contract) |
@@ -1901,10 +2136,13 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |
@@ -1930,10 +2168,13 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::proof::tests::fixed_names_operators_shorthand_fields_and_control_opcodes_are_retained` | test | [Contract](#contract) |
 | `raf_census::embedded::proof::tests::missing_declaration_and_untyped_control_opcode_refuse_beside_valid_markers` | test | [Contract](#contract) |
 | `raf_census::embedded::proof::tests::renamed_bindings_preserve_repeated_uses_and_distinct_shadowing_declarations` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error` | test | [Constraints](#constraints) |
+| `raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out` | test | [Contract](#contract) |
+| `raf_census::embedded::report::tests::alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate` | test | [Contract](#contract) |
 | `raf_census::embedded::report::tests::canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collection_reordering` | test | [Contract](#contract) |
 | `raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor` | test | [Contract](#contract) |
-| `raf_census::embedded::report::tests::rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it` | test | [Constraints](#constraints) |
+| `raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::resource::tests::simultaneous_proof_scratch_shares_the_original_grant_until_deallocation` | test | [Constraints](#constraints) |
 | `raf_census::embedded::scopes::tests::closed_source_names_separate_constants_constructors_and_type_only_items` | test | [Contract](#contract) |
 | `raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence` | test | [Contract](#contract) |
@@ -1943,9 +2184,22 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::tokens::tests::missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become_witnesses` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::original_tokens_verify_an_embedded_renamed_region_and_reject_variable_operator_and_spacing_changes` | test | [Contract](#contract) |
 | `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::code_in_a_body_is_kept_left_out_or_unproved_by_its_attributes` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::empty_body_attributes_and_pruned_original_functions_cannot_become_accepted_owners` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion` | test | [Contract](#contract) |
 | `raf_census::example_crate::embedded` | example target | [Usage](#usage) |
 | `raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness` | test | [Contract](#contract) |

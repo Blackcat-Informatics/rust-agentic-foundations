@@ -23,9 +23,11 @@ fn inspect<'source>(
         let coordinates = crate::embedded::coordinates::Coordinates::new(
             source,
             syntax.shebang.as_deref(),
+            usize::MAX,
             &meter,
         )
         .unwrap();
+        let held = meter.live();
         let mut scopes = Scopes::new(source, &meter, &coordinates);
         scopes
             .enter_module(&syntax.items, &syntax.attrs, true)
@@ -46,7 +48,12 @@ fn inspect<'source>(
                 _ => None,
             })
             .expect("fixture helper");
-        check(function(source, signature, body, &mut scopes, &meter));
+        let result = function(source, signature, body, &mut scopes, &meter);
+        drop(scopes);
+        if result.is_err() {
+            assert_eq!(meter.live(), held, "a refused body keeps nothing");
+        }
+        check(result);
     })
     .unwrap();
 }
@@ -232,11 +239,9 @@ fn shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_ref
         assert_eq!(declared.fixed, Some("value"));
         assert_eq!(used.fixed, Some("value"));
     });
-    for source in [
-        "#![no_implicit_prelude]\nfn helper(input: i32) { #[cfg(any())] { input; } }",
+    inspect(
         "#![no_implicit_prelude]\nfn helper(input: i32) { async { input }; }",
-    ] {
-        inspect(source, |result| {
+        |result| {
             assert!(matches!(
                 result,
                 Err(Failure {
@@ -244,8 +249,8 @@ fn shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_ref
                     ..
                 })
             ));
-        });
-    }
+        },
+    );
     inspect(
         "#![no_implicit_prelude]\nfn helper(input: i32) { #[allow(unused)] { input; } }",
         |result| {

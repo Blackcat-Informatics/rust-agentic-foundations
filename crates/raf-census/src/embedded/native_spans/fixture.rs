@@ -19,11 +19,11 @@ pub(in crate::embedded) fn without_work<T>(
 ) {
     let required = {
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let _coordinates = Coordinates::new(source, None, &meter).unwrap();
+        let _coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
         meter.usage().0
     };
     let meter = Meter::new(required, usize::MAX);
-    let coordinates = Coordinates::new(source, None, &meter).unwrap();
+    let coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
     assert!(matches!(operation(&coordinates), Err(Refusal::Work { .. })));
 }
 
@@ -68,7 +68,7 @@ pub(in crate::embedded) fn check() {
         let path = raf_source::RelPath::new("declarations.rs").unwrap();
         raf_source::parse_source(&path, source, |syntax| {
             let meter = Meter::new(usize::MAX, usize::MAX);
-            let coordinates = Coordinates::new(source, None, &meter).unwrap();
+            let coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
             let ends = declaration(&syntax.items[0], &meter).unwrap();
             let range = coordinates.between(ends.0, ends.1).unwrap();
             let start = source.find(expected).unwrap();
@@ -122,7 +122,7 @@ fn item_anchors() {
     let path = raf_source::RelPath::new("item-anchors.rs").unwrap();
     raf_source::parse_source(&path, &source, |syntax| {
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(&source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(&source, None, usize::MAX, &meter).unwrap();
         assert_eq!(syntax.items.len(), declarations.len());
         for (item, declaration) in syntax.items.iter().zip(declarations) {
             let first = item_start(item, &meter).unwrap().unwrap();
@@ -152,7 +152,7 @@ fn item_anchors() {
         let meter = Meter::new(usize::MAX, usize::MAX);
         assert!(matches!(&syntax.items[0], syn::Item::Verbatim(_)));
         assert!(item_start(&syntax.items[0], &meter).unwrap().is_none());
-        let coordinates = Coordinates::new("const trait T {}", None, &meter).unwrap();
+        let coordinates = Coordinates::new("const trait T {}", None, usize::MAX, &meter).unwrap();
         let ends = statement::item_ends(&syntax.items[0], &coordinates)
             .unwrap()
             .unwrap();
@@ -174,7 +174,7 @@ fn inner_anchors() {
     let path = raf_source::RelPath::new("inner-anchors.rs").unwrap();
     raf_source::parse_source(&path, source, |syntax| {
         let meter = Meter::new(usize::MAX, usize::MAX);
-        let coordinates = Coordinates::new(source, None, &meter).unwrap();
+        let coordinates = Coordinates::new(source, None, usize::MAX, &meter).unwrap();
         let syn::Item::Fn(function) = &syntax.items[0] else {
             panic!("fixture function")
         };

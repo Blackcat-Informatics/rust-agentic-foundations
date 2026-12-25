@@ -42,7 +42,7 @@ FUZZ_MAX_LEN ?= 400000
 # The memory limits of every run, in MiB: the resident set, and one allocation.
 FUZZ_RSS_LIMIT_MB ?= 2048
 FUZZ_MALLOC_LIMIT_MB ?= 512
-.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny reuse msrv fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-always check merge-gate hooks
+.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-always check merge-gate hooks
 
 help: ## List the targets.
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -105,6 +105,16 @@ doc: ## Build the docs, warnings denied.
 deny: ## Check locked workspace supply-chain and licence policy.
 	cargo deny --workspace --locked check
 	cd '$(ROOT)/fuzz' && cargo deny --locked check
+
+pins: ## Release gate: fail while a newer release of any dependency exists.
+	@for manifest in Cargo.toml fuzz/Cargo.toml; do \
+	  report=$$(CARGO_TERM_COLOR=never cargo update --dry-run --verbose --manifest-path "$(ROOT)/$$manifest" 2>&1) || { \
+	    printf '%s\n' "$$report" >&2; exit 1; }; \
+	  held=$$(printf '%s\n' "$$report" | grep -E '^ *[A-Z][a-z]+ [^ ]+ v[0-9]'); \
+	  if test -n "$$held"; then \
+	    printf '%s\n' "$$held" >&2; \
+	    echo "make pins: $$manifest is behind; raise its requirements, run 'cargo update --manifest-path $$manifest' and qualify the result. A crate that another crate holds back needs a newer release of that crate" >&2; exit 1; fi; \
+	done
 
 reuse: ## REUSE compliance lint (needs uvx or reuse).
 	@command -v $(firstword $(REUSE)) >/dev/null 2>&1 || { \

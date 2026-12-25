@@ -11,8 +11,6 @@ use super::tokens::Tokens;
 
 pub(super) struct Admitted {
     pub(super) bytes: Span,
-    pub(super) first_line: usize,
-    pub(super) last_line: usize,
     pub(super) atoms: Range<usize>,
 }
 
@@ -36,11 +34,12 @@ pub(super) fn admit(
     if !syntax(facts, candidate, meter)? {
         return Ok(None);
     }
-    for opaque in &facts.opaque {
-        meter.work(1)?;
-        if candidate.start < opaque.end && opaque.start < candidate.end {
-            return Ok(None);
-        }
+    meter.work(search(facts.opaque.len()))?;
+    let after = facts
+        .opaque
+        .partition_point(|opaque| opaque.start < candidate.end);
+    if after > 0 && facts.opaque[after - 1].end > candidate.start {
+        return Ok(None);
     }
     if tokens.atoms.len() != tokens.spans.len() {
         return Err(Refusal::Invariant(
@@ -50,7 +49,25 @@ pub(super) fn admit(
     let mut first = None;
     let mut end = 0;
     let mut gap = false;
-    for (at, (atom, anchor)) in tokens.atoms.iter().zip(&tokens.spans).enumerate() {
+    // Every atom that can meet the candidate starts before its end, and at most one
+    // token starts before the candidate and ends inside it.
+    meter.work(2 * search(tokens.spans.len()))?;
+    let from = tokens
+        .spans
+        .partition_point(|anchor| anchor.start < candidate.start);
+    let to = tokens
+        .spans
+        .partition_point(|anchor| anchor.start < candidate.end);
+    let from = tokens.atoms[..from]
+        .iter()
+        .rposition(|atom| !atom.spelling.is_empty())
+        .unwrap_or(from);
+    for (at, (atom, anchor)) in tokens.atoms[..to]
+        .iter()
+        .zip(&tokens.spans)
+        .enumerate()
+        .skip(from)
+    {
         meter.work(1)?;
         let inside = candidate.start <= anchor.start && anchor.end <= candidate.end;
         if inside {
@@ -76,19 +93,8 @@ pub(super) fn admit(
     let Some(first) = first else {
         return Ok(None);
     };
-    let mut first_line = 1;
-    let mut last_line = 1;
-    for (at, byte) in source.bytes().take(candidate.end).enumerate() {
-        meter.work(1)?;
-        if byte == b'\n' {
-            first_line += usize::from(at < candidate.start);
-            last_line += usize::from(at + 1 < candidate.end);
-        }
-    }
     Ok(Some(Admitted {
         bytes: candidate,
-        first_line,
-        last_line,
         atoms: first..end,
     }))
 }
@@ -97,31 +103,63 @@ fn syntax(facts: &Facts<'_>, candidate: Span, meter: &Meter) -> Result<bool, Ref
     if candidate == facts.body {
         return Ok(true);
     }
-    for expression in &facts.expressions {
-        meter.work(1)?;
-        if *expression == candidate {
-            return Ok(true);
-        }
+    let key = |span: Span| (span.start, std::cmp::Reverse(span.end));
+    meter.work(search(facts.expressions.len()))?;
+    if facts
+        .expressions
+        .binary_search_by_key(&key(candidate), |span| key(*span))
+        .is_ok()
+    {
+        return Ok(true);
     }
-    for (at, first) in facts.statements.iter().enumerate() {
+    meter.work(search(facts.statements.len()))?;
+    let at = facts
+        .statements
+        .partition_point(|statement| statement.span.start < candidate.start);
+    for (at, first) in facts.statements.iter().enumerate().skip(at) {
         meter.work(1)?;
         if first.span.start != candidate.start {
-            continue;
+            break;
         }
-        let mut previous = candidate.start;
         for statement in &facts.statements[at..] {
             meter.work(1)?;
-            if statement.block != first.block {
-                continue;
-            }
-            if statement.span.start < previous || statement.span.end > candidate.end {
+            if statement.span.start >= candidate.end {
                 break;
             }
-            if statement.span.end == candidate.end {
+            if statement.block == first.block && statement.span.end == candidate.end {
                 return Ok(true);
             }
-            previous = statement.span.end;
         }
     }
     Ok(false)
+}
+
+/// The most comparisons of a binary search over `len` values.
+pub(super) const fn search(len: usize) -> usize {
+    match len.checked_ilog2() {
+        Some(halvings) => halvings as usize + 2,
+        None => 0,
+    }
+}
+
+/// The first and last line of a region, counted from the line on which its body starts.
+pub(super) fn lines(
+    source: &str,
+    (body, line): (Span, usize),
+    region: Span,
+    meter: &Meter,
+) -> Result<(usize, usize), Refusal> {
+    let outside = Refusal::Invariant("a region is outside its body");
+    let before = source.get(body.start..region.start).ok_or(outside)?;
+    let text = source.get(region.start..region.end).ok_or(outside)?;
+    meter.work(before.len() + text.len())?;
+    let first = line + before.matches('\n').count();
+    // The last byte belongs to the region's last line, a line feed included.
+    let last = first
+        + text
+            .strip_suffix('\n')
+            .unwrap_or(text)
+            .matches('\n')
+            .count();
+    Ok((first, last))
 }

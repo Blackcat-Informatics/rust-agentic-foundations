@@ -13,6 +13,8 @@ use syn::parse::Parser as _;
 use syn::punctuated::Punctuated;
 use syn::{Expr, ExprLit, Lit, Meta, Token};
 
+use crate::DeclaredCfg;
+
 /// Whether the contents of a `cfg(...)` attribute imply a test build.
 ///
 /// Use this inside a [`parse_source`](crate::parse_source) visitor with tokens
@@ -25,6 +27,50 @@ pub fn cfg_requires_test(tokens: &proc_macro2::TokenStream) -> Result<bool, Stri
         predicate.known_for_test(false) == Some(false)
             && predicate.known_for_test(true) != Some(false)
     })
+}
+
+/// Whether the contents of a `cfg(...)` attribute hold under a declared cfg set.
+///
+/// A predicate that the set does not list is false, `feature` values included.
+/// Use this inside a [`parse_source`](crate::parse_source) visitor, as
+/// [`cfg_requires_test`] states.
+/// # Errors
+/// Refuses malformed syntax, an invalid operator and a qualified name.
+pub fn cfg_selected(
+    tokens: &proc_macro2::TokenStream,
+    declared: &DeclaredCfg<'_>,
+) -> Result<bool, String> {
+    let meta = parse_meta
+        .parse2(tokens.clone())
+        .map_err(|error| error.to_string())?;
+    Ok(CfgExpr::from_meta_configured(&meta)?.holds(declared))
+}
+
+/// The attributes that the contents of a `cfg_attr(...)` attribute apply under a
+/// declared cfg set, in written order. The list is empty when the predicate is false.
+///
+/// Use this inside a [`parse_source`](crate::parse_source) visitor, as
+/// [`cfg_requires_test`] states.
+/// # Errors
+/// Refuses malformed syntax, a missing predicate or comma, an invalid operator and a
+/// qualified name.
+pub fn cfg_attr_selected(
+    tokens: &proc_macro2::TokenStream,
+    declared: &DeclaredCfg<'_>,
+) -> Result<Vec<Meta>, String> {
+    let metas = parse_punctuated(tokens)?;
+    if metas.len() == 1 && !metas.trailing_punct() {
+        return Err("cfg_attr requires a comma after its predicate".to_owned());
+    }
+    let mut metas = metas.into_iter();
+    let predicate = metas
+        .next()
+        .ok_or_else(|| "cfg_attr has no predicate".to_owned())?;
+    if CfgExpr::from_meta_configured(&predicate)?.holds(declared) {
+        Ok(metas.collect())
+    } else {
+        Ok(Vec::new())
+    }
 }
 
 pub(crate) fn parse_predicate(tokens: &proc_macro2::TokenStream) -> Result<CfgExpr, String> {
@@ -60,6 +106,18 @@ impl CfgExpr {
             && guard.known_for_test(false) == Some(false)
             && (self.known_for_test(true) != Some(true)
                 || guard.known_for_test(true) != Some(false))
+    }
+
+    /// The value under a complete declared set.
+    fn holds(&self, declared: &DeclaredCfg<'_>) -> bool {
+        match self {
+            Self::Boolean(value) => *value,
+            Self::Test => declared.lists("test"),
+            Self::Not(predicate) => !predicate.holds(declared),
+            Self::All(operands) => operands.iter().all(|operand| operand.holds(declared)),
+            Self::Any(operands) => operands.iter().any(|operand| operand.holds(declared)),
+            Self::Other(text) => declared.lists(text),
+        }
     }
 
     /// A definite result after substituting the test flag alone.

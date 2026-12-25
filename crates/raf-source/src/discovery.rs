@@ -283,24 +283,14 @@ impl<'a> Walk<'a> {
     fn symlink(&self, path: &RelPath) -> Result<(), LoadError> {
         let origin = Origin::Discovery;
         let fail = |error| LoadError::tree(path, None, &origin, error);
-        match self.tree.read(path, 0) {
-            Ok(_) | Err(TreeError::TooLarge { .. }) => Ok(()),
-            Err(TreeError::NotRegular { .. }) => {
-                // Only a directory has a parent that `link/..` can name.
-                let parent = path.join("..").map_err(|error| fail(error.into()))?;
-                match self.tree.entry(&parent).map_err(fail)? {
-                    Some(EntryKind::Dir) => {
-                        Err(LoadError::new(path, None, LoadErrorKind::DirSymlink)
-                            .reached_by(&origin))
-                    }
-                    Some(EntryKind::File | EntryKind::Symlink | EntryKind::Other) | None => {
-                        Err(fail(TreeError::NotRegular {
-                            path: path.to_string(),
-                        }))
-                    }
-                }
+        match self.tree.resolve_link(path).map_err(fail)? {
+            EntryKind::File => Ok(()),
+            EntryKind::Dir => {
+                Err(LoadError::new(path, None, LoadErrorKind::DirSymlink).reached_by(&origin))
             }
-            Err(error) => Err(fail(error)),
+            EntryKind::Symlink | EntryKind::Other => Err(fail(TreeError::NotRegular {
+                path: path.to_string(),
+            })),
         }
     }
 }

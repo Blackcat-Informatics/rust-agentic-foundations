@@ -59,6 +59,20 @@ allow = ["Unicode-3.0"]
 crate = "purrdf-text@=5"
 allow = ["Unicode-3.0"]
 
+# The native regular-expression engine includes Unicode data under its original terms.
+[[licenses.exceptions]]
+crate = "purrdf-regex@=5"
+allow = ["Unicode-3.0"]
+
+# The native model packages offer their packaged documentation under Attribution 4.0.
+[[licenses.exceptions]]
+crate = "purrdf-model@=5"
+allow = ["CC-BY-4.0"]
+
+[[licenses.exceptions]]
+crate = "purrdf-model-derive@=5"
+allow = ["CC-BY-4.0"]
+
 # The native hash package retains EFF word data under Attribution 4.0.
 # Its bundled EFF notice and license remain controlling for that data.
 [[licenses.exceptions]]
@@ -94,7 +108,7 @@ allow = ["Zlib"]
 
 # Git object decoding requires the native Zlib implementation and its notice.
 [[licenses.exceptions]]
-crate = "zlib-rs@=0.6.8"
+crate = "zlib-rs@=0.6.10"
 allow = ["Zlib"]
 
 [bans]
@@ -104,11 +118,13 @@ wildcards = "deny"
 # dev-dependency that `cargo package` strips) are allowed; registry dependencies
 # still may not use a wildcard.
 allow-wildcard-paths = true
-# gix-macros, a proc macro of the native Git dependency, uses syn 2; RAF uses syn 3.
+# Each skip names the newest release of the crate that still requires the older version.
 skip = [
-    { crate = "syn@=2.0.119", reason = "gix-macros 0.2.1 requires syn 2; RAF source parsing uses syn 3." },
     { crate = "hashbrown@=0.15.5", reason = "imara-diff 0.2.0 requires hashbrown ^0.15; native Git's gix-hashtable requires ^0.17.1." },
-    { crate = "hashbrown@=0.16.1", reason = "gix-pack 0.77.0 requires clru's dynamic object cache; current clru 0.6.3 requires hashbrown ^0.16." },
+    { crate = "hashbrown@=0.16.1", reason = "gix-pack 0.78.0 requires clru's dynamic object cache; current clru 0.6.3 requires hashbrown ^0.16." },
+    { crate = "parking_lot@=0.12.5", reason = "prodash 31.0.1 requires parking_lot ^0.12.1; native Git's gix-odb 0.88.0 requires ^0.13." },
+    { crate = "parking_lot_core@=0.9.12", reason = "prodash's parking_lot 0.12.5 requires parking_lot_core ^0.9." },
+    { crate = "lock_api@=0.4.14", reason = "prodash's parking_lot 0.12.5 requires lock_api ^0.4." },
     { crate = "foldhash@=0.1.5", reason = "imara-diff's hashbrown 0.15.5 requires foldhash ^0.1; clru's hashbrown 0.16.1 requires ^0.2." },
 ]
 

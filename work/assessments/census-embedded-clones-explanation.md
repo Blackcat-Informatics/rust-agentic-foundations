@@ -7,31 +7,34 @@ subject: cap:census-embedded-clones#explanation
 inputs:
   - kind: section
     name: cap:census-embedded-clones#explanation
-    digest: c55c499c01b97fe666a6d599dbaa337abb3df0380dc70944cac999e0c21430c5
+    digest: '0bc2c2bbfd6ef27c7ee95ada5c7849c2b1ebd8289e330516a76f5d8f7482f9fe'
   - kind: symbol
     name: cargo_raf_census::embedded
-    digest: 731c8fb28c0e89e8ac92d467fd50f9124e09b533525c9f5b718763df2a79f106
+    digest: 9a18197414f80824d1aec650b1b230da43c5021202f42fe531830df62c3baf11
   - kind: symbol
     name: raf_census::embedded
-    digest: ce67aacfc25fbe3ecd0012319ab79fec1ee7829164b0e7d563193f77fd742c6d
+    digest: c06ff64e9754615535520a302109cdd41ba591063b6407b73099b25074bdf4a3
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
-    digest: f4b3a6e4a11df3a07c9ea5dadafa8b9032c098efcdd6716be695a8a190a93cb7
+    digest: 952a30569a2c8ae5adb900d1d24ed71d0a0b2fa4710eebb1185064899f3977e3
   - kind: symbol
     name: raf_census::embedded::analysis::SyntaxExcess
     digest: bce9c0e2d4e524fb5e67d32dbd6cbe947931e515a794e81495fdb1fbe20f43b6
   - kind: symbol
     name: raf_census::embedded::collect::function
-    digest: c7a86a48b6e2acc66b1263beb64f6131d78721b2006c3accc5e83c4be8697b4a
+    digest: d1ffecd2a096370d97fb9e8b9e9a50e74f90ee55dc32bf7c1a90855ee5bafb39
   - kind: symbol
     name: raf_census::embedded::context::Ancestry
-    digest: 7e7c4ee52d7f862bbb6abec9f2cd9400b2d31aede2e3431c8696ce4e173279e5
+    digest: 91cc06bbbea41cde42d0bcf50a8087d92a0e1a7e1a67e682d74ed457aa0dff9f
   - kind: symbol
     name: raf_census::embedded::coordinates::Coordinates
-    digest: 38f875886ed3d6b5b5c6bf0b3e356939f0d93b2f011b6416841df5a25eef0d6c
+    digest: be92ba7fbf2454d097904b52f6252bfe9161c61b99df4c5350dfefd642f53a7f
   - kind: symbol
     name: raf_census::embedded::debt::Record
-    digest: e3d897c7799eab8261560e14e806a5d504b735db282cd74cad26b24f15dac80b
+    digest: a86731d27809f2b37b95272131a2d555dbc3b1716b8bb70ab70bcca81e560884
+  - kind: symbol
+    name: raf_census::embedded::derives::ImplementationsOnlyMacro
+    digest: 04ba386c6d0bddf310b565926de66652b814da9feee1b1a6b59e1a9989c9a8bb
   - kind: symbol
     name: raf_census::embedded::error::Error
     digest: d63e91622544eb6dde8c35ac6c1e3e0d120dbc2f5349263e6038ce5e7fcd1298
@@ -46,16 +49,16 @@ inputs:
     digest: 82a9c6f5f539821441b047fe95b5dad10bc51aa9e7d53cbdc9d010997918ab93
   - kind: symbol
     name: raf_census::embedded::native_spans
-    digest: cd31a74a327a8e6f08e09888282f24449425002cc1889f7008fa2167cda4b069
+    digest: bbe15c666591717fc7c8beca3d9d5cd73071c9ddb2359427447a90776987fd71
   - kind: symbol
     name: raf_census::embedded::options::Options
-    digest: 6bac5841a51b7ea2ee6a66015543ba9904563a9ce9349efd1412bfcf28b6d9b9
+    digest: bd1a43157da5cd13fc2629856df88ffc422b3578eba56ca9b44bae68f8bd2e4e
   - kind: symbol
     name: raf_census::embedded::pairing::find
-    digest: 7bbd39ca20494ac105268e8ee1a0214615be0a9430ff8b65b6155446b3a32140
+    digest: 9b1e14dbd661b9b03b9fd68604ed3df91c50b10f65f31629fd4bb0d13fe6d057
   - kind: symbol
     name: raf_census::embedded::policy::eligible
-    digest: 416b1ec86571584b4da92ee40a93e0b55eec065ce0eea771b9c6a521d22dd665
+    digest: 5c40da54831fd1738ea8a60a0771b28d2485f5a7c39840b2ba0ea7bd4f5e05e2
   - kind: symbol
     name: raf_census::embedded::proof::digest
     digest: 0a4ab86526fcb502115a486915c3056392d460ee80ba8599953e74d95c3625fd
@@ -64,10 +67,10 @@ inputs:
     digest: 961de6431b67b996439f4e9f70de4b264f860377fded02392a8717ead97f661b
   - kind: symbol
     name: raf_census::embedded::regions::admit
-    digest: 3e8b55d0dff6f0bf24d9ba2fcf65909dee50bc78e10e56ca87345ccf5d7652d5
+    digest: 769a5432ebf6235df2fd566b9a6f935b219956ba66aa4ba2c9f713d497b80dc3
   - kind: symbol
     name: raf_census::embedded::report
-    digest: 872774155cf20e3d89d3611ec81705511382dec640ae9c6daeda5d8977d4c6c3
+    digest: 63e05b6085c7981dec6d7521c9f44d8aa3b1526c6dc6db4ce74fb44ec917a4bd
   - kind: symbol
     name: raf_census::embedded::run::Run
     digest: 799f87351cfeca93db59ce835b4d702d66c3aba02b67bc26819ff800c98c1434
@@ -79,13 +82,13 @@ inputs:
     digest: b441f9135859ca2b5c806e22f005f7b6d02fbc50ccea5c227b86adcbc2058b9f
   - kind: symbol
     name: raf_census::embedded::tokens::join
-    digest: 80a4c7c28b1dc0d52ea6cfe6bfa481f3bbb767e4077986746f4b4500bd197045
+    digest: f95df8a71f4d46af3addc2b8f9a479bbaa3176aac01bc2b75c90955d2215e136
   - kind: symbol
     name: raf_census::embedded::views
     digest: a01da73d72de3fd7921973f43325bc316791cb95c4b5805566b39e477a5d4d34
   - kind: symbol
-    name: raf_census::embedded::workspace::collect
-    digest: a297362904540be5e60753faf722d43c91063f7698f03736f370c2aa110e52f7
+    name: raf_census::embedded::workspace::collect_with
+    digest: a6003a4ab34efdf7473b8af2bb0de0b6d8115adcbe215e311e4d521974a3068e
   - kind: symbol
     name: raf_source::syntax_storage::SYNTAX_NODE_SIZES
     digest: 4f326d0dfb8ddc8dce53e9844012db5e53527c89378f2641fe1511f0205942e8

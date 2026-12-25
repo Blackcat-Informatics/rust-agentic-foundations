@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Fallible raw physical-row queries without native index construction.
+//! Fallible physical-row queries without native index construction.
 
 use crate::{AdmittedGraph, Error, TermValue, term, view::GraphView};
 use purrdf_core::{DatasetView as _, TermId, TermRef};
-use purrdf_lex::{
-    allocation::{Admission, Memory},
-    control::compare_bytes,
-};
+use purrdf_lex::allocation::{Admission, Memory};
 
 /// A borrowed asserted subject of originally admitted immutable storage.
 #[derive(Clone, Copy, Debug)]
@@ -60,7 +57,7 @@ impl<A: Admission> AdmittedGraph<A> {
         Ok(())
     }
 
-    /// Find an asserted subject through charged physical-row scanning.
+    /// Find an asserted subject through the term table and the frozen subject order.
     /// # Errors
     /// Returns work exhaustion immediately, rather than reporting absence.
     pub fn get_with_memory<S: Admission + ?Sized>(
@@ -157,41 +154,10 @@ impl<'a> AdmittedNode<'a> {
     where
         'a: 's,
     {
-        let mut rows = self.view.rows();
-        let mut stopped = false;
-        std::iter::from_fn(move || {
-            if stopped {
-                return None;
-            }
-            loop {
-                let row = rows.next()?;
-                let result = (|| {
-                    memory.admission_mut().checkpoint(1)?;
-                    if row.s != self.id {
-                        return Ok(None);
-                    }
-                    Ok(Some((
-                        row.p,
-                        self.view.iri(row.p)?,
-                        AdmittedValue {
-                            view: self.view,
-                            id: row.o,
-                        },
-                    )))
-                })();
-                match result {
-                    Ok(None) => {}
-                    Ok(Some(value)) => return Some(Ok(value)),
-                    Err(error) => {
-                        stopped = true;
-                        return Some(Err(error));
-                    }
-                }
-            }
-        })
+        self.rows(None, memory)
     }
 
-    /// Borrow values for an absolute property through charged byte comparisons.
+    /// Borrow values for an absolute property through the frozen subject order.
     /// The iterator stops permanently after its first refusal.
     pub fn values_with_memory<'m, 's, S: Admission + ?Sized>(
         self,
@@ -201,39 +167,52 @@ impl<'a> AdmittedNode<'a> {
     where
         'a: 's,
     {
-        let mut rows = self.view.rows();
+        self.rows(Some(predicate), memory)
+            .map(|record| record.map(|(_, _, value)| value))
+    }
+
+    /// The rows of this subject, of one property when it is given. The first call of
+    /// `next` finds them.
+    fn rows<'m, 's, S: Admission + ?Sized>(
+        self,
+        predicate: Option<&'s str>,
+        memory: &'s mut Memory<'m, S>,
+    ) -> impl Iterator<Item = Result<(TermId, &'a str, AdmittedValue<'a>), Error>> + 's
+    where
+        'a: 's,
+    {
+        let Self { view, id } = self;
+        let mut found = None;
+        let mut property = None;
         let mut stopped = false;
         std::iter::from_fn(move || {
             if stopped {
                 return None;
             }
-            loop {
-                let row = rows.next()?;
-                let result = (|| {
-                    memory.admission_mut().checkpoint(1)?;
-                    if row.s != self.id {
-                        return Ok(None);
+            let result = (|| {
+                let rows = if let Some(rows) = &mut found {
+                    rows
+                } else {
+                    if let Some(predicate) = predicate {
+                        property = view.term(predicate, memory)?;
+                        if property.is_none() {
+                            return Ok(None);
+                        }
                     }
-                    let property = self.view.iri(row.p)?;
-                    let equal =
-                        compare_bytes(property.as_bytes(), predicate.as_bytes(), &mut |units| {
-                            memory.admission_mut().checkpoint(units)
-                        })?
-                        .is_eq();
-                    Ok(equal.then_some(AdmittedValue {
-                        view: self.view,
-                        id: row.o,
-                    }))
-                })();
-                match result {
-                    Ok(None) => {}
-                    Ok(Some(value)) => return Some(Ok(value)),
-                    Err(error) => {
-                        stopped = true;
-                        return Some(Err(error));
+                    found.insert(view.subject_rows(id, property, memory)?)
+                };
+                for row in rows {
+                    memory.admission_mut().checkpoint(1)?;
+                    // The statement tables are found by subject alone.
+                    if property.is_none_or(|property| property == row.p) {
+                        let value = AdmittedValue { view, id: row.o };
+                        return Ok(Some((row.p, view.iri(row.p)?, value)));
                     }
                 }
-            }
+                Ok(None)
+            })();
+            stopped = !matches!(result, Ok(Some(_)));
+            result.transpose()
         })
     }
 }

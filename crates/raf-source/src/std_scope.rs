@@ -8,7 +8,7 @@ use purrdf_lex::walk::WorkList;
 use std::collections::BTreeMap;
 use std::mem::size_of;
 
-use crate::facts::{AttrFact, TestRole, has_expansion_attributes};
+use crate::facts::{AttrFact, TestRole, can_replace_item, has_expansion_attributes};
 use crate::glob_scope::reserve_next;
 use crate::index::{Index, NamedNamespaces, UseKind};
 use crate::item::Namespace;
@@ -288,7 +288,7 @@ impl StdScope {
                         if !include_tests && child.test != TestRole::None {
                             continue;
                         }
-                        opaque[module] |= has_expansion_attributes(&child.attrs);
+                        opaque[module] |= can_replace_item(&child.attrs);
                         disabled[module] |= child.attrs.iter().any(|attr| {
                             attr.path == "macro_use"
                                 || (attr.path == "cfg_attr" && attr.args.contains("macro_use"))

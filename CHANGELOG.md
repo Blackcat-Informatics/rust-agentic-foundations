@@ -14,13 +14,55 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
 - `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one
   reachability walk in several steps.
-- `cargo raf-census embedded` accepts `--max-work UNITS` for `report`, `check` and
-  `debt`. It sets the work limit in place of the default, which is unchanged.
+- `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
+  and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
+  option that raises its limit.
+- `cargo raf-census embedded --implementations-only-macro PATH[=HELPER,...]` declares that a
+  derive or attribute macro adds implementations only, so a module that uses it keeps its names
+  proved and a function that it marks is compared.
+  `raf_census::embedded::Options::implementations_only_macros` does the same for a library
+  caller. The report and the debt record state the declarations.
+- `raf_source::Workspace::imported_value` states what a named import brings into the value name
+  space. The embedded report uses it to prove a pattern that has an imported name.
+- `raf_source::Workspace::name_is_unclaimed` states whether a path in a module that starts at a
+  name such as `core` can only start at a crate or a tool that the toolchain supplies.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
   before it is lexed.
+- The embedded report states the names and code whose meaning the source does not prove, as a count
+  for each function and for each reason. `raf_census::embedded::Run::unproved_places` gives
+  the total, and the command writes it to its diagnostics.
+- The embedded report states the configuration that decides `cfg`, `cfg_attr` and `test`, and
+  each file, item and part of a function that the configuration leaves out.
+  `Run::configuration` and `Run::left_out` give the configuration and the number of places.
+- The root of the embedded report states in `assumption` what the loaded source cannot show: no
+  dependency outside it has a library named `core`, `std` or `rustfmt`.
+- `raf_source::cfg_selected` and `raf_source::cfg_attr_selected` decide written predicates
+  under a `DeclaredCfg`, and `Reach::declaration` names the `mod` declaration of a reach.
+- `raf_rdf::AdmittedGraph::write_with_memory` writes canonical text to a destination row by
+  row and keeps none of it. `raf_rdf::WriteError` separates its two causes.
 
 ### Changed
 
+- The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.7`, and every
+  other dependency is at the newest release that the crates which use it allow. A consumer must
+  align its own requirements.
+- `raf_census::embedded::Options` is no longer `Copy`.
+- `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
+  written as it is produced, and neither its text nor an imported report has a byte limit.
+  When the command refuses during the writing, standard output holds an incomplete text; a
+  file that `--out` created is removed.
+- The embedded analysis finds the same witnesses with less work. The complete report of this
+  repository needs about 14.2 billion units and 467 MB; it did not finish before. An alignment
+  that is too small or too uniform to hold a witness is no longer a candidate. The default
+  count limits are 1,000,000 postings and 10,000,000 seed pairs in place of 250,000 and
+  1,000,000.
+- An imported embedded report with two alignments at one offset that share atoms is refused.
+- The embedded report has form two. A report of form one is refused; write it again.
+- The embedded analysis accepts `cfg`, `cfg_attr` and `#[test]` in place of refusing the
+  workspace. One declared configuration decides them. Code with an unknown attribute is
+  not compared, and neither is code that uses a name which the attribute can declare in its
+  module. An unknown attribute on a module or a file still refuses the report. An unknown
+  derive leaves open the names of its own module only.
 - A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
   fields, and on a local initialized by a call whose signature writes its return type. A
   ledger with such a pattern can report calls that it did not report before. Each `self`
@@ -37,12 +79,30 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
   units.
 
+- Syntax in a function that the embedded analysis does not model, such as a const closure, a
+  yield expression or an unknown attribute on a parameter, leaves the body of that function
+  unproved. So does a condition on a parameter that cannot be parsed. A documentation comment in
+  the compared code of a body is one unproved place, and a function in a module inside the value
+  of a constant is listed as unproved. None of these refuses the report any longer.
+- The embedded analysis no longer refuses a workspace for a name with an open meaning, such
+  as a name below a glob import or beside an unexpanded macro. It compares no region that
+  holds the name.
+- The embedded analysis reserves the storage of the native lexer and of the parser input
+  from the scanned nodes and groups of a file, not from its length. The largest file of
+  this repository needs 357 MB in place of 753 MB.
 - `cargo raf-workplan check` does about half of its former work. The line coverage continues
   one walk of the bound items and parses only a file that can hold a module-level unit, and
   the sections that a binding substantiates are read once for each document.
 
 ### Fixed
 
+- The source index gives a target the edition of its own `edition` key, and takes an inherited
+  value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
+  the key.
+- The source index reads the dependency tables `dev_dependencies` and `build_dependencies`, the
+  older spelling that Cargo accepts.
+- A pinned or locked Git commit with a symbolic link outside its packages loads. The link is
+  classified inside the commit as a checkout classifies it; reading through a link still refuses.
 - A refusal while an embedded report or debt record is written or read names the exhausted
   limit and how to raise it, once.
 - The guard scan of a source file ends a quoted literal after its suffix and lexes the name

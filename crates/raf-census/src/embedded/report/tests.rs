@@ -180,21 +180,24 @@ fn replace(builder: &mut Builder, graph: &Graph, id: &str, field: &str, value: T
 )]
 fn imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence()
  {
-    let meter = Meter::new(100_000_000, 10_000_000);
-    Claims::from_text(
-        &" ".repeat(MAX_REPORT_BYTES + 1),
-        raf_rdf::Format::Turtle,
-        &meter,
-        |outcome| {
-            let Err(cause) = outcome else {
-                panic!("oversized input must refuse")
-            };
-            assert!(cause.to_string().contains("input byte limit"));
-        },
-    );
     let workspace = load(false);
     let matches = analyze(&workspace, false);
     let graph = graph(&matches);
+    // The account of the run is the only bound on the size of an import.
+    let canonical = graph.to_text(raf_rdf::Format::Turtle).unwrap();
+    let meter = Meter::new(canonical.len(), 10_000_000);
+    Claims::from_text(
+        &canonical,
+        raf_rdf::Format::Turtle,
+        &meter,
+        &crate::embedded::derives::NONE,
+        |outcome| {
+            let Err(cause) = outcome else {
+                panic!("an import must refuse beyond its account")
+            };
+            assert!(cause.refusal().is_some(), "{cause}");
+        },
+    );
     let witness = reference(graph.get("").unwrap(), "witness").unwrap();
     let left = reference(graph.get(witness).unwrap(), "left").unwrap();
     let candidate = reference(graph.get(witness).unwrap(), "candidate").unwrap();
@@ -256,6 +259,204 @@ fn imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support
         }
         assert!(!accepts(&builder.finish().unwrap()), "{refusal}");
         assert!(accepts(&graph));
+    }
+}
+
+/// INVARIANT: two aligned claims about one run would both support its witness, so an import
+/// refuses them, beside a second claim without an alignment.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed prerequisite must fail this test at the point of use"
+    )
+)]
+fn alignments_that_share_atoms_at_one_offset_refuse_beside_an_unaligned_candidate() {
+    let workspace = load(false);
+    let matches = analyze(&workspace, false);
+    let graph = graph(&matches);
+    let witness = reference(graph.get("").unwrap(), "witness").unwrap();
+    let candidate = reference(graph.get(witness).unwrap(), "candidate").unwrap();
+    for (aligned, accepted) in [(true, false), (false, true)] {
+        let node = graph.get(candidate).unwrap();
+        let functions =
+            ["leftFunction", "rightFunction"].map(|field| reference(node, field).unwrap());
+        let start = count(node, "alignmentLeft").unwrap();
+        let step = usize::from(count(node, "leftAtom").unwrap() == start);
+        let atoms = [start, count(node, "alignmentRight").unwrap()].map(|atom| atom + step);
+        let digest = text(node, "seedDigest").unwrap();
+        let id = key(
+            "candidate",
+            &[
+                functions[0].to_owned(),
+                functions[1].to_owned(),
+                atoms[0].to_string(),
+                atoms[1].to_string(),
+                digest.to_owned(),
+            ],
+        );
+        let mut builder = Builder::from_graph(&graph);
+        for triple in graph.assertions() {
+            if triple.subject.as_iri() != Some(candidate) {
+                continue;
+            }
+            let predicate = triple.predicate.as_iri().unwrap();
+            let object = match predicate.rsplit('#').next().unwrap() {
+                "leftAtom" => number(atoms[0]),
+                "rightAtom" => number(atoms[1]),
+                field if field.starts_with("alignment") && !aligned => continue,
+                _ => triple.object,
+            };
+            builder
+                .insert(raf_rdf::Triple {
+                    subject: Term::iri(&id),
+                    predicate: triple.predicate,
+                    object,
+                })
+                .unwrap();
+        }
+        put(&mut builder, "", "candidate", Term::iri(&id)).unwrap();
+        assert_eq!(accepts(&builder.finish().unwrap()), accepted, "{aligned}");
+    }
+}
+
+/// INVARIANT: a report states each function's unproved places and the total of each reason,
+/// and an import refuses totals that differ. A report without such names has neither.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse() {
+    let clean = load(false);
+    let report = graph(&analyze(&clean, false));
+    let root = report.get("").unwrap();
+    assert_eq!(root.values(&property("unprovedReason")).count(), 0);
+    assert_eq!(root.values(&property("leftOut")).count(), 0);
+
+    // The glob leaves `sink` and `n` open in `open`, and the macro leaves `n` open in `made`.
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname=\"fixture\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
+        ),
+        (
+            "src/lib.rs",
+            "use a::*; fn open(n: u8) { sink(n) } mod inner { fn made(n: u8) { make!(); n; } fn proved(n: u8) { n; } }",
+        ),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let report = graph(&analyze(&workspace, false));
+    let root = report.get("").unwrap();
+    let mut functions = root
+        .values(&property("function"))
+        .map(|function| {
+            let function = report.get(function.iri().unwrap()).unwrap();
+            count(function, "unprovedPlaces").unwrap_or(0)
+        })
+        .collect::<Vec<_>>();
+    functions.sort_unstable();
+    assert_eq!(functions, [0, 1, 2]);
+    let mut reasons = root
+        .values(&property("unprovedReason"))
+        .map(|reason| {
+            let reason = report.get(reason.iri().unwrap()).unwrap();
+            (
+                count(reason, "placeCount").unwrap(),
+                text(reason, "reason").unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    reasons.sort_unstable();
+    assert_eq!(
+        reasons,
+        [
+            (1, "an unexpanded block macro may introduce lexical values"),
+            (2, "an unresolved glob may introduce values"),
+        ]
+    );
+    assert!(accepts(&report));
+    let reason = root
+        .values(&property("unprovedReason"))
+        .next()
+        .and_then(raf_rdf::Value::iri)
+        .unwrap();
+    for changed in [0, 9] {
+        let mut builder = Builder::from_graph(&report);
+        replace(&mut builder, &report, reason, "placeCount", number(changed));
+        assert!(!accepts(&builder.finish().unwrap()), "{changed}");
+    }
+}
+
+/// INVARIANT: a report states its configuration, what it supposes about the dependencies that
+/// are not loaded, and each file, item and part of a function that the configuration leaves out.
+/// An import refuses another configuration or assumption, and a range that differs from the name
+/// of its node.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_report_states_the_configuration_and_the_places_that_it_leaves_out() {
+    let root_text = "#[cfg(any())] mod gone; fn kept() { #[cfg(windows)] let n = 1; }";
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname=\"fixture\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
+        ),
+        ("src/lib.rs", root_text),
+        ("src/gone.rs", "fn gone() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let report = graph(&analyze(&workspace, false));
+    let root = report.get("").unwrap();
+    assert_eq!(
+        text(root, "configuration").unwrap(),
+        "x86_64-unknown-linux-gnu: test, unix, target_os = \"linux\", target_family = \"unix\", \
+         target_arch = \"x86_64\", target_endian = \"little\", target_pointer_width = \"64\""
+    );
+    assert_eq!(
+        text(root, "assumption").unwrap(),
+        "no dependency outside the loaded source has a library named core, std or rustfmt"
+    );
+    let removed = root
+        .values(&property("leftOut"))
+        .map(|place| place.iri().unwrap())
+        .collect::<Vec<_>>();
+    let mut ranges = removed
+        .iter()
+        .map(|place| {
+            let place = report.get(place).unwrap();
+            (
+                count(place, "startByte").unwrap(),
+                count(place, "endByte").unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    ranges.sort_unstable();
+    let statement = root_text.find("#[cfg(windows)]").unwrap();
+    assert_eq!(ranges, [(0, 12), (0, 23), (statement, root_text.len() - 2)]);
+    assert!(accepts(&report));
+    let mut builder = Builder::from_graph(&report);
+    replace(&mut builder, &report, removed[0], "endByte", number(1));
+    assert!(!accepts(&builder.finish().unwrap()));
+    for (field, other) in [
+        ("configuration", "x86_64-unknown-linux-gnu: unix"),
+        ("assumption", "none"),
+    ] {
+        let mut builder = Builder::from_graph(&report);
+        replace(
+            &mut builder,
+            &report,
+            "",
+            field,
+            Term::simple_literal(other),
+        );
+        assert!(!accepts(&builder.finish().unwrap()), "{field}");
     }
 }
 
@@ -397,36 +598,49 @@ fn reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_mat
     );
 }
 
-/// INVARIANT: the admitted renderer accepts a report at its output limit and
-/// refuses that same report when its length exceeds the limit by one byte.
+/// INVARIANT: a report reaches its destination in pieces, so that no buffer holds its text,
+/// and the refusal of a destination is the caller's own error.
 #[test]
 #[cfg_attr(
     test,
     expect(
-        clippy::panic,
         clippy::unwrap_used,
-        reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        reason = "a failed fixture operation is a test failure at the point of use"
     )
 )]
-fn rendering_a_report_refuses_one_byte_over_the_limit_beside_the_same_report_at_it() {
+fn a_report_is_written_in_pieces_and_a_refusing_destination_returns_its_own_error() {
+    struct Pieces {
+        largest: usize,
+        room: usize,
+    }
+    impl std::io::Write for Pieces {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.largest = self.largest.max(bytes.len());
+            self.room = self
+                .room
+                .checked_sub(bytes.len())
+                .ok_or(std::io::ErrorKind::StorageFull)?;
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
     let workspace = load(false);
     let matches = analyze(&workspace, false);
     let meter = matches.analysis.meter();
+    let format = raf_rdf::Format::Turtle;
+    let length = graph(&matches).to_text(format).unwrap().len();
     Claims::produce(&matches, |outcome| {
         let claims = outcome.unwrap();
-        let length =
-            claims.to_text_admitted(raf_rdf::Format::Turtle, MAX_REPORT_BYTES, meter, |text| {
-                text.unwrap().len()
-            });
-        assert!(length > 0);
-        claims.to_text_admitted(raf_rdf::Format::Turtle, length, meter, |text| {
-            assert_eq!(text.unwrap().len(), length);
-        });
-        claims.to_text_admitted(raf_rdf::Format::Turtle, length - 1, meter, |text| {
-            let Err(cause) = text else {
-                panic!("a rendering one byte over the limit must refuse")
-            };
-            assert!(cause.to_string().contains("output byte limit"), "{cause}");
-        });
+        for (room, complete) in [(length, true), (length - 1, false)] {
+            let mut pieces = Pieces { largest: 0, room };
+            let written = claims.write(format, meter, &mut pieces, |outcome| outcome.unwrap());
+            assert_eq!(written.is_ok(), complete, "{room}");
+            if let Err(cause) = written {
+                assert_eq!(cause.kind(), std::io::ErrorKind::StorageFull);
+            }
+            assert!(pieces.largest <= 256);
+        }
     });
 }

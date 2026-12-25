@@ -6,6 +6,7 @@
 use super::{Entries, Failure, Record};
 use crate::ReportError as E;
 use crate::embedded::{
+    derives::Derives,
     identity, names,
     output::{BodyFailure, OutputFailure},
     policy, report,
@@ -22,6 +23,16 @@ fn schema(meter: &Meter) -> Schema<'_> {
         label: "embedded-debt",
     }
 }
+
+/// The declared macros of the run, present only when there are some.
+const DERIVES: &str = "implementationsOnlyMacros";
+const ROOT_FIELDS: [&str; 5] = [
+    DERIVES,
+    "debtForm",
+    "matchingProfile",
+    "identifierProfile",
+    "preludeProfile",
+];
 
 fn endpoint_id<'m>(value: &str, meter: &'m Meter) -> Result<Text<'m>, Failure<'m>> {
     let mut hash = purrdf_hash::blake3::Hasher::new();
@@ -96,6 +107,10 @@ fn graph<'m, R>(
                 ] {
                     emit.text("", field, value)?;
                 }
+                if !record.derives.is_empty() {
+                    let declared = Text::display(meter, record.derives)?;
+                    emit.text("", DERIVES, &declared)?;
+                }
                 for (pair, amount) in record.entries.iter() {
                     meter.work(1)?;
                     let left = endpoint(&mut emit, &mut seen, &pair.left)?;
@@ -147,7 +162,7 @@ pub(super) fn write<'m, R>(
     let meter = record.entries.meter();
     graph(record, |outcome| match outcome {
         Err(cause) => observe(Err(cause)),
-        Ok(graph) => match parse(&graph, meter) {
+        Ok(graph) => match parse(&graph, meter, record.derives) {
             Err(cause) => observe(Err(OutputFailure::failure(&cause))),
             Ok(validated) => {
                 drop(validated);
@@ -166,6 +181,7 @@ pub(super) fn read<'m, R>(
     text: &str,
     format: Format,
     meter: &'m Meter,
+    derives: &'m Derives,
     observe: impl for<'f> FnOnce(Result<Record<'m>, OutputFailure<'f>>) -> R,
 ) -> R {
     if let Err(cause) = size(text, meter) {
@@ -179,7 +195,7 @@ pub(super) fn read<'m, R>(
         meter.capture(),
         |outcome| match outcome {
             Err(cause) => observe(Err(OutputFailure::import(&cause))),
-            Ok(graph) => match parse(&graph, meter) {
+            Ok(graph) => match parse(&graph, meter, derives) {
                 Ok(record) => observe(Ok(record)),
                 Err(cause) => observe(Err(OutputFailure::failure(&cause))),
             },
@@ -235,7 +251,11 @@ fn endpoint_value<'a, 'm>(
     }
     Ok(identity)
 }
-fn parse<'m>(graph: &Graph<'m>, meter: &'m Meter) -> Result<Record<'m>, Failure<'m>> {
+fn parse<'m>(
+    graph: &Graph<'m>,
+    meter: &'m Meter,
+    derives: &'m Derives,
+) -> Result<Record<'m>, Failure<'m>> {
     let shape = schema(meter);
     let root = Failure::query(meter, |memory| Ok(graph.get_with_memory("", memory)?))?
         .ok_or_else(|| shape.error(E::Missing, &"embedded debt root"))?;
@@ -245,17 +265,26 @@ fn parse<'m>(graph: &Graph<'m>, meter: &'m Meter) -> Result<Record<'m>, Failure<
     {
         return Err(shape.error(E::Class, &"embedded debt root required"));
     }
-    shape_node(
-        root,
-        &[
-            "debtForm",
-            "matchingProfile",
-            "identifierProfile",
-            "preludeProfile",
-        ],
-        Some("pair"),
-        shape,
-    )?;
+    let declared = Text::display(meter, derives)?;
+    let recorded = if shape.exists(root, DERIVES)? {
+        shape.text(root, DERIVES)?
+    } else {
+        ""
+    };
+    if !meter.compare(recorded, &declared)?.is_eq() {
+        return Err(shape.error(
+            E::Value,
+            &format_args!(
+                "embedded debt was recorded with the declared macros [{recorded}] and this run declares [{}]; declare the recorded ones",
+                &*declared
+            ),
+        ));
+    }
+    let mut fields = &ROOT_FIELDS[..];
+    if recorded.is_empty() {
+        fields = &ROOT_FIELDS[1..];
+    }
+    shape_node(root, fields, Some("pair"), shape)?;
     if shape.count(root, "debtForm")? != 1
         || !meter
             .compare(shape.text(root, "matchingProfile")?, policy::PROFILE)?
@@ -322,5 +351,5 @@ fn parse<'m>(graph: &Graph<'m>, meter: &'m Meter) -> Result<Record<'m>, Failure<
             return Err(shape.error(E::Orphan, &id));
         }
     }
-    Ok(Record { entries })
+    Ok(Record { entries, derives })
 }

@@ -111,6 +111,9 @@ bindings:
     - raf_source::Workspace::resolve_from_in
     - raf_source::Workspace::resolve_from_package_id
     - raf_source::Workspace::resolve_from_package_id_in
+    - raf_source::Workspace::imported_value
+    - raf_source::Workspace::name_is_unclaimed
+    - raf_source::ImportedValue
     - raf_source::Workspace::dependency_declarations
     - raf_source::DependencyDeclaration
     - raf_source::DependencyKind
@@ -145,6 +148,11 @@ bindings:
     - raf_source::CfgAtom
     - raf_source::DeclaredCfg
     - raf_source::DeclaredCfg::complete
+    - raf_source::DeclaredCfg::triple
+    - raf_source::DeclaredCfg::atoms
+    - raf_source::cfg_selected
+    - raf_source::cfg_attr_selected
+    - raf_source::Reach::declaration
     - raf_source::DeclaredConfiguration
     - raf_source::ActiveConfiguration
     - raf_source::CfgSelection
@@ -216,6 +224,13 @@ bindings:
   tests:
     - raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
+    - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
+    - raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it
+    - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
+    - raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block
+    - raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition
+    - raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
     - raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed
@@ -443,6 +458,7 @@ bindings:
     - raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts
     - raf_source::test_crate::configured_sources::raw_cfg_identifiers_have_one_logical_identity_and_cannot_bypass_feature_separation
     - raf_source::test_crate::configured_sources::configured_predicates_refuse_qualified_paths_beside_unqualified_names
+    - raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart
     - raf_source::test_crate::configured_sources::empty_cfg_attr_requires_its_comma_and_boolean_literals_are_not_raw_flags
     - raf_source::test_crate::locked_sources::exact_sources_versions_and_path_edges_resolve_aliases_to_the_actual_package
     - raf_source::test_crate::locked_sources::checked_contents_do_not_let_wrong_manifest_names_or_versions_acquire_a_row
@@ -452,6 +468,7 @@ bindings:
     - raf_source::test_crate::locked_sources::actual_version_evidence_is_required_without_changing_ordinary_missing_version_loading
     - raf_source::test_crate::locked_sources::another_checked_repository_cannot_supply_an_expected_source_by_name_or_authority
     - raf_source::test_crate::discovery_targets::relative_queries_select_the_reading_package_without_crossing_source_roots
+    - raf_source::test_crate::dependency_declarations::a_dependency_table_can_have_the_older_spelling
     - raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions
     - raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base
     - raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors
@@ -468,6 +485,7 @@ bindings:
     - raf_source::test_crate::git_tree::malformed_tree_and_submodule_refuse_with_an_ordinary_tree_neighbor
     - raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs
     - raf_source::test_crate::git_tree::native_git_reads_do_not_require_an_installed_git
+    - raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses
     - raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion
     - raf_source::test_crate::git_tree::pinned_listing_of_a_directory_excludes_siblings_that_share_its_prefix
     - raf_source::test_crate::git_tree::pinned_listing_work_grows_linearly_with_the_entry_count
@@ -1092,6 +1110,7 @@ bindings:
     - raf_source::test_crate::trait_keys::a_trait_through_one_dependency_glob_is_keyed_under_that_glob
     - raf_source::test_crate::trait_keys::a_workspace_dependency_whose_path_is_not_a_string_is_an_error_naming_the_key
     - raf_source::test_crate::trait_keys::an_ancestor_manifest_over_the_size_cap_is_a_typed_error
+    - raf_source::test_crate::trait_keys::a_target_edition_comes_from_its_table_and_then_from_the_workspace_that_the_package_names
     - raf_source::test_crate::trait_keys::an_edition_that_is_not_a_year_is_a_manifest_error_naming_the_key
     - raf_source::test_crate::trait_keys::an_empty_pattern_segment_is_a_pattern_error_beside_a_plain_pattern
     - raf_source::test_crate::trait_keys::an_excluded_literal_member_is_ignored_and_not_required_to_exist
@@ -1262,13 +1281,15 @@ index's item-byte usage; the admitted neighbor uses the default grant.
 <!-- raf:tested-by raf_source::test_crate::rustc_oracle::external_carried_exports_and_carry_limits_have_named_compiler_boundaries -->
 
 
-Target edition metadata comes from the actual loaded package declarations,
-including workspace inheritance and the 2015 default for an omitted edition.
+The edition of a target comes from the loaded manifests: from the `edition` key of its own
+table, `[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]` or `[[example]]`, and otherwise from its
+package, including workspace inheritance and the 2015 default for an omitted edition. A
+value that is not a year is a manifest error that names the key.
 `Workspace::target_edition` uses load-local target identity and returns no value
 for a missing target slot. It observes no compiler or standard-library identity.
 A consumer validates its supported edition profile rather than guessing an
 edition when evidence is missing or unsupported.
-<!-- raf:tested-by raf_source::test_crate::code_paths::code_heads_read_the_edition_2015_module_where_use_heads_read_the_crate_root -->
+<!-- raf:tested-by raf_source::test_crate::trait_keys::a_target_edition_comes_from_its_table_and_then_from_the_workspace_that_the_package_names,raf_source::test_crate::code_paths::code_heads_read_the_edition_2015_module_where_use_heads_read_the_crate_root -->
 
 Incremental glob propagation preserves reference answers across declaration orders
 under the original counted-work and native storage grants.
@@ -1845,7 +1866,7 @@ The budgets are one table in the source
 - Recursion: one additive count of the nesting that the parser builds, and that the
   <!-- raf:tested-by raf_source::test_crate::prescan_budgets::every_operator_counts_one_for_each_of_its_characters_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::every_counted_keyword_counts_one_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::a_label_a_use_path_separator_and_each_delimiter_count_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::a_level_returns_to_zero_where_its_constructs_end_beside_the_same_count_without_the_end,raf_source::test_crate::prescan_budgets::a_construct_that_continues_past_a_comma_or_a_closing_brace_keeps_its_count,raf_source::test_crate::prescan_budgets::a_macro_call_counts_only_its_groups_and_a_match_pattern_only_its_alternatives,raf_source::test_crate::prescan_budgets::chains_that_overflowed_the_parse_stack_are_refused_by_the_recursion_budget,raf_source::test_crate::prescan_budgets::the_recursion_refusal_names_the_line_where_the_count_went_over -->
   syntax tree and its drop then walk, by recursion. The counted tokens come from an
-  audit of the recursive entry points of `syn` 3.0.8: in expressions the unary
+  audit of the recursive entry points of `syn` 3.0.10: in expressions the unary
   operators, the trailers (`?`, `.field`, `.await`, a call, an index), the binary
   operators, `as`, ranges, closures with their `async`, `const` and `move` heads,
   `if`, `match`, `while`, `let`, `box`, `return`, `break`, `yield`, `become`, `async`,
@@ -2221,12 +2242,15 @@ dot-directories. A manifest that is a virtual `[workspace]` contributes nothing 
 its children.
 
 ### Discovery symlinks
-<!-- raf:tested-by raf_source::test_crate::workspace_containment::discovery_classifies_a_symlink_by_what_it_resolves_to,raf_source::test_crate::workspace_containment::a_directory_symlink_loop_ends_with_an_error_and_a_plain_directory_symlink_is_refused -->
+<!-- raf:tested-by raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses,raf_source::test_crate::workspace_containment::discovery_classifies_a_symlink_by_what_it_resolves_to,raf_source::test_crate::workspace_containment::a_directory_symlink_loop_ends_with_an_error_and_a_plain_directory_symlink_is_refused -->
 
 A symlink is classified by what it resolves to: a regular file inside the root
 is left alone, a directory is a `DirSymlink` error, a special file such as a FIFO is
 `NotRegular`, a target outside the root is `OutsideRoot`, a dangling link is
-`NotFound` and a loop is `SymlinkLoop`. None of these reads more than one byte.
+`NotFound` and a loop is `SymlinkLoop`. A disk tree reads at most one byte for this. A
+committed Git tree resolves the target inside its own listing: it reads the bodies of at
+most 40 links of at most 4,096 bytes each and refuses an absolute target as
+`OutsideRoot`. `Tree::resolve_link` gives this classification.
 
 ### Package identity and ordering
 <!-- raf:tested-by raf_source::test_crate::discovery_targets::two_packages_with_one_name_are_an_error_naming_both_manifests,raf_source::test_crate::discovery_targets::only_the_named_roots_are_searched,raf_source::test_crate::discovery_targets::targets_are_sorted_and_two_loads_are_equal -->
@@ -2410,6 +2434,20 @@ identifier module `r#match` reads `match.rs`. A path that leaves the workspace r
 whether by `..` segments, an absolute path or a symlink, is an error that names the
 module and the attribute and does not read the file. An unresolved `mod` is an error
 that names the declaring file and its line.
+
+### Written predicates under a declared set
+<!-- raf:tested-by raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart -->
+
+A `parse_source` visitor decides the attributes that it reads with `cfg_selected` and
+`cfg_attr_selected`. The first states whether the contents of a `cfg` hold under a
+`DeclaredCfg`. The second returns the attributes that a `cfg_attr` applies, in written
+order, and none when its predicate is false. A predicate that the set does not list is
+false, each `feature` included. Malformed contents and a qualified name are errors.
+`DeclaredCfg::triple` and `DeclaredCfg::atoms` give the declared parts back.
+
+`Reach::declaration` gives the file and the byte offset of the name in the `mod name;`
+that led to a file. Two declarations of one module path under opposite predicates have
+different offsets, so a caller can decide each one on its own.
 
 ### Module paths outside their package
 <!-- raf:tested-by raf_source::test_crate::module_tree::foreign_module_paths_name_only_attributes_that_leave_their_package,raf_source::test_crate::module_tree::a_module_path_outside_every_package_is_reported_without_an_owner,raf_source::test_crate::module_tree::a_block_local_path_that_leaves_its_package_is_reported_beside_one_that_stays -->
@@ -2679,9 +2717,10 @@ under its declared name) with `-` as `_`. A path whose head is none of these is 
 `UnresolvedTrait` error that names the file and line. `core` and `alloc` are written as
 `std`, which re-exports their traits at the same paths, so the three spellings of one
 trait are one key. A single-segment name that nothing in the module binds is looked up
-in the prelude of the package's edition, taken from its manifest (or from
-`[workspace.package]` when it inherits one). The workspace manifest is found the way
-cargo finds it, by walking up from the package directory through its ancestors within
+in the prelude of the target's edition, taken from its table or its package (or from
+`[workspace.package]` when the package inherits one). The workspace manifest is found the way
+cargo finds it: `package.workspace` names its directory, where a manifest without a
+`[workspace]` table is an error that names the key, and without that key it is found by walking up from the package directory through its ancestors within
 the tree: each ancestor `Cargo.toml` is read through `Tree` under `max_file_bytes` (an
 ancestor without one is skipped, an unreadable or malformed one is an error), the
 nearest one with a `[workspace]` table decides, as long as the package is a member of it,
@@ -2862,10 +2901,12 @@ a dependency whose `path`, or whose `workspace = true` entry's `path` in the
 `[workspace.dependencies]` of the package's workspace, names the directory of a package
 of the workspace stands for that package's library, under the crate name of the library
 or, when the entry renames its package (`package = ".."`), under the name it is declared
-under; the names of `extern crate` items at the crate root (`extern crate self as name`
-names the crate itself); and the sysroot crates, which are outside the index. Any other
-dependency is outside the index. So `use shared::X` in a package that depends on one of
-two packages whose libraries are both named `shared` reaches that one. Whether a library
+under, provided that the package has the requested name, which is that `package` key or
+otherwise the key of the dependency; the names of `extern crate` items at the crate root
+(`extern crate self as name` names the crate itself); and the sysroot crates, which are
+outside the index. Any other dependency is outside the index, also one whose directory
+holds a package of another name, which Cargo accepts only with a patch. So
+`use shared::X` in a package that depends on one of two packages whose libraries are both named `shared` reaches that one. Whether a library
 is named only by test code is kept for each library a name stands for: when a library's
 dependency and its dev-dependency (renamed to it) are two packages under one name, code
 that is not test code names the first only, and test code names both. A name that stands
@@ -3203,17 +3244,73 @@ Selection does not fall back to another package with the same displayed crate
 name, and does not establish locked source correspondence or active configuration.
 <!-- raf:tested-by raf_source::test_crate::discovery_targets::relative_queries_select_the_reading_package_without_crossing_source_roots -->
 
+`imported_value(target, module, name)` states what the import of `name` in a module of one
+target brings into the value name space, with the usage of the query. `ImportedValue` is
+`Function`, `Constant` for a constant or a unit struct, `Absent` for a type, a trait or a
+module, and `Open` when the loaded source proves none of these. An import of the form
+`path::{self}` brings in no value, whatever its path names, so it is `Absent` when it is the
+only import of `name` and the rules below about attributes and about names that are not ASCII
+hold for the import and the reading module. Each remaining answer other than `Open` needs one
+named import whose written path and home module have one of the forms below. Every other form is
+`Open`.
+
+- The path starts at `crate`, at `self` or at one or more `super`. In the crate root it can
+  also start, without leading colons, at a module that the root declares. A path that starts at a
+  crate is always `Open`: the manifests, the lock file and the configuration of Cargo decide
+  which library has that name.
+- No attribute can replace the import, the module that holds it or a module around it, up to the
+  crate root. The attributes of the root do not count here, because no macro of stable Rust
+  replaces a crate.
+- The path reaches the item directly through declared modules. Each of them has one
+  declaration, without a condition and without an attribute that can replace it, and no import
+  has its name. A module where the path looks up another module holds the items of one body.
+- The home module has one declaration and one body. It has no glob import, no unexpanded macro,
+  no expanding attribute, no import of the name, no condition on an item of the name and none
+  on an `extern` block. No attribute can replace its file or an inline module around the item.
+- No module of the path, the reading and the home module included, declares or imports a name
+  that is not ASCII. The compiler compares names in Unicode normalization form C, and the index
+  compares their text.
+- A derive in the home module is a built-in one, and so is `test`. The home module has no
+  import of that name. On a module, an `impl` or `extern` block or an import, `test` always
+  counts as an attribute that can expand, because the compiler refuses the built-in one there.
+- The file of the crate root has no unexpanded macro, no attribute of its own that can expand,
+  `feature` and `cfg_attr` included, and no `extern crate` with `macro_use`. An attribute on a
+  function, a type or a module of the root is not counted: the compiler refuses a bare name that
+  a macro of the crate root gives a second meaning.
+
+The answer does not consider a condition on the import, or an unexpanded macro of the reading
+module and an attribute macro on another of its items. The caller judges these. The query
+charges the items and the attributes that it reads as work. A query that exhausts its work or
+storage is a `ResolveError`, never `Open`.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition,raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads -->
+
+`name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
+module of one target can only start at a crate or a tool that the toolchain supplies, such as
+`core` or `rustfmt`. An item of the type name space or an import of the module, other than an
+import of that name alone such as `use core;`, an
+`extern crate` alias of the crate root and a dependency each claim their name, whatever
+condition is on them. In edition 2015 every name is claimed, because an import path starts at the
+crate root, where a glob import or a macro can bring in any name. The answer does not consider
+glob imports, unexpanded macros and `no_std`, and it is false for a module that is not indexed.
+A dependency whose library is not loaded claims the name that its declaration gives it. It can
+also lead to a loaded crate in a way that the index does not follow, such as a `[patch]` table,
+so each loaded crate then claims its name in the targets with that dependency. The answer
+supposes that no library outside the loaded source has the name in question.
+<!-- raf:tested-by raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it,raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it -->
+
 `Workspace::dependency_declarations(package)` returns the normal, development and
 build declarations of that exact package, including unevaluated target-table
 conditions. Each `DependencyDeclaration` retains its alias, kind and original
 key. Its `DependencySpec` retains version, path, registry and Git selectors,
 optional and default-feature flags, and requested features. An inherited entry
 also retains the workspace specification and declaring manifest, preserving its
-path base separately from local feature and optional settings. Malformed field
+path base separately from local feature and optional settings. The tables
+`[dev_dependencies]` and `[build_dependencies]` are read as Cargo reads them: in place of the
+spelling with a hyphen, and not at all beside it. Malformed field
 types, version requirements and conflicting source selectors are manifest
 errors; retained declarations use the original item allowance. These observations
 do not compute active configuration or prove a lock edge or source correspondence.
-<!-- raf:tested-by raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions,raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base,raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors,raf_source::test_crate::dependency_declarations::retained_declarations_use_the_original_item_allowance -->
+<!-- raf:tested-by raf_source::test_crate::dependency_declarations::a_dependency_table_can_have_the_older_spelling,raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions,raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base,raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors,raf_source::test_crate::dependency_declarations::retained_declarations_use_the_original_item_allowance -->
 
 Given an explicit owning lock row, `LockedCatalog::select_dependency` selects
 exactly one of its outgoing rows using the declaration's package rename, version
@@ -3234,14 +3331,14 @@ source tree to a loaded `PackageId`.
 lock row. `PinnedGitTree::open` admits an explicit full commit for
 comparison. Complete bounded listings validate paths, parent directories,
 object identities and modes. Missing objects, malformed data and
-submodules refuse locally. Symbolic links can be listed and cannot be
-traversed. Blob reads verify the listed byte count and object identity
+submodules refuse locally. Symbolic links can be listed and classified, and cannot be
+traversed or read. Blob reads verify the listed byte count and object identity
 before returning bytes. Text reads preserve UTF-8 spelling and line
 endings. A pinned comparison may reuse a caller-held file identity
 without opening its blob, while a locked Git tree verifies the blob again.
 Distinct paths retain distinct identities. Caller labels cannot
 construct sealed admission.
-<!-- raf:tested-by raf_source::test_crate::git_tree::checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_identity,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
+<!-- raf:tested-by raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses,raf_source::test_crate::git_tree::checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_identity,raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion -->
 
 The adapter reads committed objects without launching Git, fetching, running hooks or filters, or modifying repository state. Worktree edits and replacement refs cannot affect its source view. Native object decoding has an explicit per-allocation bound, distinct from the portable total allocation and semantic-work meters applied to retained listings and blob buffers. This does not claim that native decoder CPU or all internal allocations are covered by portable meters. Git object-store access remains distinct from DiskTree filesystem-handle containment.
 <!-- raf:tested-by raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs -->
@@ -3391,7 +3488,7 @@ A module path that no target holds is `ResolveError::UnknownModule`, whichever k
 ### Edition-sensitive references
 <!-- raf:tested-by raf_source::test_crate::reachability::gen_is_a_name_before_edition_2024_and_a_keyword_from_it,raf_source::test_crate::reachability::a_shared_file_reads_keywords_in_each_reached_packages_edition -->
 
-The keywords are those of the edition of the package of the reached item: `gen` is a segment in editions 2015 to 2021 and a keyword from 2024, and `async`, `await`, `dyn` and `try` are segments in 2015. A raw identifier is never a keyword, and a run that `::` opens after `>` (`new` in `Vec::<u8>::new`) is none. The run is read as code of the item's module reads it, test code as test code, which also names the dev-dependencies: each proper prefix in the type name space, and the whole run in each name space. Each is walked as the resolver walks a path, as code reads it where `resolve_from_in` reads a `use` path: without the reading module's visibility, and in edition 2015 from the module and not from the crate root. It names the sites its walk reaches when they are one symbol; a prefix whose walk fails, through a name that names nothing, an import that never settles, a glob whose path names nothing or a name that names several symbols, names nothing, and every longer prefix with it. So `E::V` names the enum `E`, `S::new` names `S` and its method, and a path to a local, a generic, an item of a dependency or an item that a macro generates names nothing. The module of a method or associated item of an impl block is the block's module, that of a trait member its trait's, and a `#[macro_export]` macro is read from the crate root where it is indexed. A macro that a reached item invokes by name (`make!`) is reached, and the paths of its body are read from its module.
+The keywords are those of the edition of the target of the reached item: `gen` is a segment in editions 2015 to 2021 and a keyword from 2024, and `async`, `await`, `dyn` and `try` are segments in 2015. A raw identifier is never a keyword, and a run that `::` opens after `>` (`new` in `Vec::<u8>::new`) is none. The run is read as code of the item's module reads it, test code as test code, which also names the dev-dependencies: each proper prefix in the type name space, and the whole run in each name space. Each is walked as the resolver walks a path, as code reads it where `resolve_from_in` reads a `use` path: without the reading module's visibility, and in edition 2015 from the module and not from the crate root. It names the sites its walk reaches when they are one symbol; a prefix whose walk fails, through a name that names nothing, an import that never settles, a glob whose path names nothing or a name that names several symbols, names nothing, and every longer prefix with it. So `E::V` names the enum `E`, `S::new` names `S` and its method, and a path to a local, a generic, an item of a dependency or an item that a macro generates names nothing. The module of a method or associated item of an impl block is the block's module, that of a trait member its trait's, and a `#[macro_export]` macro is read from the crate root where it is indexed. A macro that a reached item invokes by name (`make!`) is reached, and the paths of its body are read from its module.
 
 ### Decoded format references
 <!-- raf:tested-by raf_source::test_crate::format_reach::implicit_captures_and_named_counts_are_value_edges_of_the_actual_function,raf_source::test_crate::format_reach::named_bindings_suppress_capture_and_left_hand_path_without_hiding_the_expression,raf_source::test_crate::format_reach::cooked_raw_unicode_keyword_and_count_bindings_use_decoded_names -->
@@ -5526,6 +5623,7 @@ one-byte-short refusal.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope` | test | [Contract](#contract) |
 | `raf_source::Workspace::exported_items` | doctest | [Usage](#usage) |
@@ -5729,6 +5827,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::code_paths::pattern_binding_observations_exclude_names_introduced_by_guard_expressions` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::configured_aliases_resolve_only_active_real_definitions_and_paths` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints) |
@@ -5762,6 +5861,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::corpus_replay::the_shape_table_matches_the_expected_names` | test | [Verification](#verification) |
 | `raf_source::test_crate::corpus_replay::write_corpus` | test | [Verification](#verification) |
 | `raf_source::test_crate::declared_alias::a_child_of_a_parent_reached_under_two_spellings_is_owned_by_both_declarations` | test | [Verification](#verification) |
+| `raf_source::test_crate::dependency_declarations::a_dependency_table_can_have_the_older_spelling` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors` | test | [Contract](#contract), [Explanation](#explanation) |
@@ -5884,6 +5984,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::fs_confinement::only_the_disk_backend_names_the_file_system_module` | test | [Verification](#verification) |
 | `raf_source::test_crate::fs_confinement::the_scanner_finds_every_spelling_of_the_file_system_module` | test | [Verification](#verification) |
 | `raf_source::test_crate::fs_confinement::the_scanner_leaves_neighbouring_paths_alone` | test | [Verification](#verification) |
+| `raf_source::test_crate::git_tree::a_committed_link_is_classified_in_its_listing_beside_a_package_path_that_refuses` | test | [Contract](#contract) |
 | `raf_source::test_crate::git_tree::checked_snapshot_serves_real_bytes_and_existing_loader_with_distinct_path_identity` | test | [Contract](#contract) |
 | `raf_source::test_crate::git_tree::commit_messages_refuse_invalid_utf8_and_other_encodings_without_replacement` | test | [Verification](#verification) |
 | `raf_source::test_crate::git_tree::committed_bytes_ignore_worktree_edits_and_replacement_refs` | test | [Contract](#contract) |
@@ -6167,15 +6268,21 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_cycle_of_globs_stays_cyclic_beside_globs_that_resolve` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_glob_of_a_missing_local_module_loads_and_fails_each_lookup_that_reads_it` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_glob_the_index_cannot_look_into_leaves_a_lookup_not_found` | test | [Verification](#verification) |
+| `raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_module_of_a_crate_name_two_libraries_share_is_ambiguous_to_a_reader_as_to_a_resolve` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_module_that_is_not_in_the_workspace_and_a_text_that_is_no_path_are_refused` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_name_found_through_a_glob_beside_a_glob_that_names_nothing_fails` | test | [Verification](#verification) |
+| `raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_path_keyword_in_any_position_is_invalid_beside_the_canonical_path` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_ambiguous_in_every_order` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_one_module_still_resolves_in_every_order` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_counts_only_what_the_reading_module_can_access` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_is_read_in_one_name_space_or_in_each_in_turn` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_refused_in_every_order` | test | [Verification](#verification) |
+| `raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::definitions_and_imports_of_one_name_under_cfg_are_alternatives_at_any_segment_of_a_path` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::globs_of_dependencies_in_one_module_leave_a_missing_name_not_found` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::the_cfg_alternatives_of_one_module_a_glob_brings_in_are_one_candidate_in_every_order` | test | [Verification](#verification) |
@@ -6282,6 +6389,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::trait_keys::a_path_through_a_local_re_export_of_a_dependency_has_one_key_with_the_direct_spelling` | test | [Verification](#verification) |
 | `raf_source::test_crate::trait_keys::a_pattern_outside_the_supported_syntax_is_a_manifest_error_naming_the_list` | test | [Verification](#verification) |
 | `raf_source::test_crate::trait_keys::a_star_heavy_member_pattern_that_matches_no_directory_leaves_the_member_alone` | test | [Verification](#verification) |
+| `raf_source::test_crate::trait_keys::a_target_edition_comes_from_its_table_and_then_from_the_workspace_that_the_package_names` | test | [Contract](#contract) |
 | `raf_source::test_crate::trait_keys::a_trait_found_through_twenty_thousand_chained_globs_is_keyed_on_a_two_mib_thread` | test | [Verification](#verification) |
 | `raf_source::test_crate::trait_keys::a_trait_name_that_two_globs_bind_keys_each_trait` | test | [Verification](#verification) |
 | `raf_source::test_crate::trait_keys::a_trait_that_several_unknown_globs_could_give_is_refused_naming_one_glob_in_every_order` | test | [Verification](#verification) |

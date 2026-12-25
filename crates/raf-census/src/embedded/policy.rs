@@ -9,6 +9,14 @@ use super::resource::{Meter, Refusal, Scratch};
 pub(super) const PROFILE: &str = "embedded-lexical-v1/k8-w4/lex24-info4-fixed2";
 pub(super) const MIN_LEXICAL: usize = 24;
 
+// The counted resources, as a refusal names them.
+pub(super) const ATOMS: &str = "indexed atoms";
+pub(super) const POSTINGS: &str = "seed postings";
+pub(super) const SEED_PAIRS: &str = "matching-hash seed pairs";
+pub(super) const CANDIDATES: &str = "discovery candidates";
+pub(super) const REGIONS: &str = "syntax-region proposals";
+pub(super) const VERIFIED: &str = "verified region pairs";
+
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
     pub(super) atoms: usize,
@@ -23,8 +31,8 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             atoms: 2_000_000,
-            postings: 250_000,
-            seed_pairs: 1_000_000,
+            postings: 1_000_000,
+            seed_pairs: 10_000_000,
             candidates: 100_000,
             regions: 2_000_000,
             verified: 100_000,
@@ -62,6 +70,9 @@ pub(super) fn eligible(
     for atom in atoms {
         meter.work(1)?;
         lexical += usize::from(!atom.spelling.is_empty());
+        if lexical == MIN_LEXICAL {
+            break;
+        }
     }
     if lexical < MIN_LEXICAL {
         return Ok(false);

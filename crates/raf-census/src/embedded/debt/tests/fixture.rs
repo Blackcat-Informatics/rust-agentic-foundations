@@ -29,7 +29,13 @@ pub(super) fn text(record: &Record<'_>, format: Format) -> String {
     )
 )]
 pub(super) fn read<'m>(text: &str, format: Format, meter: &'m Meter) -> Record<'m> {
-    Record::from_text(text, format, meter, |outcome| outcome.unwrap())
+    Record::from_text(
+        text,
+        format,
+        meter,
+        &crate::embedded::derives::NONE,
+        |outcome| outcome.unwrap(),
+    )
 }
 
 pub(super) fn resource(cause: &Failure<'_>) -> RefusalKind {

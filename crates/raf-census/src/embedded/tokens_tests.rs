@@ -15,7 +15,7 @@ fn join(
     original: TokenStream,
     meter: &Meter,
 ) -> Result<(), Refusal> {
-    let coordinates = Coordinates::new(source, None, meter)?;
+    let coordinates = Coordinates::new(source, None, usize::MAX, meter)?;
     let original = inventory(original, meter, &coordinates)?;
     super::join(source, facts, original.as_slice(), meter).map(|_| ())
 }
@@ -59,7 +59,11 @@ fn try_collect<'source>(
             &function.block,
             (syntax, original),
             None,
-            |scopes| scopes.enter_module(&syntax.items, &syntax.attrs, true),
+            |scopes| {
+                scopes
+                    .enter_module(&syntax.items, &syntax.attrs, true)
+                    .map(drop)
+            },
         )
     })
     .unwrap()?;
@@ -116,8 +120,17 @@ fn equal(analysis: &Analysis<'_>, left: &str, right: &str) -> bool {
                 .filter(|b| *b == b'\n')
                 .count()
                 + 1;
-            assert_eq!(admitted.first_line, first_line);
-            assert!(admitted.last_line >= admitted.first_line);
+            let last_line = first_line + snippet.trim_end_matches('\n').matches('\n').count();
+            assert_eq!(
+                regions::lines(
+                    function.source,
+                    (function.facts.body, function.line),
+                    admitted.bytes,
+                    analysis.meter(),
+                )
+                .unwrap(),
+                (first_line, last_line)
+            );
             Region {
                 bytes: admitted.bytes.start..admitted.bytes.end,
                 atoms: &tokens.atoms[admitted.atoms],
@@ -317,7 +330,8 @@ fn missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become
             panic!("fixture function")
         };
         let meter = Meter::new(1_000_000, 1_000_000);
-        let coordinates = Coordinates::new(source, syntax.shebang.as_deref(), &meter).unwrap();
+        let coordinates =
+            Coordinates::new(source, syntax.shebang.as_deref(), usize::MAX, &meter).unwrap();
         let mut scopes = crate::embedded::scopes::Scopes::new(source, &meter, &coordinates);
         scopes
             .enter_module(&syntax.items, &syntax.attrs, true)

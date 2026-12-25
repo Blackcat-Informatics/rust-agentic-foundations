@@ -550,7 +550,9 @@ Use `Graph::to_text_with_memory` when the caller owns storage/work accounts.
 Keep scratch separate from the output grant so both may charge one shared
 aggregate while native term traversal writes the result. Keep the returned
 string with its original output grant; release the grant after destroying the
-string. This operation starts from an already validated graph and does not
+string. `AdmittedGraph::write_with_memory` writes the same text to a destination and
+keeps none of it. `WriteError` separates a refusal of the graph or an account from one of
+the destination, and either can follow text that is already written. This operation starts from an already validated graph and does not
 admit the graph's original construction or parsing.
 <!-- raf:tested-by raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage -->
 
@@ -657,9 +659,10 @@ Census's baseline and index expose `to_turtle`, `from_turtle`, `to_ntriples` and
 
 PurRDF parses the input before closed profile validation; the profile does not
 impose a parser allocation or stack budget. Native indexes and canonical sorting
-also contribute to reader cost. Bounded N-Triples rendering hashes normalized
-bytes directly. Ordinary rendering and bounded Turtle rendering retain the
-normalized text. The explicit accounts cover working storage, native traversal
+also contribute to reader cost. Rendering sorts native row keys, hashes the normalized
+rows as it produces them, and then produces them again under the resulting BASE. It keeps
+no normalized text. Queries of an admitted graph read its frozen subject order and build no
+native index. The explicit accounts cover working storage, native traversal
 and output;
 resident conveniences impose no allocation ceiling. This layer does not load
 files or admit a filesystem load

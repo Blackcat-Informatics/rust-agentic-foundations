@@ -59,6 +59,11 @@ impl std::fmt::Debug for PinnedGitTree<'_> {
             .finish_non_exhaustive()
     }
 }
+/// The links that one resolution follows at most, as many as Linux follows.
+const LINK_HOPS: usize = 40;
+/// The longest link target that is read, the longest path Linux accepts.
+const LINK_BYTES: u64 = 4096;
+
 struct Record {
     path: String,
     kind: EntryKind,
@@ -337,6 +342,71 @@ impl<'a> PinnedGitTree<'a> {
     }
 }
 
+impl PinnedGitTree<'_> {
+    /// Follow a link inside the committed listing alone. No blob but a link target is read.
+    fn follow(&self, path: &RelPath) -> Result<EntryKind, TreeError> {
+        let at = |make: fn(String) -> TreeError| make(path.to_string());
+        let absent = || at(|path| TreeError::NotFound { path });
+        let outside = || at(|path| TreeError::OutsideRoot { path });
+        let (mut kind, canonical) = self
+            .locate(path)
+            .map_err(|error| tree_failure(path, error))?
+            .ok_or_else(absent)?;
+        let mut current = canonical;
+        // The segments still to walk, the next one last.
+        let mut pending = Vec::<String>::new();
+        let mut hops = 0_usize;
+        loop {
+            if kind == EntryKind::Symlink {
+                hops += 1;
+                if hops > LINK_HOPS {
+                    return Err(at(|path| TreeError::SymlinkLoop { path }));
+                }
+                let record = self
+                    .record(&current, path)
+                    .map_err(|error| tree_failure(path, error))?
+                    .ok_or_else(absent)?;
+                let target = String::from_utf8(self.read_blob(path, record, LINK_BYTES)?).map_err(
+                    |error| {
+                        tree_failure(
+                            path,
+                            git_io(path, "link target", std::io::Error::other(error)),
+                        )
+                    },
+                )?;
+                if target.starts_with('/') {
+                    return Err(outside());
+                }
+                pending.extend(target.rsplit('/').map(str::to_owned));
+                current.truncate(current.rfind('/').unwrap_or(0));
+                kind = EntryKind::Dir;
+            }
+            let Some(segment) = pending.pop() else {
+                return Ok(kind);
+            };
+            if kind != EntryKind::Dir {
+                return Err(at(|path| TreeError::NotRegular { path }));
+            }
+            match segment.as_str() {
+                "" | "." => {}
+                ".." if current.is_empty() => return Err(outside()),
+                ".." => current.truncate(current.rfind('/').unwrap_or(0)),
+                name => {
+                    if !current.is_empty() {
+                        current.push('/');
+                    }
+                    current.push_str(name);
+                    kind = self
+                        .record(&current, path)
+                        .map_err(|error| tree_failure(path, error))?
+                        .ok_or_else(absent)?
+                        .kind;
+                }
+            }
+        }
+    }
+}
+
 impl Tree for CommittedGitTree<'_> {
     fn read(&self, path: &RelPath, max_bytes: u64) -> Result<String, TreeError> {
         self.tree.read(path, max_bytes)
@@ -360,6 +430,9 @@ impl Tree for CommittedGitTree<'_> {
     }
     fn entry(&self, path: &RelPath) -> Result<Option<EntryKind>, TreeError> {
         self.tree.entry(path)
+    }
+    fn resolve_link(&self, path: &RelPath) -> Result<EntryKind, TreeError> {
+        self.tree.resolve_link(path)
     }
 }
 
@@ -490,6 +563,10 @@ impl Tree for PinnedGitTree<'_> {
         self.locate(path)
             .map(|entry| entry.map(|entry| entry.0))
             .map_err(|error| tree_failure(path, error))
+    }
+    fn resolve_link(&self, path: &RelPath) -> Result<EntryKind, TreeError> {
+        require_first_party(path)?;
+        self.follow(path)
     }
 }
 fn admit_listing(

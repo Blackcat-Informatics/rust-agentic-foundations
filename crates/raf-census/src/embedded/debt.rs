@@ -7,6 +7,7 @@
 mod rdf;
 
 use super::{
+    derives::Derives,
     identity,
     pairing::Matches,
     resource::{Grant, Meter, Refusal, Scratch, Text},
@@ -161,6 +162,8 @@ impl<'m> Present<'m> {
 /// Normative allowances borrow the one selected run's original account.
 pub(super) struct Record<'m> {
     entries: Entries<'m>,
+    /// The declarations of the run that the allowances belong to.
+    derives: &'m Derives,
 }
 
 impl std::fmt::Debug for Record<'_> {
@@ -182,6 +185,7 @@ impl<'m> Record<'m> {
     pub(super) fn adopt(matches: &'m Matches<'_>) -> Result<Self, Failure<'m>> {
         Ok(Self {
             entries: Present::collect(matches)?.entries,
+            derives: &matches.analysis.derives,
         })
     }
     fn same_run(&self, matches: &Matches<'_>) -> Result<(), Failure<'m>> {
@@ -246,6 +250,7 @@ impl<'m> Record<'m> {
         self.compare_present(&present)?;
         Ok(Self {
             entries: present.entries,
+            derives: self.derives,
         })
     }
     pub(super) fn to_text<R>(
@@ -259,9 +264,10 @@ impl<'m> Record<'m> {
         text: &str,
         format: raf_rdf::Format,
         meter: &'m Meter,
+        derives: &'m Derives,
         observe: impl for<'f> FnOnce(Result<Self, super::OutputFailure<'f>>) -> R,
     ) -> R {
-        rdf::read(text, format, meter, observe)
+        rdf::read(text, format, meter, derives, observe)
     }
 }
 

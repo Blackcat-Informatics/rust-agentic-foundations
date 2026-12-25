@@ -16,7 +16,13 @@ pub(super) const PROFILE: &str = "rust-identifier-canonical-equivalence/unicode-
 const MAX_CANONICAL_SCALARS: usize = 4;
 
 pub(super) fn same(left: &str, right: &str, meter: &Meter) -> Result<bool, Refusal> {
-    meter.work(left.len().max(right.len()))?;
+    // Texts of different lengths compare without a read of their bytes.
+    let read = if left.len() == right.len() {
+        left.len()
+    } else {
+        0
+    };
+    meter.work(1 + read)?;
     if left == right {
         return Ok(true);
     }
