@@ -210,8 +210,8 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   `examples`, and under the root `tests/`, may not name a clock or a wait on one
   (`Instant`, `SystemTime`, `sleep`, the `*_timeout` calls and their suffixed forms;
   `raf-source` also refuses `std::time`, `Duration` and `elapsed`). The one clock
-  reading is `crates/cargo-raf-workplan/src/trusted_docs/clock.rs`, for the documentation
-  watchdog. `clippy.toml` disallows the same calls. Measure runtime work with instruction
+  reading is `crates/cargo-raf-workplan/src/clock.rs`, for the documentation watchdog and
+  for the times that `check --timings` prints. `clippy.toml` disallows the same calls. Measure runtime work with instruction
   counts (`perf`) or allocation counts.
 - **No mutation testing.** Never write or run mutants, mutation sweeps or
   `cargo mutants`. A test's strength is shown by reading its assertion and by the

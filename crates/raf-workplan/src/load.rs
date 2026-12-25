@@ -13,6 +13,7 @@ use crate::finding::kind;
 use crate::graph::BindingKind;
 use crate::links::{self, LinkContext};
 use crate::model::IndexSlot;
+use crate::observe::{CheckPart, Observer};
 use crate::{Finding, Loaded, Workplan, plain, refs};
 
 /// The most bytes a document read may hold: one more than the profile accepts,
@@ -31,14 +32,17 @@ pub(crate) fn load<'s>(
     docs: &dyn Tree,
     source: &'s Workspace,
     links: &LinkContext<'_>,
+    observe: &mut Observer<'_>,
 ) -> Workplan<'s> {
     let mut plan = Workplan::empty(source);
     for doc_type in LOADED {
         scan_directory(docs, doc_type, links, &mut plan);
     }
     plan.artifacts = crate::artifact::Artifacts::load(docs, &plan.evidence);
-    plan.relate();
+    observe(CheckPart::Documents);
+    plan.relate(observe);
     plan.diagram_assets = crate::diagram::assets::load(docs, &plan);
+    observe(CheckPart::Assets);
     for (directory, reason) in links.unreadable() {
         plan.findings.push(Finding::new(
             kind::UNREADABLE_DIRECTORY,
@@ -66,6 +70,9 @@ fn scan_directory(
             Ok(entries) => entries,
             Err(TreeError::NotFound { .. }) => continue,
             Err(error) => {
+                if doc_type == DocType::Capability {
+                    plan.capability_hidden.insert(directory.clone());
+                }
                 reject_authoring(
                     plan,
                     unreadable(kind::UNREADABLE_DIRECTORY, &directory, "directory", &error),
@@ -84,6 +91,10 @@ fn scan_directory(
             {
                 reject_authoring(plan, other_file(&path, doc_type, only));
             } else if is_markdown(&entry.name) {
+                // `admit` takes the path out again when the file gives a capability.
+                if doc_type == DocType::Capability && !is_capability_index(&path) {
+                    plan.capability_hidden.insert(path.clone());
+                }
                 if depth == 0 {
                     read_file(docs, doc_type, &path, links, plan);
                 } else {
@@ -253,7 +264,7 @@ fn read_file(
                 plan.findings
                     .extend(crate::review::reference_findings(docs, path, review));
             }
-            admit(plan, profiled, typed, &text);
+            admit(plan, profiled, typed, &text, path);
         }
         Err(rejection) => {
             let (document, violations) = rejection.into_parts();
@@ -281,9 +292,16 @@ fn read_file(
 }
 
 /// Add a document that satisfies the profile to the model.
-fn admit(plan: &mut Workplan<'_>, profiled: ProfiledDocument, typed: RafDocument, text: &str) {
+fn admit(
+    plan: &mut Workplan<'_>,
+    profiled: ProfiledDocument,
+    typed: RafDocument,
+    text: &str,
+    path: &str,
+) {
     match typed {
         RafDocument::Capability(value) => {
+            plan.capability_hidden.remove(path);
             plan.capabilities.push(Loaded::new(profiled, value, text));
         }
         RafDocument::Change(value) => {

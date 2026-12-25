@@ -607,8 +607,36 @@ impl<'ast> Visit<'ast> for Allocators {
     }
 }
 
+/// Whether `text` can hold what [`module_units`] looks for: an allocator
+/// registration, a foreign module or an unnamed constant. Each of them needs a
+/// word of the text itself, so a text without those words is not parsed. A word
+/// in a comment or a string answers `true` too, and the parse then decides.
+#[expect(
+    clippy::string_slice,
+    reason = "each match of an ASCII word ends on a character boundary"
+)]
+fn may_hold_units(text: &str) -> bool {
+    let ends = |rest: &str| !rest.starts_with(|c: char| c == '_' || c.is_alphanumeric());
+    let after = |word: &'static str| {
+        text.match_indices(word)
+            .map(move |(at, _)| &text[at + word.len()..])
+    };
+    text.contains("global_allocator")
+        || after("extern").any(ends)
+        || after("const").any(|rest| {
+            // The lexer takes these two marks as white space too.
+            let blank = |c: char| c.is_whitespace() || matches!(c, '\u{200e}' | '\u{200f}');
+            let rest = rest.trim_start_matches(blank);
+            // A comment can stand between the two tokens.
+            rest.starts_with('/') || rest.strip_prefix('_').is_some_and(ends)
+        })
+}
+
 /// Unnamed constants and direct allocator registrations from one bounded parse.
 fn module_units(path: &RelPath, text: &str) -> Result<ParsedUnits, String> {
+    if !may_hold_units(text) {
+        return Ok(ParsedUnits::default());
+    }
     parse_source(path, text, |tree| {
         let mut out = ParsedUnits::default();
         found_in(&tree.items, &mut Vec::new(), &mut out.modules);
@@ -1647,13 +1675,15 @@ fn cover(
         }
     }
     let mut unresolved: HashMap<(String, String), bool> = HashMap::new();
+    let mut walk = source.reach_walk();
+    let mut added: Vec<Node> = roots.nodes.iter().chain(extra).copied().collect();
     loop {
         add(Work::LineRounds, 1);
-        let mut nodes: Vec<Node> = roots.nodes.iter().copied().collect();
-        nodes.extend_from_slice(extra);
-        let reach = source
-            .reachable(&nodes)
+        walk = walk
+            .extend(&added)
             .map_err(|error| format!("the walk of the bound items failed: {error}"))?;
+        added.clear();
+        let reach = walk.found();
         for unit in &mut units.units {
             unit.covered = match &unit.what {
                 What::Item(ids) => ids.iter().any(|id| reach.contains(Node::Item(*id))),
@@ -1691,7 +1721,6 @@ fn cover(
                 named.insert(run.last.clone());
             }
         }
-        let mut grew = false;
         for unit in &mut units.units {
             let What::Module(module) = &unit.what else {
                 continue;
@@ -1707,11 +1736,14 @@ fn cover(
             };
             for (path, _, _) in &module.copies {
                 for site in invoked_sites(source, path, invoked)? {
-                    grew |= roots.nodes.insert(Node::Item(site));
+                    let node = Node::Item(site);
+                    if roots.nodes.insert(node) {
+                        added.push(node);
+                    }
                 }
             }
         }
-        if !grew {
+        if added.is_empty() {
             return Ok(());
         }
     }
@@ -2111,11 +2143,7 @@ pub(crate) struct Over {
 /// nothing. A report that could not count the lines is one finding.
 pub(crate) fn over_ceilings(plan: &Workplan<'_>) -> Option<(LinesReport, Vec<Over>)> {
     let loaded = plan.coverage()?;
-    let capability_unloaded = plan
-        .unloaded()
-        .iter()
-        .any(|id| id.starts_with(raf_okf::DocType::Capability.id_prefix()));
-    if capability_unloaded {
+    if plan.hides_a_capability() {
         return None;
     }
     let report = plan.lines_report();

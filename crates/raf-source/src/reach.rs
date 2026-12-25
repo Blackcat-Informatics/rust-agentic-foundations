@@ -1044,7 +1044,6 @@ fn trait_segments(written: &str) -> Option<(bool, Vec<String>)> {
 struct Walk<'a> {
     index: &'a Index,
     files: &'a BTreeMap<RelPath, SourceFile>,
-    meter: &'a Meter,
     /// Where the runs of each item are read.
     homes: Vec<Home>,
     /// The impl blocks of each struct, enum and union.
@@ -1073,7 +1072,7 @@ impl<'a> Walk<'a> {
     fn new(
         index: &'a Index,
         files: &'a BTreeMap<RelPath, SourceFile>,
-        meter: &'a Meter,
+        meter: &Meter,
         (file, line): (&RelPath, usize),
     ) -> Result<Self, ReachError> {
         let mut homes = vec![Home::default(); index.items.len()];
@@ -1146,7 +1145,6 @@ impl<'a> Walk<'a> {
         Ok(Self {
             index,
             files,
-            meter,
             homes,
             blocks_of_type,
             blocks_of_module,
@@ -1161,8 +1159,13 @@ impl<'a> Walk<'a> {
 
     /// Lex and place the runs of `file` the first time they are asked, with
     /// the keywords of the edition of the package of `module`, and charge
-    /// what they hold.
-    fn load(&mut self, file: &RelPath, module: usize) -> Result<(RelPath, u16), ReachError> {
+    /// what they hold to `meter`.
+    fn load(
+        &mut self,
+        meter: &Meter,
+        file: &RelPath,
+        module: usize,
+    ) -> Result<(RelPath, u16), ReachError> {
         let key = (file.clone(), self.index.edition(module));
         if self.files_runs.contains_key(&key) {
             return Ok(key);
@@ -1233,12 +1236,10 @@ impl<'a> Walk<'a> {
             }
         }
         if lexed.formats.is_some() && self.format_identity.is_none() {
-            let identity = format::Resolver::new(self.index, self.files, self.meter, file)?;
+            let identity = format::Resolver::new(self.index, self.files, meter, file)?;
             self.format_identity = Some(identity);
         }
-        self.meter
-            .items(held, file, None)
-            .map_err(ReachError::Budget)?;
+        meter.items(held, file, None).map_err(ReachError::Budget)?;
         self.files_runs.insert(
             key.clone(),
             FileRuns {
@@ -1255,8 +1256,13 @@ impl<'a> Walk<'a> {
     /// Give `out` the items the own tokens of `unit` name: the runs of its file given
     /// to its span that start before where its own tokens end, each read in
     /// its place the first time its text is read there.
-    fn references(&mut self, unit: &Unit<'_>, out: &mut Leads<'_>) -> Result<(), ReachError> {
-        let key = self.load(unit.file, unit.module)?;
+    fn references(
+        &mut self,
+        meter: &Meter,
+        unit: &Unit<'_>,
+        out: &mut Leads<'_>,
+    ) -> Result<(), ReachError> {
+        let key = self.load(meter, unit.file, unit.module)?;
         let index = self.index;
         let text = self
             .files
@@ -1265,7 +1271,7 @@ impl<'a> Walk<'a> {
         let runs = &self.files_runs[&key];
         let suppressed = format_references(
             index,
-            self.meter,
+            meter,
             self.format_identity.as_ref(),
             &mut self.seen,
             unit,
@@ -1314,7 +1320,7 @@ impl<'a> Walk<'a> {
             if seen.contains(key.as_str()) {
                 continue;
             }
-            self.meter
+            meter
                 .items(held, unit.file, Some(unit.line))
                 .map_err(ReachError::Budget)?;
             seen.insert(key.into_boxed_str());
@@ -1325,7 +1331,7 @@ impl<'a> Walk<'a> {
                         (0..segs.len()).map(|at| word(at).to_owned()).collect();
                     // A query frees its scratch once `out` holds its answer, so only
                     // what is held at once counts.
-                    let scratch = Transient::new(self.meter);
+                    let scratch = Transient::new(meter);
                     out.name(index.reach_run(
                         unit.module,
                         &words,
@@ -1345,7 +1351,7 @@ impl<'a> Walk<'a> {
                     };
                     owner_names(
                         index,
-                        self.meter,
+                        meter,
                         &mut self.blocks,
                         owner,
                         (name, variant),
@@ -1363,15 +1369,19 @@ impl<'a> Walk<'a> {
     /// whether it opens its module (a module reached from a root by contains
     /// alone). `first` is true the first time the node is reached; a module
     /// reached again by contains is opened then.
-    fn next(
+    fn next<'m>(
         &mut self,
+        meter: &'m Meter,
         node: Node,
         edge: Edge,
         first: bool,
         opened: &mut BTreeSet<ItemId>,
-    ) -> Result<Leads<'a>, ReachError> {
+    ) -> Result<Leads<'m>, ReachError>
+    where
+        'a: 'm,
+    {
         let index = self.index;
-        let mut out = Leads::new(self.meter, place_of(index, node));
+        let mut out = Leads::new(meter, place_of(index, node));
         match node {
             Node::Item(id) => {
                 let item = &index.items[id.0];
@@ -1438,7 +1448,7 @@ impl<'a> Walk<'a> {
                         test: item.test != TestRole::None,
                         owner: home.owner,
                     };
-                    self.references(&unit, &mut out)?;
+                    self.references(meter, &unit, &mut out)?;
                 }
             }
             Node::Impl(id) => {
@@ -1456,7 +1466,7 @@ impl<'a> Walk<'a> {
                         test: block.test != TestRole::None,
                         owner: Some(Owner::Block(id)),
                     };
-                    self.references(&unit, &mut out)?;
+                    self.references(meter, &unit, &mut out)?;
                 }
             }
         }
@@ -1665,99 +1675,216 @@ fn place_of(index: &Index, node: Node) -> (&RelPath, usize) {
     }
 }
 
-/// The nodes that `roots` reach in `index`, whose files are `files`, what
-/// the walk holds until it ends charged to the item-bytes budget of `options`
-/// on from the `held` bytes of the load, and what one step holds at once to
-/// its glob-bytes budget.
-pub(crate) fn reachable(
-    index: &Index,
-    files: &BTreeMap<RelPath, SourceFile>,
-    (options, held): (&LoadOptions, usize),
-    roots: &[Node],
-) -> Result<Reachability, ReachError> {
-    let mut sorted: Vec<Node> = Vec::with_capacity(roots.len());
-    for root in roots {
-        work::add(Work::ReachSteps, 1);
-        match *root {
-            Node::Item(id) if id.0 >= index.items.len() => return Err(ReachError::UnknownItem(id)),
-            Node::Impl(id) if id.0 >= index.impl_blocks.len() => {
-                return Err(ReachError::UnknownImpl(id));
-            }
-            node => sorted.push(node),
+/// A walk of [`Workspace::reachable`](crate::Workspace::reachable) that takes
+/// its roots in steps.
+///
+/// Every step adds to one result and one account: what the walk holds and the
+/// steps of its queries count together against the budgets of the load, as they
+/// do for a walk that is given all of its roots at once.
+///
+/// After the last step, [`ReachWalk::found`] holds the nodes that the roots of
+/// all steps reach together. The set does not depend on how the roots were
+/// divided. The order, and the edge that reached a node first, follow the steps:
+/// each step is walked breadth first from its roots in the order of their nodes,
+/// and it lists only what no earlier step reached.
+///
+/// ```
+/// use raf_source::{MemoryTree, Node, Workspace};
+///
+/// let tree = MemoryTree::from([
+///     ("Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+///     ("src/lib.rs", "pub fn run() { helper() }\nfn helper() {}\nfn other() { helper() }\n"),
+/// ]);
+/// let ws = Workspace::load(&tree, &["."])?;
+/// let site = |path: &str| ws.resolve(path).map(|found| Node::Item(found.sites[0]));
+/// let walk = ws.reach_walk().extend(&[site("demo::run")?])?;
+/// assert!(!walk.found().contains(site("demo::other")?));
+/// let walk = walk.extend(&[site("demo::other")?])?;
+/// assert!(walk.found().contains(site("demo::other")?));
+/// assert_eq!(walk.found().reached.len(), 3);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub struct ReachWalk<'w> {
+    index: &'w Index,
+    files: &'w BTreeMap<RelPath, SourceFile>,
+    meter: Meter,
+    /// What the load holds, charged with the first root.
+    loaded: usize,
+    /// The tables of the walk, built at the first root.
+    walk: Option<Walk<'w>>,
+    found: Reachability,
+    opened: BTreeSet<ItemId>,
+    /// The most entries that the queue has held, each charged once.
+    peak: usize,
+}
+
+impl fmt::Debug for ReachWalk<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReachWalk")
+            .field("found", &self.found)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'w> ReachWalk<'w> {
+    /// A walk over `index`, whose files are `files`. What it holds until it
+    /// ends is charged to the item-bytes budget of `options` on from the
+    /// `loaded` bytes of the load, and what one step of it holds at once to
+    /// the glob-bytes budget.
+    pub(crate) fn new(
+        index: &'w Index,
+        files: &'w BTreeMap<RelPath, SourceFile>,
+        options: &LoadOptions,
+        loaded: usize,
+    ) -> Self {
+        Self {
+            index,
+            files,
+            meter: Meter::query(options),
+            loaded,
+            walk: None,
+            found: Reachability {
+                reached: Vec::new(),
+                at: BTreeMap::new(),
+            },
+            opened: BTreeSet::new(),
+            peak: 0,
         }
     }
-    sorted.sort_unstable();
-    sorted.dedup();
-    let Some(first) = sorted.first() else {
-        return Ok(Reachability {
-            reached: Vec::new(),
-            at: BTreeMap::new(),
-        });
-    };
-    let (file, line) = place_of(index, *first);
-    let meter = Meter::query(options);
-    meter
-        .items(
-            held + vec_first::<Reached>()
-                + btree_map::<Node, usize>()
-                + btree_map::<ItemId, ()>()
-                + vec_first::<Queued>(),
-            file,
-            Some(line),
-        )
-        .map_err(ReachError::Budget)?;
-    let mut walk = Walk::new(index, files, &meter, (file, line))?;
-    let mut queue: VecDeque<Queued> = sorted
-        .into_iter()
-        .map(|node| (node, Edge::Root, None))
-        .collect();
-    let mut peak = queue.len();
-    meter
-        .items(peak * vec_slot::<Queued>(), file, Some(line))
-        .map_err(ReachError::Budget)?;
-    let mut reached: Vec<Reached> = Vec::new();
-    let mut at: BTreeMap<Node, usize> = BTreeMap::new();
-    let mut opened: BTreeSet<ItemId> = BTreeSet::new();
-    while let Some((node, edge, from)) = queue.pop_front() {
-        work::add(Work::ReachSteps, 1);
-        let first = !at.contains_key(&node);
-        let (file, line) = place_of(index, node);
-        if first {
+
+    /// Reach what `roots` lead to beside what the walk has already reached.
+    ///
+    /// A root that an earlier step reached is not listed again. When it is a
+    /// module that was only named so far, the step reaches its contents. An empty
+    /// list of roots changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Workspace::reachable`](crate::Workspace::reachable). The walk
+    /// ends with an error, because a result without a part of what its roots
+    /// reach is no answer.
+    pub fn extend(mut self, roots: &[Node]) -> Result<Self, ReachError> {
+        let mut sorted: Vec<Node> = Vec::with_capacity(roots.len());
+        for root in roots {
+            work::add(Work::ReachSteps, 1);
+            match *root {
+                Node::Item(id) if id.0 >= self.index.items.len() => {
+                    return Err(ReachError::UnknownItem(id));
+                }
+                Node::Impl(id) if id.0 >= self.index.impl_blocks.len() => {
+                    return Err(ReachError::UnknownImpl(id));
+                }
+                node => sorted.push(node),
+            }
+        }
+        sorted.sort_unstable();
+        sorted.dedup();
+        if let Some(first) = sorted.first() {
+            let start = place_of(self.index, *first);
+            self.step(sorted, start)?;
+        }
+        Ok(self)
+    }
+
+    /// Walk from `roots`, sorted and not empty, whose first is at `start`.
+    fn step(
+        &mut self,
+        roots: Vec<Node>,
+        (file, line): (&RelPath, usize),
+    ) -> Result<(), ReachError> {
+        let Self {
+            index,
+            files,
+            meter,
+            loaded,
+            walk,
+            found: Reachability { reached, at },
+            opened,
+            peak,
+        } = self;
+        let walk = if let Some(walk) = walk {
+            walk
+        } else {
             meter
                 .items(
-                    vec_slot::<Reached>() + btree_entry::<Node, usize>(),
+                    *loaded
+                        + vec_first::<Reached>()
+                        + btree_map::<Node, usize>()
+                        + btree_map::<ItemId, ()>()
+                        + vec_first::<Queued>(),
                     file,
                     Some(line),
                 )
                 .map_err(ReachError::Budget)?;
-            at.insert(node, reached.len());
-            reached.push(Reached { node, edge, from });
+            walk.insert(Walk::new(index, files, meter, (file, line))?)
+        };
+        let mut queue: VecDeque<Queued> = roots
+            .into_iter()
+            .map(|node| (node, Edge::Root, None))
+            .collect();
+        if queue.len() > *peak {
+            meter
+                .items(
+                    (queue.len() - *peak) * vec_slot::<Queued>(),
+                    file,
+                    Some(line),
+                )
+                .map_err(ReachError::Budget)?;
+            *peak = queue.len();
         }
-        let was_opened = opened.len();
-        // The step holds what it leads to until the queue has taken it.
-        let leads = walk.next(node, edge, first, &mut opened)?;
-        for &(next, by) in &leads.nodes {
-            let opens = matches!(next, Node::Item(id) if index.items[id.0].kind == SymbolKind::Mod && by == Edge::Contains && !opened.contains(&id));
-            if opens || !at.contains_key(&next) {
-                // What the queue holds at its most, charged before it grows.
-                if queue.len() == peak {
-                    meter
-                        .items(vec_slot::<Queued>(), file, Some(line))
-                        .map_err(ReachError::Budget)?;
-                    peak += 1;
+        while let Some((node, edge, from)) = queue.pop_front() {
+            work::add(Work::ReachSteps, 1);
+            let first = !at.contains_key(&node);
+            let (file, line) = place_of(index, node);
+            if first {
+                meter
+                    .items(
+                        vec_slot::<Reached>() + btree_entry::<Node, usize>(),
+                        file,
+                        Some(line),
+                    )
+                    .map_err(ReachError::Budget)?;
+                at.insert(node, reached.len());
+                reached.push(Reached { node, edge, from });
+            }
+            let was_opened = opened.len();
+            // The step holds what it leads to until the queue has taken it.
+            let leads = walk.next(meter, node, edge, first, opened)?;
+            for &(next, by) in &leads.nodes {
+                let opens = matches!(next, Node::Item(id) if index.items[id.0].kind == SymbolKind::Mod && by == Edge::Contains && !opened.contains(&id));
+                if opens || !at.contains_key(&next) {
+                    // What the queue holds at its most, charged before it grows.
+                    if queue.len() == *peak {
+                        meter
+                            .items(vec_slot::<Queued>(), file, Some(line))
+                            .map_err(ReachError::Budget)?;
+                        *peak += 1;
+                    }
+                    queue.push_back((next, by, Some(node)));
                 }
-                queue.push_back((next, by, Some(node)));
+            }
+            // Each module opened.
+            let grown = (opened.len() - was_opened) * btree_entry::<ItemId, ()>();
+            if grown > 0 {
+                meter
+                    .items(grown, file, Some(line))
+                    .map_err(ReachError::Budget)?;
             }
         }
-        // Each module opened.
-        let grown = (opened.len() - was_opened) * btree_entry::<ItemId, ()>();
-        if grown > 0 {
-            meter
-                .items(grown, file, Some(line))
-                .map_err(ReachError::Budget)?;
-        }
+        Ok(())
     }
-    Ok(Reachability { reached, at })
+
+    /// The nodes that the steps so far have reached.
+    #[must_use]
+    pub const fn found(&self) -> &Reachability {
+        &self.found
+    }
+
+    /// The nodes that the steps have reached, without the walk.
+    #[must_use]
+    pub fn into_found(self) -> Reachability {
+        self.found
+    }
 }
 
 #[cfg(test)]
@@ -1771,7 +1898,7 @@ mod tests {
     use crate::error::LoadErrorKind;
     use crate::item::{ItemId, Namespace};
     use crate::meter::{Meter, Steps};
-    use crate::reach::{Node, ReachError};
+    use crate::reach::{Node, ReachError, Reachability};
     use crate::work::{self, Work};
     use crate::{LoadOptions, MemoryTree, Workspace};
 
@@ -2151,6 +2278,77 @@ mod tests {
             })
             .collect();
         work_of(&ws, &roots)
+    }
+
+    /// Roots given in steps reach what they reach together, and a step reads only
+    /// what no earlier step has read. A module that a path named first is opened by the
+    /// step that gives it as a root. A step past the budget gives no partial answer.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            clippy::panic,
+            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        )
+    )]
+    fn a_walk_given_its_roots_in_steps_reaches_the_same_nodes_and_lexes_each_file_once() {
+        let mut ws = load(
+            "mod inner { pub fn a() {} fn b() { crate::late() } }\n\
+             fn f() { use inner; inner::a() }\nfn g() { f(); late() }\nfn late() {}\nfn never() {}\n",
+        );
+        let site = |path: &str| {
+            Node::Item(
+                ws.resolve(path)
+                    .unwrap_or_else(|e| panic!("{path}: {e}"))
+                    .sites[0],
+            )
+        };
+        let [f, g, inner, b, never] = [
+            "demo::f",
+            "demo::g",
+            "demo::inner",
+            "demo::inner::b",
+            "demo::never",
+        ]
+        .map(site);
+        let (whole, once) = work::measure(usize::MAX, || ws.reachable(&[f, inner, g]));
+        let whole = whole.expect("one step");
+        let (steps, tally) = work::measure(usize::MAX, || {
+            let walk = ws.reach_walk().extend(&[f])?;
+            assert!(walk.found().contains(inner) && !walk.found().contains(b));
+            walk.extend(&[])?.extend(&[inner, f])?.extend(&[g])
+        });
+        let steps = steps.expect("three steps").into_found();
+        let set = |found: &Reachability| {
+            let mut nodes: Vec<Node> = found.reached.iter().map(|one| one.node).collect();
+            nodes.sort_unstable();
+            nodes
+        };
+        assert_eq!(set(&steps), set(&whole));
+        assert!(steps.contains(b) && !steps.contains(never));
+        for kind in [Work::ReachTokens, Work::ReachPaths] {
+            assert_eq!(tally.get(kind), once.get(kind), "{kind:?}");
+        }
+
+        let held = |ws: &Workspace, roots: &[Node]| {
+            let mut walk = ws.reach_walk();
+            for root in roots {
+                walk = walk.extend(&[*root]).expect("within the limits");
+            }
+            walk.meter.usage().item_bytes
+        };
+        let (least, all) = (held(&ws, &[f]), held(&ws, &[f, g]));
+        assert!(all > least);
+        let stepped = |ws: &Workspace| Ok(ws.reach_walk().extend(&[f])?.extend(&[g])?.into_found());
+        ws.options.max_item_bytes = all;
+        assert!(stepped(&ws).is_ok());
+        ws.options.max_item_bytes = all - 1;
+        assert!(ws.reach_walk().extend(&[f]).is_ok());
+        assert!(matches!(
+            stepped(&ws),
+            Err::<Reachability, _>(ReachError::Budget(_))
+        ));
     }
 
     #[test]
@@ -2683,24 +2881,26 @@ mod tests {
         let old_module = walk.homes[old.0].module.expect("old module");
         let new_module = walk.homes[new.0].module.expect("new module");
         let (_, first) = work::measure(usize::MAX, || {
-            walk.load(file, old_module).expect("old cache")
+            walk.load(&meter, file, old_module).expect("old cache")
         });
         let first_bytes = meter.usage().item_bytes;
         let (_, repeated) = work::measure(usize::MAX, || {
-            walk.load(file, old_module).expect("old cache again")
+            walk.load(&meter, file, old_module)
+                .expect("old cache again")
         });
         assert!(first.get(Work::ReachTokens) > 0);
         assert_eq!(repeated.get(Work::ReachTokens), 0);
         assert_eq!(meter.usage().item_bytes, first_bytes);
         let (_, second) = work::measure(usize::MAX, || {
-            walk.load(file, new_module).expect("new cache")
+            walk.load(&meter, file, new_module).expect("new cache")
         });
         let both_bytes = meter.usage().item_bytes;
         assert_eq!(second.get(Work::ReachTokens), first.get(Work::ReachTokens));
         assert!(both_bytes > first_bytes);
         assert_eq!(walk.files_runs.len(), 2);
         let (_, repeated) = work::measure(usize::MAX, || {
-            walk.load(file, new_module).expect("new cache again")
+            walk.load(&meter, file, new_module)
+                .expect("new cache again")
         });
         assert_eq!(repeated.get(Work::ReachTokens), 0);
         assert_eq!(meter.usage().item_bytes, both_bytes);
@@ -2712,8 +2912,8 @@ mod tests {
             };
             let meter = Meter::new(&options);
             let mut walk = Walk::new(ws.index(), &files, &meter, (file, 1))?;
-            walk.load(file, old_module)?;
-            walk.load(file, new_module)?;
+            walk.load(&meter, file, old_module)?;
+            walk.load(&meter, file, new_module)?;
             Ok(meter.usage().item_bytes)
         };
         assert_eq!(

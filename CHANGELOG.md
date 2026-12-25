@@ -10,6 +10,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Added
 
+- `cargo raf-workplan check --timings` prints the time of each part of the check.
+  `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
+- `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one
+  reachability walk in several steps.
 - `cargo raf-census embedded` accepts `--max-work UNITS` for `report`, `check` and
   `debt`. It sets the work limit in place of the default, which is unchanged.
 - `raf_source::PreparedSource::native_group_bound` bounds the native groups of a text
@@ -33,6 +37,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   for each file below them. Admission of this repository falls from 5.30 to 1.94 billion
   units.
 
+- `cargo raf-workplan check` does about half of its former work. The line coverage continues
+  one walk of the bound items and parses only a file that can hold a module-level unit, and
+  the sections that a binding substantiates are read once for each document.
+
 ### Fixed
 
 - A refusal while an embedded report or debt record is written or read names the exhausted
@@ -53,6 +61,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A debt, documentation or change-record publication releases its directory lock explicitly.
   A process that is just starting and holds a copy of the descriptor no longer makes the next
   publication refuse.
+- `raf-workplan` reports a recorded debt row as paid only when its rule judged the subject. A
+  file that hides a capability, a coverage record that does not load or is missing beside a
+  capability, and a binding that does not resolve no longer mark the rows that they hide as
+  `debt-resolved`.
 
 ## [0.10.1] - 2026-12-23
 

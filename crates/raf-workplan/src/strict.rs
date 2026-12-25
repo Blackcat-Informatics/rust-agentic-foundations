@@ -119,13 +119,14 @@ pub use claims::{ClaimCoverage, ClaimsReport};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use raf_okf::{DocType, EvidenceRecord, EvidenceVerdict, Location};
+use raf_okf::{EvidenceRecord, EvidenceVerdict, Location};
 
 use crate::coverage::{self, Computed};
 use crate::debt::{self, Owed};
 use crate::digest::{InputRefusal, stale_inputs};
 use crate::finding::kind;
 use crate::graph::{Binding, ScopeEdge};
+use crate::observe::{CheckPart, Observer};
 use crate::work::{Work, add};
 use crate::{Finding, Loaded, Workplan};
 
@@ -137,17 +138,22 @@ pub const MIN_SECTION_WORDS: usize = 20;
 /// order: the content rules of each delivered capability in the order of the
 /// capabilities, then the claim rules of each in the same order, then the
 /// coverage gaps of the packages that the complete policy alone enforces. Each carries
-/// the key it is held against ([`Owed`]).
-pub(crate) fn owed(plan: &Workplan<'_>) -> Vec<Owed> {
+/// the key it is held against ([`Owed`]). The flag tells whether every coverage gap was
+/// judged; without it, a gap that is not listed can still be present.
+pub(crate) fn owed(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> (Vec<Owed>, bool) {
     let mut out = content::check(plan);
+    observe(CheckPart::Content);
     out.extend(claims::check(plan));
-    out.extend(explained(plan));
-    out
+    observe(CheckPart::Claims);
+    let (gaps, judged) = explained(plan);
+    out.extend(gaps);
+    observe(CheckPart::Explained);
+    (out, judged)
 }
 
 /// The findings of the complete policy, after the debt record: see [`crate::debt`].
-pub(crate) fn check(plan: &Workplan<'_>) -> Vec<Finding> {
-    let mut findings = debt::judge(plan).reported;
+pub(crate) fn check(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> Vec<Finding> {
+    let mut findings = debt::judge(plan, observe).reported;
     // An explicit review requirement is never waived by unrelated prose debt.
     for capability in plan.capabilities() {
         if capability.value().measured_evidence_required {
@@ -170,6 +176,7 @@ pub(crate) fn check(plan: &Workplan<'_>) -> Vec<Finding> {
             )),
         }
     }
+    observe(CheckPart::Evidence);
     findings
 }
 
@@ -301,15 +308,27 @@ fn currency(plan: &Workplan<'_>, record: &EvidenceRecord) -> Currency {
 }
 
 /// The gaps of two-way coverage of the packages a binding reaches and `scope`
-/// does not name. Without a coverage record that loads there are none: the
-/// record's absence, or its own findings, fail the check first.
-fn explained(plan: &Workplan<'_>) -> Vec<Owed> {
+/// does not name, and whether all of them were judged. Without a coverage record that
+/// loads there are none: the record's absence, or its own findings, fail the check first.
+/// A repository without the record and without a capability has nothing to judge, so its gaps
+/// are all judged.
+fn explained(plan: &Workplan<'_>) -> (Vec<Owed>, bool) {
+    // A capability document that did not load binds nothing in the graph, so
+    // every item and test it binds would read as a gap, as for `scope`.
+    let capability_unloaded = plan.hides_a_capability();
     let Some(record) = plan.coverage() else {
-        return Vec::new();
+        let retired = !plan.is_present("coverage:default") && !plan.has_capability_files();
+        return (Vec::new(), retired && !capability_unloaded);
     };
+    // A binding that does not resolve may be the one that reaches a package.
+    let resolved = plan
+        .graph()
+        .bindings()
+        .iter()
+        .all(|binding| binding.resolution().is_ok());
     let reasons = reaching_bindings(plan);
     if reasons.is_empty() {
-        return Vec::new();
+        return (Vec::new(), !capability_unloaded && resolved);
     }
     add(Work::StrictUnits, reasons.len());
     let packages: BTreeSet<&str> = reasons.keys().copied().collect();
@@ -334,15 +353,10 @@ fn explained(plan: &Workplan<'_>) -> Vec<Owed> {
             "make every public name of the crate resolve to one item (the error names the file and line), or raise the item-bytes budget of the load; under the complete policy a package that a binding reaches is not judged covered while its surface cannot be read",
         )));
     }
-    // A capability document that did not load binds nothing in the graph, so
-    // every item and test it binds would read as a gap, as for `scope`.
-    let capability_unloaded = plan
-        .unloaded()
-        .iter()
-        .any(|id| id.starts_with(DocType::Capability.id_prefix()));
     if capability_unloaded {
-        return out;
+        return (out, false);
     }
+    let judged = resolved && report.errors().is_empty();
     for gap in report.code().iter().chain(report.tests()) {
         let Some(binding) = reasons.get(gap.package()) else {
             continue;
@@ -357,7 +371,7 @@ fn explained(plan: &Workplan<'_>) -> Vec<Owed> {
             gap.path(),
         ));
     }
-    out
+    (out, judged)
 }
 
 /// Each package outside `scope` that a binding of a loaded capability

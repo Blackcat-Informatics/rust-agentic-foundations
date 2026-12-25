@@ -22,10 +22,13 @@ inputs:
     digest: 9eb0b7420a8c58eab1d73ae56908f9a16664cfaf403a7ec5d9009026e418cb62
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli
-    digest: b80bf7ba10658c921d26de0e9c3bc84b9d9e5501180cbd345833578366cc4410
+    digest: d77c590bbddbb3e9b4aa86a9ea52175d5dedc98124990de54da2b102f9460039
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::Args
     digest: 649759dddccda0c7e5841e149f65daae03b563fa15418790ef75f7beaed67e21
+  - kind: symbol
+    name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::CheckArgs
+    digest: 9942d25f1efa7250bdaa11aa10abf4820e0e1c0b987b0b66112ab207d35b1fb2
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::cli::Docs
     digest: e8ed96a4ce25fc3400b1fd12cb1329a35590aeeb7f38d3745cd6e5fe5f487de4
@@ -43,7 +46,7 @@ inputs:
     digest: 3118b6f8db23123ae61f1c1d131b0ad853e35f955d89ab30f4dd70250300d9ae
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::command
-    digest: 6a2965387ec7dcc6a07d3f5e71f1e58db447f2e42754586d6116ea8245f71584
+    digest: 8d7532c6cca2e8acfe16695715f6dd8aa8f5fbaf818487750b22947ceea22b94
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::command::LABEL
     digest: f62582cbfde8c2791aecbad8b8d28b832b9b928c99335fcc16e59577841f7de1
@@ -58,7 +61,7 @@ inputs:
     digest: 797113f2a7ec2c3b1fe014dc1878e3205df500ad1c451234b2d67da530ba7eec
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::command::run
-    digest: 043954a91db4c26b42c4d6e9b6373bed2ee11928bf0709ea7a61691c59c220ec
+    digest: 9b7618b756235d9aedf3ef695bf2200be1acf97969733badc0c21abcd6ecf1e7
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::command::standalone
     digest: b236e939d7f41d9d2dc923db6fa42686e17a29d3e06162cf8b4be3f240a6ddfd
@@ -101,6 +104,15 @@ inputs:
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::result_graph
     digest: 412c286093a0ac842d0021f3b1e2203ff7f2f2f27d57d5c552586edfdf671236
+  - kind: symbol
+    name: raf_workplan::CheckPart
+    digest: 07fccaa14f39de418a1cac2c9bb8bf4f3e8b2264f1d169d421e5db54b42640a5
+  - kind: symbol
+    name: raf_workplan::CheckPart::name
+    digest: 241f491cd71be7893e8e7903382b73b120f58493fe53d78e05715a3e95205838
+  - kind: symbol
+    name: raf_workplan::Gate::try_check_observed
+    digest: 324433831d989c42656c15ad8f55970c7bb340ff7d71a3ed5ae497aa7aaf53b0
   - kind: symbol
     name: raf_workplan::escape
     digest: 5743a59792af600e587aa987236da295cbaa8d0dd2ef8d4d7d44e1b347b3de25

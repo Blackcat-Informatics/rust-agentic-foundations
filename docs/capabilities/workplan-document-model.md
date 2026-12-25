@@ -337,6 +337,7 @@ bindings:
     - raf_workplan::digest::tests::the_encoding_is_unambiguous_across_names_texts_and_fields
     - raf_workplan::finding::tests::each_location_answers_to_exactly_one_accessor
     - raf_workplan::finding::tests::native_operational_refusals_keep_typed_messages_and_actionable_kinds
+    - raf_workplan::graph::tests::a_binding_with_a_raw_identifier_substantiates_the_section_that_names_it
     - raf_workplan::graph::tests::a_section_of_many_blocks_is_read_in_work_linear_in_its_blocks
     - raf_workplan::graph::tests::ten_thousand_named_paths_are_found_in_one_pass
     - raf_workplan::graph::tests::the_claims_of_many_capabilities_are_judged_against_sets_built_once
@@ -1159,6 +1160,7 @@ document writes and unchanged source and Git state beside successful completion.
 | `raf_workplan::digest::tests::the_encoding_is_unambiguous_across_names_texts_and_fields` | test | [Verification](#verification) |
 | `raf_workplan::finding::tests::each_location_answers_to_exactly_one_accessor` | test | [Verification](#verification) |
 | `raf_workplan::finding::tests::native_operational_refusals_keep_typed_messages_and_actionable_kinds` | test | [Contract](#contract) |
+| `raf_workplan::graph::tests::a_binding_with_a_raw_identifier_substantiates_the_section_that_names_it` | test | [Verification](#verification) |
 | `raf_workplan::graph::tests::a_section_of_many_blocks_is_read_in_work_linear_in_its_blocks` | test | [Verification](#verification) |
 | `raf_workplan::graph::tests::ten_thousand_named_paths_are_found_in_one_pass` | test | [Verification](#verification) |
 | `raf_workplan::graph::tests::the_claims_of_many_capabilities_are_judged_against_sets_built_once` | test | [Verification](#verification) |

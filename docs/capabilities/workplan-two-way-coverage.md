@@ -222,10 +222,10 @@ line of the item, an unbound unresolved re-export is `coverage-reexport-unbound`
 its declaration, and a surface that cannot be listed is
 `coverage-surface-unreadable` at the record's `scope`. These explicit-scope rows do
 not apply to a crate outside `scope`; its gaps remain in the reports, and the
-binding-reached policy below may independently require them. While a capability document exists and
-does not load, `check` reports none of the three unbound kinds: what that document
-binds is not in the graph, so every item and test it binds would read as bound by no
-capability, and its own findings already say what is wrong and fail the check; the
+binding-reached policy below may independently require them. While a file hides a
+capability, as [the held findings](./workplan-strict.md) state, `check` reports none of the
+three unbound kinds: what that file binds is not in the graph, so every item and test it
+binds would read as bound by no capability, and its own findings already say what is wrong and fail the check; the
 gaps are judged once it loads. A change record that does not load binds nothing and
 leaves the gaps reported, and a surface that cannot be listed and an exclusion that
 matches nothing are reported either way. A repository with capability documents and

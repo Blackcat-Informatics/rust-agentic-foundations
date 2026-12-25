@@ -3,16 +3,16 @@
 
 # RAF Security Policy
 
-RAF (Rust Agentic Foundations: the `raf-okf`, `raf-source`, `raf-census` and
-`raf-workplan` libraries and the `cargo-raf-census` and `cargo-raf-workplan` binaries)
+RAF (Rust Agentic Foundations: the `raf-okf`, `raf-source`, `raf-rdf`, `raf-census`
+and `raf-workplan` libraries and the `cargo-raf-census` and `cargo-raf-workplan` binaries)
 is maintained by Blackcat Informatics® Inc. We take security reports seriously
 and ask that vulnerabilities be reported privately so they can be investigated
 and fixed responsibly.
 
 ## Supported versions
 
-RAF is pre-release: nothing is published yet. Once the first release ships,
-the latest `0.x` minor release is the supported one.
+The crates are published on crates.io. The latest `0.x` minor release is the supported
+one, and a fix ships in its next patch release.
 
 | Version | Supported |
 | --- | --- |
@@ -23,7 +23,8 @@ the latest `0.x` minor release is the supported one.
 
 Do not open a public GitHub issue for a security vulnerability.
 
-Instead:
+Report it through **Report a vulnerability** on the **Security** tab of the GitHub
+repository, or by email:
 
 - email <security@blackcatinformatics.ca>
 - include `SECURITY` in the subject line

@@ -35,7 +35,7 @@ pub(super) fn run(checked: &Checked, operation: Operation) -> Result<Output, Fai
     let mut child = command
         .spawn()
         .map_err(|error| Failure::new(format!("cannot start {}: {error}", operation.label())))?;
-    let watchdog = super::clock::Watchdog::start(operation.is_build());
+    let watchdog = crate::clock::Watchdog::start(operation.is_build());
     let mut output = Output {
         stdout: Vec::new(),
         stderr: Vec::new(),
@@ -79,7 +79,7 @@ pub(super) fn run(checked: &Checked, operation: Operation) -> Result<Output, Fai
                 )),
             ));
         }
-        super::clock::Watchdog::pause();
+        crate::clock::Watchdog::pause();
     }
 }
 

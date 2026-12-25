@@ -147,6 +147,7 @@ bindings:
     - raf_workplan::test_crate::lines::an_impl_for_a_type_that_nothing_names_is_orphan_and_one_for_a_type_that_a_covered_unit_names_is_not
     - raf_workplan::test_crate::lines::indirect_field_dispatch_does_not_infer_a_callee_but_an_explicit_path_reaches_it
     - raf_workplan::test_crate::lines::an_excluded_item_that_nothing_covers_is_orphan_until_an_exception_names_it
+    - raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit
     - raf_workplan::coverage::lines::tests::the_work_grows_with_the_units_and_no_faster_at_fixed_exceptions
     - raf_workplan::coverage::lines::tests::the_work_grows_with_the_exceptions_and_no_faster_at_fixed_units
     - raf_workplan::coverage::lines::tests::every_kind_of_work_is_held_to_a_ceiling_linear_in_the_units_and_the_exceptions
@@ -158,6 +159,7 @@ bindings:
     - raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it
     - raf_workplan::test_crate::debt::a_repository_that_passes_has_no_finding_to_hold_and_the_write_records_nothing
     - raf_workplan::test_crate::debt::a_new_strict_finding_fails_and_the_write_refuses_and_writes_nothing
+    - raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid
     - raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt
     - raf_workplan::test_crate::debt::rewording_a_recorded_constraint_is_growth_beside_its_resolved_old_key
     - raf_workplan::test_crate::debt::two_writes_are_byte_identical_and_the_second_leaves_the_file_untouched
@@ -458,7 +460,7 @@ and every `const _` at the item level of a module. Macro occurrences and their a
 from `Workspace::unexpanded()` over the selected syntax; a bounded auxiliary
 parse still finds unnamed constants, direct allocator registrations and foreign
 block envelopes for owner policy. It discovers no macro occurrences or argument
-identifiers. A
+identifiers. A text that can hold none of the three is not parsed. A
 cfg-pruned invocation is not restored from its raw file or another reach.
 The counted lines of a file are
 the union of the lines of its units, and a file is counted once, for the package of
@@ -466,7 +468,7 @@ the first target that reaches it, however many targets and module paths reach it
 Other lines (blank lines, `use` and `mod` declarations, inner doc comments, the braces
 of an inline module and the SPDX header) are structural: neither covered nor orphan,
 and not counted.
-<!-- raf:tested-by raf_workplan::test_crate::lines::macro_lines_follow_indexed_configuration_instead_of_raw_file_reaches,raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::an_unreferenced_private_helper_is_exactly_its_span_and_the_same_helper_called_by_a_bound_function_is_not -->
+<!-- raf:tested-by raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit,raf_workplan::test_crate::lines::macro_lines_follow_indexed_configuration_instead_of_raw_file_reaches,raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::an_unreferenced_private_helper_is_exactly_its_span_and_the_same_helper_called_by_a_bound_function_is_not -->
 
 **Coverage roots and closure.** A line is covered when a covered unit holds it, and a unit is
 covered when any item or impl block of its source is in the closure that
@@ -603,8 +605,8 @@ it.
 **Ceiling failures.** A class over its ceiling is `coverage-lines-over-ceiling` at `ceilings`, with a
 message that names the package, its counts, the class, the ceiling and its largest
 orphan items; a report that could not count the lines is one such finding that says
-why, and no ceiling is judged while a capability document does not load, since it
-binds nothing, nor without a coverage record that loads. A row whose `crate` names
+why, and no ceiling is judged while a file [hides a capability](#contract), since what
+it binds is unknown, nor without a coverage record that loads. A row whose `crate` names
 no package is `scope-crate-missing` at `ceilings`; a row of another shape, an `of` of
 another value included, is `okf-bad-ceiling`, and a number that is not one is
 `okf-bad-measure`. Every complete check judges the ceilings.
@@ -621,8 +623,19 @@ none repeats, the writer sorts the rows, and the body is empty.
 **Held findings.** Under [the debt ratchet](../architecture/debt-ratchet.md),
 a strict finding whose kind and subject a `findings` row records is not reported,
   and a `findings` row that no present finding matches is `debt-resolved` at
-  `findings`.
-<!-- raf:tested-by raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
+  `findings`. A row is resolved only when its rule judged its subject. A file hides a
+  capability when it is a Markdown file in or below `docs/capabilities` other than the generated
+  `docs/capabilities/index.md`, or a document that is read in another document directory and
+  states the type `Capability`, and gives no loaded capability, whatever its name is and
+  whatever is wrong with it. A directory of capability documents that cannot be
+  listed hides one too. While a file hides a capability, each row of a capability that is not
+  loaded stands, and so does each coverage row. A coverage row also stands while the coverage
+  record does not load or is missing beside a capability document, while a binding does not
+  resolve, or while the public surface of a package that a binding reaches cannot be read. A
+  repository without a capability document and without a coverage record can have no gap, so
+  its coverage rows are resolved. What does not load is its own finding, and
+  the write refuses while it stands.
+<!-- raf:tested-by raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid,raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
 
 **Line debt.** Orphan lines are debt per item, in a package that is over a ceiling of the coverage
   record. A package over a ceiling that has a `lines` row for one of its items is
@@ -931,6 +944,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_workplan::Workplan::check` | doctest | [Usage](#usage) |
 | `raf_workplan::coverage::lines::tests::a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not` | test | [Constraints](#constraints) |
 | `raf_workplan::coverage::lines::tests::a_percent_is_compared_as_whole_numbers_without_division_or_overflow` | test | [Contract](#contract) |
+| `raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_walk_that_fails_is_the_one_error_of_the_report_and_one_finding_under_strict` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_walk_that_fails_retains_a_single_typed_error_and_the_error_table` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::every_kind_of_work_is_held_to_a_ceiling_linear_in_the_units_and_the_exceptions` | test | [Contract](#contract) |
@@ -964,6 +978,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_workplan::test_crate::claim_coverage::the_report_lists_every_claim_of_every_delivered_capability_sorted_and_the_same_each_run` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::complete::prospective_completion_refuses_missing_bindings_or_an_undone_item` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_count_back_under_the_ceiling_is_resolved_and_a_package_within_it_holds_no_debt` | test | [Contract](#contract) |
+| `raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_falling_count_fails_until_the_write_lowers_the_row` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_file_other_than_the_one_record_is_a_finding` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::debt::a_finding_of_the_default_rules_stops_the_write` | test | [Contract](#contract) |

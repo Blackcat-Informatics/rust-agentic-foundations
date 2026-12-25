@@ -384,3 +384,36 @@ fn policy_findings_keep_typed_locations_and_messages_in_rdf() {
     let text = repo.both(&["check"]).expect(1);
     assert_eq!(text.lines().len(), rows.len());
 }
+
+/// INVARIANT: `--timings` names every part once, in the order of the check, and changes
+/// neither the findings nor the exit code. The times themselves are not judged.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn timings_name_each_part_of_the_check_once_and_keep_the_verdict() {
+    for (name, broken, code) in [("timings-clean", false, 0), ("timings-findings", true, 1)] {
+        let repo = Repo::synced(name, broken);
+        let plain = repo.both(&["check"]).expect(code);
+        let timed = repo.run(&["check", "--timings"]).expect(code);
+        assert_eq!(timed.stdout, plain.stdout);
+        let mut observed = Vec::new();
+        Gate::workspace(repo.root())
+            .try_check_observed(&mut |part| observed.push(part))
+            .expect("the check runs");
+        assert!(observed.is_sorted_by(|a, b| a < b), "{observed:?}");
+        assert_eq!(observed.len(), 14, "{observed:?}");
+        let named: Vec<&str> = timed
+            .stderr
+            .lines()
+            .filter_map(|line| line.strip_prefix("cargo-raf-workplan: "))
+            .filter_map(|note| note.strip_suffix(" s")?.split_once(": "))
+            .map(|(part, _)| part)
+            .collect();
+        let expected: Vec<&str> = observed.iter().map(|part| part.name()).collect();
+        assert_eq!(named, expected, "{}", timed.stderr);
+        let quiet = repo.run(&["-q", "check", "--timings"]).expect(code);
+        assert!(!quiet.stderr.contains("source: "), "{quiet:#?}");
+    }
+}

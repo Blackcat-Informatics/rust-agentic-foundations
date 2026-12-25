@@ -159,6 +159,11 @@ bindings:
     - raf_source::Workspace::impl_block
     - raf_source::Workspace::reachable
     - raf_source::ImplBlock
+    - raf_source::Workspace::reach_walk
+    - raf_source::ReachWalk
+    - raf_source::ReachWalk::extend
+    - raf_source::ReachWalk::found
+    - raf_source::ReachWalk::into_found
     - raf_source::ImplId
     - raf_source::Node
     - raf_source::Edge
@@ -889,6 +894,7 @@ bindings:
     - raf_source::test_crate::format_reach::a_dependency_named_std_and_a_resolved_workspace_macro_are_not_the_sysroot
     - raf_source::test_crate::format_reach::every_admitted_enclosing_standard_macro_accepts_nested_format_expressions
     - raf_source::test_crate::format_reach::a_parent_files_textual_macro_also_shadows_an_imported_standard_alias
+    - raf_source::reach::tests::a_walk_given_its_roots_in_steps_reaches_the_same_nodes_and_lexes_each_file_once
     - raf_source::reach::tests::format_candidates_charge_owned_bytes_and_return_worker_work_to_the_caller
     - raf_source::test_crate::load_budgets::an_impl_block_is_charged_its_record_and_what_it_holds
     - raf_source::reach::tests::a_run_is_an_identifier_path_that_no_dot_precedes_with_its_first_byte
@@ -3441,6 +3447,11 @@ A run that `Self` starts, and the name of a method called on `self` (`self.name(
 
 The answer is a `Reachability`: `reached`, every reached node once as a `Reached` with the `edge` it was first reached by (`Root`, `Contains`, `ImplOf` or `References`) and the node that edge comes `from`, breadth first from the roots in the order of their nodes, so it does not depend on the order or the repeats of the roots, and `get(node)`, `contains(node)`, `items()` and `impls()`. A root past the items or the impl blocks of the workspace is `ReachError::UnknownItem` or `ReachError::UnknownImpl`. An `ItemId` or an `ImplId` is a place in the workspace that gave it and names no workspace, so an id of another workspace that is in range is read as the node of this workspace at that place. A file that does not lex, which a file the load parsed does not do, or a thread that cannot start to lex it, is `ReachError::Source`. What the walk holds is charged to the item-bytes budget of the load (`LoadOptions::max_item_bytes`), on from what the load holds (`Usage::item_bytes`), as it is built: the runs of each file and edition it lexed, with their segments and their places in their units, the texts it resolved, the tables of where each item is read, of the blocks of each type and module and of the crate roots, what it read of each impl block for `Self`, and its reached nodes, opened modules and queue at its longest. What one item or block leads to is held until the queue has taken it, under the glob-byte limit (`LoadOptions::max_glob_bytes`, counted from zero for the walk), together with the scratch of the query that is reading a path; an item that several paths of the unit name is held once. The steps of its queries count together against `LoadOptions::max_query_work`. A walk whose charge passes any of these limits is `ReachError::Budget`, naming the budget, its limit and the file of what was being held. An answer, a node that a step adds to the queue and a reached node are each charged before they are kept. A run holds its record, the byte range of each segment and its place in its unit and no text, so each further run of a file of `a; ` runs is charged 28 bytes; offsets into a file take 32 bits, and a file longer than 4 GiB is `ReachError::Source` naming its length; a query that resolves a run releases its scratch when the walk has kept its answer; a lexical scope of a formatting macro is held only when it encloses a call with literal arguments; the tokens of a file are held only while it is lexed, as when it is parsed.
 
+### Roots in steps
+<!-- raf:tested-by raf_source::reach::tests::a_walk_given_its_roots_in_steps_reaches_the_same_nodes_and_lexes_each_file_once -->
+
+`Workspace::reach_walk()` gives a `ReachWalk` that has reached nothing. `extend(roots)` takes the walk and returns it with everything that these roots reach added, and `found()` or `into_found()` gives the `Reachability` so far. A caller whose next roots depend on what the first ones reach continues one walk: each file is lexed once and each path is resolved once for all the steps, and one account holds their charges against the limits of the load. The set of nodes is the one that `reachable` gives for all the roots together, however they are divided. The order and the first edge of a node follow the steps: each step runs breadth first from its roots in the order of their nodes and adds only what no earlier step reached. A step that refuses consumes the walk, so no partial answer remains. `reachable(roots)` is a walk of one step.
+
 ### Counted reachability work
 <!-- raf:tested-by raf_source::reach::tests::the_work_of_a_walk_is_counted_exactly,raf_source::reach::tests::the_work_grows_with_the_items_and_the_references_and_not_their_product,raf_source::reach::tests::a_path_of_fifty_thousand_segments_is_walked_once_and_not_once_for_each_prefix -->
 
@@ -4495,7 +4506,7 @@ release process and pass the same exact counter admission:
 | --- | ---: | ---: | ---: |
 | RAF `2e6fc213e4fbb29d1f6e06c0ba8d37c6ded124fd` | 7,391,004,241 | 7,881,396,288 | 1.066350 |
 | PurRDF `b0f4a8715ca21bcedf11d277021a7c3cf6d9e302` | 73,895,359,379 | 77,225,975,825 | 1.045072 |
-| Katamari `dc93802bb138fa75eb8467e1d64a9e1566d849a8` | 14,213,921,207 | 14,957,737,540 | 1.052330 |
+| A private consumer | 14,213,921,207 | 14,957,737,540 | 1.052330 |
 
 The registry population retains 1,345 accepted loads across the same 1,365
 entries, with the same twenty refused crate versions and no new budget refusals. Its largest
@@ -5666,6 +5677,7 @@ one-byte-short refusal.
 | `raf_source::reach::tests::a_path_of_fifty_thousand_segments_is_walked_once_and_not_once_for_each_prefix` | test | [Contract](#contract) |
 | `raf_source::reach::tests::a_run_is_an_identifier_path_that_no_dot_precedes_with_its_first_byte` | test | [Verification](#verification) |
 | `raf_source::reach::tests::a_shared_files_edition_caches_are_each_counted_and_charged_once` | test | [Verification](#verification) |
+| `raf_source::reach::tests::a_walk_given_its_roots_in_steps_reaches_the_same_nodes_and_lexes_each_file_once` | test | [Contract](#contract) |
 | `raf_source::reach::tests::a_where_clause_keeps_the_type_its_bound_is_put_on` | test | [Verification](#verification) |
 | `raf_source::reach::tests::code_prefix_reads_share_one_query_account_and_refuse_one_less` | test | [Contract](#contract) |
 | `raf_source::reach::tests::const_declares_nothing_so_a_pointer_and_a_raw_borrow_name_their_path` | test | [Verification](#verification) |

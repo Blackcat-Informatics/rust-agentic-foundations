@@ -170,8 +170,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   under the root `tests/`, names a clock reading or a wait on one (`Instant`,
   `SystemTime`, `UNIX_EPOCH`, `sleep`, the `*_timeout` waits, and each of these
   with a `_` suffix such as `sleep_ms` or `wait_timeout_while`; `raf-source` also
-  refuses `Duration` and `elapsed`). The documentation watchdog reads
-  the clock in `crates/cargo-raf-workplan/src/trusted_docs/clock.rs`. The gate
+  refuses `Duration` and `elapsed`). The documentation watchdog and
+  `check --timings` read the clock in `crates/cargo-raf-workplan/src/clock.rs`. The gate
   source is exempt so it can name the forbidden calls. Drive time-dependent
   test cases with a scripted clock.
 
@@ -247,7 +247,8 @@ static documentation from the package contents.
 Configure a GitHub trusted publisher for each public crate with owner
 `Blackcat-Informatics`, repository `rust-agentic-foundations`, workflow
 `publish.yml` and environment `release`. Restrict the GitHub `release`
-environment to the `main` branch. A new crate needs an initial upload with a
+environment to the `main` branch and give it a required reviewer; each run waits for
+that approval before it publishes. A new crate needs an initial upload with a
 crates.io API token before its trusted publisher can be configured.
 
 After maintainer approval, dispatch **Publish to crates.io** from `main` with

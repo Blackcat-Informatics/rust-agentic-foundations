@@ -76,6 +76,7 @@ mod load;
 mod lookup;
 mod model;
 pub mod obligation;
+mod observe;
 pub mod plain;
 mod preview;
 mod publication_io;
@@ -106,6 +107,7 @@ pub use graph::{
 pub use links::LinkContext;
 pub use lookup::ChangeLookupError;
 pub use model::{Loaded, Workplan};
+pub use observe::CheckPart;
 pub use preview::{Preview, PreviewError};
 pub use rationale::CurrentDesignError;
 pub use roadmap::{Gap, OpenChange, Roadmap, RoadmapEntry};
