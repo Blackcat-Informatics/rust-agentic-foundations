@@ -127,18 +127,22 @@ fuzz-check: ## Fuzz harness lint and dependency policy.
 
 # One build compiles the targets together. `cargo fuzz run` would compile the harness again
 # for each target, so the built programs start directly, with the sanitizer option and the
-# artifact directory that it sets.
+# artifact directory that it sets. The recipe states the profile of the build, so a profile in
+# the Cargo configuration of the machine does not decide it: link-time optimization would
+# optimize the instrumented code of every crate again for each target.
 fuzz-run: ## Build the instrumented targets, then run each over its corpus and bounded mutations.
 	@command -v cargo-fuzz >/dev/null 2>&1 || { \
 	  echo "make fuzz: required tool 'cargo-fuzz' not found; install it with 'cargo install --locked cargo-fuzz@$(CARGO_FUZZ_VERSION)'" >&2; exit 1; }
 	@work=$$(mktemp -d) && trap 'rm -rf "$$work"' EXIT && \
 	  RAF_FUZZ_CARGO=$$(command -v cargo) && export RAF_FUZZ_CARGO && \
 	  export PATH='$(CURDIR)/fuzz/tools/locked-cargo':"$$PATH" && \
-	  cargo-fuzz fuzz build --no-cfg-fuzzing --codegen-units 16 --target $(FUZZ_TRIPLE) && \
+	  built="$${CARGO_TARGET_DIR:-$(CURDIR)/fuzz/target}" && \
+	  CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+	  cargo-fuzz fuzz build --target-dir "$$built" --no-cfg-fuzzing --codegen-units 16 --target $(FUZZ_TRIPLE) && \
 	  export ASAN_OPTIONS="$${ASAN_OPTIONS:+$$ASAN_OPTIONS:}detect_odr_violation=0" && \
 	  for target in parse-source parse-document load-workspace census-normalize census-report-read; do \
 	    mkdir -p "$$work/$$target" "fuzz/artifacts/$$target" && \
-	    "$${CARGO_TARGET_DIR:-fuzz/target}/$(FUZZ_TRIPLE)/release/$$target" \
+	    "$$built/$(FUZZ_TRIPLE)/release/$$target" \
 	      "-artifact_prefix=$(CURDIR)/fuzz/artifacts/$$target/" \
 	      -runs=$(FUZZ_RUNS) -seed=$(FUZZ_SEED) -max_len=$(FUZZ_MAX_LEN) \
 	      -rss_limit_mb=$(FUZZ_RSS_LIMIT_MB) -malloc_limit_mb=$(FUZZ_MALLOC_LIMIT_MB) \

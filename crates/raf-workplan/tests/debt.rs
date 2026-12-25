@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use raf_okf::{DebtLine, DebtRecord, Location, RafDocument};
-use raf_source::{MemoryTree, RelPath, Tree, Workspace};
+use raf_source::{DiskTree, MemoryTree, RelPath, Tree, Workspace};
 use raf_workplan::debt::{DEBT_KINDS, DebtChange, DebtError};
 use raf_workplan::record::RecordOptions;
 use raf_workplan::{Finding, Gate, Workplan};
@@ -546,6 +546,20 @@ fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
     put(root, strict::COVERAGE, "---\ntype: Coverage\n---\n");
     assert_ne!(kinds(root), [] as [&str; 0]);
     assert_eq!(paid(), [] as [String; 0], "the coverage record");
+    std::fs::remove_file(root.join(strict::COVERAGE)).expect("the record is removed");
+    assert_eq!(paid(), [] as [String; 0], "no coverage record");
+    // Without a capability the record is not required, and no gap can stand. The gate refuses
+    // such a repository, so the checks run on the loaded documents.
+    std::fs::remove_file(root.join(strict::CAPABILITY)).expect("the document is removed");
+    let tree = DiskTree::new(root).expect("the repository opens");
+    let source = Workspace::load(&tree, &["."]).expect("the workspace loads");
+    let findings = Workplan::load(&tree, &source).check();
+    assert!(
+        findings.iter().any(|finding| {
+            finding.kind == "debt-resolved" && finding.message.contains("demo::extra")
+        }),
+        "nothing is left to cover: {findings:#?}"
+    );
 }
 
 #[test]

@@ -310,12 +310,15 @@ fn currency(plan: &Workplan<'_>, record: &EvidenceRecord) -> Currency {
 /// The gaps of two-way coverage of the packages a binding reaches and `scope`
 /// does not name, and whether all of them were judged. Without a coverage record that
 /// loads there are none: the record's absence, or its own findings, fail the check first.
+/// A repository without the record and without a capability has nothing to judge, so its gaps
+/// are all judged.
 fn explained(plan: &Workplan<'_>) -> (Vec<Owed>, bool) {
     // A capability document that did not load binds nothing in the graph, so
     // every item and test it binds would read as a gap, as for `scope`.
     let capability_unloaded = plan.hides_a_capability();
     let Some(record) = plan.coverage() else {
-        return (Vec::new(), false);
+        let retired = !plan.is_present("coverage:default") && !plan.has_capability_files();
+        return (Vec::new(), retired && !capability_unloaded);
     };
     // A binding that does not resolve may be the one that reaches a package.
     let resolved = plan

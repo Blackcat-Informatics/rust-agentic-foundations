@@ -630,8 +630,10 @@ a strict finding whose kind and subject a `findings` row records is not reported
   whatever is wrong with it. A directory of capability documents that cannot be
   listed hides one too. While a file hides a capability, each row of a capability that is not
   loaded stands, and so does each coverage row. A coverage row also stands while the coverage
-  record does not load, while a binding does not resolve, or while the public surface of a
-  package that a binding reaches cannot be read. What does not load is its own finding, and
+  record does not load or is missing beside a capability document, while a binding does not
+  resolve, or while the public surface of a package that a binding reaches cannot be read. A
+  repository without a capability document and without a coverage record can have no gap, so
+  its coverage rows are resolved. What does not load is its own finding, and
   the write refuses while it stands.
 <!-- raf:tested-by raf_workplan::test_crate::debt::a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid,raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it,raf_workplan::test_crate::debt::a_paid_finding_fails_until_the_write_and_then_the_record_equals_the_present_debt -->
 

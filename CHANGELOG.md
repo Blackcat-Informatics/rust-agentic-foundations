@@ -62,8 +62,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   A process that is just starting and holds a copy of the descriptor no longer makes the next
   publication refuse.
 - `raf-workplan` reports a recorded debt row as paid only when its rule judged the subject. A
-  file that hides a capability, a coverage record that does not load, and a binding that does
-  not resolve no longer mark the rows that they hide as `debt-resolved`.
+  file that hides a capability, a coverage record that does not load or is missing beside a
+  capability, and a binding that does not resolve no longer mark the rows that they hide as
+  `debt-resolved`.
 
 ## [0.10.1] - 2026-12-23
 

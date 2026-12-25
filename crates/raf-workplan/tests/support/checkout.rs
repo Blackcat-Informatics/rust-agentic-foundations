@@ -53,7 +53,16 @@ pub(crate) fn git_command(dir: &Path) -> Command {
     command
         .arg("-C")
         .arg(dir)
-        .args(["-c", "core.excludesFile="])
+        .args([
+            "-c",
+            "core.excludesFile=",
+            // No background maintenance: it can create and remove files under
+            // `.git` while a test reads the tree.
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "maintenance.auto=false",
+        ])
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("HOME", empty_home())
