@@ -161,43 +161,42 @@ universal optimum. Counting does not measure execution cost or latency.
 
 ## Review of returned groups in two consumer repositories
 
-At the source revisions below, seven of twelve reviewed groups repeat the same
+The sample covers a private consumer and PurRDF. Seven of twelve reviewed groups repeat the same
 operation on the same kind of data. Four capture intentional similarities. One
 needs a decision about ownership before it can be called a duplicate helper.
 The unit counted here is a group, even when it has several members.
 
-| Source revision | Scanned units | Body groups | Shim groups | Groups reviewed |
+| Source | Scanned units | Body groups | Shim groups | Groups reviewed |
 | --- | ---: | ---: | ---: | ---: |
-| Katamari `7e10cac6747a6e7b6470401573702af8a24dd61c` | 19,389 | 46 | 45 | 6 |
+| A private consumer | 19,389 | 46 | 45 | 6 |
 | PurRDF `51c3c1534a80f58e7c99746575b0a70e63bed113` | 78,821 | 367 | 132 | 6 |
 
-To reproduce the reports, build `cargo-raf-census` from RAF revision
+To reproduce the PurRDF report, build `cargo-raf-census` from RAF revision
 `194030497cc1696eb58e23d2caad73a5f3c7e48c` and run the following against
-clean source trees of the named revisions. Run the binary from the RAF build.
-The command reads the consumer as data.
+a clean source tree of the named revision. Run the binary from the RAF build.
+The command reads the consumer as data. The source of the private consumer is not
+published, so its half of the sample cannot be repeated from this document.
 
 ```sh
-cargo-raf-census --workspace "$katamari_root" baseline --format ntriples > katamari.nt
 cargo-raf-census --workspace "$purrdf_root" baseline --format ntriples > purrdf.nt
 ```
 
-The SHA-256 digests of the resulting reports are
-`b2a4e676cddc0ac7a345633a9293482cb2eea38b2059739043fde07f43b4db37` and
-`6973b6216a54fa934eee3c75b49f1fdde5e39de98761c3fc38ef3517d769a95d`,
-respectively. Each records normal form 1, report form 5 and a body floor of 20.
+The SHA-256 digest of the resulting report is
+`6973b6216a54fa934eee3c75b49f1fdde5e39de98761c3fc38ef3517d769a95d`.
+Both reports record normal form 1, report form 5 and a body floor of 20.
 Within each repository and group kind, sort by fingerprint and take the first
 three. Read every member at its reported path and line, including its signature,
 inputs and surrounding tests. The prefixes below identify those groups in the
-reports. Shared constants are outside this sample.
+PurRDF report. Shared constants are outside this sample.
 
 | Source | Kind and fingerprint prefix | Judgment | Evidence from members |
 | --- | --- | --- | --- |
-| Katamari | body `133e47f6` | Intentional similarity | Two partition tests use the same assertions. One supplies the intervals in order and the other reverses them to exercise sorting. |
-| Katamari | body `165e689f` | Genuine duplication | `label_commit` and `commit_label` open the same transaction, stage the same label record and commit it with the same failure handling. |
-| Katamari | body `204cfb6f` | Inconclusive | Both `objects` helpers filter on a predicate. The image metadata test returns owned strings, while the projection test borrows typed RDF terms. Sharing the traversal would require deciding which ownership contract callers need. |
-| Katamari | shim `03519e6f` | Intentional similarity | `SoftPinDevice::new` and `PluggableDevice::new` set the same initial presence flag and device, but construct distinct test doubles for PIN and machine custody. |
-| Katamari | shim `0609fbec` | Intentional similarity | `listed` extracts staged byte paths. `everything` extracts graph node names. Both collect cloned map keys into a set, an idiom with distinct domain meanings here. |
-| Katamari | shim `08e0dbdc` | Genuine duplication | The two `said` helpers render the same `ProviderError` and apply the same failure assertion. |
+| Private | body | Intentional similarity | Two partition tests use the same assertions. One supplies the intervals in order and the other reverses them to exercise sorting. |
+| Private | body | Genuine duplication | Two functions open the same transaction, stage the same label record and commit it with the same failure handling. |
+| Private | body | Inconclusive | Two test helpers filter on a predicate. One returns owned strings, while the other borrows typed RDF terms. Sharing the traversal would require deciding which ownership contract callers need. |
+| Private | shim | Intentional similarity | Two constructors set the same initial fields, but construct distinct test doubles. |
+| Private | shim | Intentional similarity | One helper extracts byte paths and the other extracts node names. Both collect cloned map keys into a set, an idiom with distinct domain meanings here. |
+| Private | shim | Genuine duplication | Two helpers render the same error and apply the same failure assertion. |
 | PurRDF | body `006b49f2` | Genuine duplication | `envelope` and `encode_envelope` encode the same three COSE parts with the same CBOR tag. |
 | PurRDF | body `00d1c923` | Intentional similarity | The shape tests distinguish two spellings of one expression kind from two different expression kinds. They expect the same ambiguity diagnostic. |
 | PurRDF | body `01b72d7c` | Genuine duplication | Both `bnode` helpers construct the same blank-node term and initialize every optional field identically. |
@@ -213,13 +212,13 @@ single-line signature, looking for identical nonempty body lines after trimming
 whitespace through a same-indent closing brace within 35 lines. From those cross-crate matches, manual inspection selected two substantive
 examples and a short accessor in each repository. The six pairs were fixed before looking up their locations in the
 group membership rows. A hit requires **both** source locations in one group.
-Paths below are relative to the consumer's `crates/` directory.
+Paths below are relative to the `crates/` directory of PurRDF.
 
 | Source | Function | First location | Second location | Result |
 | --- | --- | --- | --- | --- |
-| Katamari | `check_generation` | `katamari-index-fjall/src/lib.rs:1474` | `katamari-index-redb/src/lib.rs:780` | Body `5d505095`. Both views reject a snapshot from a revoked deletion generation. |
-| Katamari | `repository_root` | `katamari-cas/src/bin/katamari-chunk-fixtures.rs:61` | `katamari-domain/src/bin/katamari-act-fixtures.rs:218` | Shim `f3061e84`. Both fixture generators canonicalize the same relative manifest path. |
-| Katamari | `authority_epoch` | `katamari-canonical/src/lib.rs:326` | `katamari-domain/src/commit.rs:188` | Miss. Both read the epoch field directly. |
+| Private | a check of a snapshot | one storage backend | another storage backend | Body. Both reject a snapshot from a revoked generation. |
+| Private | a path helper | one fixture generator | another fixture generator | Shim. Both fixture generators canonicalize the same relative manifest path. |
+| Private | a field accessor | one crate | another crate | Miss. Both read the epoch field directly. |
 | PurRDF | `find` | `datalog/src/plan.rs:1061` | `rdf-core/src/canonical_labelling/reference.rs:800` | Body `3ef5802d`. Both halve the path to the union-find representative. |
 | PurRDF | `eat_kw` | `shex/src/parser.rs:225` | `sparql-algebra/src/parser.rs:1323` | Body `c84e19cd`. Both advance the parser by one token only on a keyword match. |
 | PurRDF | `limit` | `cli/src/fingerprint.rs:26` | `lex/src/allocation.rs:112` | Miss. Both decode a stored little-endian ceiling as `u128`. |

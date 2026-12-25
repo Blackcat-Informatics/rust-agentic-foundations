@@ -7,7 +7,7 @@ subject: cap:census-migration#contract
 inputs:
   - kind: section
     name: cap:census-migration#contract
-    digest: 9e5cd4cc4cd196c3e1e4485f99169647be2a3393062669594ca28cab19105472
+    digest: 78d28651ba06391030a26813808ce84e14ed02a02967a2f0bbf488a896689d54
   - kind: symbol
     name: cargo_raf_census::bin_crate::cargo_raf_census::main
     digest: 9ad00c1e9220634d4a2b8f4bb1f4d6ac8a000b2a47e0bba5f0d8078638a1fc2e
