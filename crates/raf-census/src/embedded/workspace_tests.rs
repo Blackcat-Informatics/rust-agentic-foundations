@@ -792,6 +792,13 @@ fn a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it() {
         ("use a::n;", "", "let mut n = 1; sink(n);", &[]),
         ("use a::n;", "", "let n @ 1 = 1; sink(n);", &[]),
         ("use a::n;", "", "let ref n = 1; sink(n);", &[]),
+        // The newer binding hides the pattern name that is not proved.
+        (
+            "use a::n;",
+            "",
+            "let n = 1; let mut n = 2; sink(n);",
+            &["n"],
+        ),
         // A pattern macro can bind each name of its scope.
         (
             "",

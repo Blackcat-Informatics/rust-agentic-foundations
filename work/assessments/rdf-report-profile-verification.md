@@ -112,7 +112,7 @@ inputs:
     digest: 0026d4964ba3d687594782f98f05a89b1cd7e9d29bd10a8a66c51a017a119ab3
   - kind: symbol
     name: raf_rdf::write
-    digest: 6f6c53be6e9825ad9f8eb0e9ce524d6f588ebeb3714b955a045550813ba5d2ac
+    digest: 71bf5f299d84e6745909b3a681d9e4572176e3eae6733250b3d5c592d0fc0d7f
   - kind: symbol
     name: raf_workplan::report
     digest: b805181ff1820f0a72658bac514b2ef17b8d88d5a158d24e9a053cbbae0ac84e

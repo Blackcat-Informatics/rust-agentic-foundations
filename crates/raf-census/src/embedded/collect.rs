@@ -146,18 +146,21 @@ pub(super) fn function<'source, 'meter>(
         next_block: 0,
     };
     let result = collector.start(signature, body);
-    if let Some(failure) = collector.failure {
+    let (mut facts, failure) = (collector.facts, collector.failure);
+    let result = match failure {
+        Some(failure) => Err(failure),
+        None => result
+            .and_then(|()| facts.arrange(meter))
+            .map_err(|cause| Failure {
+                byte: body_span.start,
+                cause,
+            }),
+    };
+    if let Err(failure) = result {
+        // The report can continue after this body, so its account must not keep these.
+        facts.release(meter);
         return Err(failure);
     }
-    result.map_err(|cause| Failure {
-        byte: body_span.start,
-        cause,
-    })?;
-    let mut facts = collector.facts;
-    facts.arrange(meter).map_err(|cause| Failure {
-        byte: body_span.start,
-        cause,
-    })?;
     Ok(facts)
 }
 
@@ -190,6 +193,26 @@ pub(super) fn unproved<'source>(
 }
 
 impl Facts<'_> {
+    fn release(self, meter: &Meter) {
+        let Self {
+            body: _,
+            declarations,
+            annotations,
+            expressions,
+            statements,
+            opaque,
+            unproved,
+            left_out,
+        } = self;
+        meter.release_buffer(declarations);
+        meter.release_buffer(annotations);
+        meter.release_buffer(expressions);
+        meter.release_buffer(statements);
+        meter.release_buffer(opaque);
+        meter.release_buffer(unproved);
+        meter.release_buffer(left_out);
+    }
+
     /// Leave each of these documentation comments unproved. The language reads one as an
     /// attribute, and the token view has no atom for it.
     pub(super) fn documentation(

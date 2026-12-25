@@ -78,6 +78,7 @@ bindings:
     - raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings
     - raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags
     - raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation
+    - raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files
     - raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order
     - raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree
     - raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions
@@ -194,7 +195,7 @@ statement or item macro can each declare a value that the source
 does not show, and conflicting declarations leave the choice open. The collector
 records such a name with its reason and continues. No region that holds the name is
 admitted, so no proof compares it. The later uses of an unproved pattern name are
-unproved too. The pattern forms `mut`, `ref` and `@` always bind, because no accepted
+unproved too, until a proved binding of the name hides it. The pattern forms `mut`, `ref` and `@` always bind, because no accepted
 program writes them with the name of a constant. Alternatives of an or-pattern must
 agree on their proved names only. They may differ when one of them has an unmodeled form. No declaration can be named `self`, so a receiver always
 binds.
@@ -358,13 +359,16 @@ disabled-prelude value on every path. Parent values are not inherited;
 an unmodeled attribute on an ancestor module or file refuses even with the standard prelude
 disabled. An unexpanded item macro or derive leaves names open in its own module only,
 because a module below it inherits neither value names nor attributes. Non-root `no_std` placement refuses.
+A file with an inner `no_std` or `feature` attribute is a crate root on every selected path;
+a selected declaration that makes it a module as well refuses. A file that its own
+configuration leaves out has no other attribute to judge.
 Each file is parsed once. A file is collected after the file that declares one
 of its module paths, and its other module paths must agree when every file is
 collected. Files can therefore declare each other through different targets. The
 collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree -->
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -2132,6 +2136,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |

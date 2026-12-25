@@ -121,6 +121,11 @@ impl Meter {
         result.map_err(|cause| native.failure.unwrap_or(Refusal::Storage(cause)))
     }
 
+    #[cfg(test)]
+    pub(super) const fn live(&self) -> usize {
+        self.live.get()
+    }
+
     pub(super) fn work(&self, additional: usize) -> Result<(), Refusal> {
         let next = self
             .work

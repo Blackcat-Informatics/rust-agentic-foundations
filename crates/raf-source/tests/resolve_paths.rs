@@ -4,7 +4,7 @@
 //! What `resolve` accepts as a canonical path, and what it answers for a path
 //! whose lookups read a glob that names nothing.
 
-use raf_source::{MemoryTree, Namespace, ResolveError, Workspace};
+use raf_source::{ImportedValue, MemoryTree, Namespace, ResolveError, Workspace};
 
 mod support;
 
@@ -877,5 +877,49 @@ fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
         let found = workspace.name_is_unclaimed(target, "x::m", "core");
         assert_eq!(found, unclaimed, "{edition} {dependencies} {root}");
         assert!(!workspace.name_is_unclaimed(target, "x::absent", "core"));
+    }
+}
+
+/// INVARIANT: an attribute that can replace a module leaves every value inside it open, also
+/// the values of a module that is nested in it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_imported_value_is_open_below_an_expanding_attribute() {
+    for (root, value) in [
+        (
+            "pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "#[doc(hidden)] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "#[other] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "pub mod a { #[other] pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "#![other] pub mod a { pub mod b { pub fn n() {} } } use a::b::n;",
+            ImportedValue::Open,
+        ),
+    ] {
+        let tree = MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
+            ("src/lib.rs", root),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace.target_ids().next().unwrap();
+        let (found, _) = workspace.imported_value(target, "x", "n").unwrap();
+        assert_eq!(found, value, "{root}");
     }
 }

@@ -20,6 +20,7 @@ use super::analysis::SourceFailure;
 use super::collect::{Failure, Span};
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal};
+use super::scopes::FilePolicy;
 use super::workspace::LeftOut;
 
 fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
@@ -55,8 +56,7 @@ enum State {
     /// policy list.
     Collected {
         profile: Prelude,
-        /// The file disables its own prelude, whatever it inherits.
-        closed: bool,
+        own: FilePolicy,
         policies: Range<usize>,
         /// Its items in the list of left-out code.
         left_out: Range<usize>,
@@ -342,12 +342,12 @@ impl<'source> Ancestry<'source> {
         }
     }
 
-    /// Close the policy range of a file after its collection succeeded. `closed` is true for
-    /// a file whose own attributes disable its prelude.
-    pub(super) fn collected(&mut self, ready: &Ready<'source>, closed: bool) {
+    /// Close the policy range of a file after its collection succeeded. `own` is what the
+    /// attributes of the file decide.
+    pub(super) fn collected(&mut self, ready: &Ready<'source>, own: FilePolicy) {
         self.files[ready.step.file].state = State::Collected {
-            profile: ready.profile.closed_by(closed),
-            closed,
+            profile: ready.profile.closed_by(own.closed),
+            own,
             policies: ready.first_policy..self.policies.len(),
             left_out: ready.first_left_out..self.left_out.len(),
         };
@@ -484,10 +484,7 @@ impl<'source> Ancestry<'source> {
         {
             let at_file = |cause| located(&file.path, 0, cause);
             meter.work(1).map_err(at_file)?;
-            let State::Collected {
-                profile, closed, ..
-            } = state
-            else {
+            let State::Collected { profile, own, .. } = state else {
                 continue;
             };
             // One module path is the path that the collection used.
@@ -499,8 +496,13 @@ impl<'source> Ancestry<'source> {
                     continue;
                 }
                 let declaration = self.declaration(reach, meter).map_err(at_file)?;
+                if own.root_only && declaration.is_some() {
+                    return Err(at_file(Refusal::Unsupported(
+                        "a file with a crate-root attribute is also a selected module",
+                    )));
+                }
                 let inherited = self.inherited(file, declaration, meter)?;
-                if inherited.closed_by(*closed) != *profile {
+                if inherited.closed_by(own.closed) != *profile {
                     return Err(at_file(Refusal::Unsupported(
                         "source reaches disagree on their effective prelude policy",
                     )));

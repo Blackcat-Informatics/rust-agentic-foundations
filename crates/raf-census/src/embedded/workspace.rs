@@ -17,7 +17,7 @@ use super::names;
 use super::native_spans;
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal, Scratch};
-use super::scopes::Scopes;
+use super::scopes::{FilePolicy, Scopes};
 use super::tokens;
 use crate::syntax::item_attributes;
 
@@ -55,8 +55,8 @@ pub(super) fn collect_with(
     while let Some(ready) = ancestry.next(&analysis.meter)? {
         let (file, profile) = (ready.file, ready.profile);
         let Records { policies, left_out } = ancestry.records();
-        let closed;
-        (analysis, closed) =
+        let own;
+        (analysis, own) =
             analysis.inspect_source_with_tokens(file, move |analysis, syntax, original| {
                 let coordinates = Coordinates::new(
                     &file.text,
@@ -67,7 +67,9 @@ pub(super) fn collect_with(
                 .map_err(|cause| Failure { byte: 0, cause })?;
                 let mut failure = None;
                 let result = (|| {
-                    let mut crate_root = true;
+                    // A crate root is always selected. The ancestry refuses a root attribute
+                    // when another selected path makes the file a module.
+                    let mut crate_root = false;
                     for reach in &file.reached {
                         analysis.meter.work(1)?;
                         let target = workspace
@@ -76,7 +78,7 @@ pub(super) fn collect_with(
                         analysis
                             .meter
                             .work(reach.module_path.len().max(target.crate_path.len()))?;
-                        crate_root &= reach.module_path.as_str() == target.crate_path;
+                        crate_root |= reach.module_path.as_str() == target.crate_path;
                     }
                     analysis.meter.work(file.text.len())?;
                     let original = tokens::inventory(original, &analysis.meter, &coordinates)?;
@@ -95,7 +97,7 @@ pub(super) fn collect_with(
                         analysis
                             .meter
                             .push_retained(left_out, LeftOut { file, span: whole })?;
-                        return Ok(false);
+                        return Ok(FilePolicy::default());
                     }
                     scopes.descendant_prelude().inspect_err(|&cause| {
                         failure = Some(Failure {
@@ -103,7 +105,7 @@ pub(super) fn collect_with(
                             cause,
                         });
                     })?;
-                    let closed = scopes.closes_prelude(&syntax.attrs)?;
+                    let own = scopes.file_policy(&syntax.attrs)?;
                     let first = analysis.functions.len();
                     let first_left_out = left_out.len();
                     let mut walk = Walk {
@@ -122,14 +124,13 @@ pub(super) fn collect_with(
                         .items(&syntax.items, &mut scopes)
                         .and_then(|()| walk.closed(first, first_left_out, &scopes));
                     failure = walk.failure;
-                    result.map(|()| closed)
+                    result.map(|()| own)
                 })();
-                let closed =
-                    result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
+                let own = result.map_err(|cause| failure.unwrap_or(Failure { byte: 0, cause }))?;
                 drop(coordinates);
-                Ok(closed)
+                Ok(own)
             })?;
-        ancestry.collected(&ready, closed);
+        ancestry.collected(&ready, own);
     }
     analysis.left_out = ancestry.release(&analysis.meter);
     analysis.order_functions()?;

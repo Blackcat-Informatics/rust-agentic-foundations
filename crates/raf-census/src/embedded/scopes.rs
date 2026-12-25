@@ -68,6 +68,15 @@ enum Kind {
     },
 }
 
+/// What the attributes of a file decide for its module paths.
+#[derive(Clone, Copy, Default)]
+pub(super) struct FilePolicy {
+    /// The file disables its own prelude, whatever it inherits.
+    pub(super) closed: bool,
+    /// The file has an attribute that only a crate root can have.
+    pub(super) root_only: bool,
+}
+
 #[derive(Clone, Copy)]
 struct Entry<'source> {
     name: &'source str,
@@ -237,7 +246,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         crate_root: bool,
     ) -> Result<bool, Refusal> {
         let (mut closed, mut no_std) = self.inherited_prelude()?;
-        attributes::applied(attrs, self.coordinates, &mut |meta, written| {
+        // The configuration decides before any other attribute has a meaning.
+        let present = attributes::applied(attrs, self.coordinates, &mut |_, _| Ok(()))?;
+        let mut policy = |meta: &syn::Meta, written: &syn::Attribute| {
             if self.attribute_named(meta, "feature")? {
                 self.language_features(meta, written, crate_root)?;
             }
@@ -268,7 +279,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 closed = true;
             }
             Ok(())
-        })?;
+        };
+        if present {
+            attributes::applied(attrs, self.coordinates, &mut policy)?;
+        }
         self.frames.push(Frame {
             start: self.entries.len(),
             kind: ScopeKind::Module,
@@ -278,14 +292,15 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             marked: Default::default(),
             module: declared,
         })?;
+        if !present {
+            return Ok(false);
+        }
         let position = if declared.is_some() {
             Position::Module
         } else {
             Position::File
         };
-        if !self.attributes(attrs, position)? {
-            return Ok(false);
-        }
+        self.attributes(attrs, position)?;
         for item in items {
             self.item(item)?;
         }
@@ -618,6 +633,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         imported = true;
                     }
                     Kind::Macro | Kind::Derive | Kind::Attribute { .. } => {}
+                    // A newer binding of the same scope shadows a name that is not proved.
+                    Kind::Unproved(_) if local.is_some() => {}
                     Kind::Unproved(reason) => return Ok(Meaning::Unproved(reason)),
                     Kind::Open { .. } => unreachable!("open inventories were handled before names"),
                 }
@@ -684,14 +701,16 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         })
     }
 
-    /// Whether attributes that [`Self::enter_module`] accepted disable the prelude.
-    pub(super) fn closes_prelude(&self, attrs: &[syn::Attribute]) -> Result<bool, Refusal> {
-        let mut closed = false;
+    /// What the file attributes that [`Self::enter_module`] accepted decide.
+    pub(super) fn file_policy(&self, attrs: &[syn::Attribute]) -> Result<FilePolicy, Refusal> {
+        let mut own = FilePolicy::default();
         attributes::applied(attrs, self.coordinates, &mut |meta, _| {
-            closed |= self.attribute_named(meta, "no_implicit_prelude")?;
+            own.closed |= self.attribute_named(meta, "no_implicit_prelude")?;
+            own.root_only |=
+                self.attribute_named(meta, "no_std")? || self.attribute_named(meta, "feature")?;
             Ok(())
         })?;
-        Ok(closed)
+        Ok(own)
     }
 
     /// Whether a written import in this module or an open scope of it replaces the prelude

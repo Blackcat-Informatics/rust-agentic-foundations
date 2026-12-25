@@ -27,6 +27,7 @@ fn inspect<'source>(
             &meter,
         )
         .unwrap();
+        let held = meter.live();
         let mut scopes = Scopes::new(source, &meter, &coordinates);
         scopes
             .enter_module(&syntax.items, &syntax.attrs, true)
@@ -47,7 +48,12 @@ fn inspect<'source>(
                 _ => None,
             })
             .expect("fixture helper");
-        check(function(source, signature, body, &mut scopes, &meter));
+        let result = function(source, signature, body, &mut scopes, &meter);
+        drop(scopes);
+        if result.is_err() {
+            assert_eq!(meter.live(), held, "a refused body keeps nothing");
+        }
+        check(result);
     })
     .unwrap();
 }

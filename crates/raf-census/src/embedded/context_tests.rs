@@ -310,6 +310,42 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
     }
 }
 
+/// INVARIANT: a crate-root attribute is judged on the selected module paths of its file, and
+/// a file that its own configuration removes has no other attribute to judge.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn root_attributes_are_judged_only_on_selected_module_paths_of_present_files() {
+    const ROOT: &str = "#![no_std]\nfn helper() {}";
+    const UNUSED: &str = "#[cfg(any())] #[path = \"lib.rs\"] mod unused; fn main() {}";
+    const USED: &str = "#[path = \"lib.rs\"] mod used; fn main() {}";
+    for (library, binary, admitted) in [
+        (ROOT, UNUSED, true),
+        (ROOT, USED, false),
+        ("#![feature(try_blocks)]\nfn helper() {}", UNUSED, true),
+        ("#![feature(try_blocks)]\nfn helper() {}", USED, false),
+        ("fn helper() {}", USED, true),
+        ("#![cfg(any())]\n#![no_core]", "fn main() {}", true),
+        ("#![cfg(any())]\n#![feature(other)]", "fn main() {}", true),
+        ("#![cfg(all())]\n#![no_core]", "fn main() {}", false),
+    ] {
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", library),
+            ("src/main.rs", binary),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let result = collected(&workspace);
+        assert_eq!(result.is_ok(), admitted, "{library} {binary}");
+        if library == ROOT && admitted {
+            let analysis = result.unwrap();
+            assert_eq!(in_file(&analysis, "src/lib.rs").1.flags(), (false, true));
+        }
+    }
+}
+
 /// INVARIANT: a file is parsed once however many modules it declares and however deep they
 /// nest, and the functions keep the path order of their files.
 #[test]

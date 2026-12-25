@@ -55,7 +55,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The embedded report has form two. A report of form one is refused; write it again.
 - The embedded analysis accepts `cfg`, `cfg_attr` and `#[test]` in place of refusing the
   workspace. One declared configuration decides them. Code with an unknown attribute is
-  not compared, and the rest of the workspace is. An unknown derive leaves open the names of
+  not compared, and the rest of the workspace is. An unknown attribute on a module or a file
+  still refuses the report. An unknown derive leaves open the names of
   its own module only.
 - A `raf:methodOn` pattern also finds calls through references, on `self`, on named and tuple
   fields, and on a local initialized by a call whose signature writes its return type. A

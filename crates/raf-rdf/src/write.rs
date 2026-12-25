@@ -180,27 +180,93 @@ fn release<S: Admission + ?Sized>(
         })
 }
 
-/// Native emitters retain their exact spelling; this adapter owns only growth
-/// and the first refusal of their original destination account.
-struct Output<'o, 'a, O: Admission + ?Sized> {
+/// Where admitted text goes.
+trait Keep {
+    /// Take one text on the account of the destination.
+    fn take<O: Admission + ?Sized>(
+        &mut self,
+        text: &str,
+        memory: &mut Memory<'_, O>,
+    ) -> Result<(), Error>;
+}
+
+/// Text that is kept, up to an optional limit in bytes.
+struct Text {
     text: String,
-    memory: &'o mut Memory<'a, O>,
-    failure: Option<Error>,
     limit: Option<usize>,
 }
 
-impl<'o, 'a, O: Admission + ?Sized> Output<'o, 'a, O> {
-    fn new(memory: &'o mut Memory<'a, O>, limit: Option<usize>) -> Self {
+impl Keep for Text {
+    fn take<O: Admission + ?Sized>(
+        &mut self,
+        text: &str,
+        memory: &mut Memory<'_, O>,
+    ) -> Result<(), Error> {
+        if let Some(max_bytes) = self.limit
+            && text.len() > max_bytes.saturating_sub(self.text.len())
+        {
+            return Err(Error::OutputLimit { max_bytes });
+        }
+        Ok(memory.push_str_with_progress(&mut self.text, text)?)
+    }
+}
+
+/// Text that is handed on in pieces and not kept: to the digest, or to a caller's writer.
+struct Stream<F> {
+    next: F,
+    refused: Option<io::Error>,
+}
+
+impl<F: FnMut(&[u8]) -> io::Result<()>> Stream<F> {
+    const fn new(next: F) -> Self {
         Self {
-            text: String::new(),
-            memory,
-            failure: None,
-            limit,
+            next,
+            refused: None,
         }
     }
-    fn finish(self) -> Result<String, Error> {
-        self.status()?;
-        Ok(self.text)
+}
+
+impl<F: FnMut(&[u8]) -> io::Result<()>> Keep for Stream<F> {
+    fn take<O: Admission + ?Sized>(
+        &mut self,
+        text: &str,
+        memory: &mut Memory<'_, O>,
+    ) -> Result<(), Error> {
+        for extent in text.as_bytes().chunks(extent(memory)) {
+            memory.admission_mut().checkpoint(extent.len() as u64)?;
+            if let Err(cause) = (self.next)(extent) {
+                self.refused = Some(cause);
+                return Err(Error::Invariant("the destination refused the text"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The most bytes between two checkpoints of an account.
+fn extent<O: Admission + ?Sized>(memory: &Memory<'_, O>) -> usize {
+    if memory.admission().progress_enabled() {
+        256
+    } else {
+        usize::MAX
+    }
+}
+
+/// Native emitters retain their exact spelling; this adapter owns only the first
+/// refusal of their original destination account.
+struct Output<'o, 'a, O: Admission + ?Sized, K> {
+    memory: &'o mut Memory<'a, O>,
+    failure: Option<Error>,
+    kept: K,
+}
+
+impl<'o, 'a, O: Admission + ?Sized, K: Keep> Output<'o, 'a, O, K> {
+    const fn new(memory: &'o mut Memory<'a, O>, kept: K) -> Self {
+        Self {
+            memory,
+            failure: None,
+            kept,
+        }
     }
 }
 
@@ -208,13 +274,13 @@ trait Destination: TextOut {
     fn status(&self) -> Result<(), Error>;
 }
 
-impl<O: Admission + ?Sized> Destination for Output<'_, '_, O> {
+impl<O: Admission + ?Sized, K: Keep> Destination for Output<'_, '_, O, K> {
     fn status(&self) -> Result<(), Error> {
         self.failure.clone().map_or(Ok(()), Err)
     }
 }
 
-impl<O: Admission + ?Sized> fmt::Write for Output<'_, '_, O> {
+impl<O: Admission + ?Sized, K: Keep> fmt::Write for Output<'_, '_, O, K> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
         self.push_str(text);
         if self.failed() {
@@ -225,13 +291,9 @@ impl<O: Admission + ?Sized> fmt::Write for Output<'_, '_, O> {
     }
 }
 
-impl<O: Admission + ?Sized> TextOut for Output<'_, '_, O> {
+impl<O: Admission + ?Sized, K: Keep> TextOut for Output<'_, '_, O, K> {
     fn scan_limit(&self) -> usize {
-        if self.memory.admission().progress_enabled() {
-            256
-        } else {
-            usize::MAX
-        }
+        extent(self.memory)
     }
     fn checkpoint(&mut self, bytes: usize) -> bool {
         if self.failed() {
@@ -243,91 +305,8 @@ impl<O: Admission + ?Sized> TextOut for Output<'_, '_, O> {
         !self.failed()
     }
     fn push_str(&mut self, text: &str) {
-        if self.failed() {
-            return;
-        }
-        if let Some(max_bytes) = self.limit
-            && text.len() > max_bytes.saturating_sub(self.text.len())
-        {
-            self.failure = Some(Error::OutputLimit { max_bytes });
-            return;
-        }
-        if let Err(error) = self.memory.push_str_with_progress(&mut self.text, text) {
-            self.failure = Some(error.into());
-        }
-    }
-    fn push(&mut self, character: char) {
-        self.push_str(character.encode_utf8(&mut [0; 4]));
-    }
-    fn failed(&self) -> bool {
-        self.failure.is_some()
-    }
-}
-
-/// Text that is handed on in pieces and not kept: to the digest, or to a caller's writer.
-struct Stream<'o, 'a, O: Admission + ?Sized, F> {
-    next: F,
-    memory: &'o mut Memory<'a, O>,
-    failure: Option<Error>,
-    refused: Option<io::Error>,
-}
-
-impl<'o, 'a, O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> Stream<'o, 'a, O, F> {
-    const fn new(memory: &'o mut Memory<'a, O>, next: F) -> Self {
-        Self {
-            next,
-            memory,
-            failure: None,
-            refused: None,
-        }
-    }
-}
-
-impl<O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> Destination
-    for Stream<'_, '_, O, F>
-{
-    fn status(&self) -> Result<(), Error> {
-        self.failure.clone().map_or(Ok(()), Err)
-    }
-}
-
-impl<O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> fmt::Write for Stream<'_, '_, O, F> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.push_str(text);
-        if self.failed() {
-            Err(fmt::Error)
-        } else {
-            Ok(())
-        }
-    }
-}
-
-impl<O: Admission + ?Sized, F: FnMut(&[u8]) -> io::Result<()>> TextOut for Stream<'_, '_, O, F> {
-    fn scan_limit(&self) -> usize {
-        if self.memory.admission().progress_enabled() {
-            256
-        } else {
-            usize::MAX
-        }
-    }
-    fn checkpoint(&mut self, bytes: usize) -> bool {
-        if self.failed() {
-            return false;
-        }
-        if let Err(error) = self.memory.admission_mut().checkpoint(bytes as u64) {
-            self.failure = Some(error.into());
-        }
-        !self.failed()
-    }
-    fn push_str(&mut self, text: &str) {
-        for extent in text.as_bytes().chunks(self.scan_limit()) {
-            if !self.checkpoint(extent.len()) {
-                return;
-            }
-            if let Err(cause) = (self.next)(extent) {
-                self.refused = Some(cause);
-                self.failure = Some(Error::Invariant("the destination refused the text"));
-            }
+        if !self.failed() {
+            self.failure = self.kept.take(text, self.memory).err();
         }
     }
     fn push(&mut self, character: char) {
@@ -443,10 +422,11 @@ fn identity<S: Admission + ?Sized, O: Admission + ?Sized>(
     output: &mut Memory<'_, O>,
 ) -> Result<String, Error> {
     let mut hasher = purrdf_hash::blake3::Hasher::new();
-    let mut digest = Stream::new(output, |extent: &[u8]| {
+    let digest = Stream::new(|extent: &[u8]| {
         hasher.update(extent);
         Ok(())
     });
+    let mut digest = Output::new(output, digest);
     digest.push_str(VERSION);
     body(selection, None, spelling, &mut digest, scratch)?;
     scratch.admission_mut().checkpoint(1)?;
@@ -518,7 +498,8 @@ pub(crate) fn stream_with_memory<S: Admission + ?Sized, O: Admission + ?Sized>(
     let result = scratch.try_scope(|scratch| {
         let selection = Selection::new(graph, scratch, output)?;
         let base = identity(&selection, Spelling::Current, scratch, output)?;
-        let mut stream = Stream::new(output, |extent: &[u8]| destination.write_all(extent));
+        let stream = Stream::new(|extent: &[u8]| destination.write_all(extent));
+        let mut stream = Output::new(output, stream);
         let result = emit(
             &selection,
             format,
@@ -527,7 +508,7 @@ pub(crate) fn stream_with_memory<S: Admission + ?Sized, O: Admission + ?Sized>(
             &mut stream,
             scratch,
         );
-        refused = stream.refused.take();
+        refused = stream.kept.refused.take();
         result?;
         scratch.release_string(base)?;
         selection.release(scratch)
@@ -560,7 +541,11 @@ fn render_admitted<S: Admission + ?Sized, O: Admission + ?Sized>(
         output.try_scope(|output| {
             let selection = Selection::new(graph, scratch, output)?;
             let result = identity(&selection, spelling, scratch, output).and_then(|base| {
-                let mut destination = Output::new(output, limit);
+                let text = Text {
+                    text: String::new(),
+                    limit,
+                };
+                let mut destination = Output::new(output, text);
                 emit(
                     &selection,
                     format,
@@ -569,7 +554,8 @@ fn render_admitted<S: Admission + ?Sized, O: Admission + ?Sized>(
                     &mut destination,
                     scratch,
                 )?;
-                Ok((base, destination.finish()?))
+                destination.status()?;
+                Ok((base, destination.kept.text))
             });
             match result {
                 Err(error) => {

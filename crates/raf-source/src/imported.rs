@@ -161,7 +161,7 @@ impl Index {
         let Some(file) = files.get(&item.file) else {
             return Ok(false);
         };
-        let Some((file_attrs, body)) = written_body(file, item, path) else {
+        let Some((expanding, body)) = written_body(file, item, path) else {
             return Ok(false);
         };
         let read = body.items.len() + body.mods.len() + 1;
@@ -192,7 +192,7 @@ impl Index {
                 }))
             })
         };
-        Ok(!crate::facts::has_expansion_attributes(file_attrs)
+        Ok(!expanding
             && !body.expansion_attributes
             && body.unexpanded.is_empty()
             && !every.any(|attrs| declares(attrs, &standard))
@@ -202,12 +202,9 @@ impl Index {
     }
 }
 
-/// The attributes and the contents of the module `path` in the file of its item.
-fn written_body<'a>(
-    file: &'a SourceFile,
-    item: &Item,
-    path: &str,
-) -> Option<(&'a [AttrFact], &'a ModBody)> {
+/// The contents of the module `path` in the file of its item, and whether an attribute on
+/// the file, on the module or on a module between them can replace those contents.
+fn written_body<'a>(file: &'a SourceFile, item: &Item, path: &str) -> Option<(bool, &'a ModBody)> {
     file.reached.iter().find_map(|reach| {
         if reach.target != item.target {
             return None;
@@ -216,17 +213,17 @@ fn written_body<'a>(
         if !below.is_empty() && !below.starts_with("::") {
             return None;
         }
-        let mut attrs = file.facts.attrs.as_slice();
+        let mut expanding = crate::facts::has_expansion_attributes(&file.facts.attrs);
         let mut body = &file.facts.body;
         for name in below.split("::").skip(1) {
             let mut named = body.mods.iter().filter(|fact| fact.name == name);
             let (Some(inner), None) = (named.next(), named.next()) else {
                 return None;
             };
-            attrs = &inner.attrs;
+            expanding |= crate::facts::has_expansion_attributes(&inner.attrs);
             body = inner.inline.as_ref()?;
         }
-        Some((attrs, body))
+        Some((expanding, body))
     })
 }
 
