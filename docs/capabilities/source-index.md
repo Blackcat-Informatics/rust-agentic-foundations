@@ -2894,10 +2894,12 @@ a dependency whose `path`, or whose `workspace = true` entry's `path` in the
 `[workspace.dependencies]` of the package's workspace, names the directory of a package
 of the workspace stands for that package's library, under the crate name of the library
 or, when the entry renames its package (`package = ".."`), under the name it is declared
-under; the names of `extern crate` items at the crate root (`extern crate self as name`
-names the crate itself); and the sysroot crates, which are outside the index. Any other
-dependency is outside the index. So `use shared::X` in a package that depends on one of
-two packages whose libraries are both named `shared` reaches that one. Whether a library
+under, provided that the package has the requested name, which is that `package` key or
+otherwise the key of the dependency; the names of `extern crate` items at the crate root
+(`extern crate self as name` names the crate itself); and the sysroot crates, which are
+outside the index. Any other dependency is outside the index, also one whose directory
+holds a package of another name, which Cargo accepts only with a patch. So
+`use shared::X` in a package that depends on one of two packages whose libraries are both named `shared` reaches that one. Whether a library
 is named only by test code is kept for each library a name stands for: when a library's
 dependency and its dev-dependency (renamed to it) are two packages under one name, code
 that is not test code names the first only, and test code names both. A name that stands
