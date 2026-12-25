@@ -204,9 +204,9 @@ const CRATE_DIRS: [&str; 3] = ["src", "tests", "examples"];
 /// The root directory judged by [`CRATE_RULE`].
 const ROOT_TESTS_DIR: &str = "tests";
 
-/// The two files no rule judges: the one place the private documentation watchdog reads the clock, and
+/// The two files no rule judges: the one place that reads the clock, for the documentation watchdog and `check --timings`, and
 /// the gate's own file, which defines the word tables and the fixtures.
-const CLOCK_CLOCK_FILE: &str = "crates/cargo-raf-workplan/src/trusted_docs/clock.rs";
+const CLOCK_CLOCK_FILE: &str = "crates/cargo-raf-workplan/src/clock.rs";
 const CLOCK_GATE_FILE: &str = "tests/repo_gates.rs";
 const CLOCK_EXEMPT: [&str; 2] = [CLOCK_CLOCK_FILE, CLOCK_GATE_FILE];
 

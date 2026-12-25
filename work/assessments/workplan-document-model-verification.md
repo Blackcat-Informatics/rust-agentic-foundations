@@ -22,7 +22,7 @@ inputs:
     digest: e5eb77cccb7f921607f45eff8ebb535c9e91b4eece39ac2e0c08e7206c62fa28
   - kind: symbol
     name: raf_workplan::Workplan::check
-    digest: 9b674e77e391affd8da9d3515a046247620c55bdbe0ccea501749a94abc324d3
+    digest: 75fdaf1b99efe5a9490320ec70e8dd93e7337300108b7dc47644de41a215ea3f
   - kind: symbol
     name: raf_workplan::Workplan::coverage
     digest: e92bf167dc837d99b7cb04e79c432cb7b58cd2bb7accb4d70f3029b18eb9125f

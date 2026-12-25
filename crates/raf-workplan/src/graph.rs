@@ -32,6 +32,7 @@
 //! Each returns typed
 //! values in a fixed order.
 
+use std::cell::LazyCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
@@ -1718,9 +1719,17 @@ fn add_capability(
         (BindingKind::Example, &cap.value().bindings.examples),
     ];
     let mut bindings = Vec::new();
+    let named = LazyCell::new(|| NamedPaths::of(cap.body()));
     for (kind, paths) in lists {
         for path in paths {
-            bindings.push(bind(id, kind, path, cap.body(), source, graph));
+            bindings.push(bind(
+                id,
+                kind,
+                path,
+                &|path| named.substantiated(path),
+                source,
+                graph,
+            ));
         }
     }
     bindings.sort_by(|a, b| (a.kind, &a.path).cmp(&(b.kind, &b.path)));
@@ -1762,7 +1771,7 @@ fn bind(
     capability: &str,
     kind: BindingKind,
     path: &str,
-    body: &Body,
+    named: &dyn Fn(&str) -> Vec<CapabilitySection>,
     source: &Workspace,
     graph: &mut Graph,
 ) -> Binding {
@@ -1792,7 +1801,7 @@ fn bind(
     };
     let sections = match kind {
         BindingKind::Code => Vec::new(),
-        BindingKind::Test | BindingKind::Example => substantiated(body, path),
+        BindingKind::Test | BindingKind::Example => named(path),
     };
     Binding {
         capability: capability.to_string(),
@@ -1908,38 +1917,81 @@ pub(crate) fn strongly_connected(adjacent: &[Vec<usize>]) -> Vec<Vec<usize>> {
     groups
 }
 
-/// The sections a test or example binding substantiates: each section other
-/// than Verification that names the path in a code span or holds a tested-by
-/// marker that names it, and Verification when there is none. A code span
-/// inside an HTML comment does not count: a comment is no text of the section.
-fn substantiated(body: &Body, path: &str) -> Vec<CapabilitySection> {
-    let holding: Vec<CapabilitySection> = CapabilitySection::ALL
-        .into_iter()
-        .filter(|section| *section != CapabilitySection::Verification)
-        .filter(|section| {
-            let spanned = body
-                .sections()
-                .iter()
-                .find(|s| s.slug() == section.slug())
-                .and_then(|s| {
-                    prose_of(body, s).map(|text| names_in_code_span(&without_comments(&text), path))
-                })
-                .unwrap_or(false);
-            spanned || marks(body, *section, path)
-        })
-        .collect();
-    if holding.is_empty() {
-        vec![CapabilitySection::Verification]
-    } else {
-        holding
-    }
+/// The paths that each section of a capability names, read once for all of its
+/// bindings: a capability can bind hundreds of tests, and its text is long.
+struct NamedPaths<'b> {
+    sections: Vec<SectionPaths<'b>>,
 }
 
-/// Whether a tested-by marker in `section` names `path`.
-fn marks(body: &Body, section: CapabilitySection, path: &str) -> bool {
-    body.tested_by().iter().any(|marker| {
-        marker.section() == Some(section.slug()) && marker.paths().iter().any(|p| p == path)
-    })
+/// The paths that one section names.
+struct SectionPaths<'b> {
+    section: CapabilitySection,
+    /// The prose without its comments: a comment is no text of the section.
+    prose: String,
+    /// The paths of the code spans of `prose`.
+    spans: BTreeSet<String>,
+    /// The paths of the tested-by markers.
+    markers: BTreeSet<&'b str>,
+}
+
+impl<'b> NamedPaths<'b> {
+    /// Read every section of `body` other than Verification.
+    fn of(body: &'b Body) -> Self {
+        let sections = CapabilitySection::ALL
+            .into_iter()
+            .filter(|section| *section != CapabilitySection::Verification)
+            .map(|section| {
+                let prose = body
+                    .sections()
+                    .iter()
+                    .find(|authored| authored.slug() == section.slug())
+                    .and_then(|authored| prose_of(body, authored))
+                    .map_or_default(|text| without_comments(&text));
+                let markers = body
+                    .tested_by()
+                    .iter()
+                    .filter(|marker| marker.section() == Some(section.slug()))
+                    .flat_map(|marker| marker.paths().iter().map(String::as_str))
+                    .collect();
+                SectionPaths {
+                    section,
+                    spans: code_span_paths(&prose),
+                    prose,
+                    markers,
+                }
+            })
+            .collect();
+        Self { sections }
+    }
+
+    /// The sections a test or example binding substantiates: each section other
+    /// than Verification that names the path in a code span or holds a tested-by
+    /// marker that names it, and Verification when there is none.
+    fn substantiated(&self, path: &str) -> Vec<CapabilitySection> {
+        // The set holds paths of plain identifiers. A path in another spelling,
+        // such as one with a raw identifier, is looked for in the text.
+        let plain = path.split("::").all(|segment| {
+            !segment.is_empty() && segment.chars().all(|c| c.is_alphanumeric() || c == '_')
+        });
+        let holding: Vec<CapabilitySection> = self
+            .sections
+            .iter()
+            .filter(|named| {
+                named.markers.contains(path)
+                    || if plain {
+                        named.spans.contains(path)
+                    } else {
+                        names_in_code_span(&named.prose, path)
+                    }
+            })
+            .map(|named| named.section)
+            .collect();
+        if holding.is_empty() {
+            vec![CapabilitySection::Verification]
+        } else {
+            holding
+        }
+    }
 }
 
 /// `text` with each HTML comment outside a code span removed, its line breaks
@@ -2200,7 +2252,10 @@ mod tests {
 
     use raf_source::{MemoryTree, Workspace};
 
-    use super::{code_span_paths, names_in_code_span, without_comments};
+    use super::{
+        CapabilitySection, NamedPaths, SectionPaths, code_span_paths, names_in_code_span,
+        without_comments,
+    };
     use crate::Workplan;
     use crate::work::{Work, measure};
 
@@ -2499,5 +2554,26 @@ mod tests {
         let found = code_span_paths(&text);
         assert_eq!(found.len(), 10_000);
         assert!(found.contains("demo::item_9999"));
+    }
+
+    /// A path that is no run of plain identifiers is looked for in the text itself, because
+    /// the set of the code span paths cannot hold it.
+    #[test]
+    fn a_binding_with_a_raw_identifier_substantiates_the_section_that_names_it() {
+        let prose = String::from("It reads `demo::r#type`.\n");
+        let named = NamedPaths {
+            sections: vec![SectionPaths {
+                section: CapabilitySection::Contract,
+                spans: code_span_paths(&prose),
+                prose,
+                markers: std::iter::empty().collect(),
+            }],
+        };
+        for (path, section) in [
+            ("demo::r#type", CapabilitySection::Contract),
+            ("demo::r#typ", CapabilitySection::Verification),
+        ] {
+            assert_eq!(named.substantiated(path), [section], "{path}");
+        }
     }
 }

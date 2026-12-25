@@ -5,7 +5,7 @@ profile-components: components for arch:okf-profile
 [declared boundary] Documentation system: IRI resource: documentation.
 Original RDF text: https://blackcatinformatics.ca/raf/okf/document/architecture/arch:okf-profile/model/component/documentation
 DECLARED responsibility: Load typed documents and check their relationships
-Full RDF provenance model hash: c531bfc4b420b954
+Full RDF provenance model hash: 050fba9bfb2cf607
 [declared actor] Consuming repository: IRI resource: repository.
 Original RDF text: https://blackcatinformatics.ca/raf/okf/document/architecture/arch:okf-profile/model/actor/repository
 Supply authored capability and architecture documents
@@ -23,4 +23,4 @@ Original RDF text: load
 Authored relationship; no execution witness
 asserted containedBy: profile —containedBy→ documentation. Asserted in graph:43b0e63130dc849b.
 asserted containedBy: workplan —containedBy→ documentation. Asserted in graph:43b0e63130dc849b.
-Full RDF provenance model hash: c531bfc4b420b954
+Full RDF provenance model hash: 050fba9bfb2cf607

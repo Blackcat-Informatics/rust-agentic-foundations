@@ -13,10 +13,10 @@ inputs:
     digest: e6891ab8fd71493431d08968cc8de0ee40e3877a9d128475f9d16f1d5e47133d
   - kind: symbol
     name: raf_workplan::Workplan::write_debt_in
-    digest: 49f626817760b07fbe7afaafe97572109be37839609006150d1faae79f2fe61d
+    digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::debt
-    digest: 1162fbd03e8b570e112663732a7218f04621d00e45b5978b701481f61e8e87b7
+    digest: 19cb50becc9c65b2fd5e092e94ac986520b51d6a348b45dec61e6a1a1d193dfd
 verdict: accepted
 by: agent
 ---

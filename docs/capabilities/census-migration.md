@@ -147,8 +147,8 @@ set-based object check refuses repeated decoded names throughout the complete
 baseline, including ignored metadata, with the enclosing JSON Pointer.
 Eight-byte historical and 32-byte complete digests map through their member
 symbols to current body/shim
-fingerprints. The importer recognizes the PurRDF, katamari and decodes-shaped
-metadata fields and retains them in an owned native Extension. Ordered repeated
+fingerprints. The importer recognizes the metadata fields of three
+baseline layouts, that of PurRDF among them, and retains them in an owned native Extension. Ordered repeated
 array metadata retains order and multiplicity. Dialects are import inputs; the
 Gate does not support their grammars as alternative policy formats.
 

@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use raf_okf::{DebtLine, DebtRecord, Location, RafDocument};
-use raf_source::{MemoryTree, RelPath, Tree, Workspace};
+use raf_source::{DiskTree, MemoryTree, RelPath, Tree, Workspace};
 use raf_workplan::debt::{DEBT_KINDS, DebtChange, DebtError};
 use raf_workplan::record::RecordOptions;
 use raf_workplan::{Finding, Gate, Workplan};
@@ -452,6 +452,114 @@ fn rewording_a_recorded_constraint_is_growth_beside_its_resolved_old_key() {
         set(root, &capability);
         assert_eq!(found(root), [], "restoring the recorded claim still holds");
     }
+}
+
+/// INVARIANT: a row reads as paid only when the rule that raised it judged its subject. A
+/// document that does not load is the finding, and the rows that it leaves unjudged stand.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+#[expect(
+    clippy::expect_used,
+    reason = "a failed prerequisite must fail this test at the point of use"
+)]
+fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
+    let library = format!("{}\n/// Unbound.\npub fn extra() {{}}\n", strict::LIBRARY);
+    let repo = repository(
+        "debt-unloaded",
+        &thin(&["Examples", "Explanation"]),
+        &library,
+        &strict_record(),
+    );
+    let root = repo.path();
+    let written = fixture_gate(root)
+        .write_debt()
+        .expect("the adoption writes");
+    assert_eq!(written.findings(), 3, "{}", read(root, DEBT));
+    assert_eq!(found(root), []);
+    let paid = || {
+        found(root)
+            .into_iter()
+            .filter(|finding| finding.kind == "debt-resolved")
+            .map(|finding| finding.message)
+            .collect::<Vec<_>>()
+    };
+    let broken = strict::replaced(&strict::capability(), "id: cap:demo", "id: cap:other");
+    let broken = strict::replaced(&broken, "## Purpose", "## Reason");
+    put(root, "docs/capabilities/other.md", &broken);
+    assert_ne!(kinds(root), [] as [&str; 0]);
+    assert_eq!(paid(), [] as [String; 0], "another capability");
+    // A row of a capability that loads is judged beside it.
+    put(root, strict::CAPABILITY, &thin(&["Explanation"]));
+    let resolved = paid();
+    assert_eq!(resolved.len(), 1, "{resolved:#?}");
+    assert!(resolved[0].contains("`cap:demo#examples`"), "{resolved:#?}");
+    std::fs::remove_file(root.join("docs/capabilities/other.md")).expect("the document is removed");
+    let unread = strict::replaced(
+        &thin(&["Examples", "Explanation"]),
+        "## Purpose",
+        "## Reason",
+    );
+    put(root, strict::CAPABILITY, &unread);
+    assert_ne!(kinds(root), [] as [&str; 0]);
+    assert_eq!(paid(), [] as [String; 0], "the capability of the rows");
+    // Whatever hides the capability, its file is there and its rows stand.
+    let whole = thin(&["Examples", "Explanation"]);
+    for (hidden, why) in [
+        (whole.replacen("---\n", "", 1), "no fence"),
+        (format!("\n{whole}"), "a line before the fence"),
+        (
+            strict::replaced(&whole, "type: Capability", "type: Change"),
+            "another type",
+        ),
+    ] {
+        put(root, strict::CAPABILITY, &hidden);
+        let kinds = kinds(root);
+        assert_ne!(kinds, [] as [&str; 0], "{why}");
+        for absent in ["debt-resolved", "coverage-lines-over-ceiling"] {
+            assert!(!kinds.contains(&absent), "{why}: {kinds:?}");
+        }
+    }
+    let beside = strict::replaced(&strict::capability(), "id: cap:demo", "id: cap:other");
+    put(root, "docs/capabilities/other.md", &beside);
+    std::fs::remove_file(root.join(strict::CAPABILITY)).expect("the document is removed");
+    put(root, "docs/capabilities/below/demo.md", &whole);
+    assert_eq!(paid(), [] as [String; 0], "a directory below");
+    put(root, "docs/capabilities/renamed.md", &whole);
+    std::fs::remove_file(root.join("docs/capabilities/below/demo.md")).expect("it is removed");
+    assert_eq!(paid(), [] as [String; 0], "another file name");
+    std::fs::remove_file(root.join("docs/capabilities/renamed.md")).expect("it is removed");
+    put(root, "docs/architecture/demo.md", &whole);
+    assert_eq!(paid(), [] as [String; 0], "another document directory");
+    std::fs::remove_file(root.join("docs/architecture/demo.md")).expect("it is removed");
+    std::fs::remove_dir_all(root.join("docs/capabilities/below")).expect("it is removed");
+    assert_ne!(paid(), [] as [String; 0], "the document is gone");
+    std::fs::remove_file(root.join("docs/capabilities/other.md")).expect("the document is removed");
+    set(root, &whole.replace("demo::", "demo::gone::"));
+    assert!(
+        !paid().iter().any(|message| message.contains("demo::extra")),
+        "no binding resolves"
+    );
+    set(root, &whole);
+    put(root, strict::COVERAGE, "---\ntype: Coverage\n---\n");
+    assert_ne!(kinds(root), [] as [&str; 0]);
+    assert_eq!(paid(), [] as [String; 0], "the coverage record");
+    std::fs::remove_file(root.join(strict::COVERAGE)).expect("the record is removed");
+    assert_eq!(paid(), [] as [String; 0], "no coverage record");
+    // Without a capability the record is not required, and no gap can stand. The gate refuses
+    // such a repository, so the checks run on the loaded documents.
+    std::fs::remove_file(root.join(strict::CAPABILITY)).expect("the document is removed");
+    let tree = DiskTree::new(root).expect("the repository opens");
+    let source = Workspace::load(&tree, &["."]).expect("the workspace loads");
+    let findings = Workplan::load(&tree, &source).check();
+    assert!(
+        findings.iter().any(|finding| {
+            finding.kind == "debt-resolved" && finding.message.contains("demo::extra")
+        }),
+        "nothing is left to cover: {findings:#?}"
+    );
 }
 
 #[test]

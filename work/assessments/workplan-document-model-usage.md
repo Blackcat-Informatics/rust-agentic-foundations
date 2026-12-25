@@ -22,7 +22,7 @@ inputs:
     digest: fc6f889825cd4dc9c67773864d91fee28253057d4b0aca63595b03cb1c895e43
   - kind: symbol
     name: raf_workplan::Workplan
-    digest: 79f8a9b57b4d14ecc842e2abdd9bd60341d1f6e2442341b3045e32c7162fe2c8
+    digest: d64756740f4373fb0e7ab5505b957192ece98f380bcfcd9075deafd73bd54e7b
   - kind: symbol
     name: raf_workplan::Workplan::architecture_models
     digest: 91f15ba332366b1cfa9fae5aed1ae905202912a0728c1b9750fcc86ccedad993

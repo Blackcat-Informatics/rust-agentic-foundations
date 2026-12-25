@@ -128,6 +128,7 @@ use raf_okf::{CapabilitySection, DebtFinding, DebtLine, DebtRecord, Location, is
 use crate::coverage::lines::{self, LinesReport};
 use crate::finding::kind;
 use crate::gate::{GateError, Opened};
+use crate::observe::{CheckPart, Observer, unobserved};
 use crate::record::{self, Record, RecordError, RecordOptions};
 use crate::strict;
 use crate::{Finding, Gate, Loaded, Workplan, spdx};
@@ -200,11 +201,12 @@ pub(crate) struct Judged {
 }
 
 /// Judge the findings of the complete policy against the debt record.
-pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
+pub(crate) fn judge(plan: &Workplan<'_>, observe: &mut Observer<'_>) -> Judged {
     let record = plan.debt();
     let (invalid_rows, recorded) = record.map_or_else(Default::default, invalid);
     let mut out = Judged::default();
-    for owed in strict::owed(plan) {
+    let (owed, gaps_judged) = strict::owed(plan, observe);
+    for owed in owed {
         let Some(key) = owed.key else {
             out.unheld.push(owed.finding.clone());
             out.reported.push(owed.finding);
@@ -225,6 +227,7 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
     if let Some(judged) = lines::over_ceilings(plan) {
         lines_judged(plan, judged, &recorded, &mut out, &mut resolved);
     }
+    observe(CheckPart::Lines);
     out.reported.extend(invalid_rows);
     if let Some(record) = record {
         for row in &record.value().findings {
@@ -236,7 +239,7 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
                 .findings
                 .iter()
                 .any(|key| (key.kind, key.subject.as_str()) == pair);
-            if !present {
+            if !present && judged(plan, row, gaps_judged) {
                 out.reported.push(Finding::new(
                     kind::DEBT_RESOLVED,
                     record.path(),
@@ -252,6 +255,22 @@ pub(crate) fn judge(plan: &Workplan<'_>) -> Judged {
     }
     out.reported.extend(resolved);
     out
+}
+
+/// Whether a present finding of `row` would have been raised. The gaps of a package are not
+/// judged while a file hides a capability, while the coverage record does not load or a binding
+/// does not resolve, or while the surface of a package cannot be read. No rule judges a capability
+/// that does not load.
+fn judged(plan: &Workplan<'_>, row: &DebtFinding, gaps_judged: bool) -> bool {
+    let gap = matches!(
+        row.kind.as_str(),
+        kind::COVERAGE_ITEM_UNBOUND | kind::COVERAGE_REEXPORT_UNBOUND | kind::COVERAGE_TEST_UNBOUND
+    );
+    if gap {
+        return gaps_judged;
+    }
+    let capability = row.subject.split('#').next().unwrap_or(&row.subject);
+    !plan.hides_capability(capability)
 }
 
 /// The fix of `debt-resolved`.
@@ -698,7 +717,7 @@ impl Workplan<'_> {
         store: &mut dyn record::RecordStore,
         options: &RecordOptions,
     ) -> Result<DebtWrite, DebtError> {
-        let judged = judge(self);
+        let judged = judge(self, &mut unobserved);
         let mut blocking = self.base_findings();
         blocking.extend(judged.unheld.iter().cloned());
         if !blocking.is_empty() {

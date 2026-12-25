@@ -18,6 +18,7 @@ use crate::generated;
 use crate::graph::{self, BindingKind, Graph};
 use crate::links::LinkContext;
 use crate::load;
+use crate::observe::{CheckPart, Observer, unobserved};
 use crate::rationale;
 use crate::roadmap::{OpenChange, Roadmap};
 use crate::rules;
@@ -125,6 +126,10 @@ pub struct Workplan<'s> {
     pub(crate) semantic_findings: usize,
     /// The ids of the documents that exist as files, loaded or not.
     present: BTreeSet<String>,
+    /// The paths that can hide a capability: each Markdown file in or below the capability
+    /// directory and each document read elsewhere that states that type, when it gave no loaded
+    /// capability, and each directory of them that cannot be listed.
+    pub(crate) capability_hidden: BTreeSet<String>,
     /// The PROPOSED blocks of capability documents that failed validation:
     /// file, change slug and line.
     pub(crate) unvalidated_blocks: Vec<(String, String, usize)>,
@@ -164,7 +169,7 @@ impl<'s> Workplan<'s> {
     /// and [`LinkContext::new`]. See [`LinkContext::of_tree`].
     #[must_use]
     pub fn load(docs: &dyn raf_source::Tree, source: &'s Workspace) -> Self {
-        load::load(docs, source, &LinkContext::of_tree(docs))
+        load::load(docs, source, &LinkContext::of_tree(docs), &mut unobserved)
     }
 
     /// As [`Workplan::load`], with the links of the documents judged against
@@ -176,7 +181,7 @@ impl<'s> Workplan<'s> {
         source: &'s Workspace,
         links: &LinkContext<'_>,
     ) -> Self {
-        load::load(docs, source, links)
+        load::load(docs, source, links, &mut unobserved)
     }
 
     pub(crate) fn empty(source: &'s Workspace) -> Self {
@@ -194,6 +199,7 @@ impl<'s> Workplan<'s> {
             authoring_fault: None,
             semantic_findings: 0,
             present: BTreeSet::new(),
+            capability_hidden: BTreeSet::new(),
             unvalidated_blocks: Vec::new(),
             unbound: Vec::new(),
             index: IndexSlot::Absent,
@@ -209,6 +215,9 @@ impl<'s> Workplan<'s> {
         let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
         if doc_type == DocType::Architecture && directory != doc_type.directory() {
             self.misplaced_architecture.insert(path.to_string());
+        }
+        if doc_type == DocType::Capability {
+            self.capability_hidden.insert(path.to_string());
         }
         let stem = name.strip_suffix(".md").unwrap_or(name);
         self.present
@@ -255,6 +264,22 @@ impl<'s> Workplan<'s> {
             .collect()
     }
 
+    /// Whether the capability `id` is not loaded and a file can hide it. The name of the file
+    /// says nothing about the capability in it, so every such file counts.
+    pub(crate) fn hides_capability(&self, id: &str) -> bool {
+        self.hides_a_capability()
+            && id.starts_with(DocType::Capability.id_prefix())
+            && !self
+                .capabilities
+                .iter()
+                .any(|loaded| loaded.value().header.id.as_str() == id)
+    }
+
+    /// Whether a file can hide a capability. What such a file binds is unknown.
+    pub(crate) fn hides_a_capability(&self) -> bool {
+        !self.capability_hidden.is_empty()
+    }
+
     /// Whether a capability, change or architecture document exists as a file
     /// and did not load: its links are not in the graph, and its findings say
     /// what is wrong with it.
@@ -287,7 +312,7 @@ impl<'s> Workplan<'s> {
 
     /// Build the graph of the loaded documents and add the findings of the
     /// rules between documents.
-    pub(crate) fn relate(&mut self) {
+    pub(crate) fn relate(&mut self, observe: &mut Observer<'_>) {
         let (graph, findings) = graph::build(
             &self.capabilities,
             &self.changes,
@@ -307,16 +332,20 @@ impl<'s> Workplan<'s> {
         self.graph = graph;
         self.findings.extend(crate::architecture::findings(self));
         self.semantic_findings = self.findings.len();
+        observe(CheckPart::Graph);
         self.findings.extend(rules::check(
             &self.capabilities,
             &self.changes,
             &self.present,
             &self.unvalidated_blocks,
         ));
+        observe(CheckPart::Rules);
         let coverage = coverage::check(self);
         self.findings.extend(coverage);
+        observe(CheckPart::Coverage);
         let rationale = rationale::check(self);
         self.findings.extend(rationale);
+        observe(CheckPart::Rationale);
     }
 
     /// The graph of the documents and the source they are bound to.
@@ -437,8 +466,14 @@ impl<'s> Workplan<'s> {
     /// ```
     #[must_use]
     pub fn check(&self) -> Vec<Finding> {
+        self.check_observed(&mut unobserved)
+    }
+
+    /// [`Workplan::check`], telling `observe` of each part as it ends.
+    pub(crate) fn check_observed(&self, observe: &mut Observer<'_>) -> Vec<Finding> {
         let mut findings = self.base_findings();
-        findings.extend(strict::check(self));
+        observe(CheckPart::Generated);
+        findings.extend(strict::check(self, observe));
         findings
     }
 

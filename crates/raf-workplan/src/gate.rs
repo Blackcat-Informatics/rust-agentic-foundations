@@ -16,6 +16,7 @@ use purrdf_lex::allocation::{Shared, SharedAllocError};
 use raf_okf::{DocType, Location};
 use raf_source::{DiskTree, EntryKind, LoadError, RelPath, Tree, TreeError, Workspace};
 
+use crate::observe::{CheckPart, Observer, unobserved};
 use crate::record::RecordOptions;
 use crate::staged::Staged;
 use crate::{Finding, LinkContext, Workplan, git};
@@ -294,6 +295,10 @@ impl Gate {
     /// tracked paths of a git checkout cannot be listed, or the native shared
     /// owner cannot retain the opened tree.
     pub fn open(&self) -> Result<Opened, GateError> {
+        self.open_observed(&mut unobserved)
+    }
+
+    fn open_observed(&self, observe: &mut Observer<'_>) -> Result<Opened, GateError> {
         let tree = DiskTree::new(&self.dir).map_err(|source| GateError::Root {
             dir: self.dir.clone(),
             source,
@@ -305,6 +310,7 @@ impl Gate {
             roots: self.roots.clone(),
             source: Box::new(source),
         })?;
+        observe(CheckPart::Source);
         let tracked = self.tracked_list()?;
         let symlinks = tracked
             .iter()
@@ -312,6 +318,7 @@ impl Gate {
             .filter(|path| self.is_symlink(path))
             .cloned()
             .collect();
+        observe(CheckPart::Tracked);
         Ok(Opened {
             dir: self.dir.clone(),
             tree: Shared::try_new(tree).map_err(|source| GateError::RetainTree {
@@ -333,7 +340,29 @@ impl Gate {
     /// capability document, the source workspace does not load, or the
     /// tracked paths of a git checkout cannot be listed.
     pub fn try_check(&self) -> Result<Vec<Finding>, GateError> {
-        Ok(self.open()?.workplan().check())
+        self.try_check_observed(&mut unobserved)
+    }
+
+    /// [`Gate::try_check`], telling `observe` of each part as it ends, so that a
+    /// caller can see which part takes the most time. `cargo raf-workplan check
+    /// --timings` prints the times.
+    ///
+    /// ```rust,no_run
+    /// let findings = raf_workplan::Gate::workspace(".")
+    ///     .try_check_observed(&mut |part| println!("{part} has ended"))?;
+    /// # Ok::<(), raf_workplan::GateError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`Gate::try_check`]. No part is reported after an error.
+    pub fn try_check_observed(
+        &self,
+        observe: &mut dyn FnMut(CheckPart),
+    ) -> Result<Vec<Finding>, GateError> {
+        let opened = self.open_observed(observe)?;
+        let plan = opened.workplan_observed(observe);
+        Ok(plan.check_observed(observe))
     }
 
     /// Every finding of the checks over the repository.
@@ -544,7 +573,11 @@ impl Opened {
     /// source workspace, using the complete repository policy.
     #[must_use]
     pub fn workplan(&self) -> Workplan<'_> {
-        Workplan::load_with(self.tree.as_ref(), &self.workspace, &self.links())
+        self.workplan_observed(&mut unobserved)
+    }
+
+    fn workplan_observed(&self, observe: &mut Observer<'_>) -> Workplan<'_> {
+        crate::load::load(self.tree.as_ref(), &self.workspace, &self.links(), observe)
     }
 
     /// The documents as they will be once the file `hidden` is removed and the

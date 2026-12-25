@@ -37,7 +37,7 @@ use crate::options::LoadOptions;
 #[cfg(target_os = "linux")]
 use crate::parse::ConfigurationKey;
 use crate::path::{PathError, RelPath};
-use crate::reach::{self, Node, ReachError, Reachability};
+use crate::reach::{Node, ReachError, ReachWalk, Reachability};
 use crate::resolve::{Resolution, ResolutionAttempt, ResolveError};
 use crate::target::TargetKind;
 use crate::target::{Context, Package, PackageId, Target, check_crate_paths, derive_targets};
@@ -1220,11 +1220,22 @@ impl Workspace {
     /// and the nodes that one item or block leads to pass the glob-bytes
     /// budget together, or when the walk passes the query-work limit.
     pub fn reachable(&self, roots: &[Node]) -> Result<Reachability, ReachError> {
-        reach::reachable(
+        Ok(self.reach_walk().extend(roots)?.into_found())
+    }
+
+    /// A walk of [`Workspace::reachable`] that has reached nothing yet, to be
+    /// given its roots in several steps with [`ReachWalk::extend`].
+    ///
+    /// A caller whose next roots depend on what the first ones reach continues
+    /// one walk instead of starting another: each file is lexed and each path
+    /// is resolved once for all the steps together.
+    #[must_use]
+    pub fn reach_walk(&self) -> ReachWalk<'_> {
+        ReachWalk::new(
             &self.index,
             &self.files,
-            (&self.options, self.usage.item_bytes),
-            roots,
+            &self.options,
+            self.usage.item_bytes,
         )
     }
 

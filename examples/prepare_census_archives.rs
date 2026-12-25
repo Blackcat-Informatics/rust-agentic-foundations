@@ -5,9 +5,9 @@
 
 use std::error::Error;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read as _};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use purrdf_core::ContentDigest;
 use raf_source::{
@@ -90,10 +90,10 @@ fn prepare(
         Err(error) => return Err(format!("read {}: {error}", path.display()).into()),
     }
 
-    let staging = purrdf_testkit::TempDir::new_in(index)?;
-    let pending = staging.path().join(&archive);
     let url = format!("https://static.crates.io/crates/{name}/{archive}");
-    let status = Command::new("curl")
+    // curl writes to a pipe and this program writes the file. A host can confine
+    // the paths that curl may create, and the build directory can lie outside them.
+    let mut curl = Command::new("curl")
         .args([
             "--disable",
             "--fail",
@@ -104,22 +104,41 @@ fn prepare(
             "--max-filesize",
         ])
         .arg(limit.to_string())
-        .arg("--output")
-        .arg(&pending)
         .arg(&url)
-        .status()
+        .stdout(Stdio::piped())
+        .spawn()
         .map_err(|error| format!("download {archive} with curl: {error}"))?;
+    let mut downloaded = Vec::new();
+    let read = curl
+        .stdout
+        .take()
+        .ok_or("the curl process has no output pipe")?
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut downloaded);
+    let status = curl.wait()?;
+    read.map_err(|error| format!("read the download of {url}: {error}"))?;
+    if u64::try_from(downloaded.len())? > limit {
+        return Err(format!("download of {url} exceeds the limit of {limit} bytes").into());
+    }
     if !status.success() {
         return Err(format!("download of {url} failed with {status}").into());
     }
-    let downloaded = DiskTree::new(staging.path())?.read_bytes(&relative, limit)?;
-    verify(&downloaded, &pending, checksum)?;
+    if !matches_checksum(&downloaded, checksum) {
+        return Err(format!("download of {url} differs from the locked archive checksum").into());
+    }
+    let staging = purrdf_testkit::TempDir::new_in(index)?;
+    let pending = staging.path().join(&archive);
+    fs::write(&pending, &downloaded)?;
     fs::rename(&pending, &path)?;
     Ok(())
 }
 
+fn matches_checksum(bytes: &[u8], checksum: &[u8; 32]) -> bool {
+    ContentDigest::of(bytes).as_bytes() == checksum
+}
+
 fn verify(bytes: &[u8], path: &Path, checksum: &[u8; 32]) -> Result<(), Box<dyn Error>> {
-    if ContentDigest::of(bytes).as_bytes() != checksum {
+    if !matches_checksum(bytes, checksum) {
         return Err(format!(
             "{} differs from the locked archive checksum; remove it and run make registry-archives",
             path.display()

@@ -10,6 +10,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Added
 
+- `cargo raf-workplan check --timings` prints the time of each part of the check.
+  `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
+- `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one
+  reachability walk in several steps.
 - `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
   and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
   option that raises its limit.
@@ -34,7 +38,6 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   dependency outside it has a library named `core`, `std` or `rustfmt`.
 - `raf_source::cfg_selected` and `raf_source::cfg_attr_selected` decide written predicates
   under a `DeclaredCfg`, and `Reach::declaration` names the `mod` declaration of a reach.
-
 - `raf_rdf::AdmittedGraph::write_with_memory` writes canonical text to a destination row by
   row and keeps none of it. `raf_rdf::WriteError` separates its two causes.
 
@@ -87,6 +90,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The embedded analysis reserves the storage of the native lexer and of the parser input
   from the scanned nodes and groups of a file, not from its length. The largest file of
   this repository needs 357 MB in place of 753 MB.
+- `cargo raf-workplan check` does about half of its former work. The line coverage continues
+  one walk of the bound items and parses only a file that can hold a module-level unit, and
+  the sections that a binding substantiates are read once for each document.
 
 ### Fixed
 
@@ -115,6 +121,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A debt, documentation or change-record publication releases its directory lock explicitly.
   A process that is just starting and holds a copy of the descriptor no longer makes the next
   publication refuse.
+- `raf-workplan` reports a recorded debt row as paid only when its rule judged the subject. A
+  file that hides a capability, a coverage record that does not load or is missing beside a
+  capability, and a binding that does not resolve no longer mark the rows that they hide as
+  `debt-resolved`.
 
 ## [0.10.1] - 2026-12-23
 
