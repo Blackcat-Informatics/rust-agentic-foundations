@@ -175,7 +175,7 @@ inputs:
     digest: 5c2c0093095a27e85171d2776a7e4a43e2afb8b59ec013df95a011677dc3f013
   - kind: symbol
     name: raf_source::Workspace::target_edition
-    digest: 5c2db7d9a424f8826a10e5e0c53de0f08a44d816c99add63f3f0ac61c0f40ae8
+    digest: aa78fa17542bfd193036e7c81df68f934ae8ba6215040f3d1147c225b5ba557d
   - kind: symbol
     name: raf_source::Workspace::unexpanded
     digest: 319c712f328fa22754437114086c2aa7155d14bdc56f78e68a1d87e14d832fec

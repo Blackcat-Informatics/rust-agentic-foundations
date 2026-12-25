@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::facts::{AttrFact, ConfigurationDependence, FieldShape, ModBody};
-use crate::index::{Bodies, ExternName, Index, NamedNamespaces, UseKind};
+use crate::facts::{AttrFact, ConfigurationDependence, FieldShape, ItemKind, ModBody};
+use crate::index::{Bodies, Index, NamedNamespaces, UseKind};
 use crate::item::{Item, ItemId, Namespace, SymbolKind};
 use crate::meter::{Meter, Steps};
 use crate::modtree::TargetId;
@@ -97,15 +97,17 @@ impl Index {
     }
 
     fn unclaimed(&self, module: usize, name: &str) -> bool {
-        self.extern_name(module, name, true).is_none() && !self.claimed(module, name)
+        // In edition 2015 an import path starts at the crate root, where a glob import or a
+        // macro can bring in any name.
+        self.edition(module) != 2015
+            && self.extern_name(module, name, true).is_none()
+            && !self.claimed(module, name)
     }
 
     /// Whether a declaration of the source can give `name` a meaning at the start of a path
     /// in `module` other than the crate of that name.
     fn claimed(&self, module: usize, name: &str) -> bool {
-        let root = self.modules[module].root;
-        // An item of the crate root is in scope below it as an extern crate, or in a `use` of
-        // edition 2015.
+        // Below the crate root, only its extern crates are in scope.
         let claims = |home: usize, crates_only: bool| {
             let items = self.scopes[home].get(name).is_some_and(|entry| {
                 entry.defs[slot(Namespace::Type)].keys().any(|id| {
@@ -121,7 +123,7 @@ impl Index {
                 });
             items || imports
         };
-        claims(module, false) || claims(root, self.edition(module) != 2015)
+        claims(module, false) || claims(self.modules[module].root, true)
     }
 
     fn proved(
@@ -162,9 +164,12 @@ impl Index {
         })
     }
 
-    /// Whether the written path of an import names the module `home` through declared modules
-    /// alone, each of them with one declaration that no condition or attribute can change.
-    /// Without one of them, the path can start at a crate of the same name.
+    /// Whether the written path of an import names the module `home` in a form whose meaning
+    /// the loaded source fixes in every edition. The path starts at `crate`, `self` or `super`,
+    /// or, in the crate root, at a module that the root declares. It then passes through
+    /// declared modules alone, each of them with one declaration that no condition or attribute
+    /// can change. A path that starts at a crate has no such form: the manifests, the lock file
+    /// and the configuration of Cargo decide which library has the name.
     fn leads_to(
         &self,
         route: &Route<'_>,
@@ -200,30 +205,9 @@ impl Index {
                     (at, rest) = (parent, below);
                 }
             }
-            Some((name, below)) => {
-                let old = self.edition(from) == 2015;
-                if old {
-                    at = root;
-                }
-                let external = leading_colon && !old;
-                if external || self.child(at, name).is_none() {
-                    // In edition 2015 an `extern crate` of the root brings the crate in, so the
-                    // root would have to show each of its names. A crate that Cargo can leave
-                    // out leaves its name to another meaning.
-                    if old
-                        || !self
-                            .extern_name(from, name, true)
-                            .is_some_and(ExternName::is_certain)
-                    {
-                        return Ok(false);
-                    }
-                    // A glob import can hide the crate as well.
-                    if !external && (self.claimed(at, name) || !self.globs_of(at).is_empty()) {
-                        return Ok(false);
-                    }
-                    (at, rest) = (self.modules[home].root, below);
-                }
-            }
+            // The loop refuses a name that the root does not declare.
+            Some(_) if from == root && !leading_colon => {}
+            Some(_) => return Ok(false),
         }
         // The first module of the path can come from an alternative that is not selected.
         if !rest.is_empty() && self.modules[at].bodies == Bodies::Several {
@@ -256,6 +240,39 @@ impl Index {
         self.module_by_path
             .get(&(parent.root, path.as_str().into()))
             .copied()
+    }
+
+    /// Whether the crate root `root` shows that no crate and no unstable feature gives the
+    /// crate another macro with the name of a built-in one.
+    fn only_known_macros(
+        &self,
+        files: &BTreeMap<RelPath, SourceFile>,
+        root: usize,
+        meter: &Meter,
+    ) -> Result<bool, ResolveError> {
+        let Some(file) = self
+            .module_item_ids(root)
+            .next()
+            .and_then(|id| files.get(&self.items[id.index()].file))
+        else {
+            return Ok(false);
+        };
+        let SourceFile { path, facts, .. } = file;
+        let read = facts.attrs.len() + facts.body.items.len() + 1;
+        meter
+            .work(read, path, None)
+            .map_err(ResolveError::storage)?;
+        // `feature` and `cfg_attr` count as attributes that can expand.
+        Ok(!crate::facts::has_expansion_attributes(&facts.attrs)
+            && !facts.body.expansion_attributes
+            && facts.body.unexpanded.is_empty()
+            && !facts.body.items.iter().any(|fact| {
+                fact.kind == ItemKind::ExternCrate
+                    && fact
+                        .attrs
+                        .iter()
+                        .any(|attr| matches!(attr.path.as_str(), "macro_use" | "cfg_attr"))
+            }))
     }
 
     /// Whether the written items of the module that holds `site` are all the values that can
@@ -309,14 +326,8 @@ impl Index {
             .iter()
             .map(|fact| &fact.attrs)
             .chain(body.mods.iter().map(|fact| &fact.attrs));
-        let standard = |name: &str| {
-            self.imports_of(home, name).iter().all(|&import| {
-                matches!(&self.uses[import].kind, UseKind::Named { segs, .. }
-                if segs.first().is_some_and(|first| {
-                    (first == "std" || first == "core") && self.unclaimed(home, first)
-                }))
-            })
-        };
+        let known = self.only_known_macros(files, root, meter)?;
+        let standard = |name: &str| known && self.imports_of(home, name).is_empty();
         Ok(!expanding
             && !body.expansion_attributes
             && body.unexpanded.is_empty()

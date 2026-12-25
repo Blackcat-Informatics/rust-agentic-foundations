@@ -598,8 +598,9 @@ impl Workspace {
         self.targets.get(id.index())
     }
 
-    /// The target's declared package edition, including workspace inheritance
-    /// and Cargo's 2015 default when the manifest omits it.
+    /// The target's declared edition: the one of its own table, or else the one of its
+    /// package, including workspace inheritance and Cargo's 2015 default when the manifest
+    /// omits it.
     ///
     /// This observes the loaded manifest, not a compiler or standard library.
     /// IDs are load-local, as with [`Self::target`]. Missing target slots return
@@ -992,10 +993,12 @@ impl Workspace {
     ///
     /// An import of the form `path::{self}` brings in no value, whatever its path names. Any
     /// other answer than [`ImportedValue::Open`](crate::ImportedValue::Open) needs one import
-    /// whose written path names an item directly through unconditional modules, or through a
-    /// loaded crate that Cargo always links under that name, and a home module in which
-    /// nothing unexpanded, conditional or globbed can declare another value of that name.
-    /// Built-in derives declare none.
+    /// whose written path names an item directly through unconditional modules, and a home
+    /// module in which nothing unexpanded, conditional or globbed can declare another value of
+    /// that name. The path starts at `crate`, `self` or `super`, or in the crate root at a
+    /// module of the root. One that starts at a crate is open, because Cargo decides which
+    /// library has that name. Built-in derives declare no value, and a derive is built in only
+    /// when neither the home module nor the crate root can bring in another.
     ///
     /// # Errors
     /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when the query runs out
@@ -1018,8 +1021,8 @@ impl Workspace {
     /// at a crate or a tool that the toolchain supplies, such as `core` or `rustfmt`.
     ///
     /// An item of the type name space, an import of another path, an `extern crate` alias or a
-    /// dependency of that name makes the answer false, whatever condition is on it, and so does
-    /// a module that is not indexed.
+    /// dependency of that name makes the answer false, whatever condition is on it, and so do
+    /// edition 2015 and a module that is not indexed.
     /// Glob imports and unexpanded macros of the module are not considered.
     #[must_use]
     pub fn name_is_unclaimed(&self, target: TargetId, module: &str, name: &str) -> bool {
@@ -1556,9 +1559,9 @@ fn manifest_error(path: &RelPath, key: &str, message: String) -> LoadError {
     })
 }
 
-/// The workspace that a package directory belongs to: the nearest manifest at
-/// or above it that has a `[workspace]` table, found the way cargo finds it,
-/// by walking up through the ancestors within the tree. A missing ancestor
+/// The workspace that a package directory belongs to, found the way cargo finds it: the
+/// one that `package.workspace` names, or else the nearest manifest at or above the package
+/// that has a `[workspace]` table, by walking up through the ancestors within the tree. A missing ancestor
 /// manifest is skipped; one that cannot be read or parsed is an error. The
 /// manifest is not added to the packages that discovery found.
 fn workspace_of(
@@ -1573,6 +1576,7 @@ fn workspace_of(
     let origin = Origin::Discovery;
     let mut at = Some(dir.clone());
     let mut found = WorkspaceOf::Absent;
+    let mut named = false;
     while let Some(current) = at {
         let path = current
             .join("Cargo.toml")
@@ -1634,6 +1638,25 @@ fn workspace_of(
                 };
                 break;
             }
+            if !named
+                && current == *dir
+                && let Some(workspace) = &parsed.package_workspace
+            {
+                let root = dir.join(workspace).map_err(|error| {
+                    manifest_error(&path, "package.workspace", error.to_string())
+                })?;
+                let root = tidy(tree, &root)
+                    .map_err(|error| LoadError::tree(&path, None, &origin, error))?;
+                (at, named) = (Some(root), true);
+                continue;
+            }
+        }
+        if named {
+            return Err(manifest_error(
+                &path,
+                "package.workspace",
+                "must name a directory whose Cargo.toml has a [workspace] table".to_owned(),
+            ));
         }
         at = current.parent();
     }
@@ -1685,14 +1708,11 @@ fn package_info(
     };
     let mut dependencies = Vec::new();
     for dependency in &manifest.dependencies {
-        let mut info = dependency_info(reader, package, dependency, caches)?;
-        info.conditional |= manifest.unstable;
-        dependencies.push(info);
+        dependencies.push(dependency_info(reader, package, dependency, caches)?);
     }
     Ok(PackageInfo {
         configured: false,
         edition,
-        linkable: !manifest.unstable && manifest.lib.as_ref().is_none_or(|lib| lib.linkable),
         dependencies,
     })
 }
@@ -1773,9 +1793,6 @@ fn dependency_info(
     caches: &mut Caches,
 ) -> Result<DependencyInfo, LoadError> {
     let mut renamed = dependency.package.is_some();
-    let own = &dependency.declaration.specification;
-    let mut conditional =
-        dependency.declaration.condition.is_some() || own.optional == Some(true) || !own.known;
     let place = match &dependency.path {
         None => None,
         Some(PathSource::Own(path)) => Some((package.dir.clone(), path.clone())),
@@ -1793,7 +1810,6 @@ fn dependency_info(
                     ));
                 };
                 renamed |= entry.package.is_some();
-                conditional |= !entry.specification.known;
                 entry.path.clone().map(|path| (dir, path))
             }
             WorkspaceOf::NotMember(workspace) => {
@@ -1848,7 +1864,6 @@ fn dependency_info(
         kind: dependency.kind,
         name: dependency.name.replace('-', "_"),
         renamed,
-        conditional,
         package: named,
         active_targets: None,
     })

@@ -194,6 +194,84 @@ fn an_inherited_edition_comes_from_the_workspace_and_a_missing_one_is_a_manifest
     assert!(Workspace::load(&tree, &["member"]).is_err());
 }
 
+/// INVARIANT: each target has the edition that Cargo gives it, from its own table before its
+/// package, and an inherited one comes from the workspace that the package names.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn a_target_edition_comes_from_its_table_and_then_from_the_workspace_that_the_package_names() {
+    let load = |package: &str, targets: &str| {
+        let member = format!("[package]\nname = \"m\"\n{package}\n{targets}\n");
+        let tree: MemoryTree = [
+            (
+                "outer/Cargo.toml",
+                "[workspace]\nmembers = [\"near/m\"]\n[workspace.package]\nedition = \"2018\"\n",
+            ),
+            (
+                "outer/near/Cargo.toml",
+                "[workspace]\nmembers = [\"m\"]\n[workspace.package]\nedition = \"2021\"\n",
+            ),
+            ("outer/near/m/Cargo.toml", member.as_str()),
+            ("outer/near/m/src/lib.rs", ""),
+            ("outer/near/m/src/main.rs", "fn main() {}"),
+        ]
+        .into_iter()
+        .collect();
+        Workspace::load(&tree, &["outer/near/m"]).map(|workspace| {
+            let edition = |kind| {
+                workspace
+                    .target_ids()
+                    .find(|id| workspace.target(*id).expect("a target").kind == kind)
+                    .and_then(|id| workspace.target_edition(id))
+            };
+            (
+                edition(raf_source::TargetKind::Lib),
+                edition(raf_source::TargetKind::Bin),
+            )
+        })
+    };
+    let inherited = "edition.workspace = true";
+    let named = "edition.workspace = true\nworkspace = \"../..\"";
+    let library = "[lib]\nedition = \"2015\"";
+    let binary = "[[bin]]\nname = \"m\"\npath = \"src/main.rs\"\nedition = \"2015\"";
+    for (package, targets, editions) in [
+        ("edition = \"2024\"", "", (2024, 2024)),
+        ("edition = \"2024\"", library, (2015, 2024)),
+        ("edition = \"2024\"", binary, (2024, 2015)),
+        (inherited, "", (2021, 2021)),
+        (named, "", (2018, 2018)),
+        (named, library, (2015, 2018)),
+    ] {
+        let found = load(package, targets).expect("loads");
+        assert_eq!(
+            found,
+            (Some(editions.0), Some(editions.1)),
+            "{package} {targets}"
+        );
+    }
+    for (package, targets, key) in [
+        (inherited, "[lib]\nedition = \"next\"", "lib.edition"),
+        (
+            "edition.workspace = true\nworkspace = \".\"",
+            "",
+            "package.workspace",
+        ),
+        (
+            "edition.workspace = true\nworkspace = \"../absent\"",
+            "",
+            "package.workspace",
+        ),
+    ] {
+        let error = load(package, targets).expect_err("the manifest is refused");
+        assert!(
+            matches!(error.origin.as_deref(), Some(raf_source::Origin::ManifestKey { key: found }) if found == key),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 #[expect(
     clippy::expect_used,

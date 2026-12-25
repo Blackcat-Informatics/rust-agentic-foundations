@@ -88,6 +88,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
+- The source index gives a target the edition of its own `edition` key, and takes an inherited
+  value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
+  the key.
 - A pinned or locked Git commit with a symbolic link outside its packages loads. The link is
   classified inside the commit as a checkout classifies it; reading through a link still refuses.
 - A refusal while an embedded report or debt record is written or read names the exhausted

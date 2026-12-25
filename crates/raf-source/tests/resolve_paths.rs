@@ -860,7 +860,10 @@ fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
         // The root of the crate is not in scope below it, apart from its extern crates.
         ("2024", "", "mod core {} mod m {}", true),
         ("2024", "", "extern crate a as core; mod m {}", false),
+        // An import path of edition 2015 starts at the root, where a glob can bring in the name.
         ("2015", "", "mod core {} mod m {}", false),
+        ("2015", "", "use a::*; mod m {}", false),
+        ("2018", "", "use a::*; mod m {}", true),
         (
             "2024",
             "core = { package = \"a\", version = \"1\" }",
@@ -923,11 +926,11 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
         ("mod file; use file::n;", ImportedValue::Function),
         ("mod file; use crate::file::n;", ImportedValue::Function),
         ("mod file; use self::file::n;", ImportedValue::Function),
-        // The crate, and each declaration that can take its name.
-        ("use a::n;", ImportedValue::Constant),
-        ("use ::a::n;", ImportedValue::Constant),
-        ("use a::b::n;", ImportedValue::Constant),
-        ("mod a {} use ::a::n;", ImportedValue::Constant),
+        // The manifests and Cargo decide what the name of a crate means.
+        ("use a::n;", ImportedValue::Open),
+        ("use ::a::n;", ImportedValue::Open),
+        ("use a::b::n;", ImportedValue::Open),
+        ("mod a {} use ::a::n;", ImportedValue::Open),
         (
             "mod file; #[cfg(any())] use self::file as a; use a::n;",
             ImportedValue::Open,
@@ -937,6 +940,27 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
             ImportedValue::Open,
         ),
         ("use a::*; use a::n;", ImportedValue::Open),
+        // A crate or an unstable feature can replace the built-in derives of every module.
+        (
+            "extern crate a; mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "#[macro_use] extern crate a; mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "#![feature(macro_derive)] mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "make!(); mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "make!(); mod m { pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
     ] {
         let tree = MemoryTree::from([
             (
@@ -964,81 +988,42 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
     }
 }
 
-/// INVARIANT: the first name of an import path is settled only where the source shows what it
-/// can mean. The index joins the names of two alternatives of a module, and in edition 2015 a
-/// crate comes from the root, where other code can declare the same name. Cargo can leave out a
-/// crate of an optional or target dependency, and it links no `cdylib`. A manifest key
-/// that is not known can have the same effect.
+/// INVARIANT: the start of an import path is settled only in the forms that the loaded source
+/// fixes in every edition. The index joins the names of two alternatives of a module, and a
+/// bare name below the crate root means another module, or a crate, in another edition.
 #[test]
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
+fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() {
     const TWO: &str = "#[cfg(windows)] #[path = \"p1.rs\"] mod p; #[cfg(unix)] mod p;";
     const ONE: &str = "#[path = \"p1.rs\"] mod other; mod p;";
-    const FILES: &str = "#[cfg_attr(windows, path = \"p1.rs\")] mod p;";
-    const HERE: &str = "mod a { pub fn n() {} } use a::n;";
-    const ALWAYS: &str = "[dependencies]\na = { path = \"a\" }";
-    const OPTIONAL: &str = "[dependencies]\na = { path = \"a\", optional = true }";
-    const TARGET: &str = "[target.'cfg(windows)'.dependencies]\na = { path = \"a\" }";
-    const TESTED: &str = "[dependencies]\na = { path = \"a\", optional = true }\n[dev-dependencies]\na = { path = \"a\" }";
-    const BOTH: &str = "[dependencies]\na = { path = \"a\" }\n[target.'cfg(windows)'.dependencies]\na = { path = \"a\" }";
-    const FORK: &str = "[dependencies]\na = \"1\"\n[target.'cfg(windows)'.dependencies]\na-fork = { path = \"a\" }";
-    const UNKNOWN: &str = "[dependencies]\na = { path = \"a\", artifact = \"bin\" }";
-    const LIBRARY: &str = "[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n";
-    const PLUGIN: &str = "[lib]\ncrate-type = [\"cdylib\"]\n";
-    let edition_2024 = [
-        (ALWAYS, TWO, "use a::n;", ImportedValue::Open),
-        (ALWAYS, FILES, "use a::n;", ImportedValue::Open),
-        (ALWAYS, ONE, "use a::n;", ImportedValue::Constant),
-        (ALWAYS, ONE, HERE, ImportedValue::Function),
-        (OPTIONAL, ONE, "use a::n;", ImportedValue::Open),
-        (OPTIONAL, ONE, "use ::a::n;", ImportedValue::Open),
-        (OPTIONAL, ONE, HERE, ImportedValue::Function),
-        (TARGET, ONE, "use a::n;", ImportedValue::Open),
-        (TESTED, ONE, "use a::n;", ImportedValue::Open),
-        (BOTH, ONE, "use a::n;", ImportedValue::Constant),
-        (FORK, ONE, "use a::n;", ImportedValue::Open),
-        (UNKNOWN, ONE, "use a::n;", ImportedValue::Open),
-    ]
-    .map(|(depends, root, reader, value)| ("2024", LIBRARY, depends, root, reader, value));
-    let cannot_link = [(
-        "2024",
-        PLUGIN,
-        ALWAYS,
-        ONE,
-        "use a::n;",
-        ImportedValue::Open,
-    )];
-    let edition_2015 = [
-        ("extern crate a; mod p;", ImportedValue::Open),
-        ("mod a { pub fn n() {} } mod p;", ImportedValue::Function),
-    ]
-    .map(|(root, value)| ("2015", LIBRARY, ALWAYS, root, "use a::n;", value));
-    let cases = edition_2024
-        .into_iter()
-        .chain(cannot_link)
-        .chain(edition_2015);
-    for (edition, library, depends, root, reader, value) in cases {
-        // The fork takes the library name of the crate that it replaces.
-        let (package, library) = if depends == FORK {
-            ("a-fork", "[lib]\nname = \"a\"\n")
-        } else {
-            ("a", library)
-        };
-        let member = format!(
-            "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n{library}"
-        );
+    const BARE: &str = "mod a { pub fn n() {} } use a::n;";
+    const HERE: &str = "mod a { pub fn n() {} } use self::a::n;";
+    const ROOT: &str = "mod a { pub fn n() {} } mod p;";
+    for (edition, root, reader, value) in [
+        ("2024", TWO, "use self::a::n;", ImportedValue::Open),
+        ("2024", ONE, "use a::n;", ImportedValue::Open),
+        ("2024", ONE, BARE, ImportedValue::Open),
+        ("2024", ONE, HERE, ImportedValue::Function),
+        ("2015", ONE, HERE, ImportedValue::Function),
+        ("2015", ROOT, "use a::n;", ImportedValue::Open),
+        ("2015", ROOT, "use crate::a::n;", ImportedValue::Function),
+        ("2024", ROOT, "use super::a::n;", ImportedValue::Function),
+    ] {
         let manifest = format!(
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n{depends}\n[workspace]\nmembers = [\"a\"]\n"
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\na = {{ path = \"a\" }}\n[workspace]\nmembers = [\"a\"]\n"
         );
         let tree = MemoryTree::from([
             ("Cargo.toml", manifest.as_str()),
             ("src/lib.rs", root),
             ("src/p.rs", reader),
             ("src/p1.rs", "pub mod a { pub fn n() {} }"),
-            ("a/Cargo.toml", member.as_str()),
+            (
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
             ("a/src/lib.rs", "pub const n: u8 = 1;"),
         ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
@@ -1047,9 +1032,6 @@ fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
             .find(|id| workspace.target(*id).unwrap().crate_path == "x")
             .unwrap();
         let (found, _) = workspace.imported_value(target, "x::p", "n").unwrap();
-        assert_eq!(
-            found, value,
-            "{edition} {library} {depends} {root} {reader}"
-        );
+        assert_eq!(found, value, "{edition} {root} {reader}");
     }
 }

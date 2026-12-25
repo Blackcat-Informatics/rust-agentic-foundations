@@ -76,10 +76,10 @@ pub struct Package {
 
 /// One target of a package.
 ///
-/// The test settings (`harness`, `required_features`, `test` and `doctest`)
-/// are read from the target table, `[lib]` or `[[bin]]` and the others, and
+/// The `edition` key and the test settings (`harness`, `required_features`, `test` and
+/// `doctest`) are read from the target table, `[lib]` or `[[bin]]` and the others, and
 /// take cargo's default when the table leaves them out or the target has no
-/// table. The build script has no table and is never tested: its `harness`,
+/// table. The build script has no table, has the edition of the package and is never tested: its `harness`,
 /// `test` and `doctest` are false and it requires no feature.
 ///
 /// The struct is `#[non_exhaustive]`: adding a field is not a breaking change,
@@ -88,7 +88,7 @@ pub struct Package {
 /// ```compile_fail,E0638
 /// # fn names(target: &raf_source::Target) {
 /// let raf_source::Target {
-///     package, name, kind, crate_path, root, shipping,
+///     package, name, kind, crate_path, root, shipping, edition,
 ///     harness, required_features, test, doctest,
 /// } = target;
 /// # }
@@ -118,6 +118,10 @@ pub struct Target {
     pub root: RelPath,
     /// True for the library, the binaries and the build script.
     pub shipping: bool,
+    /// `edition`: the year that the target's own table sets in place of the edition of the
+    /// package. [`Workspace::target_edition`](crate::Workspace::target_edition) gives the
+    /// edition of the target in either case.
+    pub edition: Option<u16>,
     /// `harness`: true when `cargo test` builds the target with the libtest
     /// harness, which is cargo's default for every target table.
     pub harness: bool,
@@ -243,6 +247,7 @@ impl Context<'_> {
                 crate_path,
                 root,
                 shipping: kind.is_shipping(),
+                edition: settings.edition,
                 harness: settings.harness.unwrap_or(tested),
                 required_features: settings.required_features.clone(),
                 test: settings.test.unwrap_or(matches!(
