@@ -127,8 +127,8 @@ pub struct Workplan<'s> {
     /// The ids of the documents that exist as files, loaded or not.
     present: BTreeSet<String>,
     /// The paths that can hide a capability: each Markdown file in or below the capability
-    /// directory and each document of that type elsewhere that gave no loaded capability, and
-    /// each directory of them that cannot be listed.
+    /// directory and each document read elsewhere that states that type, when it gave no loaded
+    /// capability, and each directory of them that cannot be listed.
     pub(crate) capability_hidden: BTreeSet<String>,
     /// The PROPOSED blocks of capability documents that failed validation:
     /// file, change slug and line.

@@ -625,8 +625,9 @@ a strict finding whose kind and subject a `findings` row records is not reported
   and a `findings` row that no present finding matches is `debt-resolved` at
   `findings`. A row is resolved only when its rule judged its subject. A file hides a
   capability when it is a Markdown file in or below `docs/capabilities` other than the generated
-  `docs/capabilities/index.md`, or a document of the type `Capability` in another document
-  directory, and gives no loaded capability, whatever its name is and whatever is wrong with it. A directory of capability documents that cannot be
+  `docs/capabilities/index.md`, or a document that is read in another document directory and
+  states the type `Capability`, and gives no loaded capability, whatever its name is and
+  whatever is wrong with it. A directory of capability documents that cannot be
   listed hides one too. While a file hides a capability, each row of a capability that is not
   loaded stands, and so does each coverage row. A coverage row also stands while the coverage
   record does not load, while a binding does not resolve, or while the public surface of a

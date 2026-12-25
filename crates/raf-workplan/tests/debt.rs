@@ -531,6 +531,9 @@ fn a_document_that_does_not_load_leaves_the_rows_it_hides_unpaid() {
     std::fs::remove_file(root.join("docs/capabilities/below/demo.md")).expect("it is removed");
     assert_eq!(paid(), [] as [String; 0], "another file name");
     std::fs::remove_file(root.join("docs/capabilities/renamed.md")).expect("it is removed");
+    put(root, "docs/architecture/demo.md", &whole);
+    assert_eq!(paid(), [] as [String; 0], "another document directory");
+    std::fs::remove_file(root.join("docs/architecture/demo.md")).expect("it is removed");
     std::fs::remove_dir_all(root.join("docs/capabilities/below")).expect("it is removed");
     assert_ne!(paid(), [] as [String; 0], "the document is gone");
     std::fs::remove_file(root.join("docs/capabilities/other.md")).expect("the document is removed");
