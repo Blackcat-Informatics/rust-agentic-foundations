@@ -963,3 +963,56 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
         assert_eq!(found, value, "{root}");
     }
 }
+
+/// INVARIANT: the first name of an import path is settled only where the source shows what it
+/// can mean. The index joins the names of two alternatives of a module, and in edition 2015 a
+/// crate comes from the root, where other code can declare the same name.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide() {
+    const TWO: &str = "#[cfg(windows)] #[path = \"p1.rs\"] mod p; #[cfg(unix)] mod p;";
+    const ONE: &str = "#[path = \"p1.rs\"] mod other; mod p;";
+    const HERE: &str = "mod a { pub fn n() {} } use a::n;";
+    for (edition, root, reader, value) in [
+        ("2024", TWO, "use a::n;", ImportedValue::Open),
+        ("2024", ONE, "use a::n;", ImportedValue::Constant),
+        ("2024", ONE, HERE, ImportedValue::Function),
+        (
+            "2015",
+            "extern crate a; mod p;",
+            "use a::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "2015",
+            "mod a { pub fn n() {} } mod p;",
+            "use a::n;",
+            ImportedValue::Function,
+        ),
+    ] {
+        let manifest = format!(
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\na = {{ path = \"a\" }}\n[workspace]\nmembers = [\"a\"]\n"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/lib.rs", root),
+            ("src/p.rs", reader),
+            ("src/p1.rs", "pub mod a { pub fn n() {} }"),
+            (
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            ),
+            ("a/src/lib.rs", "pub const n: u8 = 1;"),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
+        let (found, _) = workspace.imported_value(target, "x::p", "n").unwrap();
+        assert_eq!(found, value, "{edition} {root} {reader}");
+    }
+}

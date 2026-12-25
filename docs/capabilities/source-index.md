@@ -222,6 +222,7 @@ bindings:
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
     - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
+    - raf_source::test_crate::resolve_paths::an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
     - raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed
@@ -3230,7 +3231,8 @@ name, and does not establish locked source correspondence or active configuratio
 `imported_value(target, module, name)` states what the import of `name` in a module of one
 target brings into the value name space, with the usage of the query. `ImportedValue` is
 `Function`, `Constant` for a constant or a unit struct, `Absent` for a type, a trait or a
-module, and `Open` when the loaded source proves none of these. An answer other than `Open`
+module, and `Open` when the loaded source proves none of these. An import of the form
+`path::{self}` brings in no value, whatever its path names. Any other answer than `Open`
 needs one named import whose written path reaches the item directly through declared modules,
 one declaration of each of them, no condition on any of them,
 and no glob import, unexpanded macro, expanding attribute, other derive or condition there
@@ -3238,9 +3240,10 @@ that can declare another value of the name. The path of the import starts at `cr
 module or at a crate. A conditional or replaceable module of the path gives `Open`, because
 without it the name can come from a crate of the same name, and so does another meaning of a
 crate name. An attribute that can replace the file or an inline module around the item gives
-`Open` too. The answer does not consider an unexpanded macro of the reading module. A query that exhausts its work or storage is a
+`Open` too. So does a path that starts in or below a module with several declarations, or, in edition
+2015, at a crate. The answer does not consider an unexpanded macro of the reading module. A query that exhausts its work or storage is a
 `ResolveError`, never `Open`.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide -->
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
 module of one target can only start at a crate or a tool that the toolchain supplies, such as
@@ -6221,6 +6224,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_one_module_still_resolves_in_every_order` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_counts_only_what_the_reading_module_can_access` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_is_read_in_one_name_space_or_in_each_in_turn` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::an_import_path_starts_at_one_module_or_at_a_crate_that_nothing_can_hide` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_refused_in_every_order` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::definitions_and_imports_of_one_name_under_cfg_are_alternatives_at_any_segment_of_a_path` | test | [Verification](#verification) |

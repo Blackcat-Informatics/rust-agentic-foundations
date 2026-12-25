@@ -990,11 +990,11 @@ impl Workspace {
     /// What the import of `name` in the module `module` of `target` brings into the value
     /// name space, with the usage of this query.
     ///
-    /// An answer other than [`ImportedValue::Open`](crate::ImportedValue::Open)
-    /// needs one import whose written path names an item directly through unconditional modules,
-    /// and a home module in which nothing
-    /// unexpanded, conditional or globbed can declare another value of that name. Built-in
-    /// derives declare none.
+    /// An import of the form `path::{self}` brings in no value, whatever its path names. Any
+    /// other answer than [`ImportedValue::Open`](crate::ImportedValue::Open) needs one import
+    /// whose written path names an item directly through unconditional modules, and a home
+    /// module in which nothing unexpanded, conditional or globbed can declare another value of
+    /// that name. Built-in derives declare none.
     ///
     /// # Errors
     /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when the query runs out

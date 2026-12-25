@@ -207,6 +207,11 @@ impl Index {
                 }
                 let external = leading_colon && !old;
                 if external || self.child(at, name).is_none() {
+                    // In edition 2015 an `extern crate` of the root brings the crate in, so the
+                    // root would have to show each of its names.
+                    if old {
+                        return Ok(false);
+                    }
                     // A glob import can hide the crate as well.
                     if !external && (self.claimed(at, name) || !self.globs_of(at).is_empty()) {
                         return Ok(false);
@@ -214,6 +219,15 @@ impl Index {
                     (at, rest) = (self.modules[home].root, below);
                 }
             }
+        }
+        // The names of two alternatives of one module are indexed together.
+        let mut around = (!rest.is_empty()).then_some(at);
+        while let Some(module) = around {
+            meter.work(1, file, None).map_err(ResolveError::storage)?;
+            if self.module_item_ids(module).nth(1).is_some() {
+                return Ok(false);
+            }
+            around = self.modules[module].parent;
         }
         for name in rest {
             meter
