@@ -1588,7 +1588,8 @@ fn workspace_of(
     let origin = Origin::Discovery;
     let mut at = Some(dir.clone());
     let mut found = WorkspaceOf::Absent;
-    let mut named = false;
+    // The manifest whose `package.workspace` names the directory to read next.
+    let mut declaring = None;
     while let Some(current) = at {
         let path = current
             .join("Cargo.toml")
@@ -1650,7 +1651,7 @@ fn workspace_of(
                 };
                 break;
             }
-            if !named
+            if declaring.is_none()
                 && current == *dir
                 && let Some(workspace) = &parsed.package_workspace
             {
@@ -1659,15 +1660,17 @@ fn workspace_of(
                 })?;
                 let root = tidy(tree, &root)
                     .map_err(|error| LoadError::tree(&path, None, &origin, error))?;
-                (at, named) = (Some(root), true);
+                (at, declaring) = (Some(root), Some(path));
                 continue;
             }
         }
-        if named {
+        if let Some(declaring) = declaring {
             return Err(manifest_error(
-                &path,
+                &declaring,
                 "package.workspace",
-                "must name a directory whose Cargo.toml has a [workspace] table".to_owned(),
+                format!(
+                    "must name a directory whose Cargo.toml has a [workspace] table; it names {current}"
+                ),
             ));
         }
         at = current.parent();

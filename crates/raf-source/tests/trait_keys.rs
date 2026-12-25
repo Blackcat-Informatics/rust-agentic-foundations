@@ -269,6 +269,8 @@ fn a_target_edition_comes_from_its_table_and_then_from_the_workspace_that_the_pa
             matches!(error.origin.as_deref(), Some(raf_source::Origin::ManifestKey { key: found }) if found == key),
             "{error}"
         );
+        // The error names the manifest that holds the key, not the one that the key names.
+        assert_eq!(error.file.as_str(), "outer/near/m/Cargo.toml", "{error}");
     }
 }
 
