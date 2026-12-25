@@ -222,6 +222,7 @@ bindings:
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
     - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
+    - raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block
     - raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
@@ -460,6 +461,7 @@ bindings:
     - raf_source::test_crate::locked_sources::actual_version_evidence_is_required_without_changing_ordinary_missing_version_loading
     - raf_source::test_crate::locked_sources::another_checked_repository_cannot_supply_an_expected_source_by_name_or_authority
     - raf_source::test_crate::discovery_targets::relative_queries_select_the_reading_package_without_crossing_source_roots
+    - raf_source::test_crate::dependency_declarations::a_dependency_table_can_have_the_older_spelling
     - raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions
     - raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base
     - raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors
@@ -3248,15 +3250,20 @@ other form is `Open`.
   declaration, without a condition and without an attribute that can replace it, and no import
   has its name. A module where the path looks up another module holds the items of one body.
 - The home module has one declaration and one body. It has no glob import, no unexpanded macro,
-  no expanding attribute, no import of the name and no condition on an item of the name. No
-  attribute can replace its file or an inline module around the item.
+  no expanding attribute, no import of the name, no condition on an item of the name and none
+  on an `extern` block. No attribute can replace its file or an inline module around the item.
+- No module of the path, the reading and the home module included, declares or imports a name
+  that is not ASCII. The compiler compares names in Unicode normalization form C, and the index
+  compares their text.
 - A derive in the home module is a built-in one, and so is `test`. The home module has no
-  import of that name, and the crate root has no unexpanded macro, no attribute that can
-  expand, `feature` and `cfg_attr` included, and no `extern crate` with `macro_use`.
+  import of that name. The file of the crate root has no unexpanded macro, no attribute of its
+  own that can expand, `feature` and `cfg_attr` included, and no `extern crate` with
+  `macro_use`. An attribute on an item of the root is not counted: the compiler refuses a bare
+  name that a macro of the crate root gives a second meaning.
 
 The answer does not consider an unexpanded macro of the reading module. A query that exhausts
 its work or storage is a `ResolveError`, never `Open`.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition -->
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
 module of one target can only start at a crate or a tool that the toolchain supplies, such as
@@ -3265,7 +3272,9 @@ import of that name alone such as `use core;`, an
 `extern crate` alias of the crate root and a dependency each claim their name, whatever
 condition is on them. In edition 2015 every name is claimed, because an import path starts at the
 crate root, where a glob import or a macro can bring in any name. The answer does not consider
-glob imports and unexpanded macros, and it is false for a module that is not indexed.
+glob imports, unexpanded macros and `no_std`, and it is false for a module that is not indexed.
+A dependency whose library is not loaded claims the name that its declaration gives it. The
+answer supposes that no such library has the name in question.
 <!-- raf:tested-by raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it -->
 
 `Workspace::dependency_declarations(package)` returns the normal, development and
@@ -3274,11 +3283,13 @@ conditions. Each `DependencyDeclaration` retains its alias, kind and original
 key. Its `DependencySpec` retains version, path, registry and Git selectors,
 optional and default-feature flags, and requested features. An inherited entry
 also retains the workspace specification and declaring manifest, preserving its
-path base separately from local feature and optional settings. Malformed field
+path base separately from local feature and optional settings. The tables
+`[dev_dependencies]` and `[build_dependencies]` are read as Cargo reads them: in place of the
+spelling with a hyphen, and not at all beside it. Malformed field
 types, version requirements and conflicting source selectors are manifest
 errors; retained declarations use the original item allowance. These observations
 do not compute active configuration or prove a lock edge or source correspondence.
-<!-- raf:tested-by raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions,raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base,raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors,raf_source::test_crate::dependency_declarations::retained_declarations_use_the_original_item_allowance -->
+<!-- raf:tested-by raf_source::test_crate::dependency_declarations::a_dependency_table_can_have_the_older_spelling,raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions,raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base,raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors,raf_source::test_crate::dependency_declarations::retained_declarations_use_the_original_item_allowance -->
 
 Given an explicit owning lock row, `LockedCatalog::select_dependency` selects
 exactly one of its outgoing rows using the declaration's package rename, version
@@ -5823,6 +5834,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::corpus_replay::the_shape_table_matches_the_expected_names` | test | [Verification](#verification) |
 | `raf_source::test_crate::corpus_replay::write_corpus` | test | [Verification](#verification) |
 | `raf_source::test_crate::declared_alias::a_child_of_a_parent_reached_under_two_spellings_is_owned_by_both_declarations` | test | [Verification](#verification) |
+| `raf_source::test_crate::dependency_declarations::a_dependency_table_can_have_the_older_spelling` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::declarations_retain_sources_flags_aliases_and_unevaluated_conditions` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::inheritance_preserves_both_entries_and_the_workspace_path_base` | test | [Contract](#contract) |
 | `raf_source::test_crate::dependency_declarations::malformed_declarations_refuse_with_valid_neighbors` | test | [Contract](#contract), [Explanation](#explanation) |
@@ -6241,6 +6253,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_refused_in_every_order` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::definitions_and_imports_of_one_name_under_cfg_are_alternatives_at_any_segment_of_a_path` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::globs_of_dependencies_in_one_module_leave_a_missing_name_not_found` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::the_cfg_alternatives_of_one_module_a_glob_brings_in_are_one_candidate_in_every_order` | test | [Verification](#verification) |

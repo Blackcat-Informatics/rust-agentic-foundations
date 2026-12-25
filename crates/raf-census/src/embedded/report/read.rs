@@ -4,7 +4,7 @@
 //! Closed admitted shapes and relationships of inert evidence claims.
 
 use super::super::derives::{Configuration, Derives};
-use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
+use super::{ASSUMPTION, FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
 use crate::embedded::{
     discovery::GRAM,
@@ -38,6 +38,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 "matchingProfile",
                 "identifierProfile",
                 "preludeProfile",
+                "assumption",
                 "configuration",
             ],
             "LeftOut" => &["source", "startByte", "endByte"],
@@ -151,11 +152,12 @@ impl<'a, 'm> Reader<'a, 'm> {
             || !self.eq(self.schema.text(node, "matchingProfile")?, policy::PROFILE)?
             || !self.eq(self.schema.text(node, "identifierProfile")?, names::PROFILE)?
             || !self.eq(self.schema.text(node, "preludeProfile")?, PRELUDE_PROFILE)?
+            || !self.eq(self.schema.text(node, "assumption")?, ASSUMPTION)?
             || !self.eq(self.schema.text(node, "configuration")?, &configuration)?
         {
             return Err(self.error(
                 E::Value,
-                &"unsupported embedded report, declared language profile or configuration",
+                &"unsupported embedded report, declared language profile, assumption or configuration",
             ));
         }
         Ok(())

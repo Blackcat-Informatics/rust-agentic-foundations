@@ -392,9 +392,10 @@ fn unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_
     }
 }
 
-/// INVARIANT: a report states its configuration and each file, item and part of a function
-/// that the configuration leaves out. An import refuses another configuration, and a range
-/// that differs from the name of its node.
+/// INVARIANT: a report states its configuration, what it supposes about the dependencies that
+/// are not loaded, and each file, item and part of a function that the configuration leaves out.
+/// An import refuses another configuration or assumption, and a range that differs from the name
+/// of its node.
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -418,6 +419,10 @@ fn a_report_states_the_configuration_and_the_places_that_it_leaves_out() {
         "x86_64-unknown-linux-gnu: test, unix, target_os = \"linux\", target_family = \"unix\", \
          target_arch = \"x86_64\", target_endian = \"little\", target_pointer_width = \"64\""
     );
+    assert_eq!(
+        text(root, "assumption").unwrap(),
+        "no dependency outside the loaded source has a library named core, std or rustfmt"
+    );
     let removed = root
         .values(&property("leftOut"))
         .map(|place| place.iri().unwrap())
@@ -439,10 +444,20 @@ fn a_report_states_the_configuration_and_the_places_that_it_leaves_out() {
     let mut builder = Builder::from_graph(&report);
     replace(&mut builder, &report, removed[0], "endByte", number(1));
     assert!(!accepts(&builder.finish().unwrap()));
-    let mut builder = Builder::from_graph(&report);
-    let other = Term::simple_literal("x86_64-unknown-linux-gnu: unix");
-    replace(&mut builder, &report, "", "configuration", other);
-    assert!(!accepts(&builder.finish().unwrap()));
+    for (field, other) in [
+        ("configuration", "x86_64-unknown-linux-gnu: unix"),
+        ("assumption", "none"),
+    ] {
+        let mut builder = Builder::from_graph(&report);
+        replace(
+            &mut builder,
+            &report,
+            "",
+            field,
+            Term::simple_literal(other),
+        );
+        assert!(!accepts(&builder.finish().unwrap()), "{field}");
+    }
 }
 
 #[cfg_attr(

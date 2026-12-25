@@ -345,6 +345,9 @@ pub(crate) struct Module {
     pub(crate) replaceable: bool,
     /// How many bodies its items come from.
     pub(crate) bodies: Bodies,
+    /// Whether it declares or imports a name that is not ASCII. The compiler compares names in
+    /// their normalized form, and the index compares their text.
+    pub(crate) normalized_names: bool,
 }
 
 /// The bodies that define one module: alternative declarations, and alternative files of
@@ -709,6 +712,7 @@ impl<'a> Builder<'a> {
             configuration: ConfigurationDependence::Unconditional,
             replaceable: false,
             bodies: Bodies::None,
+            normalized_names: false,
         });
         self.index.module_by_path.insert(key, idx);
         Ok(idx)
@@ -927,6 +931,7 @@ impl<'a> Builder<'a> {
                         Bodies::One | Bodies::Several => Bodies::Several,
                     };
                     for fact in &body.items {
+                        self.note_name(module, &fact.name);
                         self.item(fact, module, cx)?;
                     }
                     for fact in &body.unexpanded {
@@ -1055,6 +1060,7 @@ impl<'a> Builder<'a> {
     ) -> Result<usize, LoadError> {
         let path = format!("{}::{}", self.index.modules[module].path, decl.name);
         let child = self.declare(&path, module, cx.file, decl.name_line)?;
+        self.note_name(module, &decl.name);
         self.note_module_attributes(child, &decl.attrs);
         let file_docs = self
             .files_at
@@ -1131,6 +1137,10 @@ impl<'a> Builder<'a> {
         Ok(child)
     }
 
+    fn note_name(&mut self, module: usize, name: &str) {
+        self.index.modules[module].normalized_names |= !name.is_ascii();
+    }
+
     fn note_module_attributes(&mut self, module: usize, attrs: &[AttrFact]) {
         self.note_module_configuration(module, ConfigurationDependence::of(attrs));
         self.index.modules[module].replaceable |= has_expansion_attributes(attrs);
@@ -1159,6 +1169,9 @@ impl<'a> Builder<'a> {
                 )
             })?;
             for kind in kinds {
+                if let UseKind::Named { name, .. } = &kind {
+                    self.note_name(module, name);
+                }
                 let entry = UseDecl {
                     module,
                     file: cx.file.clone(),
@@ -1921,6 +1934,7 @@ impl Builder<'_> {
             configuration: ConfigurationDependence::Unconditional,
             replaceable: false,
             bodies: Bodies::None,
+            normalized_names: false,
         });
         self.index.module_by_path.insert((idx, shared), idx);
         self.index

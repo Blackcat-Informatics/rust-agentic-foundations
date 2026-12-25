@@ -870,27 +870,78 @@ fn a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it() {
             "mod m {}",
             false,
         ),
+        // The library of a loaded package can have another name than the dependency shows.
+        ("2024", "a = { path = \"a\" }", "mod m {}", false),
+        (
+            "2024",
+            "a = { path = \"b\", package = \"b\" }",
+            "mod m {}",
+            true,
+        ),
     ] {
         let manifest = format!(
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\n{dependencies}\n"
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\n[dependencies]\n{dependencies}\n[workspace]\n"
         );
-        let tree = MemoryTree::from([("Cargo.toml", manifest.as_str()), ("src/lib.rs", root)]);
+        let tree = MemoryTree::from([
+            ("Cargo.toml", manifest.as_str()),
+            ("src/lib.rs", root),
+            (
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\n[lib]\nname = \"core\"\n",
+            ),
+            ("a/src/lib.rs", ""),
+            (
+                "b/Cargo.toml",
+                "[package]\nname = \"b\"\nversion = \"0.1.0\"\n",
+            ),
+            ("b/src/lib.rs", ""),
+        ]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let target = workspace.target_ids().next().unwrap();
+        let target = workspace
+            .target_ids()
+            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+            .unwrap();
         let found = workspace.name_is_unclaimed(target, "x::m", "core");
         assert_eq!(found, unclaimed, "{edition} {dependencies} {root}");
         assert!(!workspace.name_is_unclaimed(target, "x::absent", "core"));
     }
 }
 
-/// INVARIANT: an attribute that can replace a module leaves every value inside it open, also
-/// the values of a module that is nested in it. A condition on a module of the written path
-/// does the same, because the path can then name a crate; `a` is one here.
-#[test]
+/// What `n` means in the library `x` with the root `root`, a module file `file` and a
+/// dependency `a` that has a value `n` at its root and in its module `b`.
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
+fn imported_n(root: &str) -> ImportedValue {
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\na = { path = \"a\" }\n[workspace]\nmembers = [\"a\"]\n",
+        ),
+        ("src/lib.rs", root),
+        ("src/file.rs", "pub fn n() {}"),
+        (
+            "a/Cargo.toml",
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        ),
+        (
+            "a/src/lib.rs",
+            "pub const n: u8 = 1; pub mod b { pub const n: u8 = 1; }",
+        ),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let target = workspace
+        .target_ids()
+        .find(|id| workspace.target(*id).unwrap().crate_path == "x")
+        .unwrap();
+    workspace.imported_value(target, "x", "n").unwrap().0
+}
+
+/// INVARIANT: an attribute that can replace a module leaves every value inside it open, also
+/// the values of a module that is nested in it. A condition on a module of the written path
+/// does the same, because the path can then name a crate; `a` is one here.
+#[test]
 fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
     for (root, value) in [
         (
@@ -940,6 +991,17 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
             ImportedValue::Open,
         ),
         ("use a::*; use a::n;", ImportedValue::Open),
+    ] {
+        assert_eq!(imported_n(root), value, "{root}");
+    }
+}
+
+/// INVARIANT: a value is settled only when no derive of its module can be replaced, when no
+/// other name of the module can be the same name in the compiler's normalized form, and when
+/// the `extern` block that declares it has no condition.
+#[test]
+fn an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block() {
+    for (root, value) in [
         // A crate or an unstable feature can replace the built-in derives of every module.
         (
             "extern crate a; mod m { #[derive(Debug)] struct S; pub fn n() {} } use m::n;",
@@ -961,30 +1023,34 @@ fn an_imported_value_is_open_below_an_expanding_or_conditional_module() {
             "make!(); mod m { pub fn n() {} } use m::n;",
             ImportedValue::Function,
         ),
+        // The compiler compares names in their normalized form; the two spellings are one name.
+        (
+            "mod m { pub struct \u{e9} {} pub const e\u{301}: u8 = 1; } use m::\u{e9} as n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} pub use self::n as \u{212a}; } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} } fn \u{e9}() {} use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { pub fn n() {} mod o { fn \u{e9}() {} } } use m::n;",
+            ImportedValue::Function,
+        ),
+        // The items of an `extern` block have its condition.
+        (
+            "mod m { #[cfg(windows)] unsafe extern \"C\" { pub fn n(); } pub struct n {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
+            "mod m { unsafe extern \"C\" { pub fn n(); } } use m::n;",
+            ImportedValue::Function,
+        ),
     ] {
-        let tree = MemoryTree::from([
-            (
-                "Cargo.toml",
-                "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\na = { path = \"a\" }\n[workspace]\nmembers = [\"a\"]\n",
-            ),
-            ("src/lib.rs", root),
-            ("src/file.rs", "pub fn n() {}"),
-            (
-                "a/Cargo.toml",
-                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-            ),
-            (
-                "a/src/lib.rs",
-                "pub const n: u8 = 1; pub mod b { pub const n: u8 = 1; }",
-            ),
-        ]);
-        let workspace = Workspace::load(&tree, &["."]).unwrap();
-        let target = workspace
-            .target_ids()
-            .find(|id| workspace.target(*id).unwrap().crate_path == "x")
-            .unwrap();
-        let (found, _) = workspace.imported_value(target, "x", "n").unwrap();
-        assert_eq!(found, value, "{root}");
+        assert_eq!(imported_n(root), value, "{root}");
     }
 }
 

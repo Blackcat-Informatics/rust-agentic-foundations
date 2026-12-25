@@ -210,7 +210,10 @@ impl Index {
             Some(_) => return Ok(false),
         }
         // The first module of the path can come from an alternative that is not selected.
-        if !rest.is_empty() && self.modules[at].bodies == Bodies::Several {
+        if self.modules[from].normalized_names
+            || self.modules[at].normalized_names
+            || !rest.is_empty() && self.modules[at].bodies == Bodies::Several
+        {
             return Ok(false);
         }
         for name in rest {
@@ -225,6 +228,7 @@ impl Index {
                 || self.module_item_ids(child).nth(1).is_some()
                 || module.configuration != ConfigurationDependence::Unconditional
                 || module.replaceable
+                || module.normalized_names
             {
                 return Ok(false);
             }
@@ -330,6 +334,7 @@ impl Index {
         let standard = |name: &str| known && self.imports_of(home, name).is_empty();
         Ok(!expanding
             && !body.expansion_attributes
+            && !body.conditional_foreign
             && body.unexpanded.is_empty()
             && !every.any(|attrs| declares(attrs, &standard))
             && named

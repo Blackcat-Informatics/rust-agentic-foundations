@@ -7,13 +7,13 @@ subject: cap:census-embedded-clones#contract
 inputs:
   - kind: section
     name: cap:census-embedded-clones#contract
-    digest: 9b763b0b813b02a2ab916580bc8e094e4a360161121abab5b653ca8b7bc2fc18
+    digest: 1c5a7e518e89c7d2232f5e47a85ddd0755d4e78b6ce8d2f0a5db6b8c5abfcbea
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: 9a18197414f80824d1aec650b1b230da43c5021202f42fe531830df62c3baf11
   - kind: symbol
     name: raf_census::embedded
-    digest: 713c7fecf5aa48c567a1c29e023411c52bc6a9a172fb9179196b33732aecec1e
+    digest: 58c679fff4c38a9fbaa4225930b9ac0136c3152a101113bbaa419c4a9f78c6fa
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: 952a30569a2c8ae5adb900d1d24ed71d0a0b2fa4710eebb1185064899f3977e3
@@ -70,7 +70,7 @@ inputs:
     digest: 769a5432ebf6235df2fd566b9a6f935b219956ba66aa4ba2c9f713d497b80dc3
   - kind: symbol
     name: raf_census::embedded::report
-    digest: e967dbb089de5a4b186a4f57d48172b3bf5dff8fddd1876b1315720db0e8bee6
+    digest: 63e05b6085c7981dec6d7521c9f44d8aa3b1526c6dc6db4ce74fb44ec917a4bd
   - kind: symbol
     name: raf_census::embedded::run::Run
     digest: 799f87351cfeca93db59ce835b4d702d66c3aba02b67bc26819ff800c98c1434

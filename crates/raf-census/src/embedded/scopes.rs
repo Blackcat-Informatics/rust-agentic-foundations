@@ -744,6 +744,10 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         let Some((workspace, file)) = self.origin else {
             return Ok(false);
         };
+        // The compiler does not supply `std` here, so a macro of the crate root can.
+        if name == "std" && self.inherited_prelude()?.1 {
+            return Ok(false);
+        }
         for reach in &file.reached {
             let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
             // The query holds one more copy of the path, and compares it in one ordered map.
@@ -922,7 +926,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     /// Whether the source replaces one of [`attributes::REPLACEABLE`] in the innermost scope.
     fn replaced(&self, name: &str) -> Result<bool, Refusal> {
         if name != attributes::RUSTFMT {
-            return self.shadowed(name);
+            // Without the prelude, only another macro can have the name.
+            return Ok(self.inherited_prelude()?.0 || self.shadowed(name)?);
         }
         for frame in self.frames.iter().rev() {
             self.meter.work(1)?;

@@ -288,7 +288,8 @@ a `cfg_attr` sets refuses.
 `#[test]` is the built-in attribute, and the body of a marked function is compared. An import
 named `test` in the scope of the function replaces the built-in, so that body is unproved and
 the names of the module stay open, unless the caller declared the imported macro. The same
-holds for `global_allocator` and `derive`, the other macros that the prelude supplies.
+holds for `global_allocator` and `derive`, the other macros that the prelude supplies, and for
+all three in a module with `no_implicit_prelude`.
 A macro named `test` that only a glob import brings in is taken as the built-in, as the
 source index does.
 
@@ -307,8 +308,12 @@ and macro definitions in the module participate in the shadow check,
 including those below the declaration. An import does not shadow a built-in derive when its
 written path is the path of that trait in `std` or `core`, such as `core::hash::Hash`. The path
 names the standard library only when the source index shows that no item, import, `extern crate`
-alias or dependency claims its first name. `rustfmt::skip` has the same condition, and
-no block around the item can declare that name.
+alias or dependency claims its first name. In a crate with `no_std`, only `core` can be that
+first name, because a macro of the crate root can supply another `std`. `rustfmt::skip` has the
+same condition as `core`, and no block around the item can declare that name. A manifest does
+not show the library name of a package that is not loaded. The report supposes that no such
+library is named `core`, `std` or `rustfmt`, and its root states this in `assumption`. A loaded
+library with such a name is seen, and the names stay open.
 
 A caller can declare that another derive or attribute macro keeps the item that it marks as
 written, and adds implementations and no other item:
@@ -843,7 +848,7 @@ Every evidence node has exactly one `rdf:type`. The closed record shapes are:
 
 | Class | Required properties | Repeated or optional properties |
 |---|---|---|
-| `EmbeddedReport` | `reportForm` integer two; `matchingProfile`, `identifierProfile`, `preludeProfile`, `configuration` strings | Zero or more `function`, `candidate`, `witness`, `unprovedReason`, `leftOut` links |
+| `EmbeddedReport` | `reportForm` integer two; `matchingProfile`, `identifierProfile`, `preludeProfile`, `assumption`, `configuration` strings | Zero or more `function`, `candidate`, `witness`, `unprovedReason`, `leftOut` links |
 | `Source` | `sourceAuthority`, `sourceBytes`, `sourceLines` integers; `file`, `sourceDigest` strings | None |
 | `Function` | `source` link; `startByte`, `endByte`, `atomCount`, `edition` integers; `noImplicitPrelude`, `noStd` booleans | One or more `owner` links; `unprovedPlaces` integer, omitted at zero |
 | `Owner` | `function` link; `manifest`, `package`, `targetRoot`, `targetKind`, `targetName`, `cratePath`, `symbol` strings; `manifestAuthority`, `targetRootAuthority`, `itemStartByte`, `itemEndByte` integers | None |
@@ -857,7 +862,7 @@ Integers and booleans have canonical typed spellings. Digests are complete
 lowercase BLAKE3 values. Source, manifest and target-root paths retain canonical
 Source spelling; redundant empty and dot segments cannot mint aliases. Item,
 region and left-out bounds fit their source. An import refuses any configuration other
-than the declared one. A witness needs at least twenty-four total
+than the declared one and any other assumption. A witness needs at least twenty-four total
 atoms, equal endpoint lengths and disjoint physical regions within its linked
 coarse alignment. This necessary atom floor does not establish the lexical or
 diversity floors without actual source proof. Two candidate alignments between the same

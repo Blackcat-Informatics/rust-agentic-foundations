@@ -30,6 +30,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The embedded report states the configuration that decides `cfg`, `cfg_attr` and `test`, and
   each file, item and part of a function that the configuration leaves out.
   `Run::configuration` and `Run::left_out` give the configuration and the number of places.
+- The root of the embedded report states in `assumption` what the loaded source cannot show: no
+  dependency outside it has a library named `core`, `std` or `rustfmt`.
 - `raf_source::cfg_selected` and `raf_source::cfg_attr_selected` decide written predicates
   under a `DeclaredCfg`, and `Reach::declaration` names the `mod` declaration of a reach.
 
@@ -91,6 +93,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The source index gives a target the edition of its own `edition` key, and takes an inherited
   value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
   the key.
+- The source index reads the dependency tables `dev_dependencies` and `build_dependencies`, the
+  older spelling that Cargo accepts.
 - A pinned or locked Git commit with a symbolic link outside its packages loads. The link is
   classified inside the commit as a checkout classifies it; reading through a link still refuses.
 - A refusal while an embedded report or debt record is written or read names the exhausted

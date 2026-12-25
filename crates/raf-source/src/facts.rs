@@ -533,6 +533,8 @@ pub(crate) struct ModBody {
     pub(crate) expansion_attributes: bool,
     /// A shipping declaration with summarized attributes may expand.
     pub(crate) shipping_expansion_attributes: bool,
+    /// A condition is on an `extern` block, whose items are recorded without it.
+    pub(crate) conditional_foreign: bool,
 }
 
 impl ModBody {
@@ -1537,6 +1539,8 @@ impl Extractor<'_> {
                 let own = summarize(&block.attrs, &FactMeter::scratch())?;
                 let inside = role(own.own_test, inherited);
                 body.mark_expansion(has_expansion_attributes(&own.facts), inside);
+                body.conditional_foreign |=
+                    ConfigurationDependence::of(&own.facts) == ConfigurationDependence::Conditional;
                 for foreign in &block.items {
                     self.foreign(foreign, inside, body)?;
                 }

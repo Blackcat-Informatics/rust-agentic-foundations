@@ -76,6 +76,41 @@ fn declarations_retain_sources_flags_aliases_and_unevaluated_conditions() {
     assert!(ws.resolve("renamed::anything").is_err());
 }
 
+/// INVARIANT: a dependency table with the older spelling supplies its crates as Cargo reads it,
+/// and is ignored beside the current spelling.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn a_dependency_table_can_have_the_older_spelling() {
+    for (tables, expected) in [
+        (
+            "[dev_dependencies]\na='1'\n[build_dependencies]\nb='1'\n\
+             [target.'cfg(unix)'.dev_dependencies]\nc='1'",
+            &[
+                ("dev_dependencies.a", DependencyKind::Dev),
+                ("build_dependencies.b", DependencyKind::Build),
+                ("target.cfg(unix).dev_dependencies.c", DependencyKind::Dev),
+            ][..],
+        ),
+        (
+            "[dev_dependencies]\na='1'\n[dev-dependencies]\nb='1'",
+            &[("dev-dependencies.b", DependencyKind::Dev)],
+        ),
+    ] {
+        let ws = Workspace::load(&tree(tables), &["."]).expect("valid declarations");
+        let package = ws.package_ids().next().expect("package");
+        let found: Vec<_> = ws
+            .dependency_declarations(package)
+            .expect("declarations")
+            .iter()
+            .map(|entry| (entry.key.as_str(), entry.kind))
+            .collect();
+        assert_eq!(found, expected, "{tables}");
+    }
+}
+
 #[test]
 #[expect(
     clippy::expect_used,

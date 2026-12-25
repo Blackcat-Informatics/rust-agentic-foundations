@@ -4,7 +4,7 @@
 //! Actual source provenance and stable candidate support in admitted native RDF.
 
 use super::super::derives::Configuration;
-use super::{FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
+use super::{ASSUMPTION, FORM, OWNER_NUMBERS, OWNER_TEXT, PRELUDE_PROFILE, VOCAB};
 use crate::ReportError as E;
 use crate::embedded::{
     analysis::{Analysis, Function, Origin},
@@ -470,6 +470,7 @@ pub(super) fn graph<'m, R>(
                     ("matchingProfile", policy::PROFILE),
                     ("identifierProfile", names::PROFILE),
                     ("preludeProfile", PRELUDE_PROFILE),
+                    ("assumption", ASSUMPTION),
                 ] {
                     writer.emit.text("", field, value)?;
                 }

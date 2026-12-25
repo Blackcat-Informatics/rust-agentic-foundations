@@ -723,6 +723,29 @@ fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
         ),
         ("#[global_allocator] static A: u8 = 1;", &[], true),
         ("use other::derive; #[derive(Clone)] struct S;", &[], false),
+        // A macro of the crate root can supply another `std` where the compiler supplies none.
+        (
+            "#![no_std] #[derive(std::fmt::Debug)] struct S;",
+            &[],
+            false,
+        ),
+        (
+            "#![no_std] use std::fmt::Debug; #[derive(Debug)] struct S;",
+            &[],
+            false,
+        ),
+        (
+            "#![no_std] #[derive(core::fmt::Debug)] struct S;",
+            &[],
+            true,
+        ),
+        // Without the prelude, a bare name is no macro of it.
+        ("#![no_implicit_prelude] #[test] fn a() {}", &[], false),
+        (
+            "#![no_implicit_prelude] #[rustfmt::skip] fn a() {}",
+            &[],
+            true,
+        ),
     ] {
         assert_eq!(names_are_proved(items, declarations), proved, "{items}");
     }

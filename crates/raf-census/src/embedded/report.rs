@@ -17,6 +17,10 @@ use crate::report::mint;
 pub(super) const VOCAB: &str = "https://blackcatinformatics.ca/raf/census/embedded/1#";
 const FORM: usize = 2;
 pub(super) const PRELUDE_PROFILE: &str = "rust-declared-prelude-values-v1";
+/// What the report supposes and the loaded source cannot show: a manifest names a package, and
+/// not the library of a package that is not loaded. A loaded library with such a name is seen.
+pub(super) const ASSUMPTION: &str =
+    "no dependency outside the loaded source has a library named core, std or rustfmt";
 
 /// Imported shape-checked claims, not an Analysis, Matches or binding proof.
 pub(super) struct Claims<'m> {
