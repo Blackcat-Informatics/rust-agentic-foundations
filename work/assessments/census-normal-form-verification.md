@@ -118,7 +118,7 @@ inputs:
     digest: adc45c51c55b4610c80dbe7d48fd3704c26ccdee1e6ceea7cb9ba65d3ddbb821
   - kind: symbol
     name: raf_census::Fingerprint::abbreviated
-    digest: dbe76be2f4bf60a8361648984ccf7710f3d4791d2b03a3f6adb6c1b73acaeb54
+    digest: 560c4e4c149b7d4882719a6f01b5ff21955a14cadaf7510898edf735bdcebce5
   - kind: symbol
     name: raf_census::Fingerprint::body
     digest: 2b854a575414e8b5dda1067acda06f67e8e3f396838793dd6d0df98cb34da8c3
@@ -400,7 +400,7 @@ inputs:
     digest: 024665fb57e1d0347781572f35b5b8c7bdc9d60cf9080a46f41d5551ec771327
   - kind: symbol
     name: raf_census::report
-    digest: 59e1a4520ddf05cf648ebd2d1bb506c9bde534903c19e2cc0751e102bd375e06
+    digest: bb0e50704727b57140de26a89a67e50fc417062ae3a0778854bdbfca0e216b37
   - kind: symbol
     name: raf_census::report::vocab
     digest: 4a58804431030cef18f6838ddc10ed390655790341e1bd27620382d87dc705af

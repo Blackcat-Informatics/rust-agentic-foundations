@@ -199,7 +199,7 @@ fn snapshot<S: Admission + ?Sized>(text: &str, memory: &mut Memory<'_, S>) -> Re
         return Ok(false);
     }
     memory.admission_mut().checkpoint(hex.len() as u64)?;
-    Ok(purrdf_hash::hex::decode_32_canonical(hex).is_some())
+    Ok(thin_rust_hex::decode_32_canonical(hex).is_some())
 }
 
 fn selected_base<

@@ -18,6 +18,7 @@ targets = []
 [dependencies]
 purrdf-core.workspace = true
 purrdf-hash.workspace = true
+thin-rust-hex.workspace = true
 purrdf-lex.workspace = true
 purrdf-markdown.workspace = true
 purrdf-shapes.workspace = true
@@ -26,7 +27,7 @@ purrdf-xsd.workspace = true
 [dev-dependencies]
 purrdf-rdf.workspace = true
 cap.workspace = true
-purrdf-alloc-probe.workspace = true
+thin-rust-alloc-probe.workspace = true
 
 [lints]
 workspace = true

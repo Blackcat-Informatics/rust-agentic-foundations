@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+# Build a new package that depends on the published RAF libraries and has no lock file.
+# Arguments: the repository root, the published version, and the command that selects the
+# toolchain. The package stays in .stage, because its lock file records what was resolved.
+set -euo pipefail
+
+root=$1
+version=$2
+shift 2
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "make msrv-consumer: set RAF_VERSION to a published version such as 1.2.3, got '$version'" >&2
+    exit 1
+fi
+floor=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' "$root/Cargo.toml")
+if [[ $# -gt 0 ]] && ! command -v "$1" > /dev/null; then
+    echo "make msrv-consumer: required tool '$1' not found; install it, or run with MSRV_RUN= and RUSTUP_TOOLCHAIN=$floor" >&2
+    exit 1
+fi
+# Cargo builds with the compiler that is checked here.
+RUSTC=$("$@" bash -c 'command -v rustc')
+export RUSTC
+compiler=$("$@" "$RUSTC" --version)
+if [[ $compiler != "rustc $floor "* ]]; then
+    echo "make msrv-consumer: expected rustc $floor, got '$compiler'; set MSRV_RUN to a command that runs the $floor toolchain" >&2
+    exit 1
+fi
+
+mkdir -p "$root/.stage"
+consumer=$(mktemp -d "$root/.stage/consumer-$version.XXXXXXXX")
+mkdir "$consumer/src"
+cat > "$consumer/Cargo.toml" <<EOF
+[package]
+name = "raf-consumer"
+version = "0.0.0"
+edition = "2024"
+rust-version = "$floor"
+publish = false
+
+[dependencies]
+raf-okf = "=$version"
+raf-rdf = "=$version"
+raf-source = "=$version"
+raf-census = "=$version"
+raf-workplan = "=$version"
+
+[workspace]
+EOF
+cat > "$consumer/src/lib.rs" <<'EOF'
+//! A new package that depends on every published RAF library.
+pub use {raf_census, raf_okf, raf_rdf, raf_source, raf_workplan};
+EOF
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}/consumer"
+"$@" cargo build --manifest-path "$consumer/Cargo.toml"
+echo "RAF $version resolves without a lock file and builds with $compiler. The resolved versions are in $consumer/Cargo.lock."

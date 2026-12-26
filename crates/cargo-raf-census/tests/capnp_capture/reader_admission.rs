@@ -194,7 +194,7 @@ impl Fixture {
         ]);
         command.args(options);
         if let Some(evidence) = evidence {
-            let public = purrdf_hash::hex::encode(&self.key.verifying_key().to_bytes());
+            let public = thin_rust_hex::encode(&self.key.verifying_key().to_bytes());
             command.args([
                 "--evidence-commit",
                 evidence,

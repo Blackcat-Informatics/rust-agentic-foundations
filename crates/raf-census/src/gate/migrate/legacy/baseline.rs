@@ -49,7 +49,7 @@ pub(super) fn read(source: MigrationInput<'_>) -> Result<Historical, Error> {
                             group.fingerprint
                         ))
                     })?;
-                let bytes = purrdf_hash::hex::decode_canonical(hex).map_err(|error| {
+                let bytes = thin_rust_hex::decode_canonical(hex).map_err(|error| {
                     Error::Options(format!(
                         "legacy fingerprint {:?}: {error}",
                         group.fingerprint

@@ -9,7 +9,7 @@ use purrdf_rdf::{ParseOptions, RdfDataset, TermRef, parse_dataset_with};
 fn checked_base(text: &str) -> Result<&str, Error> {
     if text
         .strip_prefix(vocab::BASE)
-        .is_none_or(|hex| purrdf_hash::hex::decode_32_canonical(hex).is_none())
+        .is_none_or(|hex| thin_rust_hex::decode_32_canonical(hex).is_none())
     {
         return Err(Error::Value(
             "snapshot BASE requires its namespace and 64 lowercase hexadecimal digits".into(),

@@ -121,12 +121,12 @@ pub(super) fn classify_digits(digits: &str) -> Option<TableKind> {
     }
     let bytes = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];
     let mut encoded = [0; 16];
-    let lower = purrdf_hash::hex::encode_to_slice(&bytes, &mut encoded)
+    let lower = thin_rust_hex::encode_to_slice(&bytes, &mut encoded)
         .expect("INVARIANT: sixteen bytes hold the encoding of eight bytes");
     if digits == lower {
         Some(TableKind::HexLower)
     } else if digits
-        == purrdf_hash::hex::encode_upper_to_slice(&bytes, &mut encoded)
+        == thin_rust_hex::encode_upper_to_slice(&bytes, &mut encoded)
             .expect("INVARIANT: sixteen bytes hold the encoding of eight bytes")
     {
         Some(TableKind::HexUpper)

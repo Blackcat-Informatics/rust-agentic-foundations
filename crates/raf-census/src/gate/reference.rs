@@ -109,7 +109,7 @@ pub(super) fn receipt(row: &LockedPackage, manifest: &str) -> ReferenceSource {
         manifest: manifest.into(),
         checksum: row
             .checksum()
-            .map_or_else(String::new, |bytes| purrdf_hash::hex::encode(bytes)),
+            .map_or_else(String::new, |bytes| thin_rust_hex::encode(bytes)),
         observation: if source_kind == "git" {
             "committed-git"
         } else {

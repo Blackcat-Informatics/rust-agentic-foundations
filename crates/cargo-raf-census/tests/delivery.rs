@@ -2660,7 +2660,7 @@ fn capnp_history_compares_declared_pointer_pairs() {
     ] {
         let selected = format!(
             "0x{}",
-            purrdf_hash::hex::encode(&[0xb0, 0, 0, 0, 0, 0, 0, ordinal])
+            thin_rust_hex::encode(&[0xb0, 0, 0, 0, 0, 0, 0, ordinal])
         );
         let refused = capnp_history(root, &invalid, &invalid, &[&selected], OPTIONS);
         assert_eq!(refused.status.code(), Some(1), "{refused:?}");

@@ -590,7 +590,7 @@ fn validate_source<'m>(text: &str, package: &str, meter: &'m Meter) -> Result<()
         "present" => {
             let mut decoded = [0; 32];
             matches!(revision.len(), 40 | 64)
-                && purrdf_hash::hex::decode_canonical_to_slice(revision, &mut decoded).is_ok()
+                && thin_rust_hex::decode_canonical_to_slice(revision, &mut decoded).is_ok()
         }
         _ => false,
     };

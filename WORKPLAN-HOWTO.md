@@ -7,7 +7,7 @@ Workplan answers two questions about a documented guarantee. Does its named impl
 
 ## Install the command
 
-On native Linux with Rust 1.98.1 or newer, install Workplan from crates.io. Use the same exact RAF version for the command and the dev-dependency on developer machines and in CI.
+On native Linux with Rust 1.101.0 or newer, install Workplan from crates.io. Use the same exact RAF version for the command and the dev-dependency on developer machines and in CI.
 
 ```sh
 RAF_VERSION=0.10.0

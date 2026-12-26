@@ -4,8 +4,9 @@
 //! The identity of one ratcheted site: a file, a rule and a key that survives
 //! line movement.
 
-use purrdf_hash::{Domain, blake3, frame::frame_le_into, hex::Digest32};
+use purrdf_hash::{Domain, blake3, frame::frame_le_into};
 use raf_source::RelPath;
+use thin_rust_hex::Digest32;
 
 use super::ReportError as E;
 use crate::{Error, RuleId};

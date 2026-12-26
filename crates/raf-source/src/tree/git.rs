@@ -9,7 +9,7 @@ use crate::{
     LoadError, LoadErrorKind, LoadOptions, LockedCatalog, LockedPackageId, LockedSource,
     LockedSourceKind, RelPath, TreeError,
 };
-use purrdf_hash::{hex, sha1::Sha1};
+use purrdf_hash::sha1::Sha1;
 use purrdf_lex::allocation::Memory;
 use purrdf_lex::walk::{try_equal_range_by, try_sort_unstable_by};
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ impl std::fmt::Debug for PinnedGitTree<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PinnedGitTree")
             .field("repository", &self.repository)
-            .field("commit", &hex::Lower(&self.commit).to_string())
+            .field("commit", &thin_rust_hex::Lower(&self.commit).to_string())
             .finish_non_exhaustive()
     }
 }
@@ -159,7 +159,8 @@ impl PinnedGitTree<'static> {
     ) -> Result<Self, LoadError> {
         let path = RelPath::root();
         let mut id = [0; 20];
-        if commit.len() != 40 || hex::decode_canonical_to_slice(commit, &mut id).is_err() {
+        if commit.len() != 40 || thin_rust_hex::decode_canonical_to_slice(commit, &mut id).is_err()
+        {
             return Err(refused(
                 &path,
                 "a pinned commit is a full 40-character lowercase hexadecimal SHA-1 object ID",
@@ -303,7 +304,7 @@ impl<'a> PinnedGitTree<'a> {
         let mut memory = Memory::new(&mut admission);
         let result = (|| {
             let object = memory
-                .format(&format_args!("{}", hex::Lower(&record.id)))
+                .format(&format_args!("{}", thin_rust_hex::Lower(&record.id)))
                 .map_err(native)?;
             self.meter.work(1, path, None)?;
             let bytes = self
@@ -639,8 +640,8 @@ fn parse_id(text: &str, path: &RelPath) -> Result<[u8; 20], LoadError> {
         clippy::map_err_ignore,
         reason = "malformed object IDs use the Git source refusal without echoing the offending bytes"
     )]
-    let decoded =
-        hex::decode_to_slice(text, &mut id).map_err(|_| refused(path, "invalid Git object ID"));
+    let decoded = thin_rust_hex::decode_to_slice(text, &mut id)
+        .map_err(|_| refused(path, "invalid Git object ID"));
     decoded?;
     Ok(id)
 }

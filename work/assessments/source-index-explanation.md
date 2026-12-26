@@ -322,7 +322,7 @@ inputs:
     digest: 3a9d76397494b37297a9f0e1c973cc8a7a1421636e4bf290901c060972d80038
   - kind: symbol
     name: raf_source::PinnedGitTree::open
-    digest: a6ae4174ad924bbc05e8125a1b82a020f027558ba45d8064a10bc68c57df8a4e
+    digest: 2fa638e11eb0331e6e2ad418287309b6534aad5decb2ecd6971f28d4d3f17169
   - kind: symbol
     name: raf_source::PreparedSource
     digest: 034b6338b92bab2acb4c5dcf5d1cc605859add5733cc90e0ed051ca837d64745
@@ -631,7 +631,7 @@ inputs:
     digest: a9f208ca5d3128541cfeb6e44036130de7596532225af3cc093dd92c4e30084b
   - kind: symbol
     name: raf_source::tree
-    digest: 74e4dd4ef1a715c9c529856c7d6bee4f65a3201119b73aef66bc22a37c5cc456
+    digest: 0742c2990e5fff5ce2e6740f93b3c063e042a4aa7f456e95aa56bbc206f204af
   - kind: symbol
     name: raf_source::tree::disk
     digest: 50cdf9bd6f676501070fe8d294776df124415a13e8c44da23ebf016e5d980cd5

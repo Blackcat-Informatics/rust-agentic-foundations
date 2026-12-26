@@ -6,8 +6,8 @@
 
 use std::fmt::Write as _;
 
-use purrdf_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 use raf_okf::{Document, ErrorKind};
+use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;

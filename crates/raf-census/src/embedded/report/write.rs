@@ -55,7 +55,7 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         self.emit.display(
             &id,
             "sourceDigest",
-            &purrdf_hash::hex::Lower(hash.finalize().as_bytes()),
+            &thin_rust_hex::Lower(hash.finalize().as_bytes()),
             raf_rdf::vocab::STRING,
         )?;
         self.emit.number(&id, "sourceBytes", file.text.len())?;
@@ -370,10 +370,7 @@ fn seed<'m>(
             std::mem::swap(a, b);
         }
     }
-    let digest = Text::display(
-        schema.meter,
-        &purrdf_hash::hex::Lower(&candidate.seed_digest),
-    )?;
+    let digest = Text::display(schema.meter, &thin_rust_hex::Lower(&candidate.seed_digest))?;
     let x = Text::display(schema.meter, &a)?;
     let y = Text::display(schema.meter, &b)?;
     let id = schema.key(
@@ -511,7 +508,7 @@ pub(super) fn graph<'m, R>(
                     };
                     writer.region(&left)?;
                     writer.region(&right)?;
-                    let digest = Text::display(meter, &purrdf_hash::hex::Lower(&witness.digest))?;
+                    let digest = Text::display(meter, &thin_rust_hex::Lower(&witness.digest))?;
                     let id = schema.key(
                         "witness",
                         [left.id.as_ref(), right.id.as_ref(), digest.as_ref()],
