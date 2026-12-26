@@ -990,7 +990,7 @@ pub(crate) fn stream_report<E: From<Error> + Display>(
             return Err(failed(path, std::io::ErrorKind::AlreadyExists.into()).into());
         }
     }
-    let partial = partial_report(&destination)?;
+    let partial = partial_report(&destination);
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -1045,19 +1045,11 @@ pub(crate) fn stream_report<E: From<Error> + Display>(
 }
 
 /// The file that holds a report until it is complete. It lies beside the destination, so
-/// that both names can belong to one file, and it carries the process, so that two runs at
-/// one time do not share it.
-fn partial_report(destination: &Path) -> Result<PathBuf, Error> {
-    let name = destination.file_name().ok_or_else(|| {
-        Error::Options(format!(
-            "{}: report filename is absent",
-            destination.display()
-        ))
-    })?;
-    let mut partial = std::ffi::OsString::from(".");
-    partial.push(name);
-    partial.push(format!(".{}.partial", std::process::id()));
-    Ok(destination.with_file_name(partial))
+/// that both names can belong to one file, and it carries the process, which writes one
+/// report, so that two runs at one time do not share it. It does not repeat the name of the
+/// destination, which can already have the greatest length that the file system allows.
+fn partial_report(destination: &Path) -> PathBuf {
+    destination.with_file_name(format!(".raf-census.{}.partial", std::process::id()))
 }
 
 fn report_destination(root: &Path, path: &Path) -> Result<PathBuf, Error> {
@@ -1171,6 +1163,7 @@ mod tests {
 
     /// The destination holds a complete report or nothing. A refused run leaves no file,
     /// and a file that someone else places there, before or during the run, stays as it is.
+    /// The destination has the longest name that common file systems allow.
     #[test]
     #[cfg_attr(
         test,
@@ -1183,7 +1176,8 @@ mod tests {
         let binary = std::env::current_exe().unwrap();
         let scratch = purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
         let root = scratch.path();
-        let target = root.join("report.nt");
+        let name = format!("{}.nt", "a".repeat(252));
+        let target = root.join(&name);
         let run = |status: u8, placed: Option<&str>| {
             stream_report(root, Some(&target), &mut Vec::new(), |output| {
                 output.write_all(b"complete")?;
@@ -1208,7 +1202,7 @@ mod tests {
         for (status, refused) in [(0, true), (1, false)] {
             assert_eq!(run(status, Some("foreign")).is_err(), refused);
             assert_eq!(std::fs::read_to_string(&target).unwrap(), "foreign");
-            assert_eq!(files(), ["report.nt"]);
+            assert_eq!(files(), [name.as_str()]);
             std::fs::remove_file(&target).unwrap();
         }
 
@@ -1220,7 +1214,7 @@ mod tests {
             matches!(again, Err(super::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::AlreadyExists)
         );
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "complete");
-        assert_eq!(files(), ["report.nt"]);
+        assert_eq!(files(), [name.as_str()]);
     }
 
     /// The command path exits 1 and prints the failing case when a case fails, and exits 0

@@ -362,15 +362,16 @@ fn settles(name: &str, before: &Workspace, after: &Workspace, removed: usize, he
     }
 }
 
-// A pair that is not found is gone only when no code can hide one of its functions. The
-// first function stays proved in its own module, so the second one alone decides.
+/// The first function stays proved in its own module, so the second one alone decides.
+fn beside(inner: &str) -> Workspace {
+    load(&format!(
+        "mod first {{ fn one(input:i32) {{ {CORE} }} }}\nmod inner {{ {inner} }}"
+    ))
+}
+
+// A pair that is not found is gone only when no code can hide one of its functions.
 #[test]
 fn a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone() {
-    let source = |inner: &str| {
-        load(&format!(
-            "mod first {{ fn one(input:i32) {{ {CORE} }} }}\nmod inner {{ {inner} }}"
-        ))
-    };
     let free = format!("fn two(input:i32) {{ {CORE} }}");
     let method = format!("struct S; impl S {{ {free} }}");
     let convert =
@@ -429,27 +430,6 @@ fn a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_
             0,
         ),
         (
-            "in the value of a constant",
-            &free,
-            format!("const _: () = {{ {free} }};"),
-            0,
-            1,
-        ),
-        (
-            "in the value of an associated constant",
-            &free,
-            format!("struct S; impl S {{ const A: () = {{ {free} }}; }}"),
-            0,
-            1,
-        ),
-        (
-            "gone beside a value and a macro that call its successor",
-            &free,
-            "fn two(input:i32) {} const A: () = two(1); wrap! { two(1); }".to_owned(),
-            1,
-            0,
-        ),
-        (
             "gone beside a macro that names other code",
             &free,
             "wrap! { fn two_more() {} }".to_owned(),
@@ -457,7 +437,75 @@ fn a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_
             0,
         ),
     ] {
-        settles(name, &source(before), &source(&after), removed, held);
+        settles(name, &beside(before), &beside(&after), removed, held);
+    }
+}
+
+// A function can be in a block of a value, a type or a header, and comments can stand before
+// its name. Each keeps the allowance. A call or a comment that has the name does not.
+#[test]
+fn a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments() {
+    let free = format!("fn two(input:i32) {{ {CORE} }}");
+    for (name, after, removed, held) in [
+        (
+            "in the value of a constant",
+            format!("const _: () = {{ {free} }};"),
+            0,
+            1,
+        ),
+        (
+            "in the value of an associated constant",
+            format!("struct S; impl S {{ const A: () = {{ {free} }}; }}"),
+            0,
+            1,
+        ),
+        (
+            "in an associated type",
+            format!("struct S; impl Shape for S {{ type A = [u8; {{ {free} 1 }}]; }}"),
+            0,
+            1,
+        ),
+        (
+            "in the signature of a method without a body",
+            format!("trait Shape {{ fn draw(input: [u8; {{ {free} 1 }}]); }}"),
+            0,
+            1,
+        ),
+        (
+            "in the signature of a function",
+            format!("fn draw(input: [u8; {{ {free} 1 }}]) {{}}"),
+            0,
+            1,
+        ),
+        (
+            "in the header of an impl",
+            format!("struct S; impl Shape<{{ {free} 1 }}> for S {{}}"),
+            0,
+            1,
+        ),
+        (
+            "behind comments after the keyword",
+            format!(
+                "#[cfg(windows)] {}",
+                free.replacen("fn ", "fn // a /* b */\n /* c /* d */ */ ", 1)
+            ),
+            0,
+            1,
+        ),
+        (
+            "gone beside comments that name it",
+            "#[cfg(windows)] fn /* two */ three() { /* fn */ two(1); // fn\n two(2); }".to_owned(),
+            1,
+            0,
+        ),
+        (
+            "gone beside a value and a macro that call its successor",
+            "fn two(input:i32) {} const A: () = two(1); wrap! { two(1); }".to_owned(),
+            1,
+            0,
+        ),
+    ] {
+        settles(name, &beside(&free), &beside(&after), removed, held);
     }
 }
 
@@ -472,6 +520,78 @@ fn a_shrink_keeps_the_count_of_copies_that_are_not_compared() {
         0,
         2,
     );
+}
+
+// A target can reach a file from another directory. The route of each target counts, so a
+// module on the way from the library keeps the allowance although the first owner is a bench.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach() {
+    let load = |file: &str, library: &str, bench: &str| {
+        let one = format!("fn one(input:i32) {{ {CORE} }}");
+        let two = format!("fn two(input:i32) {{ {CORE} }}");
+        let root = format!("mod first; {library}");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("benches/early.rs", bench),
+            ("src/first.rs", one.as_str()),
+            ("src/outer.rs", "mod inner;"),
+            (file, two.as_str()),
+        ]);
+        Workspace::load(&tree, &["."]).unwrap()
+    };
+    let (own, shared) = ("src/outer/inner.rs", "shared/inner/mod.rs");
+    for (name, file, before, after, removed, held) in [
+        (
+            "on the route of the library",
+            own,
+            "mod outer;",
+            "wrap! { mod outer; }",
+            0,
+            1,
+        ),
+        (
+            "on no route",
+            own,
+            "mod outer;",
+            "wrap! { mod others; }",
+            1,
+            0,
+        ),
+        (
+            "outside each root",
+            shared,
+            "",
+            "wrap! { mod inner; }",
+            0,
+            1,
+        ),
+        (
+            "outside each root and gone",
+            shared,
+            "",
+            "wrap! { mod others; }",
+            1,
+            0,
+        ),
+    ] {
+        let bench = format!("#[path = \"../{file}\"] mod inner; fn main() {{}}");
+        let before = load(file, before, &bench);
+        settles(
+            name,
+            &before,
+            &load(file, after, "fn main() {}"),
+            removed,
+            held,
+        );
+    }
 }
 
 // The file of a function can leave the run whole, for each target that reaches it.
@@ -502,6 +622,12 @@ fn a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare()
     for (name, declared, removed, held) in [
         ("left out", "#[cfg(windows)] mod inner;", 0, 1),
         ("declared in an item macro", "wrap! { mod inner; }", 0, 1),
+        (
+            "left out under another module name",
+            "#[cfg(windows)] #[path = \"inner.rs\"] mod logical;",
+            0,
+            1,
+        ),
         ("not declared", "", 1, 0),
         (
             "not declared beside a macro",

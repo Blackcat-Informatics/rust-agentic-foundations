@@ -93,7 +93,8 @@ pub(super) struct Analysis<'source> {
     /// The input of each macro in item position. The source does not show what it declares.
     pub(super) unexpanded: Vec<super::workspace::LeftOut<'source>>,
     /// Each item that is neither a function nor a module nor a block of functions, and each
-    /// associated constant. A value in it can hold a function that is not listed.
+    /// associated constant. A value in it can hold a function that is not listed. The type of
+    /// an associated type and the header of a function or a block count when they hold a block.
     pub(super) values: Vec<super::workspace::LeftOut<'source>>,
     /// The collected workspace, absent only before a collection.
     pub(super) workspace: Option<&'source raf_source::Workspace>,

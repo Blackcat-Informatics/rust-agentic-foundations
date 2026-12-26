@@ -151,13 +151,23 @@ pub(super) struct LeftOut<'source> {
     pub(super) span: collect::Span,
 }
 
+/// The first token after the name of a function.
+fn parameters(signature: &syn::Signature) -> proc_macro2::Span {
+    signature
+        .generics
+        .lt_token
+        .as_ref()
+        .map_or_else(|| signature.paren_token.span.open(), |open| open.spans[0])
+}
+
 struct Walk<'source, 'borrow> {
     workspace: &'source Workspace,
     file: &'source SourceFile,
     functions: &'borrow mut Vec<Function<'source>>,
     /// The input of each macro in item position.
     unexpanded: &'borrow mut Vec<LeftOut<'source>>,
-    /// The items and associated constants whose values can hold a function.
+    /// The items, associated constants and types, and headers that can hold a function in a
+    /// value.
     values: &'borrow mut Vec<LeftOut<'source>>,
     /// The prelude policy of each outline module, for the file that it declares.
     policies: &'borrow mut Vec<Policy>,
@@ -249,6 +259,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         scopes: &mut Scopes<'source, 'meter>,
     ) -> Result<(), Refusal> {
         let presence = self.block(&block.attrs, &block.generics, scopes)?;
+        self.header((block.impl_token.span, block.brace_token.span.open()))?;
         let kind = if block.trait_.is_some() {
             Kind::TraitImpl
         } else {
@@ -262,6 +273,9 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             if let syn::ImplItem::Const(value) = item {
                 let last = value.semi_token.spans[0];
                 self.value((value.const_token.span, last))?;
+            }
+            if let syn::ImplItem::Type(alias) = item {
+                self.header((alias.type_token.span, alias.semi_token.spans[0]))?;
             }
             if let syn::ImplItem::Fn(function) = item {
                 self.function(
@@ -284,6 +298,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         scopes: &mut Scopes<'source, 'meter>,
     ) -> Result<(), Refusal> {
         let presence = self.block(&block.attrs, &block.generics, scopes)?;
+        self.header((block.trait_token.span, block.brace_token.span.open()))?;
         for item in &block.items {
             self.meter.work(1)?;
             if let syn::TraitItem::Macro(call) = item {
@@ -292,6 +307,14 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             if let syn::TraitItem::Const(value) = item {
                 let last = value.semi_token.spans[0];
                 self.value((value.const_token.span, last))?;
+            }
+            if let syn::TraitItem::Type(alias) = item {
+                self.header((alias.type_token.span, alias.semi_token.spans[0]))?;
+            }
+            if let syn::TraitItem::Fn(function) = item
+                && let Some(end) = &function.semi_token
+            {
+                self.header((parameters(&function.sig), end.spans[0]))?;
             }
             if let syn::TraitItem::Fn(function) = item
                 && let Some(body) = &function.default
@@ -346,6 +369,22 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         self.meter.push_retained(self.values, code)
     }
 
+    /// Keep a header or a type that holds a block, as the length of an array can. A function
+    /// can only be in a block. `ends` includes the token that ends the header.
+    fn header(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
+        let code = self.code(ends)?;
+        let text = code
+            .file
+            .text
+            .get(code.span.start..code.span.end.saturating_sub(1))
+            .ok_or(Refusal::Invariant("a header lost its source range"))?;
+        self.meter.work(text.len())?;
+        if text.contains('{') {
+            self.meter.push_retained(self.values, code)?;
+        }
+        Ok(())
+    }
+
     fn leave_out(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
         let code = self.code(ends)?;
         self.meter.push_retained(self.left_out, code)
@@ -392,6 +431,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             return self.leave_out(native_span);
         }
         let presence = presence.and(scopes.parameters(signature)?);
+        self.header((parameters(signature), body.brace_token.span.open()))?;
         // Block::span prints all statements merely to recover this same
         // stored group span. Keep endpoint lookup independent of body size.
         let body_span = self.coordinates.range(body.brace_token.span.join())?;

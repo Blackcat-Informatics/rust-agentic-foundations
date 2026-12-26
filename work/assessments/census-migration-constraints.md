@@ -16,7 +16,7 @@ inputs:
     digest: 761027e1237f64a75664e16cbd532c5709de2c8e0ad01e13bb176a8aaa31c0eb
   - kind: symbol
     name: cargo_raf_census::command
-    digest: 6aeae408062dd45cfc6009c07853e7c98a5bf32814901db627f4f834e87942ae
+    digest: 4379555f10d5b5311bb37c3541b0d5594c0b8d03c708cd093cfd349846a8158a
   - kind: symbol
     name: raf_census::ForeignField
     digest: ebd6fd21ce8d57aa961b445fc5759723901623cfa75ea3b47d088a33eb223e79

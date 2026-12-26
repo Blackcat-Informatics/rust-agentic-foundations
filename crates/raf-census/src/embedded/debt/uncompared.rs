@@ -133,23 +133,16 @@ impl<'m, 'source> Uncompared<'m, 'source> {
     }
 
     /// Whether code can hold a module declaration on the way to a file that the workspace
-    /// does not have. The names are the directories below the target root and the file itself.
+    /// does not have. The names are those of its route: the directories below a target root and
+    /// the file itself. The workspace follows each `path` attribute that is not in a macro.
     fn can_load(&mut self, at: &Location<'m>) -> Result<bool, Failure<'m>> {
         if let Some(found) = self.absent.get(&at.file)? {
             return Ok(*found);
         }
         let analysis = self.analysis;
         let meter = analysis.meter();
-        let path = at.file.strip_suffix(".rs").unwrap_or(&at.file);
-        let path = path.strip_suffix("/mod").unwrap_or(path);
-        let directory = at
-            .root
-            .rsplit_once('/')
-            .map_or("", |(directory, _)| directory);
-        let below = match path.strip_prefix(directory) {
-            Some(rest) if directory.is_empty() || rest.starts_with('/') => rest,
-            _ => path.rsplit('/').next().unwrap_or(path),
-        };
+        let below = at.route.strip_suffix(".rs").unwrap_or(&at.route);
+        let below = below.strip_suffix("/mod").unwrap_or(below);
         let mut found = false;
         for (codes, keyword) in [
             (&analysis.left_out, Some("mod")),
@@ -182,7 +175,59 @@ fn place<'m>(meter: &'m Meter, at: &Location<'_>) -> Result<Text<'m>, Refusal> {
     Text::display(meter, &format_args!("{}/{}", &*at.file, &*at.name))
 }
 
-/// Whether `text` holds `word` as a whole word, after `keyword` when one is given.
+/// `text` without the space and the comments at its end.
+fn before_comments(mut text: &str) -> &str {
+    let mut newline = false;
+    loop {
+        let code = text.trim_end();
+        newline |= text
+            .strip_prefix(code)
+            .is_some_and(|space| space.contains('\n'));
+        if let Some(rest) = before_block_comment(code) {
+            text = rest;
+            continue;
+        }
+        // Only a line that has ended can close a line comment.
+        let rest = newline
+            .then(|| code.rsplit('\n').next())
+            .flatten()
+            .and_then(|line| {
+                let (_, comment) = line.split_once("//")?;
+                code.strip_suffix(comment)?.strip_suffix("//")
+            });
+        let Some(rest) = rest else {
+            return code;
+        };
+        text = rest;
+    }
+}
+
+/// `text` without the block comment at its end, which can hold others.
+fn before_block_comment(text: &str) -> Option<&str> {
+    if !text.ends_with("*/") {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut end = text.len();
+    while let Some(start) = end.checked_sub(2) {
+        match text.as_bytes().get(start..end)? {
+            b"*/" => depth += 1,
+            b"/*" => depth -= 1,
+            _ => {
+                end -= 1;
+                continue;
+            }
+        }
+        if depth == 0 {
+            return text.get(..start);
+        }
+        end = start;
+    }
+    None
+}
+
+/// Whether `text` holds `word` as a whole word, after `keyword` when one is given. Comments
+/// can stand between the two.
 fn names(meter: &Meter, text: &str, keyword: Option<&str>, word: &str) -> Result<bool, Refusal> {
     meter.work(text.len())?;
     let part = |character: char| character == '_' || character.is_alphanumeric();
@@ -195,7 +240,7 @@ fn names(meter: &Meter, text: &str, keyword: Option<&str>, word: &str) -> Result
             .strip_prefix(word)
             .is_some_and(|after| !after.starts_with(part));
         let declared = keyword.is_none_or(|keyword| {
-            let rest = before.trim_end().strip_suffix(keyword);
+            let rest = before_comments(before).strip_suffix(keyword);
             rest.is_some_and(|rest| !rest.ends_with(part))
         });
         ends && declared && !before.ends_with(part)

@@ -356,8 +356,10 @@ pub(super) struct Location<'m> {
     pub(super) file: Text<'m>,
     /// The name of the function without a raw prefix. Every owner of one body has it.
     pub(super) name: Text<'m>,
-    /// The root file of the target of its first owner.
-    pub(super) root: Text<'m>,
+    /// The part of the path of the file below the directory of a target root. Among the owners
+    /// that is the longest one, which holds the directories of every other. A file outside each
+    /// of those directories has its own name only, with its directory for a `mod.rs`.
+    pub(super) route: Text<'m>,
 }
 
 /// The parts of an endpoint that stay while its function stays. The rest of an owner can
@@ -366,17 +368,38 @@ pub(super) fn location<'m>(endpoint: &str, meter: &'m Meter) -> Result<Location<
     let lost = || Refusal::Invariant("an endpoint descriptor lost a part of its owner");
     let parts = components(endpoint, "endpoint-v1", meter)?;
     let file = parts.as_slice().first().ok_or_else(lost)?;
-    let owner = parts.as_slice().get(4).ok_or_else(lost)?;
-    let owner = components(owner, "owner-v1", meter)?;
-    let target = owner.as_slice().first().ok_or_else(lost)?;
-    let path = owner.as_slice().get(2).ok_or_else(lost)?;
-    let target = components(target, "target-v1", meter)?;
-    let root = target.as_slice().get(5).ok_or_else(lost)?;
-    let name = path.rsplit("::").next().unwrap_or(path);
+    let module = file.strip_suffix("/mod.rs").unwrap_or(file);
+    let mut route = module
+        .rsplit_once('/')
+        .and_then(|(directory, _)| file.strip_prefix(directory)?.strip_prefix('/'))
+        .unwrap_or(file);
+    let mut function = None;
+    for owner in parts.iter().skip(4) {
+        let owner = components(owner, "owner-v1", meter)?;
+        if function.is_none() {
+            let path = owner.as_slice().get(2).ok_or_else(lost)?;
+            let name = path.rsplit("::").next().unwrap_or(path);
+            function = Some(Text::new(meter, name.strip_prefix("r#").unwrap_or(name))?);
+        }
+        let target = owner.as_slice().first().ok_or_else(lost)?;
+        let target = components(target, "target-v1", meter)?;
+        let root = target.as_slice().get(5).ok_or_else(lost)?;
+        let below = match root.rsplit_once('/') {
+            Some((directory, _)) => file
+                .strip_prefix(directory)
+                .and_then(|rest| rest.strip_prefix('/')),
+            None => Some(&**file),
+        };
+        if let Some(below) = below
+            && below.len() > route.len()
+        {
+            route = below;
+        }
+    }
     Ok(Location {
         file: Text::new(meter, file)?,
-        name: Text::new(meter, name.strip_prefix("r#").unwrap_or(name))?,
-        root: Text::new(meter, root)?,
+        name: function.ok_or_else(lost)?,
+        route: Text::new(meter, route)?,
     })
 }
 

@@ -191,26 +191,30 @@ fn publish(
         options,
         action,
         |analysis, outcome| {
-            describe(analysis, diagnostics)?;
+            // The record can already be changed, so its receipt or its refusal comes first.
+            // The numbers after it can fail without hiding what happened to the record.
             let receipt = match outcome {
                 Ok(receipt) => receipt,
-                Err(cause) => return refused(&cause, diagnostics),
+                Err(cause) => {
+                    let status = refused(&cause, diagnostics)?;
+                    describe(analysis, diagnostics)?;
+                    return Ok(status);
+                }
             };
-            match receipt {
-                DebtWrite::Created => writeln!(output, "{DEBT_FILE}: created"),
-                DebtWrite::Unchanged { held } => {
-                    keeps(held, diagnostics)?;
-                    writeln!(output, "{DEBT_FILE}: unchanged")
-                }
-                DebtWrite::Shrunk { removed, held } => {
-                    keeps(held, diagnostics)?;
-                    writeln!(output, "{DEBT_FILE}: removed {removed} pair allowances")
-                }
-            }
-            .map_err(|source| raf_census::Error::Io {
+            let (written, held) = match receipt {
+                DebtWrite::Created => (writeln!(output, "{DEBT_FILE}: created"), 0),
+                DebtWrite::Unchanged { held } => (writeln!(output, "{DEBT_FILE}: unchanged"), held),
+                DebtWrite::Shrunk { removed, held } => (
+                    writeln!(output, "{DEBT_FILE}: removed {removed} pair allowances"),
+                    held,
+                ),
+            };
+            written.map_err(|source| raf_census::Error::Io {
                 file: "stdout".into(),
                 source,
             })?;
+            describe(analysis, diagnostics)?;
+            keeps(held, diagnostics)?;
             Ok(0)
         },
     )?

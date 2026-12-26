@@ -10,13 +10,13 @@ inputs:
     digest: cf3dd9ae10c89fa1caccf22d7b1bd91a22e357e0359f8851a06b364a196cb999
   - kind: symbol
     name: cargo_raf_census::embedded
-    digest: 42a740c650e4769a5869c61892fde3d4ab2c11de557e9654bab81e15f3bd8c77
+    digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: 5fadf1bf9874e51a7a4ac05d153c3af6cc777688dc5114f180253c28d34f3255
+    digest: e7dc70a45d90c113de200e0ffdeb46317868654c6d0d8762d9f997a9ffe238a3
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
-    digest: 2d36bef0b77474b716c9c4eedcd7659ae1fa9196471ba9f3fa38a6e07197f553
+    digest: 59875f62fe2802a86058630769feb88cfd35d98fe306cd54ac4cb85eee2a6389
   - kind: symbol
     name: raf_census::embedded::analysis::SyntaxExcess
     digest: bce9c0e2d4e524fb5e67d32dbd6cbe947931e515a794e81495fdb1fbe20f43b6
