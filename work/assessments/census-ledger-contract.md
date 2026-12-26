@@ -7,7 +7,7 @@ subject: cap:census-ledger#contract
 inputs:
   - kind: section
     name: cap:census-ledger#contract
-    digest: ec6be65da2801edfec5650c7779a01ec3c6dd9d95f29c601d983a3dd3e157b36
+    digest: 2f5915eefe29381eaa7e31df6dc0d683294139b7b2997498450de4c005c6318d
   - kind: symbol
     name: raf_census::Gate::check_locked
     digest: ce909f37a05708cfef5daaa76233bc63be371354d4a6dbd1d7e41807648ec1ad

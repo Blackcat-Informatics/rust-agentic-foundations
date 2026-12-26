@@ -7,16 +7,16 @@ subject: cap:census-embedded-clones#explanation
 inputs:
   - kind: section
     name: cap:census-embedded-clones#explanation
-    digest: '0bc2c2bbfd6ef27c7ee95ada5c7849c2b1ebd8289e330516a76f5d8f7482f9fe'
+    digest: d4238119e7c8f0805adc5e0fb5ccaf3df5a36b935d14dd4bf309368a6da15cf1
   - kind: symbol
     name: cargo_raf_census::embedded
-    digest: 9a18197414f80824d1aec650b1b230da43c5021202f42fe531830df62c3baf11
+    digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: c06ff64e9754615535520a302109cdd41ba591063b6407b73099b25074bdf4a3
+    digest: 8587cbd187a41462478b2df3725b78d82846ac4e41d4a3e2e8a4a7b33cd901bb
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
-    digest: 952a30569a2c8ae5adb900d1d24ed71d0a0b2fa4710eebb1185064899f3977e3
+    digest: 59875f62fe2802a86058630769feb88cfd35d98fe306cd54ac4cb85eee2a6389
   - kind: symbol
     name: raf_census::embedded::analysis::SyntaxExcess
     digest: bce9c0e2d4e524fb5e67d32dbd6cbe947931e515a794e81495fdb1fbe20f43b6
@@ -64,13 +64,13 @@ inputs:
     digest: 0a4ab86526fcb502115a486915c3056392d460ee80ba8599953e74d95c3625fd
   - kind: symbol
     name: raf_census::embedded::publication::write_debt
-    digest: 961de6431b67b996439f4e9f70de4b264f860377fded02392a8717ead97f661b
+    digest: b549e0fd8866f3f9e184fd6418981dab1b85f6ece3bdad774c838be2fada453c
   - kind: symbol
     name: raf_census::embedded::regions::admit
     digest: 769a5432ebf6235df2fd566b9a6f935b219956ba66aa4ba2c9f713d497b80dc3
   - kind: symbol
     name: raf_census::embedded::report
-    digest: 63e05b6085c7981dec6d7521c9f44d8aa3b1526c6dc6db4ce74fb44ec917a4bd
+    digest: 7d3f37ba840f4cae78eadf376e6c9de09ce693f9f5f3abf54ce0ec7d11aca873
   - kind: symbol
     name: raf_census::embedded::run::Run
     digest: 799f87351cfeca93db59ce835b4d702d66c3aba02b67bc26819ff800c98c1434
@@ -88,7 +88,7 @@ inputs:
     digest: a01da73d72de3fd7921973f43325bc316791cb95c4b5805566b39e477a5d4d34
   - kind: symbol
     name: raf_census::embedded::workspace::collect_with
-    digest: a6003a4ab34efdf7473b8af2bb0de0b6d8115adcbe215e311e4d521974a3068e
+    digest: 237970d09689164c98821d92aae5a782083499600104621746a3cc89addb8984
   - kind: symbol
     name: raf_source::syntax_storage::SYNTAX_NODE_SIZES
     digest: 4f326d0dfb8ddc8dce53e9844012db5e53527c89378f2641fe1511f0205942e8

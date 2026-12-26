@@ -184,7 +184,7 @@ and harness-policy results require their applicable jobs to succeed.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget -->
 
 **Minimum Rust version.** The local merge gate and hosted MSRV job check
-all targets of both locked workspaces with Rust 1.98.1. The dependency audit
+all targets of both locked workspaces with Rust 1.101.0. The dependency audit
 aggregates unused-dependency diagnostics against the compiler's external crate inputs.
 It refuses incomplete inventories and dependencies unused in every target
 of their package that receives them. Dead code and other compiler warnings

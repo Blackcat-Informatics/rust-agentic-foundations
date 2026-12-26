@@ -70,7 +70,7 @@ fn prepare(
     let archive = format!("{name}-{version}.crate");
     let source = package
         .source()
-        .ok_or("a preferred provider needs its registry source")?;
+        .ok_or_else(|| format!("{archive} needs its registry source in the lock file"))?;
     if source.kind() != LockedSourceKind::Registry
         || source.repository() != "https://github.com/rust-lang/crates.io-index"
     {
@@ -78,7 +78,7 @@ fn prepare(
     }
     let checksum = package
         .checksum()
-        .ok_or("a preferred provider needs its archive checksum")?;
+        .ok_or_else(|| format!("{archive} needs its checksum in the lock file"))?;
     let path = index.join(&archive);
     let relative = RelPath::new(&archive)?;
     match fs::symlink_metadata(&path) {

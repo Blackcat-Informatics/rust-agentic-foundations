@@ -7,7 +7,7 @@ subject: cap:census-normal-form#contract
 inputs:
   - kind: section
     name: cap:census-normal-form#contract
-    digest: 512c93309b481ed58b72e0c14f624ea525a23d16472fdaaaaf0e05008fcc1264
+    digest: a6445f304411d688b5d85018fcc5ddd4e7425f4f84bea4cb5bd8afaafb0b78f9
   - kind: symbol
     name: raf_census::Census::match_jobs
     digest: 148ce4fe5b8e66d5ff60705612b691c9782b9359c0e64b33d4fd2baa78c8c100
@@ -37,7 +37,7 @@ inputs:
     digest: dc820cd4bb1dfd693cf6cb0f66493c8438837ee5177cc381ba2cc9a94be75afe
   - kind: symbol
     name: raf_census::Fingerprint::abbreviated
-    digest: dbe76be2f4bf60a8361648984ccf7710f3d4791d2b03a3f6adb6c1b73acaeb54
+    digest: 560c4e4c149b7d4882719a6f01b5ff21955a14cadaf7510898edf735bdcebce5
   - kind: symbol
     name: raf_census::Fingerprint::body
     digest: 2b854a575414e8b5dda1067acda06f67e8e3f396838793dd6d0df98cb34da8c3

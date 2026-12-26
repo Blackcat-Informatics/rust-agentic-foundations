@@ -11,7 +11,7 @@ name = "raf-source-fuzz"
 description = "Fuzz harness for source parsing and workspace loads, document reading and census normalization."
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 authors = ["Blackcat Informatics Inc."]
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 repository = "https://github.com/Blackcat-Informatics/rust-agentic-foundations"
@@ -76,7 +76,7 @@ raf-source = { path = "../crates/raf-source", version = "0.10.1" }
 raf-census = { path = "../crates/raf-census", version = "0.10.1" }
 raf-fixtures = { path = "../crates/raf-fixtures" }
 # Match the root workspace's audited native parser implementation.
-proc-macro2 = { version = "=1.0.107", default-features = false, features = ["span-locations"] }
+proc-macro2 = { version = "=1.0.108", default-features = false, features = ["span-locations"] }
 purrdf-rdf = { version = "=5" }
 
 [workspace.lints.rust]

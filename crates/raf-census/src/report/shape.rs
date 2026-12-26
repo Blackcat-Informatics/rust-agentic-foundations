@@ -6,7 +6,7 @@ use super::{
     Baseline, BaselineGroup, ConstantRow, Index, IndexGroup, IndexUnit, JobRow, MatchRow,
     MemberRow, ReportError as E, TableRow, mint, vocab,
 };
-use crate::{Fingerprint, GroupKind, MatchClass, TableKind};
+use crate::{Fingerprint, GroupKind, JobFinding, MatchClass, TableKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) use raf_rdf::TermValue as Term;
@@ -121,16 +121,76 @@ pub(super) fn member(graph: &Graph, id: &str) -> Result<MemberRow, E> {
     if class(&node)? != "Unit" {
         return Err(E::Value(format!("{id}: unit expected")));
     }
+    placed(id, &node, mint::unit)
+}
+/// Whether the match target `id` is a source item without a unit.
+fn is_source_item(graph: &Graph, id: &str) -> Result<bool, E> {
+    let node = graph.get(id).ok_or_else(|| E::Dangling(id.into()))?;
+    Ok(class(&node)? == "SourceItem")
+}
+/// The place of a match: a unit, or a source item without one.
+fn matched(graph: &Graph, id: &str) -> Result<MemberRow, E> {
+    let node = graph.get(id).ok_or_else(|| E::Dangling(id.into()))?;
+    if class(&node)? == "SourceItem" {
+        placed(id, &node, mint::item)
+    } else {
+        member(graph, id)
+    }
+}
+/// The place that the node `id` states, which must be the one that names it.
+fn placed(
+    id: &str,
+    node: &Node<'_>,
+    mint: impl Fn(&str, &str, usize, usize) -> String,
+) -> Result<MemberRow, E> {
     let row = MemberRow {
-        symbol: string(&node, "symbol")?,
-        file: string(&node, "file")?,
-        line: count(&node, "line")?,
-        start_byte: count(&node, "startByte")?,
+        symbol: string(node, "symbol")?,
+        file: string(node, "file")?,
+        line: count(node, "line")?,
+        start_byte: count(node, "startByte")?,
     };
-    if id != mint::unit(&row.symbol, &row.file, row.line, row.start_byte) {
+    if id != mint(&row.symbol, &row.file, row.line, row.start_byte) {
         return Err(E::Name(id.into()));
     }
     Ok(row)
+}
+/// Check that the match `id` states findings exactly when its place has no unit.
+fn evidence(graph: &Graph, id: &str, node: &Node<'_>, job: &str, place: &str) -> Result<(), E> {
+    let findings = findings(graph, node, job, place)?;
+    if let Some(item) = place.strip_prefix("#item/")
+        && graph.get(&format!("#unit/{item}")).is_some()
+    {
+        return Err(E::Inconsistent(format!(
+            "{id}: the source item is also a unit"
+        )));
+    }
+    if findings.is_empty() == is_source_item(graph, place)? {
+        return Err(E::Inconsistent(format!(
+            "{id}: a match states its findings exactly for a source item without a unit"
+        )));
+    }
+    Ok(())
+}
+/// The findings that the match `node` of `job` states for the source item `item`,
+/// each under the name that its job, rule, line and item give it.
+fn findings(graph: &Graph, node: &Node<'_>, job: &str, item: &str) -> Result<Vec<JobFinding>, E> {
+    let mut rows = node
+        .values(&property("finding"))
+        .map(|value| {
+            let id = target(value)?;
+            let node = graph.get(id).ok_or_else(|| E::Dangling(id.into()))?;
+            let row = JobFinding {
+                rule: string(&node, "ruleId")?,
+                line: count(&node, "line")?,
+            };
+            if mint::finding(job, &row.rule, row.line, item).as_deref() != Some(id) {
+                return Err(E::Name(id.into()));
+            }
+            Ok(row)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.sort();
+    Ok(rows)
 }
 fn members(graph: &Graph, node: &Node<'_>) -> Result<Vec<MemberRow>, E> {
     let mut rows = node
@@ -227,6 +287,13 @@ fn validate_properties(
                     referenced.insert(unit.to_owned());
                     true
                 }
+                "unit or source item" => {
+                    let place = target(value)?;
+                    matched(graph, place)?;
+                    referenced.insert(place.to_owned());
+                    true
+                }
+                "match finding" => class_link(graph, value, "MatchFinding", referenced)?,
                 "job" => class_link(graph, value, "Job", referenced)?,
                 "reference source" => class_link(graph, value, "ReferenceSource", referenced)?,
                 "reference witness" => class_link(graph, value, "ReferenceWitness", referenced)?,
@@ -364,9 +431,10 @@ pub(super) fn validate(graph: &Graph, report: &str, nf: u32) -> Result<(), E> {
                 }
                 let job_node = graph.get(job).ok_or_else(|| E::Dangling(job.to_owned()))?;
                 let job_id = string(&job_node, "jobId")?;
-                if id != mint::reifier(&job_id, unit) {
+                if mint::reifier(&job_id, unit).as_ref() != Some(&id) {
                     return Err(E::Name(id.clone()));
                 }
+                evidence(graph, &id, &node, &job_id, unit)?;
                 if one(&node, "matchClass")?.iri()
                     == Some(format!("{}Copy", vocab::CENSUS).as_str())
                 {
@@ -399,7 +467,11 @@ fn validate_references(
         let class = class(&node)?;
         let rooted_reference = report == "reference-matches"
             && matches!(class, "ReferenceWitness" | "ReferenceMatchRole");
-        if (rooted_reference || matches!(class, "Unit" | "MemberMultiplicity"))
+        if (rooted_reference
+            || matches!(
+                class,
+                "Unit" | "MemberMultiplicity" | "SourceItem" | "MatchFinding"
+            ))
             && !referenced.contains(&id)
         {
             return Err(E::Orphan(id));
@@ -608,9 +680,11 @@ pub(super) fn index(graph: &Graph) -> Result<Index, E> {
                 let mut found = Vec::new();
                 for v in node.values(&property("match")) {
                     let unit = target(v)?;
-                    let m = member(graph, unit)?;
-                    let reifier_id = mint::reifier(&job_id, unit);
+                    let m = matched(graph, unit)?;
+                    let reifier_id =
+                        mint::reifier(&job_id, unit).ok_or_else(|| E::Name(unit.into()))?;
                     let reifier = graph.get(&reifier_id).ok_or(E::Dangling(reifier_id))?;
+                    let findings = findings(graph, &reifier, &job_id, unit)?;
                     let class =
                         match target(one(&reifier, "matchClass")?)?.strip_prefix(vocab::CENSUS) {
                             Some("Home") => MatchClass::Home,
@@ -624,6 +698,7 @@ pub(super) fn index(graph: &Graph) -> Result<Index, E> {
                         line: m.line,
                         start_byte: m.start_byte,
                         class,
+                        findings,
                     });
                 }
                 found.sort_by(|a, b| {
@@ -697,6 +772,35 @@ mod tests {
         builder.finish().unwrap()
     }
 
+    /// The index with one more job, whose match has no unit.
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "a failed fixture operation is a test failure at the point of use"
+        )
+    )]
+    fn with_source_item(index: &Graph) -> Graph {
+        let mut stated = super::index(index).expect("index rows");
+        stated.jobs.push(JobRow {
+            id: "outside".into(),
+            home: "demo::home".into(),
+            matches: vec![MatchRow {
+                symbol: "demo::Shape".into(),
+                class: MatchClass::Home,
+                file: "src/lib.rs".into(),
+                line: 9,
+                start_byte: 900,
+                findings: vec![JobFinding {
+                    rule: "banned-path".into(),
+                    line: 8,
+                }],
+            }],
+            copies: 0,
+        });
+        super::super::write::index_graph(&stated).expect("index with a source item")
+    }
+
     #[test]
     #[cfg_attr(
         test,
@@ -717,6 +821,7 @@ mod tests {
             Format::Turtle,
         )
         .expect("index");
+        let index = with_source_item(&index);
         let index = with_reference_fixture(&index);
         let members = baseline
             .nodes()

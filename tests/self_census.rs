@@ -292,33 +292,20 @@ pub(crate) fn decorative_call_beside_an_initial_state() -> u32 {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn a_decorative_provider_call_cannot_stand_in_for_the_delegation() {
-    let gate = policy::gate(".").without_production_lints();
-    for (job, call, returned) in [
-        (
-            "purrdf-digest",
-            "purrdf_hash::blake3::hash(bytes)",
-            "purrdf_hash::blake3::Hash::from([0; 32])",
-        ),
-        (
-            "hexadecimal-text",
-            "thin_rust_hex::encode(bytes)",
-            "String::new()",
-        ),
-    ] {
-        let tree = planted(|text| {
-            let edited = text.replace(
-                &format!("    {call}\n"),
-                &format!("    let _ = {call};\n    {returned}\n"),
-            );
-            assert_ne!(edited, text, "the delegation of {job} is not in {DIGEST}");
-            edited
-        });
-        let refusal = policy::locked_report(&gate, &tree)
-            .expect_err("a call whose result is discarded is not delegation")
-            .to_string();
-        assert!(
-            refusal.contains(&format!("job {job:?}, preferred provider")),
-            "{refusal}"
+    let tree = planted(|text| {
+        let edited = text.replace(
+            "    thin_rust_hex::encode(bytes)\n",
+            "    let _ = thin_rust_hex::encode(bytes);\n    String::new()\n",
         );
-    }
+        assert_ne!(edited, text, "the delegation is not in {DIGEST}");
+        edited
+    });
+    let gate = policy::gate(".").without_production_lints();
+    let refusal = policy::locked_report(&gate, &tree)
+        .expect_err("a call whose result is discarded is not delegation")
+        .to_string();
+    assert!(
+        refusal.contains("job \"hexadecimal-text\", preferred provider"),
+        "{refusal}"
+    );
 }

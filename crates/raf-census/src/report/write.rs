@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! Domain assertions inserted directly into the shared native RDF builder.
-use super::projection::{JobRef, Site, UnitRef, member_site, site_id};
+use super::projection::{JobRef, MatchRef, Site, UnitRef, member_site, site_id};
 use super::{Baseline, Index, MemberRow, ReportError as E, mint, shape, vocab};
 use crate::{Error, Fingerprint, GroupKind, MatchClass};
 use raf_rdf::{Builder, Graph, TermBox, TermValue as Term, Triple};
@@ -50,17 +50,20 @@ pub(super) fn fingerprint(value: &Fingerprint, nf: u32) -> Result<Term, E> {
     )))
 }
 fn unit(graph: &mut Builder, site: Site<'_>) -> Result<String, E> {
-    let id = site_id(site);
+    placed(graph, "Unit", site_id(site), site)
+}
+/// State the node `id` of `class` at `site` once; a second statement must agree.
+fn placed(graph: &mut Builder, class: &str, id: String, site: Site<'_>) -> Result<String, E> {
     let (symbol, file, line, start_byte) = site;
     let assertions = [
-        ("type", shape::iri("Unit")),
+        ("type", shape::iri(class)),
         ("symbol", Term::simple_literal(symbol)),
         ("file", Term::simple_literal(file)),
         ("line", shape::integer(line as u128)),
         ("startByte", shape::integer(start_byte as u128)),
     ];
     if graph
-        .contains(triple(&id, "type", shape::iri("Unit")))
+        .contains(triple(&id, "type", shape::iri(class)))
         .map_err(E::Ground)?
     {
         for (key, value) in assertions {
@@ -261,13 +264,25 @@ pub(super) fn job(graph: &mut Builder, j: &JobRef<'_>) -> Result<String, E> {
     text(graph, &id, "jobId", j.id)?;
     text(graph, &id, "homeSymbol", j.home)?;
     num(graph, &id, "copies", j.copies)?;
-    for (site, role) in j.matches() {
-        let unit = site_id(site);
-        if !has_unit(graph, &unit)? {
-            return Err(E::Dangling(unit));
-        }
-        put(graph, &id, "match", Term::iri(&unit))?;
-        let name = mint::reifier(j.id, &unit);
+    for MatchRef {
+        site,
+        class: role,
+        findings,
+    } in j.matches()
+    {
+        let target = if findings.is_empty() {
+            let unit = site_id(site);
+            if !has_unit(graph, &unit)? {
+                return Err(E::Dangling(unit));
+            }
+            unit
+        } else {
+            let (symbol, file, line, start) = site;
+            let item = mint::item(symbol, file, line, start);
+            placed(graph, "SourceItem", item, site)?
+        };
+        put(graph, &id, "match", Term::iri(&target))?;
+        let name = mint::reifier(j.id, &target).ok_or_else(|| E::Name(target.clone()))?;
         class(graph, &name, "Match")?;
         put(
             graph,
@@ -276,10 +291,18 @@ pub(super) fn job(graph: &mut Builder, j: &JobRef<'_>) -> Result<String, E> {
             Term::Triple {
                 s: TermBox::new(Term::iri(&id)),
                 p: TermBox::new(Term::iri(shape::property("match"))),
-                o: TermBox::new(Term::iri(&unit)),
+                o: TermBox::new(Term::iri(&target)),
             },
         )?;
         put(graph, &name, "matchClass", match_class(role))?;
+        for found in findings {
+            let finding = mint::finding(j.id, &found.rule, found.line, &target)
+                .ok_or_else(|| E::Name(target.clone()))?;
+            class(graph, &finding, "MatchFinding")?;
+            text(graph, &finding, "ruleId", &found.rule)?;
+            num(graph, &finding, "line", found.line)?;
+            put(graph, &name, "finding", Term::iri(&finding))?;
+        }
     }
     Ok(id)
 }

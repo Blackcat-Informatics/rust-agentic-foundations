@@ -7,7 +7,7 @@ use purrdf_lex::allocation::{Memory, OrderedTable, Resident};
 
 use super::{Index, IndexUnit, JobRow, MatchRow, MemberRow, ReferenceSource, ReferenceWitness};
 use super::{ReportError as E, mint};
-use crate::{Census, Fingerprint, JobMatch, JobReport, MatchClass, NORMAL_FORM, Unit};
+use crate::{Census, Fingerprint, JobFinding, JobMatch, JobReport, MatchClass, NORMAL_FORM, Unit};
 
 pub(super) type Site<'a> = (&'a str, &'a str, usize, usize);
 pub(super) type Sites<'a> = OrderedTable<Site<'a>, Option<UnitRef<'a>>>;
@@ -135,6 +135,15 @@ pub(super) fn required_unit<'a>(
     unit.ok_or_else(|| E::Dangling(site_id(site)))
 }
 
+/// One match of a job. A match without findings names a unit; every other match
+/// names a source item or module that has none.
+#[derive(Clone, Copy)]
+pub(super) struct MatchRef<'a> {
+    pub(super) site: Site<'a>,
+    pub(super) class: MatchClass,
+    pub(super) findings: &'a [JobFinding],
+}
+
 pub(super) struct JobRef<'a> {
     pub(super) id: &'a str,
     pub(super) home: &'a str,
@@ -168,41 +177,42 @@ impl<'a> From<&'a JobRow> for JobRef<'a> {
 }
 
 impl<'a> JobRef<'a> {
-    pub(super) fn matches(&self) -> impl Iterator<Item = (Site<'a>, MatchClass)> {
+    pub(super) fn matches(&self) -> impl Iterator<Item = MatchRef<'a>> {
         self.live
             .iter()
-            .map(|row| {
-                (
-                    (
-                        row.symbol.as_str(),
-                        row.file.as_str(),
-                        row.line,
-                        row.start_byte,
-                    ),
-                    row.class,
-                )
+            .map(|row| MatchRef {
+                site: (&row.symbol, &row.file, row.line, row.start_byte),
+                class: row.class,
+                findings: &row.findings,
             })
-            .chain(self.indexed.iter().map(|row| {
-                (
-                    (
-                        row.symbol.as_str(),
-                        row.file.as_str(),
-                        row.line,
-                        row.start_byte,
-                    ),
-                    row.class,
-                )
+            .chain(self.indexed.iter().map(|row| MatchRef {
+                site: (&row.symbol, &row.file, row.line, row.start_byte),
+                class: row.class,
+                findings: &row.findings,
             }))
     }
 
+    /// The units that the job matched, each found in `evidence`. A source item
+    /// without a unit is checked for repeats only; its match carries its evidence.
     pub(super) fn selected(&self, evidence: &Evidence<'a>) -> Result<Sites<'a>, crate::Error> {
         let mut sites = Sites::default();
+        let mut items = Sites::default();
         let mut resident = Resident;
         let mut memory = Memory::new(&mut resident);
         let mut copies = 0;
-        for (site, class) in self.matches() {
+        for MatchRef {
+            site,
+            class,
+            findings,
+        } in self.matches()
+        {
             copies += usize::from(class == MatchClass::Copy);
-            if sites
+            let known = if findings.is_empty() {
+                &mut sites
+            } else {
+                &mut items
+            };
+            if known
                 .insert(site, None, &mut memory)
                 .map_err(|source| crate::Error::QueryStorage { source })?
                 .is_some()

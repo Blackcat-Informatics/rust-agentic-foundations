@@ -130,11 +130,11 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   to source and asset changes. Licensing and both dependency-policy graphs are
   checked on every run. The native YAML gate rejects an absent or excessive job
   budget, including expression-based values whose bound cannot be established.
-- **MSRV.** `make msrv` binds Cargo to Rust 1.98.1 and checks all targets in
+- **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
   compilation target. The audit finds direct dependencies that none of the
   package's eligible targets use. Install `rust-validate`, or point `MSRV_RUN`
-  at a command that runs the 1.98.1 toolchain.
+  at a command that runs the 1.101.0 toolchain.
   The checks deny compiler warnings. Cargo resolves dependencies for the
   package and supplies them to individual targets. The dependency audit
   collects the compiler's findings across those targets and fails if every
@@ -187,7 +187,7 @@ Until 1.0.0 a breaking change bumps the minor version. All crates, the
 `[workspace.package]` version, and `CITATION.cff` share **one** version.
 
 **MSRV.** The supported floor is `rust-version` in `Cargo.toml` (currently
-**1.98.1**) on the **stable** channel, enforced by `make msrv` and in CI. It is
+**1.101.0**) on the **stable** channel, enforced by `make msrv` and in CI. It is
 what you build against as a consumer; it is unaffected by the toolchain
 contributors run. Raising the MSRV is a notable, changelog-recorded change that
 rides a minor bump and never ships in a patch release.
@@ -226,10 +226,10 @@ graph when the respective RAF packages are selected.
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
 | `syn` | `=3.0.10` | Source parsing in Census and Source |
-| `proc-macro2` | `=1.0.107` | Parser spans and tokens in Census, Source and Workplan |
+| `proc-macro2` | `=1.0.108` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |
-| `capnp` | `=0.28.7` | Cap'n Proto history and reader evidence in Census |
+| `capnp` | `=0.28.8` | Cap'n Proto history and reader evidence in Census |
 | `gix` | `=0.91.0` | Native Git access in Source |
 | `imara-diff` | `=0.2.0` | Document history comparison in Workplan |
 
@@ -266,9 +266,30 @@ published, confirm the archive's `.cargo_vcs_info.json` identifies the release
 commit. Dispatch each missing package from that commit. Publish `raf-okf`,
 `raf-rdf` and `raf-source` before `raf-census` and `raf-workplan`, then publish
 `cargo-raf-census` and `cargo-raf-workplan`. Keep `main` at the release commit
-until the registry has all seven packages. Verify fresh registry installs and
-the static docs.rs builds before publishing the signed version tag and release
-notes.
+until the registry has all seven packages. Verify fresh registry installs,
+the static docs.rs builds and a new consumer of the published libraries on the declared
+Rust floor before publishing the signed version tag and release notes. This command builds
+the consumer:
+
+```sh
+make msrv-consumer RAF_VERSION=<version>
+```
+
+The command writes a package without a lock file, which depends on the five RAF
+libraries at that exact version, and builds it. The locked checks cannot show that Cargo
+finds a selection of the other versions that compiles on the floor. The command keeps the
+package and its new lock file in `.stage`. State the command, the compiler version and the
+result in the release notes.
+
+The result has three limits:
+
+- It holds for the registry at the time of the run, because a dependency can publish a
+  newer version at any time.
+- The package has edition 2024 and declares the floor as its `rust-version`, so Cargo prefers
+  versions that support the floor. By default, a package of an older edition gets
+  the newest versions instead.
+- It does not cover the two command packages, because their installation instructions use
+  `--locked`.
 
 ## Before you open a pull request
 

@@ -4165,6 +4165,48 @@ fn embedded_records_state_the_derives_that_the_caller_declared() {
     );
 }
 
+/// INVARIANT: each debt command states what the run did not compare, and an allowance whose
+/// code is not compared stays in the record without failing the check.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "writes through descriptor-relative publication, which only the Linux target provides"
+)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances() {
+    const OPEN: &str = "places without a proved meaning: ";
+    const KEPT: &str = "1 pair allowances kept;";
+    let scratch = fixture();
+    let root = scratch.path();
+    embedded_source(root, 2);
+    let created = run(root, &["embedded", "debt", "create"]);
+    assert!(created.status.success(), "{created:?}");
+    let record = root.join(raf_census::embedded::DEBT_FILE);
+    let recorded = fs::read(&record).unwrap();
+    let source = root.join("src/lib.rs");
+    let open = fs::read_to_string(&source)
+        .unwrap()
+        .replace("fn two", "#[unknown] fn two");
+    fs::write(&source, open).unwrap();
+    for command in [&["embedded", "check"][..], &["embedded", "debt", "shrink"]] {
+        let kept = run(root, command);
+        assert_eq!(kept.status.code(), Some(0), "{kept:?}");
+        let stated = String::from_utf8_lossy(&kept.stderr);
+        assert!(stated.contains(OPEN) && stated.contains(KEPT), "{kept:?}");
+        assert_eq!(fs::read(&record).unwrap(), recorded);
+    }
+    fs::remove_file(&record).unwrap();
+    let created = run(root, &["embedded", "debt", "create"]);
+    assert_eq!(created.status.code(), Some(0), "{created:?}");
+    assert!(
+        String::from_utf8_lossy(&created.stderr).contains(OPEN),
+        "{created:?}"
+    );
+}
+
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),

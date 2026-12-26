@@ -205,8 +205,10 @@ unchanged to the consumer's validator, so they carry no engine vocabulary.
 | `ReferenceSource` | `package`, `version`, `sourceKind`, `repository`, `selector`, `revision`, `manifest`, `checksum`, `observation` strings; identity is its native RDF snapshot |
 | `ReferenceWitness` | `consumer` and `reference` unit links and their equal full `fingerprint` |
 | `ReferenceConstant` | `value` integer greater than 65535; one or more `firstPartyMember` unit links to first-party units and one or more `referenceMember` unit links to reference units |
-| `Job` | `jobId`, `homeSymbol` strings; `copies` integer; `match` links to units |
-| `Match` | `matchClass` match-role IRI; standard RDF reifies links the quoted job-to-unit match |
+| `Job` | `jobId`, `homeSymbol` strings; `copies` integer; `match` links to units and to source items without a unit |
+| `Match` | `matchClass` match-role IRI; standard RDF reifies links the quoted match of the job; `finding` links to one finding for each rule and line, present exactly for a source item |
+| `SourceItem` | `symbol`, `file` strings; `line` positive integer; `startByte` nonnegative integer; the item or module without a unit that holds a match outside a body |
+| `MatchFinding` | `ruleId` string; `line` positive integer in the file of its source item |
 | `Home`, `Variant`, `Copy` | Enumerated match-role IRIs, with no owned properties |
 | `SharedConstant` | `value` integer greater than 65535; `packageCount` integer at least two and no greater than the member count; `member` links to units |
 | `DebtRecord` | `normalForm`, `reportForm` integers; optional grouping scope; repeated `ratchetedRule` strings naming the ratcheted patterns and rules, written only when there is one |

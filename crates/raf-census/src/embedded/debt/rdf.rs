@@ -275,7 +275,7 @@ fn parse<'m>(
         return Err(shape.error(
             E::Value,
             &format_args!(
-                "embedded debt was recorded with the declared macros [{recorded}] and this run declares [{}]; declare the recorded ones",
+                "embedded debt was recorded with the declared macros [{recorded}] and this run declares [{}]; declare the recorded ones, or move the record: with the recorded ones, `embedded check` must report no difference; then delete the record and run `embedded debt create` with the new ones",
                 &*declared
             ),
         ));

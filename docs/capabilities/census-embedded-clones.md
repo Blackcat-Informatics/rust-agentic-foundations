@@ -97,6 +97,8 @@ bindings:
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records
+    - cargo_raf_census::test_crate::delivery::embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances
+    - cargo_raf_census::command::tests::a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file
     - raf_census::embedded::pairing::tests::an_embedded_helper_survives_unrelated_locals_and_a_conflicting_surrounding_binding_map
     - raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty
     - raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof
@@ -116,6 +118,11 @@ bindings:
     - raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations
     - raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse
     - raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared
     - raf_census::embedded::names::tests::canonical_equivalence_uses_native_ordering_with_exact_work_and_storage_refusals
     - raf_census::embedded::names::tests::native_unicode_seventeen_decompositions_fit_the_admitted_scalar_work_certificate
     - raf_census::embedded::prelude::tests::actual_default_inherited_and_unsupported_editions_control_the_declared_profile
@@ -557,7 +564,7 @@ payload fields, the tag prefix and final alignment. No private enum surrogate
 is constructed.
 
 This enum ceiling depends on the named compiler layout rules. Rust
-[1.98.1](https://github.com/rust-lang/rust/blob/1.98.1/compiler/rustc_abi/src/layout.rs)
+[1.101.0](https://github.com/rust-lang/rust/blob/1.101.0/compiler/rustc_abi/src/layout.rs)
 and nightly
 [`21b707e3f97e0b522ebd2f277a862339625ad83f`](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/compiler/rustc_abi/src/layout.rs)
 build prefixed variant layouts and select no larger niche layout. The initial
@@ -565,7 +572,7 @@ tag is bounded by the default isize discriminant. Tag widening uses the minimum
 first-field alignment; Entry's End variant has two isize fields, bounding that
 alignment. Their integer-selection rules require integer size to equal the
 selected alignment, as defined in the corresponding
-[stable](https://github.com/rust-lang/rust/blob/1.98.1/compiler/rustc_abi/src/lib.rs)
+[stable](https://github.com/rust-lang/rust/blob/1.101.0/compiler/rustc_abi/src/lib.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/compiler/rustc_abi/src/lib.rs)
 layout primitives. On native x86_64 GNU the tag therefore fits usize, aggregate
 base alignment is one byte, and enum alignment is bounded by `A_entry`.
@@ -901,10 +908,46 @@ authenticate an archive or grant provider authority.
 source matches; imported evidence claims cannot supply them. Every new key or
 increased positive pair count is growth and refuses. Shrinkage is a distinct
 result requiring an explicit record rewrite. Rewriting an existing record first
-checks the entire present bag for growth, then retains exactly the present
-counts, removing resolved allowances. Containment changes can expose different
+checks the entire present bag for growth, then retains the present counts and
+the held allowances, removing resolved ones. Containment changes can expose different
 fragment digests; allowances never transfer between those keys.
 <!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison -->
+
+**Allowances for code that is not compared.** A pair that the run did not find is gone only
+when no code that the run did not compare can hold one of its two functions. Otherwise the
+allowance is held: a rewrite keeps the recorded count, and the comparison counts the missing
+pairs apart from the removed ones. A function can be in code that is not compared in these cases:
+
+- The function has an unproved or a left-out place now. A function of the same file and name
+  counts too when the recorded one is not listed, because an open name can change the path of a
+  trait and with it the descriptor.
+- Code of the same file holds `fn` and the name of the function, and the declared configuration
+  leaves it out or it is an item with a value, such as a constant. An associated type and the
+  header of a function, a trait or an impl count too when they hold a block. Comments can stand
+  between `fn` and the name, and a comment that ends in `fn` directly before the name counts too.
+- The input of a macro in the same file holds `fn` and the name. When the macro stands in place of
+  an item and the recorded function is not listed, the name alone is enough.
+- A part of the body of any function in the same file that is not compared holds `fn` and the
+  name. Such a part is a macro, an item that the body declares, left-out code or a place without a
+  proved meaning.
+- The workspace no longer has the file, and code outside every listed function can declare its
+  module. This looks at every file. The names that count are those of the file and of each
+  directory between the root file of a target that reached it and the file. A `mod.rs` counts under
+  the name of its directory. Left-out code and values must hold `mod` before the name. In the input
+  of a macro in place of an item the name is enough, and so is a `path` attribute, because the file
+  that it loads can declare others.
+
+Each case can hold an allowance whose copy is gone, because the record does not say where in a
+function a pair was and an unexpanded macro does not say what it declares. A held allowance
+admits the same copy again without a refusal. The commands therefore state the number of held
+allowances. To drop them, delete the record and run `embedded debt create`. A function that moves
+to another file or gets another name is a new endpoint. Its old allowance follows the rules above
+and is removed when none of them holds it. The same is true of code that is no longer part of the
+workspace, such as a package that left its members. Files are told apart by their path. A caller
+of the library that analyzes several source trees in one run can therefore have an allowance
+decided by a file of another tree with the same path. Each `embedded` command loads one tree. The
+number of places without a proved meaning is stated and is not itself held against the record.
+<!-- raf:tested-by raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments,raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared -->
 
 **Debt record.** Normative debt has its own namespace
 `https://blackcatinformatics.ca/raf/census/embedded-debt/1#` and form one.
@@ -972,7 +1015,8 @@ larger function and prints each verified pair with its original spans.
 whole-body Census gate. It accepts `--format ntriples|turtle` and an explicit
 `--out` destination using the existing guarded create-only report writer.
 `cargo raf-census embedded check` requires `census-embedded-debt.ttl` in the
-workspace root. It refuses growth and any unpublished shrink. Both commands
+workspace root. It refuses growth and any unpublished shrink. It accepts held allowances
+and writes their number to its diagnostics. Both commands
 inspect source as data without executing consumer targets.
 
 `--max-work UNITS` sets the cumulative work limit of `embedded report`,
@@ -999,23 +1043,37 @@ A report is written while it is produced. When `report` refuses during that step
 standard output can hold an incomplete text, and the exit status is not zero. A reader
 that has only the text notices it by the digest: the base IRI, in the `BASE` line of Turtle
 and in the subjects of N-Triples, names the digest of the complete rows, and an import
-refuses a text whose rows have another digest. A file that `--out` created is removed
-unless the command succeeds.
-<!-- raf:tested-by cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one -->
+refuses a text whose rows have another digest. The path of `--out` never holds an
+incomplete report. The text goes to a file beside it whose name starts with a dot and ends in
+`.partial`. That file gets the requested name when it is complete and synchronized, and only
+if no file has that name. The file system must support hard links. A refusal removes the
+partial file. A process that is stopped from outside can leave it behind, and it can then be
+deleted.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one,cargo_raf_census::command::tests::a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file -->
 
 On native Linux, `cargo raf-census embedded debt create` explicitly adopts fresh
 exact allowances only when the destination is absent. `debt shrink` requires
-an existing regular record, refuses all growth, and publishes only exact
-shrinkage. `raf_census::embedded::write_debt` exposes the same operation with
+an existing regular record, refuses all growth, and removes only the allowances whose
+pairs are gone. Both write the numbers of unproved and left-out places to their
+diagnostics as `report` and `check` do, and `shrink` also the number of held allowances.
+`raf_census::embedded::write_debt` exposes the same operation with
 explicit Source and analysis options. The writer loads its own Workspace and
 Run under the retained-directory lock; supplied claims or a detached Run cannot
 authorize publication. Initial publication atomically refuses replacement.
-Its observer receives the result before that internal Run is destroyed.
+Its observer receives that internal Run with the result, before the Run is destroyed.
 Failures before a Run exists use the outer static error result. The command
 line writes scoped diagnostics directly while their original owners live.
 Temporary output is exclusive, verified by identity and synchronized before
 publication. The directory is synchronized after publication; failures after
 the atomic operation retain a distinct typed already-published state.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances -->
+
+A record belongs to the macros that its run declared with `--implementations-only-macro`, and
+a run with other declarations refuses it. To move a record, run `embedded check` with the
+recorded declarations until it returns zero. Then delete the record and run
+`embedded debt create` with the new declarations. The new record has exactly the pairs that
+are found under them, so an allowance that `check` states as held is not carried over.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
 
 Explicit static library and command-line operations share the production
 collector, candidate index and verifier. Their report distinguishes candidate
@@ -1209,7 +1267,7 @@ policy. The shared native BLAKE3 and allocation primitives provide hashing and
 fallible physical storage; RAF owns the matching policy and original work and
 live-storage grants.
 
-Native parser dependency requirements pin Syn 3.0.10, proc-macro2 1.0.107 and
+Native parser dependency requirements pin Syn 3.0.10, proc-macro2 1.0.108 and
 quote 1.0.47, including when RAF is consumed without its repository lockfile.
 Resource audits apply to those implementations. Exact versions do not fix
 features unified by other consumers, compiler configuration or target layout,
@@ -1396,7 +1454,7 @@ references. Looping productions construct fresh instances; replaced and
 shadowed instances have separate constructor sites. Binary-operator probes
 and nested numeric parsers create no lookahead list.
 
-On native x86_64 GNU, the Rust 1.98.1 and nightly
+On native x86_64 GNU, the Rust 1.101.0 and nightly
 `21b707e3f97e0b522ebd2f277a862339625ad83f` standard-library growth rules give
 comparison-vector capacities of zero, four, eight, sixteen or thirty-two.
 Only one vector can grow at a time on the parser worker, with at most sixteen
@@ -1442,10 +1500,10 @@ The native constructors allocate a single-element vector; the file grammar
 neither combines nor clones its errors. The named native standard libraries
 construct the one-element `vec!` through a boxed array, convert it to a boxed
 slice and use its length as both vector length and capacity, without growth.
-The Rust 1.98.1 sources are
-[`alloc/src/macros.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/macros.rs),
-[`alloc/src/boxed.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/boxed.rs)
-and [`alloc/src/slice.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/slice.rs);
+The Rust 1.101.0 sources are
+[`alloc/src/macros.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/macros.rs),
+[`alloc/src/boxed.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/boxed.rs)
+and [`alloc/src/slice.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/slice.rs);
 the named nightly uses the same allocation route. Vector handles are inline
 storage rather than additional heap allocations. Multiplying this record
 ceiling by `Q` bounds aggregate requested record payload separately from strings.
@@ -1502,7 +1560,7 @@ native Syn display writes its first message directly; the fallback lexical
 error writes a fixed message. The named standard libraries' generic
 `ToString` implementation starts with an empty string and calls that display
 directly, as in
-[`alloc/src/string.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/string.rs).
+[`alloc/src/string.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/string.rs).
 The single write has at most 431 bytes, so its buffer fits the conservative
 862-byte native growth ceiling. Preparation reserves these bytes alongside
 the tracking and Syn error envelopes, including their overlap. Source's path
@@ -1550,7 +1608,7 @@ one registry search fits `8 * B(Q) + 2` events and a line search fits
 byte reads/writes give a combined ceiling of `16 * Q + 5 * L + 872` events.
 The existing registry calculation prepays the first term; the original line
 count prepays the rest, without another source scan. The MSRV kernel is stated
-in [`core/src/slice/mod.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/core/src/slice/mod.rs);
+in [`core/src/slice/mod.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/core/src/slice/mod.rs);
 the inspected nightly uses the same iteration and comparator ceilings.
 
 Current-thread and identity operations, Arc bookkeeping, remaining inline
@@ -1749,12 +1807,12 @@ keeps every child stream shared. Consequently the native group-stream
 destructor performs its empty-stack initialization and failed uniqueness check,
 then releases its reference; it cannot enter the recursive ownership walk or
 grow that stack. The same vector clone, owning iterator and shared-reference
-kernels were inspected in the named nightly and Rust 1.98.1 sources:
-[slice cloning on stable](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/slice.rs)
+kernels were inspected in the named nightly and Rust 1.101.0 sources:
+[slice cloning on stable](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/slice.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/slice.rs),
-[owning iteration on stable](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/vec/into_iter.rs)
+[owning iteration on stable](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/vec/into_iter.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/vec/into_iter.rs),
-and [reference counting on stable](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/rc.rs)
+and [reference counting on stable](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/rcs/rc.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/rcs/rc.rs).
 The default literal formatting operation forwards its single body chunk to the
 counting writer. It does not repeat the reader's chunk-accounting operations
@@ -1897,12 +1955,12 @@ Cooked or raw byte strings and ordinary strings fit the same ceiling.
 The inspected CString generic constructor moves its owned vector input and
 performs one NUL search. Its private unchecked constructor reserves exactly
 one byte, appends NUL and boxes the vector. Both named toolchains use that
-path: [stable CString](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/ffi/c_str.rs)
+path: [stable CString](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/ffi/c_str.rs)
 and [nightly CString](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/ffi/c_str.rs).
 String character pushes write UTF-8 directly into reserved output without a
 separate temporary encoding buffer. Boxed string conversion moves ownership;
 float conversion validates the original buffer through `String::from_utf8`:
-[stable String](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/string.rs)
+[stable String](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/string.rs)
 and [nightly String](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/string.rs).
 
 The production charge adds `6 * e + 12` for each visit of each literal, and `e` for
@@ -2085,11 +2143,12 @@ evidence without witness records. Invalid profiles, unknown fields, impossible
 ranges and incompatible candidate support refuse beside valid evidence.
 Consistently reminted path aliases, oversized owner bounds and subthreshold
 witness claims refuse without relying on stale node names. Empty source and
-short bodies produce valid reports without candidates or witnesses. Oversized
-imported text refuses before native parsing.
+short bodies produce valid reports without candidates or witnesses.
 Debt fixtures adopt three repeated occurrence pairs, preserve unrelated source
 position and local changes, record exact shrinkage and refuse restored or new
-growth. Trait and generic self-type changes retain different owner descriptors.
+growth. They keep the allowance of a function that code outside the comparison can
+hold, beside a pair that is gone and is removed. An oversized debt record refuses
+before native parsing. Trait and generic self-type changes retain different owner descriptors.
 Physical aliases preserve one occurrence count and canonical owner ordering.
 Actual checked external MemoryTree source domains preserve allowances when
 catalog mount order changes; neighbouring unbound roots refuse. Native RDF
@@ -2106,12 +2165,14 @@ retain exact occurrence multiplicity.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `cargo_raf_census::command::tests::a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names` | test | [Usage](#usage) |
+| `cargo_raf_census::test_crate::delivery::embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
-| `cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared` | test | [Contract](#contract), [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
@@ -2144,6 +2205,11 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases` | test | [Contract](#contract) |

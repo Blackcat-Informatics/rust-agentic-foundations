@@ -7,7 +7,7 @@ subject: cap:okf-profile#contract
 inputs:
   - kind: section
     name: cap:okf-profile#contract
-    digest: 3184f7b92c8a51f0da82c153f2134dc1f1702bc44e9d0b9961195c2040c2ca26
+    digest: 91856dd24558e5a65398a4a24655089422f14f219a0f81f2f14e636686e0d4ed
   - kind: symbol
     name: raf_okf::Actor
     digest: 90562cb9d53a38ac5aeefdd2b845e37702741f476f5b7032e5553d7cb14fcd72
@@ -202,16 +202,16 @@ inputs:
     digest: a95d6a117b904aa4780c69a620325c5f2f63513dbf7628641dfb19d13ba9ddd6
   - kind: symbol
     name: raf_okf::dataset
-    digest: 8a8effc3392c57dc07e6cca7a90269ff250d9e9a2158d862c490008580e3a66f
+    digest: c0f9cd29aed16e1c88ad7af93ff4378f2fd482f502153d8b474f2c55ccc1641e
   - kind: symbol
     name: raf_okf::dataset_node_prefix
-    digest: f8af0ef8b56ba966d5d8be25e64e0adbf58b0a229b3046a1c00c5dac6e342fb6
+    digest: f34fc3904ff7d4390d368c816752f0d1e9cffc21c32b9c239f294e66c2cd6e7e
   - kind: symbol
     name: raf_okf::is_capability_index
     digest: 21e3c6cc7da15bbf2ebdbf75c59fe8ac89e67262bf39009e019259bf18b692b0
   - kind: symbol
     name: raf_okf::is_commit_id
-    digest: 2334e75584a3b4ce7d52f5c11e86b7680f89b41211688d95d9917b38727e4df0
+    digest: c160fed59d8cdedf4ea65a8678153a2d953a13ae37aa421ed17dc71ddfc27583
   - kind: symbol
     name: raf_okf::profile::diagrams
     digest: 43e684eeae891e680956de40e0d8ab594dd7522c6b91fd392079d7dad566667e

@@ -962,8 +962,13 @@ pub(crate) fn write_report(
 }
 
 /// Let a producer write one report to a new file, or to standard output. The producer
-/// returns the exit status of the command. A file stays only when that status is zero.
-pub(crate) fn stream_report<E: From<Error>>(
+/// returns the exit status of the command.
+///
+/// The report goes to a file of this process beside the destination. When it is complete
+/// and the status is zero, it gets the name of the destination in one step that refuses
+/// an existing file. The destination therefore never holds a part of a report, and a
+/// refused or failed run removes its own file only.
+pub(crate) fn stream_report<E: From<Error> + Display>(
     root: &Path,
     out: Option<&Path>,
     output: &mut dyn Write,
@@ -973,28 +978,78 @@ pub(crate) fn stream_report<E: From<Error>>(
         return produce(output).map_err(stdout)?;
     };
     let destination = report_destination(root, path)?;
-    let failed = |source| Error::Io {
-        file: destination.display().to_string(),
+    let failed = |file: &Path, source| Error::Io {
+        file: file.display().to_string(),
         source,
     };
+    // The link below decides. This check only spares the work of a report that has no place.
+    match std::fs::symlink_metadata(&destination) {
+        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => return Err(failed(path, source).into()),
+        Ok(_) => {
+            return Err(failed(path, std::io::ErrorKind::AlreadyExists.into()).into());
+        }
+    }
+    let partial = partial_report(&destination);
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&destination)
-        .map_err(|source| Error::Io {
-            file: path.display().to_string(),
-            source,
+        .open(&partial)
+        .map_err(|source| {
+            if source.kind() != std::io::ErrorKind::AlreadyExists {
+                return failed(&partial, source);
+            }
+            let advice = "another run is writing this partial report, or an interrupted one left it; if none is running, delete it and run again";
+            failed(&partial, std::io::Error::new(source.kind(), advice))
         })?;
     let mut file = std::io::BufWriter::new(file);
     let result = produce(&mut file)
         .and_then(|status| file.flush().map(|()| status))
-        .map_err(|source| failed(source).into())
-        .and_then(std::convert::identity);
-    if !matches!(result, Ok(0)) {
-        // This call created the file, and it holds a part of a report at most.
-        std::fs::remove_file(&destination).map_err(failed)?;
+        .and_then(|status| file.get_ref().sync_all().map(|()| status))
+        .map_err(|source| failed(&partial, source).into())
+        .and_then(std::convert::identity)
+        .and_then(|status| {
+            if status == 0 {
+                std::fs::hard_link(&partial, &destination).map_err(|source| {
+                    if source.kind() == std::io::ErrorKind::AlreadyExists {
+                        return failed(path, source);
+                    }
+                    let cause = format!(
+                        "{source}; a report file needs a file system with hard links, \
+                         or use standard output"
+                    );
+                    failed(path, std::io::Error::new(source.kind(), cause))
+                })?;
+            }
+            Ok(status)
+        });
+    let Err(source) = std::fs::remove_file(&partial) else {
+        return result;
+    };
+    Err(match result {
+        Ok(0) => Error::Published {
+            file: destination.display().to_string(),
+            stage: "temporary cleanup",
+            source: Box::new(failed(&partial, source)),
+        },
+        Ok(_) => failed(&partial, source),
+        Err(cause) => failed(
+            &partial,
+            std::io::Error::new(
+                source.kind(),
+                format!("{source}; this partial report stays after the failure: {cause}"),
+            ),
+        ),
     }
-    result
+    .into())
+}
+
+/// The file that holds a report until it is complete. It lies beside the destination, so
+/// that both names can belong to one file, and it carries the process, which writes one
+/// report, so that two runs at one time do not share it. It does not repeat the name of the
+/// destination, which can already have the greatest length that the file system allows.
+fn partial_report(destination: &Path) -> PathBuf {
+    destination.with_file_name(format!(".raf-census.{}.partial", std::process::id()))
 }
 
 fn report_destination(root: &Path, path: &Path) -> Result<PathBuf, Error> {
@@ -1087,7 +1142,7 @@ fn self_test(gate: &Gate, output: &mut dyn Write) -> Result<u8, crate::error::Er
 
 #[cfg(test)]
 mod tests {
-    use super::self_test;
+    use super::{self_test, stream_report};
     use raf_census::{FileCtx, Gate, Rule, RuleFixtures, RuleHit};
 
     /// A registered rule whose positive fixture is never flagged, so its fixture case fails.
@@ -1104,6 +1159,62 @@ mod tests {
                 negative: vec!["fn home() {}"],
             }
         }
+    }
+
+    /// The destination holds a complete report or nothing. A refused run leaves no file,
+    /// and a file that someone else places there, before or during the run, stays as it is.
+    /// The destination has the longest name that common file systems allow.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::unwrap_used,
+            reason = "a failed fixture operation is a test failure at the point of use"
+        )
+    )]
+    fn a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file() {
+        let binary = std::env::current_exe().unwrap();
+        let scratch = purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
+        let root = scratch.path();
+        let name = format!("{}.nt", "a".repeat(252));
+        let target = root.join(&name);
+        let run = |status: u8, placed: Option<&str>| {
+            stream_report(root, Some(&target), &mut Vec::new(), |output| {
+                output.write_all(b"complete")?;
+                output.flush()?;
+                assert!(!target.exists(), "a part of a report has the final name");
+                if let Some(text) = placed {
+                    std::fs::write(&target, text)?;
+                }
+                Ok(Ok::<_, super::Error>(status))
+            })
+        };
+        let files = || {
+            std::fs::read_dir(root)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(run(1, None).unwrap(), 1);
+        assert!(files().is_empty(), "{:?}", files());
+
+        for (status, refused) in [(0, true), (1, false)] {
+            assert_eq!(run(status, Some("foreign")).is_err(), refused);
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "foreign");
+            assert_eq!(files(), [name.as_str()]);
+            std::fs::remove_file(&target).unwrap();
+        }
+
+        assert_eq!(run(0, None).unwrap(), 0);
+        let again = stream_report(root, Some(&target), &mut Vec::new(), |_| {
+            unreachable!("an existing destination is refused before the report is made")
+        });
+        assert!(
+            matches!(again, Err(super::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::AlreadyExists)
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "complete");
+        assert_eq!(files(), [name.as_str()]);
     }
 
     /// The command path exits 1 and prints the failing case when a case fails, and exits 0

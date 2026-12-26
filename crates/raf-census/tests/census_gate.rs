@@ -19,6 +19,8 @@ mod native_provider;
 mod numeric_bounds;
 #[path = "census_gate/ratchet.rs"]
 mod ratchet;
+#[path = "census_gate/source_items.rs"]
+mod source_items;
 #[path = "support/vocabulary.rs"]
 mod vocabulary;
 

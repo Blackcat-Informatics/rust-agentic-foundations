@@ -171,6 +171,7 @@ fn append_reference_homes(
                 line: unit.line,
                 start_byte: unit.start_byte,
                 class: MatchClass::Home,
+                findings: Vec::new(),
             });
         }
     }

@@ -652,7 +652,7 @@ fn header(hasher: &mut ContentHasher, kind: &str, name: &str, length: usize) {
 /// Identity framing and the shared SHA-256 implementation's known vectors.
 #[cfg(test)]
 mod tests {
-    use super::{ContentHasher, Digest, field, symbol_of};
+    use super::{ContentHasher, Digest, blake3_hex, field, symbol_of};
 
     /// A review owns each leaf once, including a first declaration at byte zero.
     #[test]
@@ -714,6 +714,16 @@ mod tests {
 
     fn sha256(bytes: &[u8]) -> String {
         purrdf_core::content_store::ContentDigest::of(bytes).to_hex()
+    }
+
+    /// The published BLAKE3 vector of the empty input: the hash and its text
+    /// come from two suppliers, and stored identities depend on both together.
+    #[test]
+    fn blake3_hex_gives_the_published_vector() {
+        assert_eq!(
+            blake3_hex(b""),
+            "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+        );
     }
 
     /// The test vectors of the NIST examples for SHA-256 (FIPS 180-4).

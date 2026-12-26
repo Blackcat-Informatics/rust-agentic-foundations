@@ -45,7 +45,8 @@ impl Shape {
     /// applies to its own kind; a `both` row applies to the baseline and the
     /// index, and its Unit rows to the job, fingerprint and reference
     /// projections. The index Unit, `ReferenceSource` and `ReferenceWitness` rows
-    /// also apply to those projections, and its Job and Match rows to the job query.
+    /// also apply to those projections, and its Job, Match, `SourceItem` and
+    /// `MatchFinding` rows to the job query.
     #[must_use]
     pub fn applies_to(&self, report: &str) -> bool {
         let projects_units = matches!(
@@ -59,7 +60,8 @@ impl Shape {
             || (self.report == "index"
                 && ((projects_units
                     && matches!(self.class, "Unit" | "ReferenceSource" | "ReferenceWitness"))
-                    || (matches!(self.class, "Job" | "Match") && report == "job-query")))
+                    || (matches!(self.class, "Job" | "Match" | "SourceItem" | "MatchFinding")
+                        && report == "job-query")))
     }
 }
 macro_rules! shapes {
@@ -137,9 +139,16 @@ shapes! {
     ("index","Job","jobId",1,1,"string"),
     ("index","Job","homeSymbol",1,1,"string"),
     ("index","Job","copies",1,1,"integer"),
-    ("index","Job","match",0,usize::MAX,"unit"),
+    ("index","Job","match",0,usize::MAX,"unit or source item"),
     ("index","Match","reifies",1,1,"triple term"),
     ("index","Match","matchClass",1,1,"match class"),
+    ("index","Match","finding",0,usize::MAX,"match finding"),
+    ("index","SourceItem","symbol",1,1,"string"),
+    ("index","SourceItem","file",1,1,"string"),
+    ("index","SourceItem","line",1,1,"positive integer"),
+    ("index","SourceItem","startByte",1,1,"integer"),
+    ("index","MatchFinding","ruleId",1,1,"string"),
+    ("index","MatchFinding","line",1,1,"positive integer"),
     ("debt","DebtRecord","normalForm",1,1,"u32"),
     ("debt","DebtRecord","reportForm",1,1,"report version"),
     ("debt","DebtRecord","excludeTestItems",0,1,"boolean"),

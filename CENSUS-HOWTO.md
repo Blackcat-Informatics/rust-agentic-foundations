@@ -7,7 +7,7 @@ Census groups Rust helpers with the same normalized body or forwarding pattern. 
 
 ## Inspect the workspace
 
-On native Linux with Rust 1.98.1 or newer, install Census from crates.io. Use the same exact RAF version for the command and the dev-dependency on developer machines and in CI.
+On native Linux with Rust 1.101.0 or newer, install Census from crates.io. Use the same exact RAF version for the command and the dev-dependency on developer machines and in CI.
 
 ```sh
 RAF_VERSION=0.10.0
