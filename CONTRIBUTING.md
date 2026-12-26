@@ -130,7 +130,7 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   change to documents alone runs the licence check and the document contract. A
   change to code selects every workspace package, after format and lint pass. The
   macOS jobs run on main, and on a pull request that changes macOS code. Only a run
-  on main saves a build cache.
+  on main saves the Rust build cache.
 - **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
   compilation target. The audit finds direct dependencies that none of the

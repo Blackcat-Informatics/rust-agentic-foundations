@@ -31,7 +31,7 @@ changed() {
 }
 paths=$(changed) || stop "cannot list the changes from $base to HEAD"
 [ -n "$paths" ] || stop "nothing changes from $base to HEAD"
-platform=$(changed '-Gtarget_(os|vendor|family)|cfg.*(unix|windows)|os::(unix|windows|fd)|[Mm]ac[Oo][Ss]|darwin') ||
+platform=$(changed '-Gtarget_(os|vendor|family)|cfg.*(unix|windows)|os::(unix|linux|windows|fd|[{])|(unix|linux|windows|fd)::|[Mm]ac[Oo][Ss]|darwin') ||
     stop "cannot search the changes from $base to HEAD"
 
 # Split the lists at line ends only, and expand no pattern in them.

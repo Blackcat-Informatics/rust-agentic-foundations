@@ -416,6 +416,15 @@ const PLANS: &[(bool, bool, &[Change])] = &[
         true,
         &[Text("src/lib.rs", "use std::os::unix::fs::MetadataExt;")],
     ),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", "use std::os::linux::fs::MetadataExt;")],
+    ),
+    (true, true, &[Text("src/lib.rs", "use std::os::unix;")]),
+    (true, true, &[Text("src/lib.rs", "use std::os::{")]),
+    (true, true, &[Text("src/lib.rs", "        fd::OwnedFd,")]),
+    (true, false, &[Text("src/lib.rs", "use std::path::Path;")]),
     (true, true, &[Text(WORKFLOW, "runs-on: macos-26")]),
     (true, true, &[Write("crates/raf-source/src/tree/disk.rs")]),
 ];

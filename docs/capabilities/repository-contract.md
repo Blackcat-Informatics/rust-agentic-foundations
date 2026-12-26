@@ -188,8 +188,9 @@ document contract has its own job and builds without the Census dependency graph
 The macOS jobs run on main. A pull request runs them when it changes the platform
 modules, or when a changed line of code holds a platform condition, a platform import
 or the name of macOS. Dependency policy checks both the root and the independent fuzz
-dependency graphs. Every job that compiles restores the Rust build cache, and only a
-run on main saves it. The last job succeeds only when every job that the change needs
+dependency graphs. Every job that compiles the workspace restores the Rust build cache,
+and only a run on main saves it. The dependency policy job restores its checker from a
+cache keyed by its version. The last job succeeds only when every job that the change needs
 succeeded.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget,rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs -->
 
