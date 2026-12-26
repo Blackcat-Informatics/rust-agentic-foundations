@@ -638,7 +638,7 @@ fn constraint_unit(rows: &[Row<'_>], first: usize, last: usize, text: &[String])
     let folded = fold(&text.join(" "));
     let hash = purrdf_core::content_store::ContentDigest::of(folded.as_bytes());
     let mut key = String::from("c-");
-    purrdf_hash::hex::encode_into(&hash.as_bytes()[..DIGEST_DIGITS / 2], &mut key);
+    thin_rust_hex::encode_into(&hash.as_bytes()[..DIGEST_DIGITS / 2], &mut key);
     let item = folded
         .strip_prefix(['-', '*', '+'])
         .map_or(folded.as_str(), str::trim_start);

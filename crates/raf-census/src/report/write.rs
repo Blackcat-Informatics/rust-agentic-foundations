@@ -46,7 +46,7 @@ pub(super) fn fingerprint(value: &Fingerprint, nf: u32) -> Result<Term, E> {
     Ok(Term::iri(format!(
         "{}{}",
         vocab::fingerprint_namespace(nf, kind),
-        purrdf_hash::hex::Lower(hex)
+        thin_rust_hex::Lower(hex)
     )))
 }
 fn unit(graph: &mut Builder, site: Site<'_>) -> Result<String, E> {

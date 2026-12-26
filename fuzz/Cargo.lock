@@ -1646,6 +1646,7 @@ dependencies = [
  "raf-source",
  "rustix",
  "syn",
+ "thin-rust-hex",
 ]
 
 [[package]]
@@ -1672,6 +1673,7 @@ dependencies = [
  "purrdf-markdown",
  "purrdf-shapes",
  "purrdf-xsd",
+ "thin-rust-hex",
 ]
 
 [[package]]
@@ -1685,6 +1687,7 @@ dependencies = [
  "purrdf-lex",
  "purrdf-rdf",
  "purrdf-xsd",
+ "thin-rust-hex",
 ]
 
 [[package]]
@@ -1704,6 +1707,7 @@ dependencies = [
  "quote",
  "rustix",
  "syn",
+ "thin-rust-hex",
  "unicode-ident",
  "windows-sys 0.101.0",
 ]
@@ -1738,6 +1742,7 @@ dependencies = [
  "raf-rdf",
  "raf-source",
  "rustix",
+ "thin-rust-hex",
 ]
 
 [[package]]
@@ -1878,6 +1883,21 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "thin-rust-error"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f271473a3f65c8e5b64ac721db9421dee9249322775aa5be05c990bf77649828"
+
+[[package]]
+name = "thin-rust-hex"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1234b48708442fe34715e513accc538160cd5a7d8a6dfc8ab8ee00c6d905213c"
+dependencies = [
+ "thin-rust-error",
 ]
 
 [[package]]

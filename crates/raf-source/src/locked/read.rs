@@ -3,7 +3,6 @@
 
 //! Strict package/edge profile over the supplied native TOML arena.
 
-use purrdf_hash::hex;
 use purrdf_lex::allocation::{Admission, Memory};
 use purrdf_lex::walk::{try_equal_range_by, try_sort_unstable_by};
 
@@ -266,7 +265,7 @@ fn package<S: Admission + ?Sized>(
     let checksum = get(document, row, "checksum")
         .map(|value| {
             native::string(value)
-                .and_then(hex::decode_32)
+                .and_then(thin_rust_hex::decode_32)
                 .ok_or_else(|| {
                     invalid(
                         memory,

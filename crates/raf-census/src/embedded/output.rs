@@ -313,7 +313,7 @@ impl fmt::Display for Failure<'_> {
             Self::Percent(cause) => cause.fmt(output),
             Self::Growth { digest, left, right, recorded, present } => write!(output,
                 "embedded debt grew for {} between descriptor hashes {} and {}: recorded {recorded}, present {present}; remove the new duplication; an existing record cannot adopt growth",
-                purrdf_hash::hex::Lower(digest), purrdf_hash::hex::Lower(left), purrdf_hash::hex::Lower(right)),
+                thin_rust_hex::Lower(digest), thin_rust_hex::Lower(left), thin_rust_hex::Lower(right)),
         }
     }
 }

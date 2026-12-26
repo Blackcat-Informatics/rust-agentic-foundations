@@ -60,6 +60,8 @@ pub(crate) fn registry(tree: &impl Tree) -> Result<LockedRegistry, Box<dyn Error
     )?;
     Ok(LockedRegistry::new(ArchiveCache::at(archives))
         .seal("purrdf-*")
+        .seal("thin-rust-hex")
+        .features("thin-rust-hex", ["default", "std"])
         .with_lock(lock))
 }
 

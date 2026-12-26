@@ -51,7 +51,7 @@ pub(crate) fn parse_integer(text: &str) -> Option<Integer<'_>> {
         let mut seen = false;
         for byte in digits.bytes().filter(|byte| *byte != b'_') {
             let digit = if radix == 16 {
-                purrdf_hash::hex::nibble(byte)?
+                thin_rust_hex::nibble(byte)?
             } else if byte.is_ascii_digit() {
                 byte - b'0'
             } else {
@@ -85,7 +85,7 @@ pub(crate) fn parse_integer(text: &str) -> Option<Integer<'_>> {
             buffer[..64 - significant].fill(b'0');
             let text =
                 std::str::from_utf8(&buffer).expect("INVARIANT: validated hexadecimal bytes");
-            let bytes = purrdf_hash::hex::decode_32(text)
+            let bytes = thin_rust_hex::decode_32(text)
                 .expect("INVARIANT: padded hexadecimal digits reach native decoding");
             Some(u128::from_be_bytes(bytes.as_chunks::<16>().0[1]))
         };
@@ -105,7 +105,7 @@ fn based<'a>(digits: &str, suffix: &'a str, radix: u8) -> Option<Integer<'a>> {
     let mut significant = 0_usize;
     let mut seen = false;
     for byte in digits.bytes().filter(|byte| *byte != b'_') {
-        let digit = purrdf_hash::hex::nibble(byte).filter(|digit| *digit < radix)?;
+        let digit = thin_rust_hex::nibble(byte).filter(|digit| *digit < radix)?;
         seen = true;
         if digit != 0 || significant != 0 {
             if significant < limit {
@@ -217,8 +217,8 @@ mod tests {
         let maximum = u128::MAX.to_string();
         for spelling in [
             maximum.clone(),
-            format!("0x{}", purrdf_hash::hex::Upper(&u128::MAX.to_be_bytes())),
-            format!("0x{}", purrdf_hash::hex::Lower(&u128::MAX.to_be_bytes())),
+            format!("0x{}", thin_rust_hex::Upper(&u128::MAX.to_be_bytes())),
+            format!("0x{}", thin_rust_hex::Lower(&u128::MAX.to_be_bytes())),
             format!("{}_{}u128", "0".repeat(256), maximum),
         ] {
             assert_eq!(parse_integer(&spelling).unwrap().value, Some(u128::MAX));

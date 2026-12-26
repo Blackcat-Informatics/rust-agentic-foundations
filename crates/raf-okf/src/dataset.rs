@@ -215,7 +215,7 @@ fn identity(document: &Document) -> Result<String, DatasetError> {
 pub fn dataset_node_prefix(root: &str) -> String {
     format!(
         "{DATASET_NODE_IRI_BASE}{}/",
-        purrdf_hash::hex::Lower(purrdf_hash::blake3::hash(root.as_bytes()).as_bytes())
+        thin_rust_hex::Lower(purrdf_hash::blake3::hash(root.as_bytes()).as_bytes())
     )
 }
 

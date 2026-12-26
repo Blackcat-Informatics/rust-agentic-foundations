@@ -91,11 +91,11 @@ fn recorded_fingerprint(record: &str) -> Option<String> {
     (0..bytes.len().saturating_sub(63)).find_map(|start| {
         let window = bytes.get(start..start + 64)?;
         let window = std::str::from_utf8(window).ok()?;
-        let hex = purrdf_hash::hex::decode_32_canonical(window).is_some();
-        let before_ok = start == 0 || purrdf_hash::hex::nibble(bytes[start - 1]).is_none();
+        let hex = thin_rust_hex::decode_32_canonical(window).is_some();
+        let before_ok = start == 0 || thin_rust_hex::nibble(bytes[start - 1]).is_none();
         let after_ok = bytes
             .get(start + 64)
-            .is_none_or(|byte| purrdf_hash::hex::nibble(*byte).is_none());
+            .is_none_or(|byte| thin_rust_hex::nibble(*byte).is_none());
         (hex && before_ok && after_ok).then(|| window.to_owned())
     })
 }

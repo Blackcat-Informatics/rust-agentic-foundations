@@ -193,7 +193,7 @@ impl Fixture {
                 "--signature",
                 "capture.sig",
                 "--key",
-                &purrdf_hash::hex::encode(&self.key.verifying_key().to_bytes()),
+                &thin_rust_hex::encode(&self.key.verifying_key().to_bytes()),
                 "--migration-sha256",
                 &self.artifact,
             ]);

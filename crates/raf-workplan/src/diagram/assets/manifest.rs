@@ -173,7 +173,7 @@ impl Manifest {
                 ));
             }
             let digest = reader.text(id, "digest")?.to_owned();
-            if purrdf_hash::hex::decode_32_canonical(&digest).is_none() {
+            if thin_rust_hex::decode_32_canonical(&digest).is_none() {
                 return Err(DiagramError::refused(
                     "manifest digest is not canonical BLAKE3 hex",
                 ));

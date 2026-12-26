@@ -67,7 +67,7 @@ const FIRST_THEN_SECOND: &[(usize, &str)] = &[(0, "first"), (1, "second")];
 const SECOND_THEN_FIRST: &[(usize, &str)] = &[(1, "first"), (0, "second")];
 
 fn digest(bytes: &[u8]) -> String {
-    purrdf_hash::hex::encode(ContentDigest::of(bytes).as_bytes())
+    thin_rust_hex::encode(ContentDigest::of(bytes).as_bytes())
 }
 
 #[expect(
@@ -209,7 +209,7 @@ fn history(root: &Path, base: &str, current: &str, key: Option<&SigningKey>) -> 
         "0xfe3dcd67079854c3",
     ]);
     if let Some(key) = key {
-        let public = purrdf_hash::hex::encode(&key.verifying_key().to_bytes());
+        let public = thin_rust_hex::encode(&key.verifying_key().to_bytes());
         command.args([
             "--capture-key",
             &public,

@@ -110,8 +110,7 @@ pub(super) fn fp(term: Value<'_>, nf: u32, kind: GroupKind) -> Result<Fingerprin
     let hex = value
         .strip_prefix(&prefix)
         .ok_or_else(|| E::Inconsistent(format!("fingerprint {value}, normalForm {nf}")))?;
-    let digest =
-        purrdf_hash::hex::decode_32_canonical(hex).ok_or_else(|| E::Value(value.into()))?;
+    let digest = thin_rust_hex::decode_32_canonical(hex).ok_or_else(|| E::Value(value.into()))?;
     Ok(match kind {
         GroupKind::Body => Fingerprint::Body(digest),
         GroupKind::Shim => Fingerprint::Shim(digest),

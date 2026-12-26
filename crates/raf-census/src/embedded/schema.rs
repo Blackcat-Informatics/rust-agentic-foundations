@@ -416,7 +416,7 @@ impl<'m> Schema<'m> {
     pub(super) fn digest<'a>(&self, node: Node<'a>, key: &str) -> Result<&'a str, Failure<'m>> {
         let value = self.text(node, key)?;
         self.meter.work(value.len())?;
-        if purrdf_hash::hex::decode_32_canonical(value).is_some() {
+        if thin_rust_hex::decode_32_canonical(value).is_some() {
             return Ok(value);
         }
         Err(self.error(

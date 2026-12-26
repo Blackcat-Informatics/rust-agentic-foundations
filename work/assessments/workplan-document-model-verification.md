@@ -7,7 +7,7 @@ subject: cap:workplan-document-model#verification
 inputs:
   - kind: section
     name: cap:workplan-document-model#verification
-    digest: 3997cbd8b881cf74e34b1380cb3d0b7aef364bbcc6c8b29da88624767719d074
+    digest: 005477bcb5213266f827fcd48ee5c1bf423c27233d813a55b1e4f6267ddff94b
   - kind: symbol
     name: raf_workplan::Gate
     digest: eda243d966562deb0d923e9458dd3e9344acb23463eafaef60240537d2a6e44d

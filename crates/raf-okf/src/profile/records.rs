@@ -64,7 +64,7 @@ fn is_item_path(text: &str) -> bool {
 
 /// A SHA-256 digest: 64 lowercase hexadecimal digits.
 fn is_digest(text: &str) -> bool {
-    purrdf_hash::hex::decode_32_canonical(text).is_some()
+    thin_rust_hex::decode_32_canonical(text).is_some()
 }
 
 /// Whether text is a full SHA-1 or SHA-256 commit id in canonical lowercase.
@@ -72,7 +72,7 @@ fn is_digest(text: &str) -> bool {
 #[must_use]
 pub fn is_commit_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64)
-        && purrdf_hash::hex::decode_canonical_to_slice(text, &mut [0; 32]).is_ok()
+        && thin_rust_hex::decode_canonical_to_slice(text, &mut [0; 32]).is_ok()
 }
 
 /// A crate package name: an ASCII letter, then letters, digits, `-` and `_`.

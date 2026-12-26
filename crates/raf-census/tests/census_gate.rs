@@ -717,7 +717,7 @@ fn reusable_jobs_compose_into_the_native_ledger_without_overriding_policy() {
     let workspace = read(workspace);
     let old_snapshot = workspace.graph().snapshot().unwrap();
     let literal_iri = "urn:raf:report:construction#foreign";
-    let authored = read(provider_policy("purrdf-hash", "purrdf_hash::hex::encode"));
+    let authored = read(provider_policy("thin-rust-hex", "thin_rust_hex::encode"));
     let mut shared = Builder::from_graph(authored.graph());
     put(&mut shared, "#job", "extension", Term::iri("#ext"));
     put(
@@ -746,8 +746,8 @@ fn reusable_jobs_compose_into_the_native_ledger_without_overriding_policy() {
     assert_eq!(joined.jobs().len(), 1);
     let job = joined.jobs().first().unwrap();
     let provider = job.preferred_provider.as_ref().unwrap();
-    assert_eq!(provider.package, "purrdf-hash");
-    assert_eq!(provider.entry_points, ["purrdf_hash::hex::encode"]);
+    assert_eq!(provider.package, "thin-rust-hex");
+    assert_eq!(provider.entry_points, ["thin_rust_hex::encode"]);
     assert!(joined.graph().get("#provider").is_some());
     let extension = joined.extension("#ext").unwrap().get("#ext").unwrap();
     for (predicate, expected) in evidence {
@@ -1314,6 +1314,24 @@ fn configured_provider_audits_library_attributes_and_generic_computation() {
             .unwrap()
             .is_clean()
         );
+    }
+    // A supplier can be a `no_std` crate: the attribute rewrites no body.
+    for (attribute, accepted) in [("#![no_std]", true), ("#![rewrite]", false)] {
+        let result = configured_provider_library(
+            source,
+            "provider",
+            "provider::api::encode",
+            "provider",
+            &format!(
+                "{attribute} pub mod api {{pub fn encode(value:u32)->u32 {{value+1}}}} pub use api::encode;"
+            ),
+        );
+        if accepted {
+            assert!(result.unwrap().is_clean());
+        } else {
+            let error = result.unwrap_err().to_string();
+            assert!(error.contains("unsupported rewriting attribute"), "{error}");
+        }
     }
     let source = "const fn competing()->usize{3} pub fn run(value:u32)->u32 {renamed::encode::<{competing()}>(value)}";
     let error = configured_provider_library(

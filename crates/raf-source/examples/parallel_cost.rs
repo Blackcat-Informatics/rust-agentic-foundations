@@ -28,11 +28,11 @@ use std::path::Path;
 use std::process::ExitCode;
 
 #[cfg(target_os = "linux")]
-use purrdf_alloc_probe::{CountingAllocator, WholeProcessWindow};
-#[cfg(target_os = "linux")]
 use purrdf_testkit::bench::counter::{CounterCommand, CounterControl, collect_instructions};
 #[cfg(target_os = "linux")]
 use raf_source::{LoadOptions, MemoryTree, ParallelOptions, Workspace};
+#[cfg(target_os = "linux")]
+use thin_rust_alloc_probe::{CountingAllocator, WholeProcessWindow};
 
 #[cfg(target_os = "linux")]
 #[global_allocator]

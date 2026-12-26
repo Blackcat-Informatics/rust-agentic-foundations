@@ -379,7 +379,7 @@ fn constraints_are_cut_into_top_level_items_paragraphs_and_tables() {
         assert!(
             key.len() == 18
                 && key.starts_with("c-")
-                && purrdf_hash::hex::decode_canonical(&key[2..]).is_ok(),
+                && thin_rust_hex::decode_canonical(&key[2..]).is_ok(),
             "{key}"
         );
     }

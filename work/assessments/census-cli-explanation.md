@@ -64,7 +64,7 @@ inputs:
     digest: 3807d56c2efb0da756205b73a5b5aebd2f3d9ab969df5644721d7f554374a880
   - kind: symbol
     name: raf_census::capnp_history
-    digest: e4878530f13ec94dea79e4629621f606434ee5721cfa719b6138c7cc3f2c9b66
+    digest: 3ece435dc76bd43f4534554bd6650d3727eb5b550928b6d3446f1b8fe8b6b0e3
   - kind: symbol
     name: raf_census::capnp_history::persistence::admission::check
     digest: 7e675e082a6fea8c001bf90aec9f0a25e415b68e2b68c4a20643e90b158eaee6
