@@ -286,8 +286,8 @@ The result has three limits:
 - It holds for the registry at the time of the run, because a dependency can publish a
   newer version at any time.
 - The package has edition 2024 and declares the floor as its `rust-version`, so Cargo prefers
-  versions that support the floor. An older edition selects the newest versions unless its
-  workspace sets `resolver = "3"`.
+  versions that support the floor. By default, a package of an older edition gets
+  the newest versions instead.
 - It does not cover the two command packages, because their installation instructions use
   `--locked`.
 
