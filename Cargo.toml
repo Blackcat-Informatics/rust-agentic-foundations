@@ -122,3 +122,17 @@ get_unwrap = "warn"
 string_slice = "warn"
 map_err_ignore = "warn"
 redundant_clone = "warn"
+
+# The document and report tests spend most of their time in these packages. The
+# parser and the workspace crates stay unoptimized, because the nesting tests
+# measure the stack that a consumer's debug build uses.
+[profile.dev.package]
+purrdf-core.opt-level = 1
+purrdf-hash.opt-level = 1
+purrdf-iri.opt-level = 1
+purrdf-lex.opt-level = 1
+purrdf-markdown.opt-level = 1
+purrdf-rdf.opt-level = 1
+purrdf-text.opt-level = 1
+purrdf-toml.opt-level = 1
+purrdf-xsd.opt-level = 1

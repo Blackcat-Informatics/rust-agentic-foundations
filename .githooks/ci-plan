@@ -1,0 +1,64 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+# Usage: ci-plan BASE
+# Print which hosted jobs the changes from the commit BASE to HEAD need, as lines
+# that a workflow step appends to its outputs:
+#   code=true   when a changed path is not a document, so every build job runs
+#   macos=true  when such a path holds macOS code, or a changed line of it names
+#               a platform, so a pull request runs the macOS jobs too
+# The rule names the documents, so a path of an unknown kind counts as code.
+# An error, or no change at all, stops the script.
+set -eu
+
+stop() {
+    printf 'ci-plan: %s\n' "$1" >&2
+    exit 1
+}
+
+[ "$#" -eq 1 ] || stop 'name one base commit'
+base=$(git rev-parse --verify --quiet "$1^{commit}") ||
+    stop "$1 does not name a commit; fetch the full history"
+
+# Without rename detection a moved file is listed under both of its names. Git
+# quotes a name that holds a control character, so each path is one line. The
+# options keep the caller's Git configuration from hiding a path.
+changed() {
+    git -c core.quotePath=true diff --name-only --no-renames --no-relative \
+        --ignore-submodules=none "$@" "$base" HEAD --
+}
+paths=$(changed) || stop "cannot list the changes from $base to HEAD"
+[ -n "$paths" ] || stop "nothing changes from $base to HEAD"
+platform=$(changed '-Gtarget_(os|vendor|family)|cfg.*(unix|windows)|[Mm]ac[Oo][Ss]|darwin') ||
+    stop "cannot search the changes from $base to HEAD"
+
+# Split the lists at line ends only, and expand no pattern in them.
+set -f
+IFS='
+'
+
+document() {
+    case $1 in
+        docs/* | work/* | LICENSES/* | .github/*.md) return 0 ;;
+        */*) return 1 ;;
+        *.md | LICENSE-*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+code=false
+macos=false
+for path in $paths; do
+    document "$path" && continue
+    code=true
+    case $path in
+        crates/raf-source/src/platform.rs | crates/raf-source/src/tree/* | \
+            crates/raf-workplan/src/publication_io/*) macos=true ;;
+    esac
+done
+for path in $platform; do
+    document "$path" || macos=true
+done
+
+printf 'code=%s\nmacos=%s\n' "$code" "$macos"

@@ -15,6 +15,7 @@ bindings:
     - rust_agentic_foundations::test_crate::gate_steps::only_a_change_confined_to_workflow_files_leaves_out_the_long_steps
     - rust_agentic_foundations::test_crate::gate_steps::the_rule_allows_one_directory
     - rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate
+    - rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs
     - rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped
     - rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate
     - rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked
@@ -170,18 +171,26 @@ outside `[dev-dependencies]` unless it declares `publish = false`.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_analysis_libraries_have_no_process_authority,rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_refuses_launches_aliases_and_hidden_macro_paths,rust_agentic_foundations::test_crate::repo_gates::runtime::no_shipped_crate_depends_on_the_fixture_crate_outside_its_dev_dependencies,rust_agentic_foundations::test_crate::repo_gates::runtime::a_fixture_dependency_is_refused_outside_dev_dependencies_beside_the_accepted_forms -->
 
 **Bounded CI.** Every workflow job declares an integer `timeout-minutes` from
-one through fifteen. Ordinary jobs declare nine minutes; the hosted test-release job declares fifteen.
+one through fifteen; the hosted `test-release` job may declare thirty.
 Missing, dynamic, zero and excessive values refuse the native
-YAML policy gate. The package matrix comes from Cargo's complete workspace
-inventory. Source, fixture, capability-document, change-record and build inputs
-select every package. Other text changes select the root package's repository
-gates and the document contract. The document contract has its own nine-minute
-job and builds without the Census dependency graph. Compiler, release, MSRV and
-harness lint checks apply to source and asset changes. File licensing and
-dependency policy run for every change, with
-both the root and independent fuzz dependency graphs checked. Aggregate test
-and harness-policy results require their applicable jobs to succeed.
-<!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget -->
+YAML policy gate.
+
+One planning job runs `.githooks/ci-plan`, and every other job reads its result.
+A change to documents alone runs the licence check and the document contract. The
+documents are the files below `docs/`, `work/` and `LICENSES/`, the Markdown files
+of `.github/` and of the repository root, and the root licence texts. Every other
+path is code, a Markdown file inside a crate too. A base that is missing, or a
+change that holds nothing, stops the run.
+
+A change to code selects every package, from Cargo's complete workspace inventory.
+Format and all-target Clippy pass before the build and test jobs start. The
+document contract has its own job and builds without the Census dependency graph.
+The macOS jobs run on main. A pull request runs them when it changes the platform
+modules, or when a changed line of code names a platform. Dependency policy checks
+both the root and the independent fuzz dependency graphs. Every job that compiles
+restores the Rust build cache, and only a run on main saves it. The last job
+succeeds only when every job that the change needs succeeded.
+<!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget,rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs -->
 
 **Minimum Rust version.** The local merge gate and hosted MSRV job check
 all targets of both locked workspaces with Rust 1.98.1. The dependency audit
@@ -353,8 +362,8 @@ checks, including the Python refusal. Install the commit and merge hooks with
 
 A workflow job with `timeout-minutes: 9` passes the budget rule. Omitting the
 property, spelling it as an expression, or giving sixteen refuses and names the
-job. Adding a workspace member automatically adds it to the source-change test
-matrix. A normal example shared by several capabilities is built in one job
+job. Adding a workspace member automatically adds it to the test matrix of a code
+change. A normal example shared by several capabilities is built in one job
 for its package. Workplan checks every declared binding.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget,raf_docs_contract::test_crate::docs_contract::repository_workplan_is_clean_and_assessed -->
 
@@ -395,10 +404,16 @@ dynamic, zero or excessive value refuses the repository gate.
 
 ## Explanation
 
-CI jobs reserve a minute below their declared budget for setup and completion.
 These maintainer-controlled jobs qualify RAF itself; they do not grant RAF
-authority to execute an inspected consumer. Capability documents are test inputs,
-so their changes select the full repository package matrix.
+authority to execute an inspected consumer. The document contract is what a change to
+documents can break, so hosted CI runs it for such a change. A few other tests read
+a capability document, and the local merge gate runs them for every change.
+
+The dev profile of the root manifest optimizes the PurRDF packages that the document
+and report tests use, with debug assertions and overflow checks on. The parser and the
+workspace crates stay unoptimized there. The nesting tests of the source index measure
+the stack of a debug build, and an optimized parser would use less of it than a
+consumer's debug build does.
 
 Workplan has three exhaustive partitions of its enabled Cargo test targets.
 Source has two. Each partition uses explicit target
@@ -482,6 +497,7 @@ no separate interpretation of the documents or source index.
 | `rust_agentic_foundations::example_crate::repository_gate` | example target | [Usage](#usage) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::only_a_change_confined_to_workflow_files_leaves_out_the_long_steps` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::the_rule_allows_one_directory` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked` | test | [Contract](#contract) |
