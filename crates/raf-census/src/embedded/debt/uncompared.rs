@@ -173,8 +173,7 @@ impl<'m, 'source> Uncompared<'m, 'source> {
         ] {
             for code in codes {
                 let code = text(code.file, code.span)?;
-                found = found
-                    || (expands && follows(meter, code, "path", |rest| rest.starts_with('='))?);
+                found = found || (expands && has_path_attribute(meter, code)?);
                 for module in below.split('/').filter(|module| !module.is_empty()) {
                     found = found
                         || if expands {
@@ -260,29 +259,49 @@ fn names(meter: &Meter, text: &str, word: &str) -> Result<bool, Refusal> {
 /// Whether `text` holds `keyword` and then `name`. Comments can stand between the two. A
 /// keyword at the end of a comment counts too: that can only keep an allowance.
 fn declares(meter: &Meter, text: &str, keyword: &str, name: &str) -> Result<bool, Refusal> {
-    follows(meter, text, keyword, |rest| {
-        rest.strip_prefix("r#")
-            .unwrap_or(rest)
-            .strip_prefix(name)
-            .is_some_and(|after| !after.starts_with(part))
-    })
-}
-
-/// Whether `accepts` the code after one of the places where `text` holds `word`.
-fn follows(
-    meter: &Meter,
-    text: &str,
-    word: &str,
-    accepts: impl Fn(&str) -> bool,
-) -> Result<bool, Refusal> {
     meter.work(text.len())?;
-    for after in after_words(text, word) {
-        let code = after_comments(after);
-        // One comment can hold many keywords, and each reads the rest of it again.
-        meter.work(after.len() - code.len())?;
-        if accepts(code) {
+    for after in after_words(text, keyword) {
+        let code = code(meter, after)?;
+        let declared = code.strip_prefix("r#").unwrap_or(code).strip_prefix(name);
+        if declared.is_some_and(|after| !after.starts_with(part)) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Whether `text` holds a `path` attribute, also one in a `cfg_attr`. A variable with the
+/// name `path` is none.
+fn has_path_attribute(meter: &Meter, text: &str) -> Result<bool, Refusal> {
+    meter.work(text.len())?;
+    for (at, bracket) in text.match_indices('[') {
+        let after = text.get(at + bracket.len()..).unwrap_or_default();
+        if let Some(after) = code(meter, after)?.strip_prefix("path")
+            && is_set(code(meter, after)?)
+        {
+            return Ok(true);
+        }
+    }
+    if names(meter, text, "cfg_attr")? {
+        for after in after_words(text, "path") {
+            if is_set(code(meter, after)?) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `code` starts with the sign that gives a value, not with a comparison or an arm.
+fn is_set(code: &str) -> bool {
+    code.strip_prefix('=')
+        .is_some_and(|value| !value.starts_with(['=', '>']))
+}
+
+/// The code after the comments at the start of `text`. One comment can hold many keywords,
+/// and each reads the rest of it again, so the bytes are charged each time.
+fn code<'t>(meter: &Meter, text: &'t str) -> Result<&'t str, Refusal> {
+    let code = after_comments(text);
+    meter.work(text.len() - code.len())?;
+    Ok(code)
 }

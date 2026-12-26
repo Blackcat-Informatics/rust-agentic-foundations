@@ -523,6 +523,12 @@ fn a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments() {
             0,
         ),
         (
+            "in doubt beside a comment that ends in the keyword",
+            "#[cfg(windows)] fn three() { // fn\n two(2); }".to_owned(),
+            0,
+            1,
+        ),
+        (
             "gone beside comments that name it",
             "#[cfg(windows)] fn /* two */ three() { /* fn */ two(1); }".to_owned(),
             1,
@@ -670,6 +676,18 @@ fn a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare()
             "wrap! { #[path = \"other.rs\"] mod logical; }",
             0,
             1,
+        ),
+        (
+            "below a file that a macro can load by a conditional path",
+            "wrap! { #[cfg_attr(unix, path = \"other.rs\")] mod logical; }",
+            0,
+            1,
+        ),
+        (
+            "not declared beside a macro with a variable of that name",
+            "macro_rules! part { () => { let path = [path == other, call(path = 1)]; }; }",
+            1,
+            0,
         ),
         (
             "not declared beside left-out code",

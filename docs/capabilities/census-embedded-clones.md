@@ -924,10 +924,12 @@ pairs apart from the removed ones. A function can be in code that is not compare
 - Code of the same file holds `fn` and the name of the function, and the declared configuration
   leaves it out or it is an item with a value, such as a constant. An associated type and the
   header of a function, a trait or an impl count too when they hold a block. Comments can stand
-  between `fn` and the name.
-- The input of a macro in the same file holds `fn` and the name. The macro can stand in place of
-  an item or in the body of any function. When the recorded function is not listed, the name alone
-  is enough in a macro in place of an item.
+  between `fn` and the name, and a comment that ends in `fn` directly before the name counts too.
+- The input of a macro in the same file holds `fn` and the name. When the macro stands in place of
+  an item and the recorded function is not listed, the name alone is enough.
+- A part of the body of any function in the same file that is not compared holds `fn` and the
+  name. Such a part is a macro, an item that the body declares, left-out code or a place without a
+  proved meaning.
 - The workspace no longer has the file, and code outside every listed function can declare its
   module. This looks at every file. The names that count are those of the file and of each
   directory between the root file of a target that reached it and the file. A `mod.rs` counts under
