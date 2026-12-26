@@ -92,7 +92,7 @@ impl Fixture {
 
     fn args(&self, evidence: &str, payloads: &[&str]) -> Vec<OsString> {
         let root = self.scratch.path();
-        let public = purrdf_hash::hex::encode(&self.key.verifying_key().to_bytes());
+        let public = thin_rust_hex::encode(&self.key.verifying_key().to_bytes());
         let mut args = ["capnp-reader-evidence", "--workspace"]
             .into_iter()
             .map(OsString::from)
@@ -204,7 +204,7 @@ fn capnp_reader_evidence_authenticates_exact_scope_without_configuring_gate() {
     assert_eq!(output, EXPECTED_OUTPUT);
 
     let wrong_key = SigningKey::from_bytes(&[12; 32]);
-    let public = purrdf_hash::hex::encode(&wrong_key.verifying_key().to_bytes());
+    let public = thin_rust_hex::encode(&wrong_key.verifying_key().to_bytes());
     let wrong_artifact = digest(b"different reader executable");
     for (flag, value, expected) in [
         ("--key", public.as_str(), "signature verification failed"),

@@ -433,7 +433,7 @@ fn identity<S: Admission + ?Sized, O: Admission + ?Sized>(
     Ok(scratch.format_with_progress(&format_args!(
         "{}{}",
         vocab::BASE,
-        purrdf_hash::hex::Lower(hasher.finalize().as_bytes())
+        thin_rust_hex::Lower(hasher.finalize().as_bytes())
     ))?)
 }
 

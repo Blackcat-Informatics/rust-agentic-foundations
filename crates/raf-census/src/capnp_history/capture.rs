@@ -55,7 +55,7 @@ impl FromStr for CaptureKey {
     )]
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let mut bytes = [0; PUBLIC_KEY_LENGTH];
-        purrdf_hash::hex::decode_canonical_to_slice(text, &mut bytes)
+        thin_rust_hex::decode_canonical_to_slice(text, &mut bytes)
             .map_err(|_| InvalidCaptureKey)?;
         VerifyingKey::from_bytes(&bytes)
             .map(Self)
@@ -436,7 +436,7 @@ pub(super) fn digest(node: &Node<'_>, key: &str) -> Result<Digest, CaptureError>
 
 pub(super) fn parse_digest(text: &str) -> Option<Digest> {
     let mut bytes = [0; 32];
-    purrdf_hash::hex::decode_canonical_to_slice(text, &mut bytes).ok()?;
+    thin_rust_hex::decode_canonical_to_slice(text, &mut bytes).ok()?;
     Some(bytes)
 }
 

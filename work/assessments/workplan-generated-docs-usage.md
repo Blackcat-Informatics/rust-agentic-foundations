@@ -19,7 +19,7 @@ inputs:
     digest: c1a7252fc3f8fd6ba23f5f4e2edfe384d338a6939ebef4f845fc71adbfd4913d
   - kind: symbol
     name: raf_workplan::diagram
-    digest: cbab11e7f13fed75d9675a3d0e7f21f06489797adcaba991bfd925cd0bf6df33
+    digest: b2ed57ea297cbb6df45c971a0fa0d3351bb10fa5d2a7257631905bf5fe4a5023
   - kind: symbol
     name: raf_workplan::diagram::publication::publish_repository
     digest: 8b5ee82c34b97a473a514834baa8318242b6e8423f72e1a1f094d4513427a8d0

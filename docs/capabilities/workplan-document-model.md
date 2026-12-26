@@ -178,6 +178,7 @@ bindings:
     - raf_workplan::test_crate::digest::a_regenerated_block_leaves_the_section_digest_and_an_edit_moves_it
     - raf_workplan::test_crate::digest::every_definition_of_a_path_counts_once_in_file_order
     - raf_workplan::digest::tests::sha256_gives_the_standard_test_vectors
+    - raf_workplan::digest::tests::blake3_hex_gives_the_published_vector
     - raf_workplan::test_crate::bindings::a_binding_to_an_item_under_the_module_that_declares_its_file_is_not_found
     - raf_workplan::test_crate::bindings::a_capability_that_binds_nothing_has_no_binding_findings
     - raf_workplan::test_crate::bindings::a_failure_with_no_name_to_find_says_a_macro_or_derive_may_be_behind_it
@@ -1048,6 +1049,10 @@ missing and extra annotations, reifiers on owned carrier subjects and
 a quoted triple supplied as an assertion.
 <!-- raf:tested-by raf_docs_contract::test_crate::docs_contract::repository_authoring_preserves_authored_claims_and_refuses_extra_statement_layers -->
 
+The published vector of the empty input fixes the BLAKE3 identity of a text and its
+lowercase hexadecimal form together, because two libraries supply them.
+<!-- raf:tested-by raf_workplan::digest::tests::blake3_hex_gives_the_published_vector -->
+
 Native disk fixtures refuse changed real-directory bindings, retain the requested
 record path and original Source cause when opening fails, and permit ordinary
 replacement after restoring the original directory.
@@ -1153,6 +1158,7 @@ document writes and unchanged source and Git state beside successful completion.
 | `raf_workplan::Gate` | doctest | [Usage](#usage) |
 | `raf_workplan::LinkContext` | doctest | [Verification](#verification) |
 | `raf_workplan::bindings::tests::the_invocations_of_a_module_are_listed_once_however_many_bindings_miss` | test | [Verification](#verification) |
+| `raf_workplan::digest::tests::blake3_hex_gives_the_published_vector` | test | [Verification](#verification) |
 | `raf_workplan::digest::tests::fields_of_different_kinds_with_equal_bytes_differ` | test | [Verification](#verification) |
 | `raf_workplan::digest::tests::sha256_gives_the_standard_test_vectors` | test | [Verification](#verification) |
 | `raf_workplan::digest::tests::sha256_is_the_same_over_block_boundaries_and_pieces` | test | [Verification](#verification) |

@@ -48,6 +48,8 @@ fn header_attributes(
             "target_feature",
             "test",
             "bench",
+            // Selects the prelude of the crate and rewrites no declaration.
+            "no_std",
         ]
         .iter()
         .any(|name| meta.path().is_ident(name))

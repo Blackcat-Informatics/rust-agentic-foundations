@@ -61,4 +61,4 @@ body:
     attributes:
       label: Platform
       description: OS and architecture, plus the rustc version (`rustc --version`).
-      placeholder: "Linux x86_64, rustc 1.98.1"
+      placeholder: "Linux x86_64, rustc 1.101.0"

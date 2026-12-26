@@ -45,7 +45,7 @@ fn endpoint_id<'m>(value: &str, meter: &'m Meter) -> Result<Text<'m>, Failure<'m
         meter,
         &format_args!(
             "#endpoint/{}",
-            purrdf_hash::hex::Lower(hash.finalize().as_bytes())
+            thin_rust_hex::Lower(hash.finalize().as_bytes())
         ),
     )?)
 }
@@ -55,7 +55,7 @@ fn pair_id<'m>(
     right: &str,
     shape: Schema<'m>,
 ) -> Result<Text<'m>, Failure<'m>> {
-    let digest = Text::display(shape.meter, &purrdf_hash::hex::Lower(digest))?;
+    let digest = Text::display(shape.meter, &thin_rust_hex::Lower(digest))?;
     shape.key("pair-v1", [digest.as_ref(), left, right])
 }
 fn endpoint<'m, 'a>(
@@ -120,7 +120,7 @@ fn graph<'m, R>(
                     emit.display(
                         &id,
                         "digest",
-                        &purrdf_hash::hex::Lower(&pair.digest),
+                        &thin_rust_hex::Lower(&pair.digest),
                         raf_rdf::vocab::STRING,
                     )?;
                     emit.iri(&id, "left", &left)?;
@@ -324,7 +324,7 @@ fn parse<'m>(
         let right = endpoint_value(graph, right_id, shape)?;
         let digest = shape.text(node, "digest")?;
         meter.work(digest.len())?;
-        let digest = purrdf_hash::hex::decode_32_canonical(digest).ok_or_else(|| {
+        let digest = thin_rust_hex::decode_32_canonical(digest).ok_or_else(|| {
             shape.error(E::Value, &"embedded debt requires full lowercase digest")
         })?;
         let count = shape.count(node, "pairs")?;

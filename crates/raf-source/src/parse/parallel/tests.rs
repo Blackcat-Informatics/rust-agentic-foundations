@@ -3,13 +3,13 @@
 
 //! Per-load synchronization around the actual native parser and explicit joins.
 
-use purrdf_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 use purrdf_lex::allocation::{Memory, Resident, Shared};
 use std::cell::RefCell;
 use std::fmt;
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Condvar, Mutex};
+use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 
 use super::{ParallelOptions, ParallelTree};
 use crate::{

@@ -113,7 +113,7 @@ impl Fingerprint {
     pub fn abbreviated(&self) -> String {
         match self {
             Self::Body(hash) | Self::Shim(hash) => {
-                format!("{}:{}…", self.kind(), purrdf_hash::hex::Lower(&hash[..8]))
+                format!("{}:{}…", self.kind(), thin_rust_hex::Lower(&hash[..8]))
             }
             _ => self.to_string(),
         }
@@ -135,7 +135,7 @@ impl fmt::Display for Fingerprint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Body(hash) | Self::Shim(hash) => {
-                write!(f, "{}:{}", self.kind(), purrdf_hash::hex::Lower(hash))
+                write!(f, "{}:{}", self.kind(), thin_rust_hex::Lower(hash))
             }
             Self::Table(table) => write!(f, "table:{}", table.name()),
             Self::Rule(rule) => write!(f, "rule:{}", rule.as_str()),
@@ -203,7 +203,7 @@ impl FromStr for Fingerprint {
                 if id.len() != 64 {
                     return Err(ParseFingerprintError::Width(id.len()));
                 }
-                let hash = purrdf_hash::hex::decode_32_canonical(id)
+                let hash = thin_rust_hex::decode_32_canonical(id)
                     .ok_or_else(|| ParseFingerprintError::Hex(id.to_owned()))?;
                 Ok(if kind == "body" {
                     Self::Body(hash)

@@ -76,7 +76,7 @@ fn hexadecimal_seed(digits: &str) -> Option<u64> {
     encoded[16 - significant.len()..].copy_from_slice(significant.as_bytes());
     let text = std::str::from_utf8(&encoded).ok()?;
     let mut decoded = [0; 8];
-    purrdf_hash::hex::decode_to_slice(text, &mut decoded).ok()?;
+    thin_rust_hex::decode_to_slice(text, &mut decoded).ok()?;
     Some(u64::from_be_bytes(decoded))
 }
 

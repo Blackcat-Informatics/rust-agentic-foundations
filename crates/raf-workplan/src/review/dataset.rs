@@ -97,8 +97,8 @@ impl Workplan<'_> {
             .map(|record| record.value().header.id.as_str())
             .collect::<Vec<_>>()
             .join("\0");
-        let hash = purrdf_hash::hex::Lower(purrdf_hash::blake3::hash(key.as_bytes()).as_bytes())
-            .to_string();
+        let hash =
+            thin_rust_hex::Lower(purrdf_hash::blake3::hash(key.as_bytes()).as_bytes()).to_string();
         let mut writer = Writer(RdfDatasetBuilder::new());
         let selection = writer.iri(&format!(
             "https://blackcatinformatics.ca/raf/workplan/reviews/selection/{hash}"
@@ -155,7 +155,7 @@ impl Workplan<'_> {
                 writer.text(scope, "scopeSelector", value)?;
             }
             for input in &record.inputs {
-                let key = purrdf_hash::hex::Lower(
+                let key = thin_rust_hex::Lower(
                     purrdf_hash::blake3::hash(input.name.as_bytes()).as_bytes(),
                 )
                 .to_string();

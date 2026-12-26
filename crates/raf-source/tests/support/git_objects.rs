@@ -4,7 +4,6 @@
 //! Actual objects in test-owned repositories, without source-authority flags.
 
 use crate::support::Scratch;
-use purrdf_hash::hex;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -18,7 +17,7 @@ impl GitObjectId {
 }
 impl fmt::Display for GitObjectId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        hex::Lower(&self.0).fmt(f)
+        thin_rust_hex::Lower(&self.0).fmt(f)
     }
 }
 #[derive(Clone, Copy)]
@@ -90,7 +89,7 @@ impl Objects {
         assert!(output.status.success(), "fixture object write failed");
         let text = std::str::from_utf8(&output.stdout).expect("hex").trim();
         let mut id = [0; 20];
-        hex::decode_to_slice(text, &mut id).expect("full ID");
+        thin_rust_hex::decode_to_slice(text, &mut id).expect("full ID");
         let id = GitObjectId(id);
         assert!(self.object_path(id).is_file(), "actual stored object");
         id

@@ -21,6 +21,7 @@ purrdf-lex.workspace = true
 purrdf-core.workspace = true
 purrdf-rdf.workspace = true
 purrdf-hash.workspace = true
+thin-rust-hex.workspace = true
 purrdf-xsd.workspace = true
 purrdf-text.workspace = true
 purrdf-markdown.workspace = true

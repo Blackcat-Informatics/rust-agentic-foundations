@@ -58,7 +58,7 @@ inputs:
     digest: 8a211c7ec52d3269b07fa74baf161556c991c01a76eb43416eb4b311c3d934f4
   - kind: symbol
     name: raf_workplan::diagram
-    digest: cbab11e7f13fed75d9675a3d0e7f21f06489797adcaba991bfd925cd0bf6df33
+    digest: b2ed57ea297cbb6df45c971a0fa0d3351bb10fa5d2a7257631905bf5fe4a5023
   - kind: symbol
     name: raf_workplan::diagram::publication::publish_repository
     digest: 8b5ee82c34b97a473a514834baa8318242b6e8423f72e1a1f094d4513427a8d0
@@ -73,7 +73,7 @@ inputs:
     digest: abb30d947cd162a509ed3671cc9844d7729d0c286bffabf6bdcf0a1c8461d7c9
   - kind: symbol
     name: raf_workplan::publication_io
-    digest: c053a139187a412fbf7ad42076ec6f49a9be6e1afe76b0ef5d8bb46cfa797058
+    digest: 690a4a081130d2d944890c69dd115cf37602a5dc0010236436b3fbe1898fa59d
 verdict: accepted
 by: agent
 ---

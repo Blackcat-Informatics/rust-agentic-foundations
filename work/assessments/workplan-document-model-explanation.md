@@ -139,7 +139,7 @@ inputs:
     digest: be0a83448bcd0b123acb05af28ad2d3fe8aa5669fd78aebe0c2ab9e9164450f7
   - kind: symbol
     name: raf_workplan::digest
-    digest: 1419cacd4dcc86bac3affe32b8a7b17b1f77a01d32669fe07c4802d791c89bb8
+    digest: b79037a28fc2d39ec7ac61616c017452ad87389556ce39c1e675fdcec953f11f
   - kind: symbol
     name: raf_workplan::digest::Digest
     digest: 6c7d21b4cba7380d4dcffe0adcc0a59123376b9416b489895f3bbed78b3bba9c

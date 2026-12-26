@@ -16,7 +16,7 @@
 # Standard checks execute and compile only for the native Linux host.
 
 REUSE ?= uvx reuse@6.2.0
-MSRV_RUN ?= rust-validate 1.98.1
+MSRV_RUN ?= rust-validate 1.101.0
 export CARGO_NET_OFFLINE := false
 # The SPDX text of the index that `docs-sync` creates when it is missing.
 DOCS_COPYRIGHT ?= 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
@@ -42,7 +42,7 @@ FUZZ_MAX_LEN ?= 400000
 # The memory limits of every run, in MiB: the resident set, and one allocation.
 FUZZ_RSS_LIMIT_MB ?= 2048
 FUZZ_MALLOC_LIMIT_MB ?= 512
-.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-always check merge-gate hooks
+.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-always check merge-gate hooks
 
 help: ## List the targets.
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -121,10 +121,13 @@ reuse: ## REUSE compliance lint (needs uvx or reuse).
 	  echo "make reuse: required tool '$(firstword $(REUSE))' not found; install uv (uvx) or 'pipx install reuse', or set REUSE=reuse" >&2; exit 1; }
 	$(REUSE) --root '$(ROOT)' lint
 
-msrv: ## cargo check on the MSRV toolchain (1.98.1).
+msrv: ## cargo check on the MSRV toolchain (1.101.0).
 	@if test -n '$(strip $(MSRV_RUN))' && ! command -v $(firstword $(MSRV_RUN)) >/dev/null 2>&1; then \
-	  echo "make msrv: required tool '$(firstword $(MSRV_RUN))' not found; install rust-validate, or run with MSRV_RUN= and RUSTUP_TOOLCHAIN=1.98.1" >&2; exit 1; fi
+	  echo "make msrv: required tool '$(firstword $(MSRV_RUN))' not found; install rust-validate, or run with MSRV_RUN= and RUSTUP_TOOLCHAIN=1.101.0" >&2; exit 1; fi
 	cargo run --locked --example msrv_dependency_audit -p rust-agentic-foundations -- --check '$(ROOT)' $(MSRV_RUN)
+
+msrv-consumer: ## Build a new consumer of published RAF_VERSION on the MSRV toolchain, without a lock file.
+	bash .githooks/check-consumer '$(ROOT)' '$(RAF_VERSION)' $(MSRV_RUN)
 
 fuzz: ## Fuzz harness: fmt, clippy, deny, then a bounded run (needs cargo-fuzz).
 	bash .githooks/check-format '$(ROOT)/fuzz/Cargo.toml'

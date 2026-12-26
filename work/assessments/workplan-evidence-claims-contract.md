@@ -22,7 +22,7 @@ inputs:
     digest: 9d8101cb40654cbe57f6c08d22e3593532157a6534b6da6aeb363549037bae17
   - kind: symbol
     name: raf_workplan::diagram
-    digest: cbab11e7f13fed75d9675a3d0e7f21f06489797adcaba991bfd925cd0bf6df33
+    digest: b2ed57ea297cbb6df45c971a0fa0d3351bb10fa5d2a7257631905bf5fe4a5023
   - kind: symbol
     name: raf_workplan::evidence
     digest: 9bc6a5db8676876d31ff55439cb476b50775b23e5b1a9032980e8d83cc8c7571

@@ -3,7 +3,6 @@
 
 //! Source-profile framing around native IRI, percent and base16 operations.
 
-use purrdf_hash::hex;
 use purrdf_iri::IriReadError;
 use purrdf_lex::allocation::{Admission, Memory, StorageError};
 use purrdf_lex::percent;
@@ -255,12 +254,12 @@ fn full_revision<S: Admission + ?Sized>(
         ));
     }
     let mut bytes = [0; 32];
-    let length = hex::decode_to_slice(text, &mut bytes).map_err(|error| {
+    let length = thin_rust_hex::decode_to_slice(text, &mut bytes).map_err(|error| {
         invalid(
             memory,
             "source",
             format_args!("invalid full Git revision: {error}"),
         )
     })?;
-    Ok(memory.format(&format_args!("{}", hex::Lower(&bytes[..length])))?)
+    Ok(memory.format(&format_args!("{}", thin_rust_hex::Lower(&bytes[..length])))?)
 }
