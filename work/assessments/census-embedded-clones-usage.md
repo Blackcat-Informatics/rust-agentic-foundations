@@ -13,7 +13,7 @@ inputs:
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: e7dc70a45d90c113de200e0ffdeb46317868654c6d0d8762d9f997a9ffe238a3
+    digest: b1027c82d6c2d7fb4bc277bf56b4c822d97c00b96993dd7cbdd90dda2dc1a938
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: 59875f62fe2802a86058630769feb88cfd35d98fe306cd54ac4cb85eee2a6389

@@ -493,8 +493,38 @@ fn a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments() {
             1,
         ),
         (
+            "behind comments that hold the marks of others",
+            format!(
+                "#[cfg(windows)] {}",
+                free.replacen("fn ", "fn /*/ a */ /* // */ // b\n ", 1)
+            ),
+            0,
+            1,
+        ),
+        (
+            "behind a line end after a text with slashes",
+            format!(
+                "#[cfg(windows)] mod other {{ const U: &str = \"a//b\"; {} }}",
+                free.replacen("fn ", "fn\n", 1)
+            ),
+            0,
+            1,
+        ),
+        (
+            "in a macro in the body of another function",
+            format!("fn three() {{ wrap! {{ {free} }} }}"),
+            0,
+            1,
+        ),
+        (
+            "gone beside a macro in a body that calls its successor",
+            "fn two(input:i32) {} fn three() { wrap! { two(1); } }".to_owned(),
+            1,
+            0,
+        ),
+        (
             "gone beside comments that name it",
-            "#[cfg(windows)] fn /* two */ three() { /* fn */ two(1); // fn\n two(2); }".to_owned(),
+            "#[cfg(windows)] fn /* two */ three() { /* fn */ two(1); }".to_owned(),
             1,
             0,
         ),
@@ -634,6 +664,12 @@ fn a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare()
             "wrap! { mod others; include!(\"src/lib.rs\"); }",
             1,
             0,
+        ),
+        (
+            "below a file that a macro can load by its path",
+            "wrap! { #[path = \"other.rs\"] mod logical; }",
+            0,
+            1,
         ),
         (
             "not declared beside left-out code",

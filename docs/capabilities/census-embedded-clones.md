@@ -925,11 +925,15 @@ pairs apart from the removed ones. A function can be in code that is not compare
   leaves it out or it is an item with a value, such as a constant. An associated type and the
   header of a function, a trait or an impl count too when they hold a block. Comments can stand
   between `fn` and the name.
-- The input of a macro that stands in place of an item in the same file holds `fn` and the name.
-  When the recorded function is not listed, the name alone is enough there.
+- The input of a macro in the same file holds `fn` and the name. The macro can stand in place of
+  an item or in the body of any function. When the recorded function is not listed, the name alone
+  is enough in a macro in place of an item.
 - The workspace no longer has the file, and code outside every listed function can declare its
-  module. This looks at every file. In the input of a macro in place of an item the name of the file, or of a directory between the root
-  file of a target that reached it and the file, is enough. Left-out code and values must hold `mod` before the name.
+  module. This looks at every file. The names that count are those of the file and of each
+  directory between the root file of a target that reached it and the file. A `mod.rs` counts under
+  the name of its directory. Left-out code and values must hold `mod` before the name. In the input
+  of a macro in place of an item the name is enough, and so is a `path` attribute, because the file
+  that it loads can declare others.
 
 Each case can hold an allowance whose copy is gone, because the record does not say where in a
 function a pair was and an unexpanded macro does not say what it declares. A held allowance
@@ -937,10 +941,10 @@ admits the same copy again without a refusal. The commands therefore state the n
 allowances. To drop them, delete the record and run `embedded debt create`. A function that moves
 to another file or gets another name is a new endpoint. Its old allowance follows the rules above
 and is removed when none of them holds it. The same is true of code that is no longer part of the
-workspace, such as a package that left its members. Files are told apart by their path. A caller of the
-library that analyzes several source trees in one run can therefore have an allowance decided by a
-file of another tree with the same path; no command loads more than one tree. The number of places without a proved meaning is stated and is not
-itself held against the record.
+workspace, such as a package that left its members. Files are told apart by their path. A caller
+of the library that analyzes several source trees in one run can therefore have an allowance
+decided by a file of another tree with the same path. Each `embedded` command loads one tree. The
+number of places without a proved meaning is stated and is not itself held against the record.
 <!-- raf:tested-by raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments,raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared -->
 
 **Debt record.** Normative debt has its own namespace

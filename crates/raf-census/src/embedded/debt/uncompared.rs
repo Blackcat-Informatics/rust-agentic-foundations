@@ -12,10 +12,11 @@ use super::{
 };
 use crate::embedded::{
     analysis::Analysis,
+    collect::Span,
     resource::{Meter, Refusal, Text},
     schema::Named,
-    workspace::LeftOut,
 };
+use raf_source::SourceFile;
 
 pub(super) struct Uncompared<'m, 'source> {
     analysis: &'m Analysis<'source>,
@@ -123,8 +124,28 @@ impl<'m, 'source> Uncompared<'m, 'source> {
                 if !meter.compare(code.file.path.as_str(), &at.file)?.is_eq() {
                     continue;
                 }
-                let keyword = (listed || !expands).then_some("fn");
-                if names(meter, text(code)?, keyword, &at.name)? {
+                let code = text(code.file, code.span)?;
+                let found = if listed || !expands {
+                    declares(meter, code, "fn", &at.name)?
+                } else {
+                    names(meter, code, &at.name)?
+                };
+                if found {
+                    return Ok(true);
+                }
+            }
+        }
+        // The body of any function can hold a macro or another place that declares it.
+        for function in analysis.functions() {
+            meter.work(1)?;
+            let (file, _) = function.origin.source().ok_or(Refusal::Invariant(
+                "workspace function lost its actual source provenance",
+            ))?;
+            if !meter.compare(file.path.as_str(), &at.file)?.is_eq() {
+                continue;
+            }
+            for span in &function.facts.opaque {
+                if declares(meter, text(file, *span)?, "fn", &at.name)? {
                     return Ok(true);
                 }
             }
@@ -134,7 +155,8 @@ impl<'m, 'source> Uncompared<'m, 'source> {
 
     /// Whether code can hold a module declaration on the way to a file that the workspace
     /// does not have. The names are those of its route: the directories below a target root and
-    /// the file itself. The workspace follows each `path` attribute that is not in a macro.
+    /// the file itself. The workspace follows each `path` attribute that is not in a macro. One
+    /// in a macro can load a file under any name, and that file can declare others.
     fn can_load(&mut self, at: &Location<'m>) -> Result<bool, Failure<'m>> {
         if let Some(found) = self.absent.get(&at.file)? {
             return Ok(*found);
@@ -144,14 +166,22 @@ impl<'m, 'source> Uncompared<'m, 'source> {
         let below = at.route.strip_suffix(".rs").unwrap_or(&at.route);
         let below = below.strip_suffix("/mod").unwrap_or(below);
         let mut found = false;
-        for (codes, keyword) in [
-            (&analysis.left_out, Some("mod")),
-            (&analysis.values, Some("mod")),
-            (&analysis.unexpanded, None),
+        for (codes, expands) in [
+            (&analysis.left_out, false),
+            (&analysis.values, false),
+            (&analysis.unexpanded, true),
         ] {
             for code in codes {
+                let code = text(code.file, code.span)?;
+                found = found
+                    || (expands && follows(meter, code, "path", |rest| rest.starts_with('='))?);
                 for module in below.split('/').filter(|module| !module.is_empty()) {
-                    found = found || names(meter, text(code)?, keyword, module)?;
+                    found = found
+                        || if expands {
+                            names(meter, code, module)?
+                        } else {
+                            declares(meter, code, "mod", module)?
+                        };
                 }
             }
         }
@@ -160,11 +190,9 @@ impl<'m, 'source> Uncompared<'m, 'source> {
     }
 }
 
-fn text<'source>(code: &LeftOut<'source>) -> Result<&'source str, Refusal> {
-    let source: &'source raf_source::SourceFile = code.file;
-    source
-        .text
-        .get(code.span.start..code.span.end)
+fn text(file: &SourceFile, span: Span) -> Result<&str, Refusal> {
+    file.text
+        .get(span.start..span.end)
         .ok_or(Refusal::Invariant(
             "code that is not compared lost its source range",
         ))
@@ -175,74 +203,86 @@ fn place<'m>(meter: &'m Meter, at: &Location<'_>) -> Result<Text<'m>, Refusal> {
     Text::display(meter, &format_args!("{}/{}", &*at.file, &*at.name))
 }
 
-/// `text` without the space and the comments at its end.
-fn before_comments(mut text: &str) -> &str {
-    let mut newline = false;
+/// The code after the space and the comments at the start of `text`.
+fn after_comments(mut text: &str) -> &str {
     loop {
-        let code = text.trim_end();
-        newline |= text
-            .strip_prefix(code)
-            .is_some_and(|space| space.contains('\n'));
-        if let Some(rest) = before_block_comment(code) {
-            text = rest;
-            continue;
-        }
-        // Only a line that has ended can close a line comment.
-        let rest = newline
-            .then(|| code.rsplit('\n').next())
-            .flatten()
-            .and_then(|line| {
-                let (_, comment) = line.split_once("//")?;
-                code.strip_suffix(comment)?.strip_suffix("//")
-            });
-        let Some(rest) = rest else {
+        let code = text.trim_start();
+        text = if let Some(line) = code.strip_prefix("//") {
+            line.split_once('\n').map_or("", |(_, rest)| rest)
+        } else if let Some(block) = code.strip_prefix("/*") {
+            after_block_comment(block)
+        } else {
             return code;
         };
-        text = rest;
     }
 }
 
-/// `text` without the block comment at its end, which can hold others.
-fn before_block_comment(text: &str) -> Option<&str> {
-    if !text.ends_with("*/") {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut end = text.len();
-    while let Some(start) = end.checked_sub(2) {
-        match text.as_bytes().get(start..end)? {
-            b"*/" => depth += 1,
-            b"/*" => depth -= 1,
+/// The text after a block comment, which can hold others. `text` starts after its opening.
+fn after_block_comment(text: &str) -> &str {
+    let mut depth = 1usize;
+    let mut at = 0;
+    while let Some(pair) = text.as_bytes().get(at..at + 2) {
+        match pair {
+            b"/*" => depth += 1,
+            b"*/" => depth -= 1,
             _ => {
-                end -= 1;
+                at += 1;
                 continue;
             }
         }
+        at += 2;
         if depth == 0 {
-            return text.get(..start);
+            return text.get(at..).unwrap_or_default();
         }
-        end = start;
     }
-    None
+    ""
 }
 
-/// Whether `text` holds `word` as a whole word, after `keyword` when one is given. Comments
-/// can stand between the two.
-fn names(meter: &Meter, text: &str, keyword: Option<&str>, word: &str) -> Result<bool, Refusal> {
+fn part(character: char) -> bool {
+    character == '_' || character.is_alphanumeric()
+}
+
+/// The text after each place where `text` holds `word` as a whole word.
+fn after_words<'t>(text: &'t str, word: &str) -> impl Iterator<Item = &'t str> {
+    text.match_indices(word).filter_map(|(at, found)| {
+        let (before, rest) = text.split_at_checked(at)?;
+        let after = rest.strip_prefix(found)?;
+        (!before.ends_with(part) && !after.starts_with(part)).then_some(after)
+    })
+}
+
+/// Whether `text` holds `word` as a whole word.
+fn names(meter: &Meter, text: &str, word: &str) -> Result<bool, Refusal> {
     meter.work(text.len())?;
-    let part = |character: char| character == '_' || character.is_alphanumeric();
-    Ok(text.match_indices(word).any(|(at, _)| {
-        let Some((before, rest)) = text.split_at_checked(at) else {
-            return false;
-        };
-        let before = before.strip_suffix("r#").unwrap_or(before);
-        let ends = rest
-            .strip_prefix(word)
-            .is_some_and(|after| !after.starts_with(part));
-        let declared = keyword.is_none_or(|keyword| {
-            let rest = before_comments(before).strip_suffix(keyword);
-            rest.is_some_and(|rest| !rest.ends_with(part))
-        });
-        ends && declared && !before.ends_with(part)
-    }))
+    Ok(after_words(text, word).next().is_some())
+}
+
+/// Whether `text` holds `keyword` and then `name`. Comments can stand between the two. A
+/// keyword at the end of a comment counts too: that can only keep an allowance.
+fn declares(meter: &Meter, text: &str, keyword: &str, name: &str) -> Result<bool, Refusal> {
+    follows(meter, text, keyword, |rest| {
+        rest.strip_prefix("r#")
+            .unwrap_or(rest)
+            .strip_prefix(name)
+            .is_some_and(|after| !after.starts_with(part))
+    })
+}
+
+/// Whether `accepts` the code after one of the places where `text` holds `word`.
+fn follows(
+    meter: &Meter,
+    text: &str,
+    word: &str,
+    accepts: impl Fn(&str) -> bool,
+) -> Result<bool, Refusal> {
+    meter.work(text.len())?;
+    for after in after_words(text, word) {
+        let code = after_comments(after);
+        // One comment can hold many keywords, and each reads the rest of it again.
+        meter.work(after.len() - code.len())?;
+        if accepts(code) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
