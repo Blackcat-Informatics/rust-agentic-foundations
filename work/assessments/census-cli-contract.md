@@ -7,7 +7,7 @@ subject: cap:census-cli#contract
 inputs:
   - kind: section
     name: cap:census-cli#contract
-    digest: 4cecd4a529755a1eab5b0f7474df356348e7614702d305cebcb7653847f96d27
+    digest: e88af5da8106c6739570f79231e885bdfc3a2475985cfa10aa48c50135d866eb
   - kind: symbol
     name: cargo_raf_census::run
     digest: fdd3e38b79ad9b8a860af3e8586d2b875f58ca9fe4cfec50ea43654c50b5f52d

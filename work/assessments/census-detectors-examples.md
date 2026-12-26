@@ -25,7 +25,7 @@ inputs:
     digest: 1368fca0d384735849e01b30768e2e62d5b30b9a978c77ced2c60e274eda9ca8
   - kind: symbol
     name: raf_census::gate::subjects
-    digest: a6065ad4bf03a5b2eeb34ee9c5e3b3c8db3aefad8ce956a1e6e6f527ea054f77
+    digest: ba43146a046addd7c79e1017d747a7f5ba1139b7ec8d61c14833db914b7fcc81
 verdict: accepted
 by: agent
 ---

@@ -4,7 +4,8 @@
 //! Both canonical RDF formats preserve census domain refusals and NF1 identities.
 
 use raf_census::{
-    Baseline, Census, CensusOptions, Error, Index, Job, JobForbidden, MatchClass, ReportError,
+    Baseline, Census, CensusOptions, Error, Index, Job, JobFinding, JobForbidden, MatchClass,
+    ReportError,
 };
 use raf_rdf::{Builder, Format, Graph, TermValue, Triple, vocab};
 use raf_source::{DiskTree, MemoryTree};
@@ -158,6 +159,12 @@ fn census_vocabulary_reports() -> Vec<String> {
             .to_ntriples()
             .unwrap(),
         shared_constant_report(),
+        outside_index().to_ntriples().unwrap(),
+        outside_index()
+            .query(raf_census::Query::Job("zz-outside"))
+            .unwrap()
+            .to_ntriples()
+            .unwrap(),
         reference_report(),
         pinned_reference_report(),
         debt.to_ntriples().unwrap(),
@@ -278,6 +285,7 @@ fn reference_roles_require_valid_jobs(mut index: Index) {
             file: reference.file.clone(),
             line: reference.line,
             start_byte: reference.start_byte,
+            findings: vec![],
         }],
         copies: 0,
     });
@@ -325,6 +333,34 @@ fn reference_queries() -> Vec<String> {
     .into_iter()
     .map(|query| index.query(query).unwrap().to_ntriples().unwrap())
     .collect()
+}
+
+/// The built-in index with one more job, whose match has no unit.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn outside_index() -> Index {
+    let mut index = Index::from_turtle(&halves().1).unwrap();
+    index.jobs.push(raf_census::JobRow {
+        id: "zz-outside".into(),
+        home: "demo::home".into(),
+        matches: vec![raf_census::MatchRow {
+            symbol: "demo::Shape::draw".into(),
+            class: MatchClass::Copy,
+            file: "src/lib.rs".into(),
+            line: 9,
+            start_byte: 900,
+            findings: [("banned-path", 8), ("banned-path", 9), ("other", 8)]
+                .map(|(rule, line)| JobFinding {
+                    rule: rule.into(),
+                    line,
+                })
+                .into(),
+        }],
+        copies: 1,
+    });
+    index
 }
 
 #[expect(
@@ -758,6 +794,7 @@ fn closed_report_shapes_refuse_unknown_missing_mistyped_or_misowned_assertions()
     unknown_terms_are_not_a_report();
     names_that_disagree_with_their_node_are_not_a_report();
     orphan_units_and_matches_without_a_named_reifier_are_not_a_report();
+    findings_that_disagree_with_their_match_are_not_a_report();
 
     let (baseline, index) = halves();
     let missing = rewrite(&baseline, |t| {
@@ -816,6 +853,55 @@ fn names_that_disagree_with_their_node_are_not_a_report() {
         Some(t)
     });
     refused(Baseline::from_turtle(&text), "normalForm");
+}
+/// A source item without a unit needs its findings, a finding belongs to the job,
+/// rule, line and item that name it, and a match of a foreign resource is refused.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn findings_that_disagree_with_their_match_are_not_a_report() {
+    let text = outside_index().to_turtle().unwrap();
+    assert_eq!(Index::from_turtle(&text).unwrap(), outside_index());
+    let unstated = rewrite(&text, |t| {
+        let finding = matches!(&t.subject, TermValue::Iri(s) if s.starts_with("#finding/"));
+        (!finding && t.predicate != property("finding")).then_some(t)
+    });
+    refused(Index::from_turtle(&unstated), "states its findings");
+    let unlinked = rewrite(&text, |t| {
+        let last =
+            matches!(&t.object, TermValue::Iri(o) if o.starts_with("#finding/zz-outside/other/"));
+        (!last).then_some(t)
+    });
+    refused(Index::from_turtle(&unlinked), "orphan");
+    let renamed = rewrite(&text, |mut t| {
+        if t.predicate == property("ruleId") {
+            t.object = TermValue::simple_literal("unrelated");
+        }
+        Some(t)
+    });
+    refused(Index::from_turtle(&renamed), "node name");
+    let mut doubled = outside_index();
+    let row = &mut doubled.jobs.last_mut().unwrap().matches[0];
+    let unit = &outside_index().units[0];
+    row.symbol.clone_from(&unit.symbol);
+    row.file.clone_from(&unit.file);
+    row.line = unit.line;
+    row.start_byte = unit.start_byte;
+    assert!(
+        doubled
+            .to_turtle()
+            .unwrap_err()
+            .to_string()
+            .contains("is also a unit")
+    );
+    let foreign = rewrite(&text, |mut t| {
+        if let TermValue::Triple { o, .. } = &mut t.object {
+            *o = raf_rdf::TermBox::new(TermValue::iri("urn:example:foreign"));
+        }
+        Some(t)
+    });
+    refused(Index::from_turtle(&foreign), "node name");
 }
 fn orphan_units_and_matches_without_a_named_reifier_are_not_a_report() {
     let (baseline, index) = halves();

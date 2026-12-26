@@ -76,7 +76,7 @@ raf-source = { path = "../crates/raf-source", version = "0.10.1" }
 raf-census = { path = "../crates/raf-census", version = "0.10.1" }
 raf-fixtures = { path = "../crates/raf-fixtures" }
 # Match the root workspace's audited native parser implementation.
-proc-macro2 = { version = "=1.0.107", default-features = false, features = ["span-locations"] }
+proc-macro2 = { version = "=1.0.108", default-features = false, features = ["span-locations"] }
 purrdf-rdf = { version = "=5" }
 
 [workspace.lints.rust]

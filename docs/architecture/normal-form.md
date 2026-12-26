@@ -381,6 +381,18 @@ A job match asserts `job census:match unit`; its named RDF 1.2 reifier carries
 requires exactly one reifier, and copies equals
 the number classified Copy.
 
+A rule can match outside a body: in a trait method without a body, in an attribute
+of a type or in a module-level `use`. The item or module that holds such a match has
+no unit, so the match links a `SourceItem` with its symbol, file, line and start byte.
+The reifier then links one `MatchFinding` for each rule and line that matched. The line
+of a finding can differ from the line of the item: an attribute stands above the name,
+and a module is named at line 1. A match of a unit states no finding, and a match of a
+source item states at least one. A source item that is also a unit of the report refuses.
+The node names are `#item/<symbol>@<file>:<line>:<start>` for the item,
+`#match/<job>/item/<symbol>@<file>:<line>:<start>` for its reifier and
+`#finding/<job>/<rule>/<line>/<symbol>@<file>:<line>:<start>` for a finding. An index without
+a match outside a body writes neither class and keeps its bytes.
+
 The table below states the closed shapes of the typed carriers it lists.
 Every class requires exactly one rdf:type. Each carrier admits only the
 subjects, predicates, classes, individuals and datatypes its shape defines. Baseline
@@ -467,9 +479,16 @@ detectors still see it, and a job copy inside an excluded file still counts.
 | index | `census:Job` | `census:jobId` | 1..1 | string |
 | index | `census:Job` | `census:homeSymbol` | 1..1 | string |
 | index | `census:Job` | `census:copies` | 1..1 | integer |
-| index | `census:Job` | `census:match` | 0..unbounded | unit |
+| index | `census:Job` | `census:match` | 0..unbounded | unit or source item |
 | index | `census:Match` | `rdf:reifies` | 1..1 | triple term |
 | index | `census:Match` | `census:matchClass` | 1..1 | match class |
+| index | `census:Match` | `census:finding` | 0..unbounded | match finding |
+| index | `census:SourceItem` | `census:symbol` | 1..1 | string |
+| index | `census:SourceItem` | `census:file` | 1..1 | string |
+| index | `census:SourceItem` | `census:line` | 1..1 | positive integer |
+| index | `census:SourceItem` | `census:startByte` | 1..1 | integer |
+| index | `census:MatchFinding` | `census:ruleId` | 1..1 | string |
+| index | `census:MatchFinding` | `census:line` | 1..1 | positive integer |
 | debt | `census:DebtRecord` | `census:normalForm` | 1..1 | u32 |
 | debt | `census:DebtRecord` | `census:reportForm` | 1..1 | report version |
 | debt | `census:DebtRecord` | `census:excludeTestItems` | 0..1 | boolean |
@@ -489,7 +508,7 @@ detectors still see it, and a job copy inside an excluded file still counts.
 | debt | `census:SiteDebt` | `census:copies` | 1..1 | positive integer |
 
 Job-query units use every index Unit property and the common Unit properties.
-Its selected Job and Match nodes use the index rows above. Fingerprint-query
+Its selected Job, Match, SourceItem and MatchFinding nodes use the index rows above. Fingerprint-query
 units use those same Unit rows. A count query has only its root. Each query
 root is the only root in its graph; every node must belong to its selected
 result, with no unrelated groups, jobs, matches or units.
@@ -569,6 +588,8 @@ the debt root property `ratchetedRule`, the optional `siteCount` of a registered
 receipt and the `SiteDebt` node class: a node class written only for a ratcheted rule, and
 never for an existing input, adds no byte to a record without one. An earlier reader
 refuses each by name.
+The `SourceItem` and `MatchFinding` node classes and the `finding` property of a match
+are such additions within report form 6.
 A value newly accepted in an existing closed set, emitted only in a new mode and
 never for an existing input, is likewise within form 5: the `unpinned-tree`
 observation of a reference receipt. An earlier reader refuses it as an

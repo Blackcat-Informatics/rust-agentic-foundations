@@ -40,24 +40,35 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   under a `DeclaredCfg`, and `Reach::declaration` names the `mod` declaration of a reach.
 - `raf_rdf::AdmittedGraph::write_with_memory` writes canonical text to a destination row by
   row and keeps none of it. `raf_rdf::WriteError` separates its two causes.
+- The `index` and `job` reports state a match that lies outside every function body. It names a
+  `SourceItem` and has a `MatchFinding` for each rule and line. `raf_census::JobMatch::findings`
+  gives the same to a library caller. The report form stays 6, and a report without such a match
+  keeps its bytes.
+- `cargo raf-census embedded debt create` and `debt shrink` state how many places the run left
+  out or could not prove, as `report` and `check` do.
 
 ### Changed
 
 - The minimum supported Rust version is 1.101.0.
-- The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.7`, and every
+- The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.8`, and every
   other dependency is at the newest release that the crates which use it allow. A consumer must
   align its own requirements.
 - `raf_census::embedded::Options` is no longer `Copy`.
 - `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
   written as it is produced, and neither its text nor an imported report has a byte limit.
-  When the command refuses during the writing, standard output holds an incomplete text; a
-  file that `--out` created is removed.
+  When the command refuses during the writing, standard output holds an incomplete text. The
+  path of `--out` gets the report only when it is complete. Every report command writes to a
+  file beside the destination first and needs a file system with hard links.
 - The embedded analysis finds the same witnesses with less work. The complete report of this
   repository needs about 14.2 billion units and 467 MB; it did not finish before. An alignment
   that is too small or too uniform to hold a witness is no longer a candidate. The default
   count limits are 1,000,000 postings and 10,000,000 seed pairs in place of 250,000 and
   1,000,000.
 - An imported embedded report with two alignments at one offset that share atoms is refused.
+- `cargo raf-census embedded debt shrink` keeps the allowance of a pair that it does not find
+  while code that is not compared can hold one of its functions. `embedded check` accepts such an allowance
+  and states the number. `raf_census::embedded::Comparison` is a structure with the numbers
+  `removed` and `held`, and the observer of `raf_census::embedded::write_debt` receives the run.
 - The embedded report has form two. A report of form one is refused; write it again.
 - The embedded analysis accepts `cfg`, `cfg_attr` and `#[test]` in place of refusing the
   workspace. One declared configuration decides them. Code with an unknown attribute is

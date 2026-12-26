@@ -6,7 +6,7 @@
 use std::fmt;
 
 use super::{
-    Candidate, Error, Options, OutputFailure, SyntaxExcess, Witness, debt,
+    Candidate, Comparison, Error, Options, OutputFailure, SyntaxExcess, Witness, debt,
     derives::{Configuration, Derives},
     pairing, report, resource, workspace,
 };
@@ -176,7 +176,8 @@ impl<'source> Run<'source> {
             |result| observe(result.map(|record| Debt { record })),
         )
     }
-    /// Compare fresh verified pair counts with selected allowances.
+    /// Compare fresh verified pair counts with selected allowances. An allowance whose
+    /// pair was not found counts as held when code that is not compared can hold it.
     /// Observes another-run, growth and original-grant failures in their scope.
     pub fn compare_debt<'run, R>(
         &'run self,
@@ -184,14 +185,11 @@ impl<'source> Run<'source> {
         observe: impl for<'f> FnOnce(Result<Comparison, OutputFailure<'f>>) -> R,
     ) -> R {
         match debt.record.compare(&self.matches) {
-            Ok(comparison) => observe(Ok(match comparison {
-                debt::Comparison::Unchanged => Comparison::Unchanged,
-                debt::Comparison::Shrunk { removed } => Comparison::Shrunk { removed },
-            })),
+            Ok(comparison) => observe(Ok(comparison)),
             Err(cause) => observe(Err(OutputFailure::failure(&cause))),
         }
     }
-    /// Produce exactly the fresh allowances only after the entire comparison
+    /// Produce the fresh allowances and the held ones, only after the entire comparison
     /// establishes shrink-only behavior. This method writes no files.
     /// Observes another-run, growth and original-grant failures in their scope.
     pub fn shrink_debt<'run, R>(
@@ -257,18 +255,6 @@ impl<'run> Debt<'run> {
             observe(result.map(|text| Serialized { text }))
         })
     }
-}
-
-/// Result of exact count comparison; shrinking must be published explicitly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Comparison {
-    /// Every recorded count equals the fresh observed count.
-    Unchanged,
-    /// Existing allowances exceed fresh verified counts.
-    Shrunk {
-        /// Number of physical pair allowances removed.
-        removed: usize,
-    },
 }
 
 /// Serialized bytes retaining the original run account until destruction.

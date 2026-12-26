@@ -76,7 +76,7 @@ fn adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exa
             .sum::<usize>(),
         3
     );
-    assert_eq!(record.compare(&observed).unwrap(), Comparison::Unchanged);
+    assert_eq!(record.compare(&observed).unwrap(), Comparison::default());
     let shifted = load(&format!(
         "// Unrelated source heading.\n\n{}",
         repeated(3).replace(
@@ -87,18 +87,21 @@ fn adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exa
     let shifted = analyze(&shifted);
     assert_eq!(
         in_run(&record, &shifted).compare(&shifted).unwrap(),
-        Comparison::Unchanged
+        Comparison::default()
     );
     let smaller = load(&repeated(2));
     let smaller = analyze(&smaller);
     assert_eq!(
         in_run(&record, &smaller).compare(&smaller).unwrap(),
-        Comparison::Shrunk { removed: 2 }
+        Comparison {
+            removed: 2,
+            held: 0
+        }
     );
     let shrunk = in_run(&record, &smaller)
         .rewrite_existing(&smaller)
         .unwrap();
-    assert_eq!(shrunk.compare(&smaller).unwrap(), Comparison::Unchanged);
+    assert_eq!(shrunk.compare(&smaller).unwrap(), Comparison::default());
     assert!(matches!(
         in_run(&shrunk, &observed).compare(&observed),
         Err(Failure::Growth {
@@ -122,7 +125,7 @@ fn adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exa
     let empty = load("fn empty() {}");
     let empty = analyze(&empty);
     let zero = in_run(&shrunk, &empty).rewrite_existing(&empty).unwrap();
-    assert_eq!(zero.compare(&empty).unwrap(), Comparison::Unchanged);
+    assert_eq!(zero.compare(&empty).unwrap(), Comparison::default());
     assert!(matches!(
         in_run(&zero, &observed).compare(&observed),
         Err(Failure::Growth { recorded: 0, .. })
@@ -130,7 +133,7 @@ fn adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exa
     for format in [Format::Turtle, Format::NTriples] {
         let text = text(&record, format);
         let imported = read(&text, format, observed.analysis.meter());
-        assert_eq!(imported.compare(&observed).unwrap(), Comparison::Unchanged);
+        assert_eq!(imported.compare(&observed).unwrap(), Comparison::default());
         assert_eq!(fixture::text(&imported, format), text);
         Record::from_text(
             &fixture::text(&zero, format),
@@ -179,7 +182,7 @@ fn public_run_preserves_verified_pairs_and_explicit_shrink() {
     assert_eq!(text_of(&imported_evidence), text);
     let adopted = run.adopt_debt(|outcome| outcome.unwrap());
     run.compare_debt(&adopted, |outcome| {
-        assert_eq!(outcome.unwrap(), PublicComparison::Unchanged);
+        assert_eq!(outcome.unwrap(), PublicComparison::default());
     });
     let record = adopted.to_text(Format::Turtle, |outcome| outcome.unwrap());
     let smaller_workspace = load(&repeated(2));
@@ -193,12 +196,18 @@ fn public_run_preserves_verified_pairs_and_explicit_shrink() {
     });
     let imported = smaller.import_debt(record.as_str(), Format::Turtle, |outcome| outcome.unwrap());
     smaller.compare_debt(&imported, |outcome| {
-        assert_eq!(outcome.unwrap(), PublicComparison::Shrunk { removed: 2 });
+        assert_eq!(
+            outcome.unwrap(),
+            PublicComparison {
+                removed: 2,
+                held: 0
+            }
+        );
     });
     let shrunk = smaller.shrink_debt(&imported, |outcome| outcome.unwrap());
     let shrunk_text = shrunk.to_text(Format::Turtle, |outcome| outcome.unwrap());
     smaller.compare_debt(&shrunk, |outcome| {
-        assert_eq!(outcome.unwrap(), PublicComparison::Unchanged);
+        assert_eq!(outcome.unwrap(), PublicComparison::default());
     });
     let allowance = run.import_debt(shrunk_text.as_str(), Format::Turtle, |outcome| {
         outcome.unwrap()
@@ -311,12 +320,384 @@ fn complete_owner_descriptors_separate_traits_generic_self_types_and_physical_al
     let reordered = pairing::find(analysis, policy::Limits::default()).unwrap();
     assert_eq!(
         in_run(&record, &reordered).compare(&reordered).unwrap(),
-        Comparison::Unchanged
+        Comparison::default()
     );
     assert_eq!(
         text(&record, Format::Turtle),
         text(&Record::adopt(&reordered).unwrap(), Format::Turtle)
     );
+}
+
+/// Compare the record of `before` with `after`, and check that a shrink keeps exactly the
+/// held pairs. The proof then returns: a held allowance covers its pairs, and a removed one
+/// does not.
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn settles(name: &str, before: &Workspace, after: &Workspace, removed: usize, held: usize) {
+    let before = analyze(before);
+    let after = analyze(after);
+    let record = in_run(&Record::adopt(&before).unwrap(), &after);
+    assert!(record.entries.iter().count() > 0, "{name}: no pair");
+    assert_eq!(
+        record.compare(&after).unwrap(),
+        Comparison { removed, held },
+        "{name}"
+    );
+    let rewritten = record.rewrite_existing(&after).unwrap();
+    assert_eq!(
+        rewritten.compare(&after).unwrap(),
+        Comparison { removed: 0, held },
+        "{name}"
+    );
+    let returned = in_run(&rewritten, &before).compare(&before);
+    if removed == 0 {
+        assert_eq!(returned.unwrap(), Comparison::default(), "{name}");
+    } else {
+        assert!(matches!(returned, Err(Failure::Growth { .. })), "{name}");
+    }
+}
+
+/// The first function stays proved in its own module, so the second one alone decides.
+fn beside(inner: &str) -> Workspace {
+    load(&format!(
+        "mod first {{ fn one(input:i32) {{ {CORE} }} }}\nmod inner {{ {inner} }}"
+    ))
+}
+
+// A pair that is not found is gone only when no code can hide one of its functions.
+#[test]
+fn a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone() {
+    let free = format!("fn two(input:i32) {{ {CORE} }}");
+    let method = format!("struct S; impl S {{ {free} }}");
+    let convert =
+        format!("struct S; impl From<i32> for S {{ fn from(input:i32) -> Self {{ {CORE} S }} }}");
+    let gone = "fn two(input:i32) { sink(input); }";
+    for (name, before, after, removed, held) in [
+        (
+            "glob import",
+            &free,
+            format!("use outside::*; {free}"),
+            0,
+            1,
+        ),
+        (
+            "glob import that hides the path of the trait",
+            &convert,
+            format!("use outside::*; {convert}"),
+            0,
+            1,
+        ),
+        (
+            "unknown attribute",
+            &free,
+            format!("#[unknown] {free}"),
+            0,
+            1,
+        ),
+        ("left out", &free, format!("#[cfg(windows)] {free}"), 0, 1),
+        (
+            "left out beside a compared function of the same name",
+            &free,
+            format!("#[cfg(windows)] {free} #[cfg(unix)] {gone}"),
+            0,
+            1,
+        ),
+        (
+            "in an item macro",
+            &free,
+            format!("wrap! {{ {free} }}"),
+            0,
+            1,
+        ),
+        (
+            "in a macro of an impl",
+            &method,
+            format!("struct S; impl S {{ wrap! {{ {free} }} }}"),
+            0,
+            1,
+        ),
+        ("gone", &free, gone.to_owned(), 1, 0),
+        (
+            "gone beside open code",
+            &free,
+            format!("{gone} fn three() {{ unknown!(); }}"),
+            1,
+            0,
+        ),
+        (
+            "gone beside a macro that names other code",
+            &free,
+            "wrap! { fn two_more() {} }".to_owned(),
+            1,
+            0,
+        ),
+    ] {
+        settles(name, &beside(before), &beside(&after), removed, held);
+    }
+}
+
+// A function can be in a block of a value, a type or a header, and comments can stand before
+// its name. Each keeps the allowance. A call or a comment that has the name does not.
+#[test]
+fn a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments() {
+    let free = format!("fn two(input:i32) {{ {CORE} }}");
+    for (name, after, removed, held) in [
+        (
+            "in the value of a constant",
+            format!("const _: () = {{ {free} }};"),
+            0,
+            1,
+        ),
+        (
+            "in the value of an associated constant",
+            format!("struct S; impl S {{ const A: () = {{ {free} }}; }}"),
+            0,
+            1,
+        ),
+        (
+            "in an associated type",
+            format!("struct S; impl Shape for S {{ type A = [u8; {{ {free} 1 }}]; }}"),
+            0,
+            1,
+        ),
+        (
+            "in the signature of a method without a body",
+            format!("trait Shape {{ fn draw(input: [u8; {{ {free} 1 }}]); }}"),
+            0,
+            1,
+        ),
+        (
+            "in the signature of a function",
+            format!("fn draw(input: [u8; {{ {free} 1 }}]) {{}}"),
+            0,
+            1,
+        ),
+        (
+            "in the header of an impl",
+            format!("struct S; impl Shape<{{ {free} 1 }}> for S {{}}"),
+            0,
+            1,
+        ),
+        (
+            "behind comments after the keyword",
+            format!(
+                "#[cfg(windows)] {}",
+                free.replacen("fn ", "fn // a /* b */\n /* c /* d */ */ ", 1)
+            ),
+            0,
+            1,
+        ),
+        (
+            "behind comments that hold the marks of others",
+            format!(
+                "#[cfg(windows)] {}",
+                free.replacen("fn ", "fn /*/ a */ /* // */ // b\n ", 1)
+            ),
+            0,
+            1,
+        ),
+        (
+            "behind a line end after a text with slashes",
+            format!(
+                "#[cfg(windows)] mod other {{ const U: &str = \"a//b\"; {} }}",
+                free.replacen("fn ", "fn\n", 1)
+            ),
+            0,
+            1,
+        ),
+        (
+            "in a macro in the body of another function",
+            format!("fn three() {{ wrap! {{ {free} }} }}"),
+            0,
+            1,
+        ),
+        (
+            "gone beside a macro in a body that calls its successor",
+            "fn two(input:i32) {} fn three() { wrap! { two(1); } }".to_owned(),
+            1,
+            0,
+        ),
+        (
+            "in doubt beside a comment that ends in the keyword",
+            "#[cfg(windows)] fn three() { // fn\n two(2); }".to_owned(),
+            0,
+            1,
+        ),
+        (
+            "gone beside comments that name it",
+            "#[cfg(windows)] fn /* two */ three() { /* fn */ two(1); }".to_owned(),
+            1,
+            0,
+        ),
+        (
+            "gone beside a value and a macro that call its successor",
+            "fn two(input:i32) {} const A: () = two(1); wrap! { two(1); }".to_owned(),
+            1,
+            0,
+        ),
+    ] {
+        settles(name, &beside(&free), &beside(&after), removed, held);
+    }
+}
+
+// The recorded count stays when only some of the copies are found.
+#[test]
+fn a_shrink_keeps_the_count_of_copies_that_are_not_compared() {
+    let part = load(&repeated(3).replacen("sink(", "unknown!(); sink(", 1));
+    settles(
+        "one of three copies is open",
+        &load(&repeated(3)),
+        &part,
+        0,
+        2,
+    );
+}
+
+// A target can reach a file from another directory. The route of each target counts, so a
+// module on the way from the library keeps the allowance although the first owner is a bench.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach() {
+    let load = |file: &str, library: &str, bench: &str| {
+        let one = format!("fn one(input:i32) {{ {CORE} }}");
+        let two = format!("fn two(input:i32) {{ {CORE} }}");
+        let root = format!("mod first; {library}");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("benches/early.rs", bench),
+            ("src/first.rs", one.as_str()),
+            ("src/outer.rs", "mod inner;"),
+            (file, two.as_str()),
+        ]);
+        Workspace::load(&tree, &["."]).unwrap()
+    };
+    let (own, shared) = ("src/outer/inner.rs", "shared/inner/mod.rs");
+    for (name, file, before, after, removed, held) in [
+        (
+            "on the route of the library",
+            own,
+            "mod outer;",
+            "wrap! { mod outer; }",
+            0,
+            1,
+        ),
+        (
+            "on no route",
+            own,
+            "mod outer;",
+            "wrap! { mod others; }",
+            1,
+            0,
+        ),
+        (
+            "outside each root",
+            shared,
+            "",
+            "wrap! { mod inner; }",
+            0,
+            1,
+        ),
+        (
+            "outside each root and gone",
+            shared,
+            "",
+            "wrap! { mod others; }",
+            1,
+            0,
+        ),
+    ] {
+        let bench = format!("#[path = \"../{file}\"] mod inner; fn main() {{}}");
+        let before = load(file, before, &bench);
+        settles(
+            name,
+            &before,
+            &load(file, after, "fn main() {}"),
+            removed,
+            held,
+        );
+    }
+}
+
+// The file of a function can leave the run whole, for each target that reaches it.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare() {
+    let load = |declared: &str| {
+        let root = format!("mod first; mod outer {{ {declared} }}");
+        let main = format!("{root} fn main() {{}}");
+        let one = format!("fn one(input:i32) {{ {CORE} }}");
+        let two = format!("fn two(input:i32) {{ {CORE} }}");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/main.rs", main.as_str()),
+            ("src/first.rs", one.as_str()),
+            ("src/outer/inner.rs", two.as_str()),
+        ]);
+        Workspace::load(&tree, &["."]).unwrap()
+    };
+    let before = load("mod inner;");
+    for (name, declared, removed, held) in [
+        ("left out", "#[cfg(windows)] mod inner;", 0, 1),
+        ("declared in an item macro", "wrap! { mod inner; }", 0, 1),
+        (
+            "left out under another module name",
+            "#[cfg(windows)] #[path = \"inner.rs\"] mod logical;",
+            0,
+            1,
+        ),
+        ("not declared", "", 1, 0),
+        (
+            "not declared beside a macro",
+            "wrap! { mod others; include!(\"src/lib.rs\"); }",
+            1,
+            0,
+        ),
+        (
+            "below a file that a macro can load by its path",
+            "wrap! { #[path = \"other.rs\"] mod logical; }",
+            0,
+            1,
+        ),
+        (
+            "below a file that a macro can load by a conditional path",
+            "wrap! { #[cfg_attr(unix, path = \"other.rs\")] mod logical; }",
+            0,
+            1,
+        ),
+        (
+            "not declared beside a macro with a variable of that name",
+            "macro_rules! part { () => { let path = [path == other, call(path = 1)]; }; }",
+            1,
+            0,
+        ),
+        (
+            "not declared beside left-out code",
+            "#[cfg(windows)] fn call() { inner::run(); }",
+            1,
+            0,
+        ),
+    ] {
+        settles(name, &before, &load(declared), removed, held);
+    }
 }
 
 #[cfg_attr(
@@ -425,7 +806,7 @@ fn checked_external_sources_survive_catalog_reordering_while_unbound_roots_refus
     let record = Record::adopt(&before).unwrap();
     assert_eq!(
         in_run(&record, &after).compare(&after).unwrap(),
-        Comparison::Unchanged
+        Comparison::default()
     );
     assert_eq!(
         text(&record, Format::NTriples),
@@ -824,5 +1205,5 @@ fn debt_requires_the_selected_run_and_import_restores_exact_comparison() {
         Err(Failure::AccountMismatch)
     ));
     let imported = in_run(&record, &second);
-    assert_eq!(imported.compare(&second).unwrap(), Comparison::Unchanged);
+    assert_eq!(imported.compare(&second).unwrap(), Comparison::default());
 }

@@ -118,22 +118,35 @@ pub enum MatchClass {
     Copy,
 }
 
-/// One unit that a job matched.
+/// One place where a rule of a job matched.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct JobFinding {
+    /// The id of the detector, registered rule or pattern.
+    pub rule: String,
+    /// The 1-based line of the match in the file of its [`JobMatch`].
+    pub line: usize,
+}
+
+/// One unit that a job matched, or one source item or module that has no unit
+/// and holds a match outside a body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobMatch {
-    /// The symbol of the unit.
+    /// The symbol of the unit, source item or module.
     pub symbol: String,
     /// The file, relative to the workspace root.
     pub file: String,
-    /// The 1-based line of the unit's name, or 1 for a module that spans the
+    /// The 1-based line of the name, or 1 for a module that spans the
     /// whole of `file`: a crate root, or an out-of-line module file whose top
     /// level holds the match.
     pub line: usize,
     /// The byte offset where the source item starts in `file`, or 0 for a
     /// module that spans the whole of `file`.
     pub start_byte: usize,
-    /// How the unit stands to the job.
+    /// How the unit or item stands to the job.
     pub class: MatchClass,
+    /// The rules that matched in a source item or module without a unit, with
+    /// their lines, in order and without repeats. Empty exactly for a unit.
+    pub findings: Vec<JobFinding>,
 }
 
 /// What one job found.
@@ -143,7 +156,7 @@ pub struct JobReport {
     pub id: String,
     /// The job's home symbol.
     pub home: String,
-    /// The matching units, ordered by symbol, then file, then line.
+    /// The matches, ordered by symbol, then file, then line, then start byte.
     pub matches: Vec<JobMatch>,
     /// The number of matches classified [`MatchClass::Copy`].
     pub copies: usize,
@@ -184,6 +197,7 @@ impl JobReport {
                 line: unit.line,
                 start_byte: unit.start_byte,
                 class: classify(unit),
+                findings: Vec::new(),
             })
             .collect();
         matches.sort_by(|a, b| (&a.symbol, &a.file, a.line).cmp(&(&b.symbol, &b.file, b.line)));

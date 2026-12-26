@@ -25,7 +25,7 @@ inputs:
     digest: b3652d9c57957b08b41c024bc1ce34fa84a302be1cabceb1c9e77afe7e202ffa
   - kind: symbol
     name: raf_census::Census::index
-    digest: b23983795384d60f70155b6de14029b4064fefca5aca4e689952d5d5cc74512f
+    digest: e5e5d0afa1cf0260fbee8dacc3dd0ac2d1767e8ee859a7de2d7888363d7d1e38
   - kind: symbol
     name: raf_census::Census::load
     digest: 96ff33527e1e19f9d2c99e340d236918e767ddcf556bed725f10495a4970145b

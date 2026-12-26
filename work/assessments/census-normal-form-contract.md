@@ -7,7 +7,7 @@ subject: cap:census-normal-form#contract
 inputs:
   - kind: section
     name: cap:census-normal-form#contract
-    digest: 512c93309b481ed58b72e0c14f624ea525a23d16472fdaaaaf0e05008fcc1264
+    digest: a6445f304411d688b5d85018fcc5ddd4e7425f4f84bea4cb5bd8afaafb0b78f9
   - kind: symbol
     name: raf_census::Census::match_jobs
     digest: 148ce4fe5b8e66d5ff60705612b691c9782b9359c0e64b33d4fd2baa78c8c100

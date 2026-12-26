@@ -87,6 +87,7 @@ bindings:
     - raf_census::Job::new
     - raf_census::Job::variants
     - raf_census::JobForbidden
+    - raf_census::JobFinding
     - raf_census::JobMatch
     - raf_census::JobReport
     - raf_census::JobRow
@@ -245,6 +246,7 @@ bindings:
     - raf_census::test_crate::reports::canonical_reports_preserve_golden_output_documentation_and_roundtrip
     - raf_census::test_crate::reports::native_scalar_readers_preserve_canonical_report_refusals_in_both_formats
     - raf_census::test_crate::reports::the_index_renders_the_classified_matches_of_every_job
+    - raf_census::test_crate::census_gate::source_items::the_index_and_the_job_state_a_match_outside_a_body_with_its_place
     - raf_census::test_crate::reports::two_fresh_loads_of_the_fixtures_give_identical_bytes
     - raf_census::test_crate::reports::two_fresh_loads_of_a_multi_package_workspace_give_identical_bytes
     - raf_census::test_crate::units::a_constant_whose_type_names_a_number_does_not_hold_it
@@ -542,7 +544,7 @@ listed variant, and `Copy` otherwise, and the job counts its copies. A `rule:`
 fingerprint matches no unit here.
 
 ### Closed canonical reports
-<!-- raf:tested-by raf_census::test_crate::reports::canonical_reports_preserve_golden_output_documentation_and_roundtrip,raf_census::test_crate::reports::two_cfg_alternatives_on_one_line_have_distinct_unit_nodes,raf_census::test_crate::reports::the_index_renders_the_classified_matches_of_every_job,raf_census::test_crate::reports::a_report_of_another_report_form_is_refused_naming_both,raf_census::test_crate::reports::an_index_of_another_normal_form_reads_and_keeps_its_version,raf_census::test_crate::reports::closed_report_shapes_refuse_unknown_missing_mistyped_or_misowned_assertions,raf_census::test_crate::reports::an_edited_or_respaced_text_is_not_a_report,raf_census::test_crate::reports::the_writer_refuses_a_value_outside_the_shape,raf_census::test_crate::reports::native_scalar_readers_preserve_canonical_report_refusals_in_both_formats -->
+<!-- raf:tested-by raf_census::test_crate::reports::canonical_reports_preserve_golden_output_documentation_and_roundtrip,raf_census::test_crate::reports::two_cfg_alternatives_on_one_line_have_distinct_unit_nodes,raf_census::test_crate::reports::the_index_renders_the_classified_matches_of_every_job,raf_census::test_crate::census_gate::source_items::the_index_and_the_job_state_a_match_outside_a_body_with_its_place,raf_census::test_crate::reports::a_report_of_another_report_form_is_refused_naming_both,raf_census::test_crate::reports::an_index_of_another_normal_form_reads_and_keeps_its_version,raf_census::test_crate::reports::closed_report_shapes_refuse_unknown_missing_mistyped_or_misowned_assertions,raf_census::test_crate::reports::an_edited_or_respaced_text_is_not_a_report,raf_census::test_crate::reports::the_writer_refuses_a_value_outside_the_shape,raf_census::test_crate::reports::native_scalar_readers_preserve_canonical_report_refusals_in_both_formats -->
 
 The baseline and index are ground RDF 1.2 graphs with canonical Turtle and
 N-Triples spellings under the [shared report profile](./rdf-report-profile.md).
@@ -553,7 +555,10 @@ Census retains no second generic graph or parser beside that authoritative store
 The shared content-addressed BASE uses one normalized graph spelling for both
 formats. Each unit's identity includes
 symbol, file, line and start byte. Job matches have named, typed RDF 1.2 reifiers
-carrying Home, Variant or Copy. Constants are decimal xsd:integer values.
+carrying Home, Variant or Copy. A job can also match a source item that is no unit, such as
+a trait method without a body or a module with a `use`, through a rule. The match then names a `SourceItem` with its
+symbol, file, line and start byte, and one `MatchFinding` for each rule and line that found it.
+A match of a unit has no findings. Constants are decimal xsd:integer values.
 Readers return the declared normal form without gating it, while enforcing
 reportForm 6 and matching fingerprint namespaces. Unknown terms, missing,
 repeated and mistyped properties, dangling references, orphan units and node
@@ -1134,6 +1139,7 @@ and escapes controls beside a plain diagnostic neighbor.
 | `raf_census::report::mint::tests::fragments_are_injective_over_their_separators` | test | [Verification](#verification) |
 | `raf_census::report::read::tests::the_graph_of_each_example_is_its_pinned_triple_set` | test | [Verification](#verification) |
 | `raf_census::report::shape::tests::every_required_shape_property_has_a_missing_and_unknown_neighbor` | test | [Verification](#verification) |
+| `raf_census::test_crate::census_gate::source_items::the_index_and_the_job_state_a_match_outside_a_body_with_its_place` | test | [Contract](#contract) |
 | `raf_census::test_crate::forms::a_fingerprint_displays_and_parses_back` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::test_crate::forms::a_fingerprint_refuses_every_malformed_spelling` | test | [Verification](#verification) |
 | `raf_census::test_crate::forms::a_fixture_named_for_a_size_has_that_many_value_tokens` | test | [Verification](#verification) |

@@ -69,8 +69,11 @@ pub(crate) fn run(
                     Err(cause) => refused(&cause, diagnostics),
                     Ok(debt) => analysis.compare_debt(&debt, |outcome| match outcome {
                         Err(cause) => refused(&cause, diagnostics),
-                        Ok(Comparison::Unchanged) => Ok(0),
-                        Ok(Comparison::Shrunk { removed }) => {
+                        Ok(Comparison { removed, held }) => {
+                            keeps(held, diagnostics)?;
+                            if removed == 0 {
+                                return Ok(0);
+                            }
                             writeln!(diagnostics, "cargo-raf-census: {DEBT_FILE}: {removed} excess pair allowances; run cargo raf-census embedded debt shrink")
                                 .map_err(|source| raf_census::Error::Io { file: "stderr".into(), source })?;
                             Ok(1)
@@ -143,6 +146,21 @@ fn describe(analysis: &Run<'_>, diagnostics: &mut dyn Write) -> Result<(), Error
     Ok(())
 }
 
+/// State the allowances whose pair was not found in code that is not compared.
+fn keeps(held: usize, diagnostics: &mut dyn Write) -> Result<(), Error> {
+    if held > 0 {
+        writeln!(
+            diagnostics,
+            "cargo-raf-census: {DEBT_FILE}: {held} pair allowances kept; their pairs were not found, and code that can hold them was not compared"
+        )
+        .map_err(|source| raf_census::Error::Io {
+            file: "stderr".into(),
+            source,
+        })?;
+    }
+    Ok(())
+}
+
 fn refused(
     cause: &raf_census::embedded::OutputFailure<'_>,
     diagnostics: &mut dyn Write,
@@ -167,24 +185,39 @@ fn publish(
         EmbeddedDebtAction::Create => DebtAction::Create,
         EmbeddedDebtAction::Shrink => DebtAction::Shrink,
     };
-    write_debt(root, &LoadOptions::default(), options, action, |outcome| {
-        let receipt = match outcome {
-            Ok(receipt) => receipt,
-            Err(cause) => return refused(&cause, diagnostics),
-        };
-        match receipt {
-            DebtWrite::Created => writeln!(output, "{DEBT_FILE}: created"),
-            DebtWrite::Unchanged => writeln!(output, "{DEBT_FILE}: unchanged"),
-            DebtWrite::Shrunk { removed } => {
-                writeln!(output, "{DEBT_FILE}: removed {removed} pair allowances")
-            }
-        }
-        .map_err(|source| raf_census::Error::Io {
-            file: "stdout".into(),
-            source,
-        })?;
-        Ok(0)
-    })?
+    write_debt(
+        root,
+        &LoadOptions::default(),
+        options,
+        action,
+        |analysis, outcome| {
+            // The record can already be changed, so its receipt or its refusal comes first.
+            // The numbers after it can fail without hiding what happened to the record.
+            let receipt = match outcome {
+                Ok(receipt) => receipt,
+                Err(cause) => {
+                    let status = refused(&cause, diagnostics)?;
+                    describe(analysis, diagnostics)?;
+                    return Ok(status);
+                }
+            };
+            let (written, held) = match receipt {
+                DebtWrite::Created => (writeln!(output, "{DEBT_FILE}: created"), 0),
+                DebtWrite::Unchanged { held } => (writeln!(output, "{DEBT_FILE}: unchanged"), held),
+                DebtWrite::Shrunk { removed, held } => (
+                    writeln!(output, "{DEBT_FILE}: removed {removed} pair allowances"),
+                    held,
+                ),
+            };
+            written.map_err(|source| raf_census::Error::Io {
+                file: "stdout".into(),
+                source,
+            })?;
+            describe(analysis, diagnostics)?;
+            keeps(held, diagnostics)?;
+            Ok(0)
+        },
+    )?
 }
 
 #[cfg(not(target_os = "linux"))]
