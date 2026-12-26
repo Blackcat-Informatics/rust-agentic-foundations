@@ -5,6 +5,7 @@
 //! RDF storage, parsing, validation and output share that same original account.
 
 mod rdf;
+mod uncompared;
 
 use super::{
     derives::Derives,
@@ -14,6 +15,7 @@ use super::{
 };
 use purrdf_lex::allocation::OrderedTable;
 use std::{cell::Cell, cmp::Ordering};
+use uncompared::Uncompared;
 
 pub(super) use super::output::Failure;
 
@@ -175,11 +177,21 @@ impl std::fmt::Debug for Record<'_> {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Comparison {
-    Unchanged,
-    Shrunk { removed: usize },
+/// How recorded allowances differ from the fresh verified counts, when none grew.
+/// The default value is a record whose every count equals the fresh one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Comparison {
+    /// The physical pairs that the record allows and the source no longer has. A
+    /// shrink removes them, and publishing the smaller record is a separate step.
+    pub removed: usize,
+    /// The physical pairs that the record allows and the run did not find, where code
+    /// that can hold an endpoint is not compared. A shrink keeps them, because the
+    /// copy can still be there.
+    pub held: usize,
 }
+
+/// The recorded pairs that a shrink keeps, each with its recorded count.
+type Held<'a, 'm> = Scratch<'m, (&'a Pair<'m>, usize)>;
 
 impl<'m> Record<'m> {
     pub(super) fn adopt(matches: &'m Matches<'_>) -> Result<Self, Failure<'m>> {
@@ -196,9 +208,15 @@ impl<'m> Record<'m> {
     }
     pub(super) fn compare(&self, matches: &'m Matches<'_>) -> Result<Comparison, Failure<'m>> {
         self.same_run(matches)?;
-        self.compare_present(&Present::collect(matches)?)
+        Ok(self.settle(matches, &Present::collect(matches)?)?.0)
     }
-    fn compare_present(&self, present: &Present<'_>) -> Result<Comparison, Failure<'m>> {
+    /// Refuse growth, then tell the missing pairs that are gone from those that the run
+    /// could not look for.
+    fn settle(
+        &self,
+        matches: &'m Matches<'_>,
+        present: &Present<'_>,
+    ) -> Result<(Comparison, Held<'_, 'm>), Failure<'m>> {
         let meter = self.entries.meter();
         for (pair, count) in present.entries.iter() {
             meter.work(1)?;
@@ -222,34 +240,59 @@ impl<'m> Record<'m> {
                 });
             }
         }
-        let mut removed = 0usize;
+        let mut missing = Scratch::new(meter);
         for (pair, count) in self.entries.iter() {
             meter.work(1)?;
+            let recorded = count.get();
             let remaining = present
                 .entries
                 .get(&pair.digest, &pair.left, &pair.right)?
                 .map_or(0, Cell::get);
-            removed = removed
-                .checked_add(
-                    count
-                        .get()
-                        .checked_sub(remaining)
-                        .ok_or(Failure::Overflow)?,
-                )
-                .ok_or(Failure::Overflow)?;
+            let absent = recorded.checked_sub(remaining).ok_or(Failure::Overflow)?;
+            if absent > 0 {
+                missing.push((pair, recorded, absent))?;
+            }
         }
-        Ok(if removed == 0 {
-            Comparison::Unchanged
-        } else {
-            Comparison::Shrunk { removed }
-        })
+        let mut result = Comparison::default();
+        let mut held = Scratch::new(meter);
+        if missing.as_slice().is_empty() {
+            return Ok((result, held));
+        }
+        let mut uncompared = Uncompared::new(
+            &matches.analysis,
+            missing
+                .iter()
+                .flat_map(|(pair, _, _)| [&*pair.left, &*pair.right]),
+        )?;
+        for &(pair, recorded, absent) in missing.iter() {
+            let mut open = false;
+            for endpoint in [&pair.left, &pair.right] {
+                open |= uncompared.can_hide(endpoint)?;
+            }
+            let total = if open {
+                held.push((pair, recorded))?;
+                &mut result.held
+            } else {
+                &mut result.removed
+            };
+            *total = total.checked_add(absent).ok_or(Failure::Overflow)?;
+        }
+        Ok((result, held))
     }
     pub(super) fn rewrite_existing(&self, matches: &'m Matches<'_>) -> Result<Self, Failure<'m>> {
         self.same_run(matches)?;
         let present = Present::collect(matches)?;
-        self.compare_present(&present)?;
+        let (_, held) = self.settle(matches, &present)?;
+        let mut entries = present.entries;
+        for &(pair, recorded) in held.iter() {
+            if let Some(count) = entries.get(&pair.digest, &pair.left, &pair.right)? {
+                count.set(recorded);
+            } else {
+                entries.insert(pair.digest, &pair.left, &pair.right, recorded)?;
+            }
+        }
         Ok(Self {
-            entries: present.entries,
+            entries,
             derives: self.derives,
         })
     }

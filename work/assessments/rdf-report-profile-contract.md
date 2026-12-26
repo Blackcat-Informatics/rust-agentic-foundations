@@ -7,7 +7,7 @@ subject: cap:rdf-report-profile#contract
 inputs:
   - kind: section
     name: cap:rdf-report-profile#contract
-    digest: 863f15ece9d61eaea3f393bf8f10cfcdb8889be848874c426febab12ab0b1f0e
+    digest: 72e94be583a821a6ea13da46282c9d4ad55375890d60b1d379b7c0775f2b1990
   - kind: symbol
     name: cargo_raf_workplan::bin_crate::cargo_raf_workplan::result
     digest: d37bd6f018ed28f7a692ea9bcbce67a6769ecd6633606b307361dc52750160aa

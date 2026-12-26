@@ -22,12 +22,17 @@ pub enum DebtAction {
 pub enum DebtWrite {
     /// Initial allowances were atomically created without replacing a destination.
     Created,
-    /// Fresh counts already equalled the existing record; no rewrite was needed.
-    Unchanged,
+    /// The existing record had no allowance to remove; no rewrite was needed.
+    Unchanged {
+        /// Number of physical pair allowances kept for code that is not compared.
+        held: usize,
+    },
     /// Excess allowances were removed after the entire growth comparison passed.
     Shrunk {
         /// Number of physical pair allowances removed.
         removed: usize,
+        /// Number of physical pair allowances kept for code that is not compared.
+        held: usize,
     },
 }
 
@@ -51,13 +56,14 @@ pub enum DebtWrite {
 /// A publication error retains its native cause. A nested `Published` failure
 /// explicitly identifies a record already committed before finalization failed.
 /// Failures before a Run exists return through the outer result. Once the Run
-/// exists, success or the unchanged scoped failure is observed before it drops.
+/// exists, success or the unchanged scoped failure is observed before it drops. The
+/// observer gets that Run too, so it can state what was not compared.
 pub fn write_debt<R>(
     root: &Path,
     source_options: &LoadOptions,
     options: &Options,
     action: DebtAction,
-    observe: impl for<'f> FnOnce(Result<DebtWrite, OutputFailure<'f>>) -> R,
+    observe: impl for<'f> FnOnce(&Run<'_>, Result<DebtWrite, OutputFailure<'f>>) -> R,
 ) -> Result<R, Error> {
     let tree = DiskTree::new(root).map_err(|source| crate::Error::Tree {
         file: root.display().to_string(),
@@ -82,6 +88,7 @@ pub fn write_debt<R>(
     };
     let source = Workspace::load_with(&tree, &["."], source_options).map_err(Error::Source)?;
     let analysis = Run::analyze(&source, options)?;
+    let observe = |outcome: Result<DebtWrite, OutputFailure<'_>>| observe(&analysis, outcome);
     let Some(previous) = previous else {
         return Ok(analysis.adopt_debt(|outcome| match outcome {
             Err(cause) => observe(Err(cause)),
@@ -101,8 +108,8 @@ pub fn write_debt<R>(
             Err(cause) => observe(Err(cause)),
             Ok(debt) => analysis.compare_debt(&debt, |outcome| match outcome {
                 Err(cause) => observe(Err(cause)),
-                Ok(Comparison::Unchanged) => observe(Ok(DebtWrite::Unchanged)),
-                Ok(Comparison::Shrunk { removed }) => {
+                Ok(Comparison { removed: 0, held }) => observe(Ok(DebtWrite::Unchanged { held })),
+                Ok(Comparison { removed, held }) => {
                     analysis.shrink_debt(&debt, |outcome| match outcome {
                         Err(cause) => observe(Err(cause)),
                         Ok(fresh) => {
@@ -111,7 +118,7 @@ pub fn write_debt<R>(
                                 Ok(text) => match publication
                                     .publish(text.as_str(), PublicationMode::Replace)
                                 {
-                                    Ok(()) => observe(Ok(DebtWrite::Shrunk { removed })),
+                                    Ok(()) => observe(Ok(DebtWrite::Shrunk { removed, held })),
                                     Err(cause) => observe(Err(OutputFailure::publication(&cause))),
                                 },
                             })

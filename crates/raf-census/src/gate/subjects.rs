@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::rules::{JobHits, Subject, UnitKey};
-use crate::{JobMatch, JobReport, LedgerJob, MatchClass};
+use crate::{JobFinding, JobMatch, JobReport, LedgerJob, MatchClass};
 
 pub(super) fn variant(
     variant: &crate::LedgerVariant,
@@ -77,6 +77,8 @@ pub(super) fn variant(
     Ok(keys)
 }
 
+/// Add the matches of `row` in source items and modules that have no unit, each
+/// with the rules that found it and their lines.
 pub(super) fn append(
     row: &LedgerJob,
     hits: &JobHits<'_>,
@@ -87,13 +89,20 @@ pub(super) fn append(
     report: &mut JobReport,
 ) {
     for (key, subject) in subjects {
-        let selected = row.referenced().any(|id| {
-            (!crate::detectors::home_exempt(id) || !home_packages.contains(&subject.package))
-                && hits
-                    .get(id)
-                    .is_some_and(|matches| matches.contains_key(key))
-        });
-        if selected {
+        let findings: BTreeSet<_> = row
+            .referenced()
+            .filter(|id| {
+                !crate::detectors::home_exempt(id) || !home_packages.contains(&subject.package)
+            })
+            .filter_map(|id| Some((id, hits.get(id)?.get(key)?)))
+            .flat_map(|(id, found)| {
+                found.iter().map(|hit| JobFinding {
+                    rule: id.to_owned(),
+                    line: hit.line,
+                })
+            })
+            .collect();
+        if !findings.is_empty() {
             let class = if !subject.sites.is_disjoint(home_sources) {
                 MatchClass::Home
             } else if variants.contains(key) {
@@ -108,10 +117,11 @@ pub(super) fn append(
                 start_byte: subject.start_byte,
                 line: subject.line,
                 class,
+                findings: findings.into_iter().collect(),
             });
         }
     }
-    report
-        .matches
-        .sort_by(|a, b| (&a.symbol, &a.file, a.line).cmp(&(&b.symbol, &b.file, b.line)));
+    report.matches.sort_by(|a, b| {
+        (&a.symbol, &a.file, a.line, a.start_byte).cmp(&(&b.symbol, &b.file, b.line, b.start_byte))
+    });
 }

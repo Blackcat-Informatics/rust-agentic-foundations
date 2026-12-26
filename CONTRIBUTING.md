@@ -226,10 +226,10 @@ graph when the respective RAF packages are selected.
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
 | `syn` | `=3.0.10` | Source parsing in Census and Source |
-| `proc-macro2` | `=1.0.107` | Parser spans and tokens in Census, Source and Workplan |
+| `proc-macro2` | `=1.0.108` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |
-| `capnp` | `=0.28.7` | Cap'n Proto history and reader evidence in Census |
+| `capnp` | `=0.28.8` | Cap'n Proto history and reader evidence in Census |
 | `gix` | `=0.91.0` | Native Git access in Source |
 | `imara-diff` | `=0.2.0` | Document history comparison in Workplan |
 

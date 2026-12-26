@@ -51,6 +51,7 @@ pub(super) fn collect_with(
 ) -> Result<Analysis<'_>, SourceFailure<'_>> {
     let mut analysis = Analysis::new(work_limit, memory_limit);
     analysis.derives = derives;
+    analysis.workspace = Some(workspace);
     let mut ancestry = Ancestry::new(workspace, &analysis.meter)?;
     while let Some(ready) = ancestry.next(&analysis.meter)? {
         let (file, profile) = (ready.file, ready.profile);
@@ -115,6 +116,8 @@ pub(super) fn collect_with(
                         workspace,
                         file,
                         functions: &mut analysis.functions,
+                        unexpanded: &mut analysis.unexpanded,
+                        values: &mut analysis.values,
                         policies,
                         modules: Scratch::new(&analysis.meter),
                         left_out,
@@ -140,7 +143,8 @@ pub(super) fn collect_with(
     Ok(analysis)
 }
 
-/// Code that the declared configuration removes. Nothing in it is compared.
+/// Code that the declared configuration removes, the input of a macro in item position, or
+/// an item with a value. No function in it is compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct LeftOut<'source> {
     pub(super) file: &'source SourceFile,
@@ -151,6 +155,10 @@ struct Walk<'source, 'borrow> {
     workspace: &'source Workspace,
     file: &'source SourceFile,
     functions: &'borrow mut Vec<Function<'source>>,
+    /// The input of each macro in item position.
+    unexpanded: &'borrow mut Vec<LeftOut<'source>>,
+    /// The items and associated constants whose values can hold a function.
+    values: &'borrow mut Vec<LeftOut<'source>>,
     /// The prelude policy of each outline module, for the file that it declares.
     policies: &'borrow mut Vec<Policy>,
     /// The prelude policy of each inline module, an outer one before the ones inside it.
@@ -212,50 +220,17 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         }
                         scopes.leave()?;
                     }
-                    syn::Item::Impl(block) => {
-                        let presence = self.block(&block.attrs, &block.generics, scopes)?;
-                        let kind = if block.trait_.is_some() {
-                            Kind::TraitImpl
-                        } else {
-                            Kind::Inherent
-                        };
-                        for item in &block.items {
-                            self.meter.work(1)?;
-                            if let syn::ImplItem::Fn(function) = item {
-                                self.function(
-                                    &function.sig,
-                                    &function.block,
-                                    &function.attrs,
-                                    native_spans::method(function, self.meter)?,
-                                    kind,
-                                    presence,
-                                    scopes,
-                                )?;
-                            }
+                    syn::Item::Impl(block) => self.implementation(block, scopes)?,
+                    syn::Item::Trait(block) => self.definition(block, scopes)?,
+                    syn::Item::Macro(call) => self.unexpanded(&call.mac)?,
+                    syn::Item::Use(_) | syn::Item::ExternCrate(_) => {}
+                    _ => {
+                        if let Some(ends) =
+                            native_spans::statement::item_ends(item, self.coordinates)?
+                        {
+                            self.value(ends)?;
                         }
-                        scopes.leave()?;
                     }
-                    syn::Item::Trait(block) => {
-                        let presence = self.block(&block.attrs, &block.generics, scopes)?;
-                        for item in &block.items {
-                            self.meter.work(1)?;
-                            if let syn::TraitItem::Fn(function) = item
-                                && let Some(body) = &function.default
-                            {
-                                self.function(
-                                    &function.sig,
-                                    body,
-                                    &function.attrs,
-                                    native_spans::trait_function(function, self.meter)?,
-                                    Kind::TraitDefault,
-                                    presence,
-                                    scopes,
-                                )?;
-                            }
-                        }
-                        scopes.leave()?;
-                    }
-                    _ => {}
                 }
                 Ok(())
             })();
@@ -266,6 +241,73 @@ impl<'source, 'meter> Walk<'source, 'meter> {
             }
         }
         Ok(())
+    }
+
+    fn implementation(
+        &mut self,
+        block: &syn::ItemImpl,
+        scopes: &mut Scopes<'source, 'meter>,
+    ) -> Result<(), Refusal> {
+        let presence = self.block(&block.attrs, &block.generics, scopes)?;
+        let kind = if block.trait_.is_some() {
+            Kind::TraitImpl
+        } else {
+            Kind::Inherent
+        };
+        for item in &block.items {
+            self.meter.work(1)?;
+            if let syn::ImplItem::Macro(call) = item {
+                self.unexpanded(&call.mac)?;
+            }
+            if let syn::ImplItem::Const(value) = item {
+                let last = value.semi_token.spans[0];
+                self.value((value.const_token.span, last))?;
+            }
+            if let syn::ImplItem::Fn(function) = item {
+                self.function(
+                    &function.sig,
+                    &function.block,
+                    &function.attrs,
+                    native_spans::method(function, self.meter)?,
+                    kind,
+                    presence,
+                    scopes,
+                )?;
+            }
+        }
+        scopes.leave()
+    }
+
+    fn definition(
+        &mut self,
+        block: &syn::ItemTrait,
+        scopes: &mut Scopes<'source, 'meter>,
+    ) -> Result<(), Refusal> {
+        let presence = self.block(&block.attrs, &block.generics, scopes)?;
+        for item in &block.items {
+            self.meter.work(1)?;
+            if let syn::TraitItem::Macro(call) = item {
+                self.unexpanded(&call.mac)?;
+            }
+            if let syn::TraitItem::Const(value) = item {
+                let last = value.semi_token.spans[0];
+                self.value((value.const_token.span, last))?;
+            }
+            if let syn::TraitItem::Fn(function) = item
+                && let Some(body) = &function.default
+            {
+                self.function(
+                    &function.sig,
+                    body,
+                    &function.attrs,
+                    native_spans::trait_function(function, self.meter)?,
+                    Kind::TraitDefault,
+                    presence,
+                    scopes,
+                )?;
+            }
+        }
+        scopes.leave()
     }
 
     /// Enter the generic parameters of an impl or a trait. The result is what its attributes
@@ -293,19 +335,31 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         Ok(presence)
     }
 
+    fn unexpanded(&mut self, call: &syn::Macro) -> Result<(), Refusal> {
+        let input = call.delimiter.span();
+        let code = self.code((input.open(), input.close()))?;
+        self.meter.push_retained(self.unexpanded, code)
+    }
+
+    fn value(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
+        let code = self.code(ends)?;
+        self.meter.push_retained(self.values, code)
+    }
+
     fn leave_out(&mut self, ends: native_spans::Ends) -> Result<(), Refusal> {
+        let code = self.code(ends)?;
+        self.meter.push_retained(self.left_out, code)
+    }
+
+    fn code(&self, ends: native_spans::Ends) -> Result<LeftOut<'source>, Refusal> {
         let span = self.coordinates.between(ends.0, ends.1)?;
-        let span = collect::Span {
-            start: span.start,
-            end: span.end,
-        };
-        self.meter.push_retained(
-            self.left_out,
-            LeftOut {
-                file: self.file,
-                span,
+        Ok(LeftOut {
+            file: self.file,
+            span: collect::Span {
+                start: span.start,
+                end: span.end,
             },
-        )
+        })
     }
 
     #[expect(

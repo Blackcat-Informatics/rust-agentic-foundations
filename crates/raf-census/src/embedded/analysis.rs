@@ -90,6 +90,13 @@ pub(super) struct Analysis<'source> {
     pub(super) derives: super::derives::Derives,
     /// The items and files that the declared configuration leaves out, in path order.
     pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,
+    /// The input of each macro in item position. The source does not show what it declares.
+    pub(super) unexpanded: Vec<super::workspace::LeftOut<'source>>,
+    /// Each item that is neither a function nor a module nor a block of functions, and each
+    /// associated constant. A value in it can hold a function that is not listed.
+    pub(super) values: Vec<super::workspace::LeftOut<'source>>,
+    /// The collected workspace, absent only before a collection.
+    pub(super) workspace: Option<&'source raf_source::Workspace>,
     /// The files that the native registry can hold for the source under inspection.
     pub(super) registered: usize,
     pub(super) meter: Meter,
@@ -236,6 +243,9 @@ impl<'source> Analysis<'source> {
             functions: Vec::new(),
             excesses: Vec::new(),
             left_out: Vec::new(),
+            unexpanded: Vec::new(),
+            values: Vec::new(),
+            workspace: None,
             registered: 0,
             derives: super::derives::Derives::new(&[]),
             meter: Meter::new(work_limit, memory_limit),

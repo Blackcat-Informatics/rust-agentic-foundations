@@ -44,13 +44,14 @@ mod views;
 mod workspace;
 
 pub use analysis::SyntaxExcess;
+pub use debt::Comparison;
 pub use derives::{ImplementationsOnlyMacro, InvalidMacro};
 pub use error::{Error, InspectionError, RefusalKind};
 pub use options::Options;
 pub use output::{DebtRefusal, OutputFailure, OutputFailureKind};
 #[cfg(target_os = "linux")]
 pub use publication::{DebtAction, DebtWrite, write_debt};
-pub use run::{Comparison, Debt, Evidence, Run, Serialized};
+pub use run::{Debt, Evidence, Run, Serialized};
 pub use views::{Candidate, Function, Region, Seed, Witness};
 
 /// The independent normative embedded allowance record in the workspace root.

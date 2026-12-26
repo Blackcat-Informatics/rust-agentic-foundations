@@ -97,6 +97,8 @@ bindings:
     - cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target
     - cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records
+    - cargo_raf_census::test_crate::delivery::embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances
+    - cargo_raf_census::command::tests::a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file
     - raf_census::embedded::pairing::tests::an_embedded_helper_survives_unrelated_locals_and_a_conflicting_surrounding_binding_map
     - raf_census::embedded::pairing::tests::repetition_counts_distinct_disjoint_occurrences_while_short_input_and_boilerplate_stay_empty
     - raf_census::embedded::pairing::tests::selected_hash_collisions_remain_candidates_without_coarse_or_binding_proof
@@ -116,6 +118,9 @@ bindings:
     - raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations
     - raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse
     - raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare
+    - raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared
     - raf_census::embedded::names::tests::canonical_equivalence_uses_native_ordering_with_exact_work_and_storage_refusals
     - raf_census::embedded::names::tests::native_unicode_seventeen_decompositions_fit_the_admitted_scalar_work_certificate
     - raf_census::embedded::prelude::tests::actual_default_inherited_and_unsupported_editions_control_the_declared_profile
@@ -901,10 +906,36 @@ authenticate an archive or grant provider authority.
 source matches; imported evidence claims cannot supply them. Every new key or
 increased positive pair count is growth and refuses. Shrinkage is a distinct
 result requiring an explicit record rewrite. Rewriting an existing record first
-checks the entire present bag for growth, then retains exactly the present
-counts, removing resolved allowances. Containment changes can expose different
+checks the entire present bag for growth, then retains the present counts and
+the held allowances, removing resolved ones. Containment changes can expose different
 fragment digests; allowances never transfer between those keys.
 <!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison -->
+
+**Allowances for code that is not compared.** A pair that the run did not find is gone only
+when no code that the run did not compare can hold one of its two functions. Otherwise the
+allowance is held: a rewrite keeps the recorded count, and the comparison counts the missing
+pairs apart from the removed ones. A function can be in code that is not compared in these cases:
+
+- The function has an unproved or a left-out place now. A function of the same file and name
+  counts too when the recorded one is not listed, because an open name can change the path of a
+  trait and with it the descriptor.
+- Code of the same file that the declared configuration leaves out, or an item with a value, such
+  as a constant, holds `fn` and the name of the function.
+- The input of a macro that stands in place of an item in the same file holds `fn` and the name.
+  When the recorded function is not listed, the name alone is enough there.
+- The workspace no longer has the file, and code outside every listed function can declare its
+  module. This looks at every file. In the input of a macro in place of an item the name of the file, or of a directory between the root
+  file of the target and it, is enough. Left-out code and values must hold `mod` before the name.
+
+Each case can hold an allowance whose copy is gone, because the record does not say where in a
+function a pair was and an unexpanded macro does not say what it declares. A held allowance
+admits the same copy again without a refusal. The commands therefore state the number of held
+allowances. To drop them, delete the record and run `embedded debt create`. A function that moves
+to another file or gets another name is a new endpoint. Its old allowance follows the rules above
+and is removed when none of them holds it. The same is true of code that is no longer part of the
+workspace, such as a package that left its members. The number of places without a proved meaning is stated and is not
+itself held against the record.
+<!-- raf:tested-by raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone,raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare,raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared -->
 
 **Debt record.** Normative debt has its own namespace
 `https://blackcatinformatics.ca/raf/census/embedded-debt/1#` and form one.
@@ -972,7 +1003,8 @@ larger function and prints each verified pair with its original spans.
 whole-body Census gate. It accepts `--format ntriples|turtle` and an explicit
 `--out` destination using the existing guarded create-only report writer.
 `cargo raf-census embedded check` requires `census-embedded-debt.ttl` in the
-workspace root. It refuses growth and any unpublished shrink. Both commands
+workspace root. It refuses growth and any unpublished shrink. It accepts held allowances
+and writes their number to its diagnostics. Both commands
 inspect source as data without executing consumer targets.
 
 `--max-work UNITS` sets the cumulative work limit of `embedded report`,
@@ -999,23 +1031,37 @@ A report is written while it is produced. When `report` refuses during that step
 standard output can hold an incomplete text, and the exit status is not zero. A reader
 that has only the text notices it by the digest: the base IRI, in the `BASE` line of Turtle
 and in the subjects of N-Triples, names the digest of the complete rows, and an import
-refuses a text whose rows have another digest. A file that `--out` created is removed
-unless the command succeeds.
-<!-- raf:tested-by cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one -->
+refuses a text whose rows have another digest. The path of `--out` never holds an
+incomplete report. The text goes to a file beside it whose name starts with a dot and ends in
+`.partial`. That file gets the requested name when it is complete and synchronized, and only
+if no file has that name. The file system must support hard links. A refusal removes the
+partial file. A process that is stopped from outside can leave it behind, and it can then be
+deleted.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one,cargo_raf_census::command::tests::a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file -->
 
 On native Linux, `cargo raf-census embedded debt create` explicitly adopts fresh
 exact allowances only when the destination is absent. `debt shrink` requires
-an existing regular record, refuses all growth, and publishes only exact
-shrinkage. `raf_census::embedded::write_debt` exposes the same operation with
+an existing regular record, refuses all growth, and removes only the allowances whose
+pairs are gone. Both write the numbers of unproved and left-out places to their
+diagnostics as `report` and `check` do, and `shrink` also the number of held allowances.
+`raf_census::embedded::write_debt` exposes the same operation with
 explicit Source and analysis options. The writer loads its own Workspace and
 Run under the retained-directory lock; supplied claims or a detached Run cannot
 authorize publication. Initial publication atomically refuses replacement.
-Its observer receives the result before that internal Run is destroyed.
+Its observer receives that internal Run with the result, before the Run is destroyed.
 Failures before a Run exists use the outer static error result. The command
 line writes scoped diagnostics directly while their original owners live.
 Temporary output is exclusive, verified by identity and synchronized before
 publication. The directory is synchronized after publication; failures after
 the atomic operation retain a distinct typed already-published state.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances -->
+
+A record belongs to the macros that its run declared with `--implementations-only-macro`, and
+a run with other declarations refuses it. To move a record, run `embedded check` with the
+recorded declarations until it returns zero. Then delete the record and run
+`embedded debt create` with the new declarations. The new record has exactly the pairs that
+are found under them, so an allowance that `check` states as held is not carried over.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared -->
 
 Explicit static library and command-line operations share the production
 collector, candidate index and verifier. Their report distinguishes candidate
@@ -1209,7 +1255,7 @@ policy. The shared native BLAKE3 and allocation primitives provide hashing and
 fallible physical storage; RAF owns the matching policy and original work and
 live-storage grants.
 
-Native parser dependency requirements pin Syn 3.0.10, proc-macro2 1.0.107 and
+Native parser dependency requirements pin Syn 3.0.10, proc-macro2 1.0.108 and
 quote 1.0.47, including when RAF is consumed without its repository lockfile.
 Resource audits apply to those implementations. Exact versions do not fix
 features unified by other consumers, compiler configuration or target layout,
@@ -2085,11 +2131,12 @@ evidence without witness records. Invalid profiles, unknown fields, impossible
 ranges and incompatible candidate support refuse beside valid evidence.
 Consistently reminted path aliases, oversized owner bounds and subthreshold
 witness claims refuse without relying on stale node names. Empty source and
-short bodies produce valid reports without candidates or witnesses. Oversized
-imported text refuses before native parsing.
+short bodies produce valid reports without candidates or witnesses.
 Debt fixtures adopt three repeated occurrence pairs, preserve unrelated source
 position and local changes, record exact shrinkage and refuse restored or new
-growth. Trait and generic self-type changes retain different owner descriptors.
+growth. They keep the allowance of a function that code outside the comparison can
+hold, beside a pair that is gone and is removed. An oversized debt record refuses
+before native parsing. Trait and generic self-type changes retain different owner descriptors.
 Physical aliases preserve one occurrence count and canonical owner ordering.
 Actual checked external MemoryTree source domains preserve allowances when
 catalog mount order changes; neighbouring unbound roots refuse. Native RDF
@@ -2106,12 +2153,14 @@ retain exact occurrence multiplicity.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `cargo_raf_census::command::tests::a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::an_embedded_report_that_is_cut_short_is_told_from_a_complete_one` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::each_embedded_limit_has_an_option_that_its_refusal_names` | test | [Usage](#usage) |
+| `cargo_raf_census::test_crate::delivery::embedded_debt_commands_state_what_was_not_compared_and_keep_its_allowances` | test | [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_never_creates_a_declared_missing_rust_target` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::embedded_debt_publication_preserves_unowned_entries_and_busy_records` | test | [Contract](#contract), [Constraints](#constraints) |
-| `cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::embedded_records_state_the_derives_that_the_caller_declared` | test | [Contract](#contract), [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_reaches_the_run_result_by_name_and_a_clean_run_reports_none` | test | [Constraints](#constraints) |
 | `raf_census::embedded::analysis::tests::a_syntax_excess_record_refused_by_the_work_grant_reports_the_excess` | test | [Constraints](#constraints) |
@@ -2144,6 +2193,9 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_code_that_is_not_compared_and_removes_a_pair_that_is_gone` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_shrink_keeps_the_count_of_copies_that_are_not_compared` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases` | test | [Contract](#contract) |

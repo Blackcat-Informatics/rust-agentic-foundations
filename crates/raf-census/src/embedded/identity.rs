@@ -351,6 +351,35 @@ pub(super) fn endpoint<'m>(
     )
 }
 
+/// Where an endpoint says that its function is.
+pub(super) struct Location<'m> {
+    pub(super) file: Text<'m>,
+    /// The name of the function without a raw prefix. Every owner of one body has it.
+    pub(super) name: Text<'m>,
+    /// The root file of the target of its first owner.
+    pub(super) root: Text<'m>,
+}
+
+/// The parts of an endpoint that stay while its function stays. The rest of an owner can
+/// change: a glob import can leave the path of its trait unresolved.
+pub(super) fn location<'m>(endpoint: &str, meter: &'m Meter) -> Result<Location<'m>, Failure<'m>> {
+    let lost = || Refusal::Invariant("an endpoint descriptor lost a part of its owner");
+    let parts = components(endpoint, "endpoint-v1", meter)?;
+    let file = parts.as_slice().first().ok_or_else(lost)?;
+    let owner = parts.as_slice().get(4).ok_or_else(lost)?;
+    let owner = components(owner, "owner-v1", meter)?;
+    let target = owner.as_slice().first().ok_or_else(lost)?;
+    let path = owner.as_slice().get(2).ok_or_else(lost)?;
+    let target = components(target, "target-v1", meter)?;
+    let root = target.as_slice().get(5).ok_or_else(lost)?;
+    let name = path.rsplit("::").next().unwrap_or(path);
+    Ok(Location {
+        file: Text::new(meter, file)?,
+        name: Text::new(meter, name.strip_prefix("r#").unwrap_or(name))?,
+        root: Text::new(meter, root)?,
+    })
+}
+
 pub(super) fn validate_endpoint<'m>(text: &str, meter: &'m Meter) -> Result<(), Failure<'m>> {
     let parts = components(text, "endpoint-v1", meter)?;
     if parts.len() < 5 {
