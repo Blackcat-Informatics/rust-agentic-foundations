@@ -46,6 +46,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.7`, and every
   other dependency is at the newest release that the crates which use it allow. A consumer must
   align its own requirements.
+- `thin-rust-hex` writes and reads all hexadecimal text in place of `purrdf-hash`. The text and the
+  accepted and refused inputs are the same.
 - `raf_census::embedded::Options` is no longer `Copy`.
 - `raf_census::embedded::Evidence::write` replaces `Evidence::to_text`. The embedded report is
   written as it is produced, and neither its text nor an imported report has a byte limit.

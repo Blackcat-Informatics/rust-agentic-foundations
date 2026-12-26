@@ -152,7 +152,7 @@ pub(super) fn actual_registry_hasher() {
     assert!(report.is_clean(), "{:?}", report.findings());
     // A source already authenticated under one catalog cannot be relabeled
     // by another catalog carrying a different archive checksum.
-    let checksum = purrdf_hash::hex::Lower(native.checksum().unwrap()).to_string();
+    let checksum = thin_rust_hex::Lower(native.checksum().unwrap()).to_string();
     let altered_lock = lock.replacen(&checksum, &"0".repeat(64), 1);
     let altered_tree = MemoryTree::from([("Cargo.lock", altered_lock.as_str())]);
     let altered_catalog = LockedCatalog::load(

@@ -39,7 +39,7 @@
 //! comparison is not constant-time.
 //!
 //! Semantic identifiers and diagram asset identities separately use unframed
-//! BLAKE3 over exact bytes, composed with the native lowercase hex renderer.
+//! BLAKE3 over exact bytes, rendered as lowercase text by `thin-rust-hex`.
 //! That internal identity path applies no record-input framing or line-ending
 //! normalization and does not change the SHA-256 record-input contract.
 
@@ -58,10 +58,19 @@ pub(crate) fn semantic_hash(text: &str) -> String {
     blake3_hex(text.as_bytes())
 }
 
-/// The lowercase hexadecimal BLAKE3 digest of `bytes`, delegated whole to the native hash library.
+/// The lowercase hexadecimal BLAKE3 digest of `bytes`.
 pub(crate) fn blake3_hex(bytes: &[u8]) -> String {
-    let digest = purrdf_hash::blake3::hash(bytes);
-    purrdf_hash::hex::encode(purrdf_hash::blake3::Hash::as_bytes(&digest))
+    hex_text(blake3_hash(bytes).as_bytes())
+}
+
+/// The BLAKE3 digest of `bytes`, delegated whole to the native hash library.
+fn blake3_hash(bytes: &[u8]) -> purrdf_hash::blake3::Hash {
+    purrdf_hash::blake3::hash(bytes)
+}
+
+/// The lowercase hexadecimal text of `bytes`, delegated whole to the hexadecimal library.
+fn hex_text(bytes: &[u8]) -> String {
+    thin_rust_hex::encode(bytes)
 }
 
 /// The SHA-256 digest of a record input, written as 64 lowercase hexadecimal
@@ -357,7 +366,7 @@ fn review_residual(
 impl fmt::Display for Digest {
     /// The 64 lowercase hexadecimal digits, the form a record stores.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&purrdf_hash::hex::Lower(&self.0), f)
+        fmt::Display::fmt(&thin_rust_hex::Lower(&self.0), f)
     }
 }
 
@@ -376,7 +385,7 @@ impl FromStr for Digest {
         let refuse = || ParseDigestError {
             found: text.to_string(),
         };
-        purrdf_hash::hex::decode_32_canonical(text)
+        thin_rust_hex::decode_32_canonical(text)
             .map(Self)
             .ok_or_else(refuse)
     }

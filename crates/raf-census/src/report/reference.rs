@@ -99,7 +99,7 @@ impl ReferenceSource {
         if (self.source_kind == "git") != (self.observation == "committed-git")
             || (self.source_kind == "git"
                 && (self.revision.len() != 40
-                    || purrdf_hash::hex::decode_canonical(&self.revision).is_err()))
+                    || thin_rust_hex::decode_canonical(&self.revision).is_err()))
             || (self.source_kind != "git"
                 && (!self.revision.is_empty() || !self.selector.is_empty()))
             || (self.observation == "unpinned-tree"
@@ -107,7 +107,7 @@ impl ReferenceSource {
             || (self.source_kind == "local" && !self.repository.is_empty())
             || (self.source_kind != "local" && self.repository.is_empty())
             || (!self.checksum.is_empty()
-                && purrdf_hash::hex::decode_32_canonical(&self.checksum).is_none())
+                && thin_rust_hex::decode_32_canonical(&self.checksum).is_none())
         {
             return Err(E::Value(
                 "reference source fields disagree with their observation".into(),

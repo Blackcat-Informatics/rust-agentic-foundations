@@ -416,7 +416,7 @@ fn contents(file: &fs::File) -> io::Result<(Vec<u8>, Snapshot)> {
         return Err(refused("metadata file changed while its bytes were read"));
     }
     // Diagram ownership guards already use the native BLAKE3 byte identity.
-    let digest = purrdf_hash::hex::Lower(purrdf_hash::blake3::hash(&bytes).as_bytes()).to_string();
+    let digest = thin_rust_hex::Lower(purrdf_hash::blake3::hash(&bytes).as_bytes()).to_string();
     Ok((
         bytes,
         Snapshot {

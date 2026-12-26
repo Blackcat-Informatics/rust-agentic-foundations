@@ -179,14 +179,16 @@ Resolve the new dependency, commit the updated lockfile and capture fresh produc
 A job that requires delegation names one preferred provider. Put the package and the APIs
 the consumer must delegate to in that row. Only the named supplier satisfies
 the proof. For example, a digest job can name `purrdf-hash` with
-`purrdf_hash::hex::encode` as the home and the three APIs used by its
-local adapter below. Set the consumer path to `demo::digest_hex`.
+`purrdf_hash::blake3::hash` as the home and the one API used by its
+local adapter below. Set the consumer path to `demo::digest`.
+Every call in the adapter must go to an API of that package. An adapter that
+also renders the digest as text needs a second function and a second job,
+because another package supplies the text.
 [Preferred provider contract](docs/capabilities/census-ledger.md)
 
 ```rust
-pub fn digest_hex(bytes: &[u8]) -> String {
-    let digest = purrdf_hash::blake3::hash(bytes);
-    purrdf_hash::hex::encode(purrdf_hash::blake3::Hash::as_bytes(&digest))
+pub fn digest(bytes: &[u8]) -> purrdf_hash::blake3::Hash {
+    purrdf_hash::blake3::hash(bytes)
 }
 ```
 
@@ -305,15 +307,14 @@ set. A shared Rust authoring function can take the consumer symbol as an input.
 <> a raf:Ledger ; raf:normalForm 1 ; raf:reportForm 6 ;
    raf:job <#purrdf/digest> .
 <#purrdf/digest> a raf:LedgerJob ; raf:jobId "purrdf-digest" ;
-   raf:summary "Digest and hexadecimal encoding come from PurRDF" ;
-   raf:homeSymbol "purrdf_hash::hex::encode" ; raf:enforced true ;
-   raf:forbiddenFingerprint "rule:hex-table", "rule:std-default-hasher" ;
+   raf:summary "The BLAKE3 digest comes from PurRDF" ;
+   raf:homeSymbol "purrdf_hash::blake3::hash" ; raf:enforced true ;
+   raf:forbiddenConstant 1779033703 ;
+   raf:forbiddenFingerprint "rule:std-default-hasher" ;
    raf:preferredProvider <#purrdf/digest-provider> .
 <#purrdf/digest-provider> a raf:PreferredProvider ;
-   raf:package "purrdf-hash" ; raf:consumer "demo::digest_hex" ;
-   raf:entryPoint "purrdf_hash::blake3::hash",
-                  "purrdf_hash::blake3::Hash::as_bytes",
-                  "purrdf_hash::hex::encode" .
+   raf:package "purrdf-hash" ; raf:consumer "demo::digest" ;
+   raf:entryPoint "purrdf_hash::blake3::hash" .
 ```
 
 ```rust

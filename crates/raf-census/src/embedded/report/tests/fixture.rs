@@ -173,7 +173,7 @@ pub(super) fn class(node: Node<'_>) -> Option<&str> {
 
 pub(super) fn digest<'a>(node: Node<'a>, field: &str) -> Option<&'a str> {
     let value = text(node, field)?;
-    purrdf_hash::hex::decode_32_canonical(value)
+    thin_rust_hex::decode_32_canonical(value)
         .is_some()
         .then_some(value)
 }

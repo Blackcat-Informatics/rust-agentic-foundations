@@ -5,8 +5,8 @@
 //! the line count and the length of a heading.
 
 use cap::Cap;
-use purrdf_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 use raf_okf::Body;
+use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 
 /// The allocator refuses above this, so a regression ends in an allocation
 /// failure instead of exhausting the host.

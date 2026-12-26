@@ -1066,7 +1066,7 @@ fails on it at line 1. `Index::render` returns the text, and `Index::replace_spa
 replaces a block and refuses an edit that leaves anything but an index.
 
 Scalar escape values, numeric quoting, calendar validation, exact decimal
-comparison and canonical hexadecimal decoding use PurRDF primitives. The
+comparison use PurRDF primitives. `thin-rust-hex` decodes canonical hexadecimal text. The
 document boundary retains the closed profile: six permitted escapes, the
 authored decimal grammar, uppercase timestamp separators and no leap seconds.
 Timestamp diagnostics first check date, clock and fraction syntax, then

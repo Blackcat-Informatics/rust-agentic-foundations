@@ -142,7 +142,8 @@ Every declared API must resolve to one supported public function definition
 in each actual consumer context. Renames and explicit library aliases retain
 their original dependency eligibility and ambiguity. Configured declarations,
 nominal self types, traversed aliases and module ancestors must be observed;
-unmodeled rewriting attributes cannot establish executable evidence.
+unmodeled rewriting attributes cannot establish executable evidence. A
+supplier can be a `no_std` crate.
 Consumers use a finite adapter grammar: admitted input bindings or ordinary
 literals, shared references, immutable local forwarding, direct resolved native
 calls and explicit native mutable-state operations. The returned value must

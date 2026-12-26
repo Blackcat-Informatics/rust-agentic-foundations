@@ -22,6 +22,7 @@ capnp.workspace = true
 purrdf-ed25519.workspace = true
 # Shared native BLAKE3 identities; goldens pin the complete portable bytes.
 purrdf-hash.workspace = true
+thin-rust-hex.workspace = true
 # Native absolute-IRI laws for persisted source-qualified debt descriptors.
 purrdf-iri.workspace = true
 # The lexer for function bodies and macro arguments; `span-locations` gives

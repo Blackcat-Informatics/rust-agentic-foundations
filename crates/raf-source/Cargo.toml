@@ -22,6 +22,7 @@ purrdf-gts.workspace = true
 purrdf-core.workspace = true
 purrdf-lex.workspace = true
 purrdf-hash.workspace = true
+thin-rust-hex.workspace = true
 purrdf-iri.workspace = true
 syn = { workspace = true, features = ["full", "parsing", "printing", "visit", "visit-mut"] }
 quote.workspace = true
@@ -33,7 +34,7 @@ unicode-ident.workspace = true
 raf-fixtures.workspace = true
 purrdf-testkit.workspace = true
 purrdf-xsd.workspace = true
-purrdf-alloc-probe.workspace = true
+thin-rust-alloc-probe.workspace = true
 
 # Only constants are taken from libc.
 [target.'cfg(unix)'.dependencies]

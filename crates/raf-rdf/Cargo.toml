@@ -19,6 +19,7 @@ targets = []
 purrdf-rdf.workspace = true
 purrdf-core.workspace = true
 purrdf-hash.workspace = true
+thin-rust-hex.workspace = true
 purrdf-lex.workspace = true
 purrdf-iri.workspace = true
 purrdf-xsd.workspace = true

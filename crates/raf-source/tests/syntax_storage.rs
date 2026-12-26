@@ -5,8 +5,8 @@
 //! computed before the parse, over a reference table of shapes. Allocations are
 //! counted, never timed.
 
-use purrdf_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 use raf_source::{RelPath, SYNTAX_NODE_SIZES, SyntaxBound, prepare_source, syntax_held};
+use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;

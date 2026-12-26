@@ -139,7 +139,7 @@ bindings:
     - rust_agentic_foundations::test_crate::repo_gates::python::python_mentions_and_similar_names_are_allowed
     - raf_docs_contract::test_crate::docs_contract::repository_workplan_is_clean_and_assessed
     - rust_agentic_foundations::test_crate::self_census::repository_census_is_clean_and_duplicate_growth_is_refused
-    - rust_agentic_foundations::test_crate::self_census::a_competing_implementation_of_purrdf_functionality_fails_the_repository_gate
+    - rust_agentic_foundations::test_crate::self_census::a_competing_implementation_of_provider_functionality_fails_the_repository_gate
     - rust_agentic_foundations::test_crate::self_census::a_decorative_provider_call_cannot_stand_in_for_the_delegation
     - raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse
   examples:
@@ -196,13 +196,13 @@ fail their compilation target.
 **Self-Census.** The root package runs the production Census gate over the same
 selected read root, through `Gate::check_locked`. The canonical `helpers-ledger.ttl`
 declares both the first-party workspace and `fuzz` roots, with the standard token
-threshold and source limits, and one enforced job that requires `purrdf.*` to supply
-the BLAKE3 digest and its hexadecimal text, with no exclusion and no debt. The
+threshold and source limits, and two enforced jobs with no exclusion and no debt:
+`purrdf.*` supplies the BLAKE3 digest, and `thin-rust-hex` supplies hexadecimal text. The
 locked evaluation takes the lock catalog from `Cargo.lock` (the fuzz harness
 row from `fuzz/Cargo.lock`), every first-party manifest with its discovered targets
-under a declared Linux configuration, and the direct `purrdf-*` registry sources
+under a declared Linux configuration, and the direct `purrdf-*` and `thin-rust-hex` registry sources
 sealed from their original `.crate` archives through `LockedRegistry` of `raf-census`.
-`make registry-archives` reads both lock files and downloads the locked PurRDF
+`make registry-archives` reads both lock files and downloads the locked PurRDF and `thin-rust-hex`
 archives from crates.io into a build-owned directory. It prints the absolute
 directory for `RAF_GATE_REGISTRY_CACHE`. The Census check, workspace test target
 and hosted jobs supply this directory. Preparation authenticates each archive before
@@ -218,7 +218,7 @@ does not judge; the rest were `cfg(test)` modules.
 fail. The census must contain actual units from the root package and fuzz harness.
 The read-only test never writes or increases debt; the registered `repository_census`
 example publishes it through `Gate::write_debt_locked`. Planted competing code
-(a hex table with and without a PurRDF import, and an initial-state constant beside
+(a hex table with and without a provider import, and an initial-state constant beside
 a discarded provider call) fails this gate on the real repository, a thin adapter
 passes, and a delegation replaced by a discarded provider call is refused. No test
 shares a source file across packages, because a locked load judges each file under
@@ -226,7 +226,7 @@ one package: the fixtures that several packages use live in the unpublished
 `raf-fixtures` crate, which states no capability: it is outside the coverage `scope`,
 and its modules and items are excluded in `work/coverage/default.md` with a reason.
 The exact merge candidate and Linux CI execute the workspace test.
-<!-- raf:tested-by rust_agentic_foundations::test_crate::self_census::repository_census_is_clean_and_duplicate_growth_is_refused,rust_agentic_foundations::test_crate::self_census::a_competing_implementation_of_purrdf_functionality_fails_the_repository_gate,rust_agentic_foundations::test_crate::self_census::a_decorative_provider_call_cannot_stand_in_for_the_delegation,raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse -->
+<!-- raf:tested-by rust_agentic_foundations::test_crate::self_census::repository_census_is_clean_and_duplicate_growth_is_refused,rust_agentic_foundations::test_crate::self_census::a_competing_implementation_of_provider_functionality_fails_the_repository_gate,rust_agentic_foundations::test_crate::self_census::a_decorative_provider_call_cannot_stand_in_for_the_delegation,raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse -->
 
 **Shared read root.** The gates and repository-gate example use `gate_root`:
 `RAF_GATE_ROOT` selects an explicit checkout snapshot, and its absence selects
@@ -572,7 +572,7 @@ no separate interpretation of the documents or source index.
 | `rust_agentic_foundations::test_crate::repo_gates::time_in_crates_rejects_each_crate_spelling_in_every_other_directory` | test | [Verification](#verification) |
 | `rust_agentic_foundations::test_crate::repo_gates::time_in_crates_rejects_each_source_spelling_in_the_library_and_the_tests` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::repo_gates::time_in_crates_tracked_files_name_no_clock` | test | [Verification](#verification) |
-| `rust_agentic_foundations::test_crate::self_census::a_competing_implementation_of_purrdf_functionality_fails_the_repository_gate` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::self_census::a_competing_implementation_of_provider_functionality_fails_the_repository_gate` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::self_census::a_decorative_provider_call_cannot_stand_in_for_the_delegation` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::self_census::repository_census_is_clean_and_duplicate_growth_is_refused` | test | [Contract](#contract), [Constraints](#constraints) |
 | `rust_agentic_foundations::tests::an_explicit_gate_root_is_used_without_falling_back` | test | [Contract](#contract) |

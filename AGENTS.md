@@ -214,8 +214,8 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   to be current and accepted. Both checks share the gate's source index.
   `tests/self_census.rs` runs the production Census gate through the locked check
   over the workspace and fuzz roots, with the canonical ledger and exact adopted
-  debt; that ledger requires `purrdf.*` to supply the BLAKE3 digest and hexadecimal
-  text, with no exclusion and no debt.
+  debt; that ledger requires `purrdf.*` to supply the BLAKE3 digest and
+  `thin-rust-hex` to supply hexadecimal text, with no exclusion and no debt.
 - **No test asserts time.** Tracked Rust under any crate's `src`, `tests` or
   `examples`, and under the root `tests/`, may not name a clock or a wait on one
   (`Instant`, `SystemTime`, `sleep`, the `*_timeout` calls and their suffixed forms;
@@ -289,7 +289,7 @@ tables (a gate fails when they differ).
   callers through the native API, and remove the duplicate. A missing API is named
   precisely; it does not authorize a fallback, a parallel implementation or changed
   semantics. Keep a local adapter only for RAF-specific policy, and state that
-  boundary.
+  boundary. For hexadecimal text the preferred supplier is `thin-rust-hex`.
 - **Search before writing.** Use the census and the source index to find an existing
   solution before adding new code. The self-Census gate refuses a new duplicate.
 - **Normal-form stability.** A normal form version is fixed by the content of its
