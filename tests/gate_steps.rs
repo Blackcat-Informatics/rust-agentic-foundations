@@ -385,8 +385,6 @@ const PLANS: &[(bool, bool, &[Change])] = &[
         false,
         &[
             Write("README.md"),
-            Write("LICENSE-MIT"),
-            Write("LICENSES/MIT.txt"),
             Write("docs/guide.md"),
             Write("work/assessments/okf.md"),
             Write(".github/PULL_REQUEST_TEMPLATE.md"),
@@ -400,6 +398,8 @@ const PLANS: &[(bool, bool, &[Change])] = &[
     (true, false, &[Write("docs/guide.md"), Write("src/lib.rs")]),
     (true, false, &[Write("crates/a/tests/fixtures/review.md")]),
     (true, false, &[Write("Cargo.lock")]),
+    (true, false, &[Write("LICENSE-MULAN")]),
+    (true, false, &[Write("LICENSES/MulanPSL-2.0.txt")]),
     (true, false, &[Write("unknown")]),
     (true, false, &[Write(WORKFLOW)]),
     (true, false, &[Delete("src/lib.rs")]),
@@ -411,6 +411,11 @@ const PLANS: &[(bool, bool, &[Change])] = &[
         &[Text("src/lib.rs", r#"#[cfg(not(target_os = "linux"))]"#)],
     ),
     (true, true, &[Text("src/lib.rs", "#[cfg(unix)]")]),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", "use std::os::unix::fs::MetadataExt;")],
+    ),
     (true, true, &[Text(WORKFLOW, "runs-on: macos-26")]),
     (true, true, &[Write("crates/raf-source/src/tree/disk.rs")]),
 ];

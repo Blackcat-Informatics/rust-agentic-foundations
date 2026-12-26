@@ -177,16 +177,17 @@ YAML policy gate.
 
 One planning job runs `.githooks/ci-plan`, and every other job reads its result.
 A change to documents alone runs the licence check and the document contract. The
-documents are the files below `docs/`, `work/` and `LICENSES/`, the Markdown files
-of `.github/` and of the repository root, and the root licence texts. Every other
-path is code, a Markdown file inside a crate too. A base that is missing, or a
+documents are the files below `docs/` and `work/`, and the Markdown files of
+`.github/` and of the repository root. Every other path is code, a licence text and
+a Markdown file inside a crate too. A base that is missing, or a
 change that holds nothing, stops the run.
 
 A change to code selects every package, from Cargo's complete workspace inventory.
 Format and all-target Clippy pass before the build and test jobs start. The
 document contract has its own job and builds without the Census dependency graph.
 The macOS jobs run on main. A pull request runs them when it changes the platform
-modules, or when a changed line of code names a platform. Dependency policy checks
+modules, or when a changed line of code
+holds a platform condition, a platform import or the name of macOS. Dependency policy checks
 both the root and the independent fuzz dependency graphs. Every job that compiles
 restores the Rust build cache, and only a run on main saves it. The last job
 succeeds only when every job that the change needs succeeded.
@@ -405,9 +406,10 @@ dynamic, zero or excessive value refuses the repository gate.
 ## Explanation
 
 These maintainer-controlled jobs qualify RAF itself; they do not grant RAF
-authority to execute an inspected consumer. The document contract is what a change to
-documents can break, so hosted CI runs it for such a change. A few other tests read
-a capability document, and the local merge gate runs them for every change.
+authority to execute an inspected consumer. The document contract checks most of what a
+change to documents can break, so hosted CI runs it for such a change. The commit
+hook also scans the text and the links. A few other tests read a document, and the
+local merge gate runs them for every change.
 
 The dev profile of the root manifest optimizes the PurRDF packages that the document
 and report tests use, with debug assertions and overflow checks on. The parser and the

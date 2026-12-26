@@ -8,7 +8,8 @@
 #   code=true   when a changed path is not a document, so every build job runs
 #   macos=true  when such a path holds macOS code, or a changed line of it names
 #               a platform, so a pull request runs the macOS jobs too
-# The rule names the documents, so a path of an unknown kind counts as code.
+# The rule names the documents, so a path of an unknown kind counts as code. A
+# licence text counts as code too, because a test of the code jobs holds its digest.
 # An error, or no change at all, stops the script.
 set -eu
 
@@ -30,7 +31,7 @@ changed() {
 }
 paths=$(changed) || stop "cannot list the changes from $base to HEAD"
 [ -n "$paths" ] || stop "nothing changes from $base to HEAD"
-platform=$(changed '-Gtarget_(os|vendor|family)|cfg.*(unix|windows)|[Mm]ac[Oo][Ss]|darwin') ||
+platform=$(changed '-Gtarget_(os|vendor|family)|cfg.*(unix|windows)|os::(unix|windows|fd)|[Mm]ac[Oo][Ss]|darwin') ||
     stop "cannot search the changes from $base to HEAD"
 
 # Split the lists at line ends only, and expand no pattern in them.
@@ -40,9 +41,9 @@ IFS='
 
 document() {
     case $1 in
-        docs/* | work/* | LICENSES/* | .github/*.md) return 0 ;;
+        docs/* | work/* | .github/*.md) return 0 ;;
         */*) return 1 ;;
-        *.md | LICENSE-*) return 0 ;;
+        *.md) return 0 ;;
         *) return 1 ;;
     esac
 }
