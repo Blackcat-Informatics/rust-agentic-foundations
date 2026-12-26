@@ -128,7 +128,7 @@ controlled RAF fixtures as data.
   sharpening is never frozen into invisible debt. A new nightly can therefore raise
   new lint findings in untouched code; they are fixed, not silenced. Do not select,
   install or pin another compiler.
-- The **minimum supported Rust version is 1.98.1** (`rust-version` in the root
+- The **minimum supported Rust version is 1.101.0** (`rust-version` in the root
   `Cargo.toml`), checked on the stable channel by `make msrv` for the workspace and
   the fuzz harness. Raising it is a changelog-recorded change on a minor bump.
 - The source uses **no unstable features**; a `#![feature(...)]` attribute is

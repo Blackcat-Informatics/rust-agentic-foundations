@@ -557,7 +557,7 @@ payload fields, the tag prefix and final alignment. No private enum surrogate
 is constructed.
 
 This enum ceiling depends on the named compiler layout rules. Rust
-[1.98.1](https://github.com/rust-lang/rust/blob/1.98.1/compiler/rustc_abi/src/layout.rs)
+[1.101.0](https://github.com/rust-lang/rust/blob/1.101.0/compiler/rustc_abi/src/layout.rs)
 and nightly
 [`21b707e3f97e0b522ebd2f277a862339625ad83f`](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/compiler/rustc_abi/src/layout.rs)
 build prefixed variant layouts and select no larger niche layout. The initial
@@ -565,7 +565,7 @@ tag is bounded by the default isize discriminant. Tag widening uses the minimum
 first-field alignment; Entry's End variant has two isize fields, bounding that
 alignment. Their integer-selection rules require integer size to equal the
 selected alignment, as defined in the corresponding
-[stable](https://github.com/rust-lang/rust/blob/1.98.1/compiler/rustc_abi/src/lib.rs)
+[stable](https://github.com/rust-lang/rust/blob/1.101.0/compiler/rustc_abi/src/lib.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/compiler/rustc_abi/src/lib.rs)
 layout primitives. On native x86_64 GNU the tag therefore fits usize, aggregate
 base alignment is one byte, and enum alignment is bounded by `A_entry`.
@@ -1396,7 +1396,7 @@ references. Looping productions construct fresh instances; replaced and
 shadowed instances have separate constructor sites. Binary-operator probes
 and nested numeric parsers create no lookahead list.
 
-On native x86_64 GNU, the Rust 1.98.1 and nightly
+On native x86_64 GNU, the Rust 1.101.0 and nightly
 `21b707e3f97e0b522ebd2f277a862339625ad83f` standard-library growth rules give
 comparison-vector capacities of zero, four, eight, sixteen or thirty-two.
 Only one vector can grow at a time on the parser worker, with at most sixteen
@@ -1442,10 +1442,10 @@ The native constructors allocate a single-element vector; the file grammar
 neither combines nor clones its errors. The named native standard libraries
 construct the one-element `vec!` through a boxed array, convert it to a boxed
 slice and use its length as both vector length and capacity, without growth.
-The Rust 1.98.1 sources are
-[`alloc/src/macros.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/macros.rs),
-[`alloc/src/boxed.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/boxed.rs)
-and [`alloc/src/slice.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/slice.rs);
+The Rust 1.101.0 sources are
+[`alloc/src/macros.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/macros.rs),
+[`alloc/src/boxed.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/boxed.rs)
+and [`alloc/src/slice.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/slice.rs);
 the named nightly uses the same allocation route. Vector handles are inline
 storage rather than additional heap allocations. Multiplying this record
 ceiling by `Q` bounds aggregate requested record payload separately from strings.
@@ -1502,7 +1502,7 @@ native Syn display writes its first message directly; the fallback lexical
 error writes a fixed message. The named standard libraries' generic
 `ToString` implementation starts with an empty string and calls that display
 directly, as in
-[`alloc/src/string.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/string.rs).
+[`alloc/src/string.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/string.rs).
 The single write has at most 431 bytes, so its buffer fits the conservative
 862-byte native growth ceiling. Preparation reserves these bytes alongside
 the tracking and Syn error envelopes, including their overlap. Source's path
@@ -1550,7 +1550,7 @@ one registry search fits `8 * B(Q) + 2` events and a line search fits
 byte reads/writes give a combined ceiling of `16 * Q + 5 * L + 872` events.
 The existing registry calculation prepays the first term; the original line
 count prepays the rest, without another source scan. The MSRV kernel is stated
-in [`core/src/slice/mod.rs`](https://github.com/rust-lang/rust/blob/1.98.1/library/core/src/slice/mod.rs);
+in [`core/src/slice/mod.rs`](https://github.com/rust-lang/rust/blob/1.101.0/library/core/src/slice/mod.rs);
 the inspected nightly uses the same iteration and comparator ceilings.
 
 Current-thread and identity operations, Arc bookkeeping, remaining inline
@@ -1749,12 +1749,12 @@ keeps every child stream shared. Consequently the native group-stream
 destructor performs its empty-stack initialization and failed uniqueness check,
 then releases its reference; it cannot enter the recursive ownership walk or
 grow that stack. The same vector clone, owning iterator and shared-reference
-kernels were inspected in the named nightly and Rust 1.98.1 sources:
-[slice cloning on stable](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/slice.rs)
+kernels were inspected in the named nightly and Rust 1.101.0 sources:
+[slice cloning on stable](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/slice.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/slice.rs),
-[owning iteration on stable](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/vec/into_iter.rs)
+[owning iteration on stable](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/vec/into_iter.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/vec/into_iter.rs),
-and [reference counting on stable](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/rc.rs)
+and [reference counting on stable](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/rcs/rc.rs)
 and [nightly](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/rcs/rc.rs).
 The default literal formatting operation forwards its single body chunk to the
 counting writer. It does not repeat the reader's chunk-accounting operations
@@ -1897,12 +1897,12 @@ Cooked or raw byte strings and ordinary strings fit the same ceiling.
 The inspected CString generic constructor moves its owned vector input and
 performs one NUL search. Its private unchecked constructor reserves exactly
 one byte, appends NUL and boxes the vector. Both named toolchains use that
-path: [stable CString](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/ffi/c_str.rs)
+path: [stable CString](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/ffi/c_str.rs)
 and [nightly CString](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/ffi/c_str.rs).
 String character pushes write UTF-8 directly into reserved output without a
 separate temporary encoding buffer. Boxed string conversion moves ownership;
 float conversion validates the original buffer through `String::from_utf8`:
-[stable String](https://github.com/rust-lang/rust/blob/1.98.1/library/alloc/src/string.rs)
+[stable String](https://github.com/rust-lang/rust/blob/1.101.0/library/alloc/src/string.rs)
 and [nightly String](https://github.com/rust-lang/rust/blob/21b707e3f97e0b522ebd2f277a862339625ad83f/library/alloc/src/string.rs).
 
 The production charge adds `6 * e + 12` for each visit of each literal, and `e` for

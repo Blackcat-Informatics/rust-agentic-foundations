@@ -130,11 +130,11 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   to source and asset changes. Licensing and both dependency-policy graphs are
   checked on every run. The native YAML gate rejects an absent or excessive job
   budget, including expression-based values whose bound cannot be established.
-- **MSRV.** `make msrv` binds Cargo to Rust 1.98.1 and checks all targets in
+- **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
   compilation target. The audit finds direct dependencies that none of the
   package's eligible targets use. Install `rust-validate`, or point `MSRV_RUN`
-  at a command that runs the 1.98.1 toolchain.
+  at a command that runs the 1.101.0 toolchain.
   The checks deny compiler warnings. Cargo resolves dependencies for the
   package and supplies them to individual targets. The dependency audit
   collects the compiler's findings across those targets and fails if every
@@ -187,7 +187,7 @@ Until 1.0.0 a breaking change bumps the minor version. All crates, the
 `[workspace.package]` version, and `CITATION.cff` share **one** version.
 
 **MSRV.** The supported floor is `rust-version` in `Cargo.toml` (currently
-**1.98.1**) on the **stable** channel, enforced by `make msrv` and in CI. It is
+**1.101.0**) on the **stable** channel, enforced by `make msrv` and in CI. It is
 what you build against as a consumer; it is unaffected by the toolchain
 contributors run. Raising the MSRV is a notable, changelog-recorded change that
 rides a minor bump and never ships in a patch release.
@@ -269,6 +269,19 @@ commit. Dispatch each missing package from that commit. Publish `raf-okf`,
 until the registry has all seven packages. Verify fresh registry installs and
 the static docs.rs builds before publishing the signed version tag and release
 notes.
+
+Then build a new consumer of the published libraries on the declared Rust floor:
+
+```sh
+make msrv-consumer RAF_VERSION=<version>
+```
+
+The command writes a package without a lock file, which depends on the five RAF
+libraries at that exact version, and builds it. Cargo selects each other version as it
+does for a consumer. The locked checks cannot show that this selection exists and
+compiles on the floor. The command keeps the package and its new lock file in `.stage`. State the
+command, the compiler version and the result in the release notes. The command does not cover
+the two command packages: their installation instructions use `--locked`.
 
 ## Before you open a pull request
 

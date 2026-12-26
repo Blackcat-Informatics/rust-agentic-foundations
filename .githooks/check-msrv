@@ -23,9 +23,9 @@ shift 2
 RUSTC=$("$@" bash -c 'command -v rustc')
 version=$("$@" "$RUSTC" --version)
 case "$version" in
-    "rustc 1.98.1 "*) ;;
+    "rustc 1.101.0 "*) ;;
     *)
-        echo "make msrv: expected rustc 1.98.1, got '$version'; set MSRV_RUN to a command that runs the 1.98.1 toolchain" >&2
+        echo "make msrv: expected rustc 1.101.0, got '$version'; set MSRV_RUN to a command that runs the 1.101.0 toolchain" >&2
         exit 1
         ;;
 esac

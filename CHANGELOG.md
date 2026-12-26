@@ -43,6 +43,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Changed
 
+- The minimum supported Rust version is 1.101.0.
 - The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.7`, and every
   other dependency is at the newest release that the crates which use it allow. A consumer must
   align its own requirements.
