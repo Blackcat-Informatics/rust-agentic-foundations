@@ -81,7 +81,7 @@ pub use gate::{
     migrate_legacy_with_extensions, visibility, visibility_demand,
 };
 pub use group::{Group, GroupKind, HexTable, Member, SharedConstant};
-pub use job::{Job, JobForbidden, JobMatch, JobReport, MatchClass};
+pub use job::{Job, JobFinding, JobForbidden, JobMatch, JobReport, MatchClass};
 pub use normalize::{
     Divergence, ENCODING, Fingerprint, Form, LITERAL_TIER, Level, MAX_NESTING, MIN_SHIM_TOKENS,
     Normalizer, PASSES, ParseFingerprintError, Print, RuleId, SHIM_MAX_TOKENS, Slice, TableKind,

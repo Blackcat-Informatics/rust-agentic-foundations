@@ -20,12 +20,19 @@ pub(crate) fn part_with_memory<'a, S: purrdf_lex::allocation::Admission + ?Sized
     memory.admission_mut().checkpoint(text.len() as u64)?;
     percent::encode_with_memory(text, component, memory)
 }
-pub(super) fn unit(symbol: &str, file: &str, line: usize, start: usize) -> String {
+fn place(kind: &str, symbol: &str, file: &str, line: usize, start: usize) -> String {
     format!(
-        "#unit/{}@{}:{line}:{start}",
+        "#{kind}/{}@{}:{line}:{start}",
         part(symbol),
         percent::encode(file, percent::PATH)
     )
+}
+pub(super) fn unit(symbol: &str, file: &str, line: usize, start: usize) -> String {
+    place("unit", symbol, file, line, start)
+}
+/// The name of a source item or module that has no unit.
+pub(super) fn item(symbol: &str, file: &str, line: usize, start: usize) -> String {
+    place("item", symbol, file, line, start)
 }
 pub(super) fn site(rule: &str, key: &str, file: &str) -> String {
     format!(
@@ -37,17 +44,26 @@ pub(super) fn site(rule: &str, key: &str, file: &str) -> String {
 pub(crate) fn job(id: &str) -> String {
     format!("#job/{}", part(id))
 }
-#[expect(
-    clippy::expect_used,
-    reason = "callers pass the local unit fragment minted by the unit encoder"
-)]
-pub(super) fn reifier(id: &str, unit: &str) -> String {
-    format!(
-        "#match/{}/{}",
+/// The name of the match of job `id` at `target`, or `None` when `target` names
+/// neither a unit nor a source item. A percent-encoded symbol holds no slash, so
+/// the `item/` of a source item cannot start the name of a unit.
+pub(super) fn reifier(id: &str, target: &str) -> Option<String> {
+    let place = target.strip_prefix("#unit/").or_else(|| {
+        target
+            .strip_prefix('#')
+            .filter(|rest| rest.starts_with("item/"))
+    })?;
+    Some(format!("#match/{}/{place}", part(id)))
+}
+/// The name of one finding of job `id` in the source item `item`, or `None` when
+/// `item` names no source item.
+pub(super) fn finding(id: &str, rule: &str, line: usize, item: &str) -> Option<String> {
+    let place = item.strip_prefix("#item/")?;
+    Some(format!(
+        "#finding/{}/{}/{line}/{place}",
         part(id),
-        unit.strip_prefix("#unit/")
-            .expect("INVARIANT: minted unit fragment")
-    )
+        part(rule)
+    ))
 }
 #[cfg(test)]
 mod tests {

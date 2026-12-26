@@ -36,7 +36,7 @@ pub use vocab::REPORT_FORM;
 
 use crate::census::Census;
 use crate::group::{Group, GroupKind, Member};
-use crate::job::{JobReport, MatchClass};
+use crate::job::{JobFinding, JobReport, MatchClass};
 use crate::{Error, GroupingScope, NORMAL_FORM};
 
 /// Where a unit is, as a report row.
@@ -161,12 +161,13 @@ pub struct IndexGroup {
     pub members: Vec<MemberRow>,
 }
 
-/// One match of a job.
+/// One match of a job: a unit of the index, or a source item or module that has
+/// no unit and holds a match outside a body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatchRow {
-    /// The symbol of the unit.
+    /// The symbol of the unit, source item or module.
     pub symbol: String,
-    /// How the unit stands to the job.
+    /// How the unit or item stands to the job.
     pub class: MatchClass,
     /// The source file.
     pub file: String,
@@ -174,6 +175,9 @@ pub struct MatchRow {
     pub line: usize,
     /// The byte offset of the source item.
     pub start_byte: usize,
+    /// The rules that matched in a source item or module without a unit, with
+    /// their lines, in order and without repeats. Empty exactly for a unit.
+    pub findings: Vec<JobFinding>,
 }
 
 /// One job of the index report.
@@ -183,7 +187,7 @@ pub struct JobRow {
     pub id: String,
     /// The job's home symbol.
     pub home: String,
-    /// The matching units.
+    /// The matches.
     pub matches: Vec<MatchRow>,
     /// The number of matches that are copies.
     pub copies: usize,
@@ -385,6 +389,7 @@ impl Census {
                             line: found.line,
                             start_byte: found.start_byte,
                             class: found.class,
+                            findings: found.findings.clone(),
                         })
                         .collect(),
                     copies: job.copies,

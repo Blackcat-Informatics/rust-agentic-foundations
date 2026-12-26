@@ -49,7 +49,7 @@ inputs:
     digest: f859dd2ff349b68907b45292f05f87bf1c8485c2d433ec8e16807a166caa8c85
   - kind: symbol
     name: raf_census::Census::index
-    digest: b23983795384d60f70155b6de14029b4064fefca5aca4e689952d5d5cc74512f
+    digest: e5e5d0afa1cf0260fbee8dacc3dd0ac2d1767e8ee859a7de2d7888363d7d1e38
   - kind: symbol
     name: raf_census::Census::load
     digest: 96ff33527e1e19f9d2c99e340d236918e767ddcf556bed725f10495a4970145b
@@ -213,17 +213,20 @@ inputs:
     name: raf_census::Job::variants
     digest: 2a94d4481bcdbeb4bdb121a86fcf0bd62207a6e12a2cc89a3f14e5cc3ebc2484
   - kind: symbol
+    name: raf_census::JobFinding
+    digest: 5da7751fc0af11f0c0942c4c0649b1d42f9d40fa10a7578a0ec6e7f16f1911cb
+  - kind: symbol
     name: raf_census::JobForbidden
     digest: 867f248bb0be451cc449e9f20d34ab159228a8516798ac4f8ed893ee7c107015
   - kind: symbol
     name: raf_census::JobMatch
-    digest: 6a15e7aa073bf31091209e3bec7f18954e46340853aa4f6a2e1bf5aefef8a4be
+    digest: 466ef5eb11fadf05d862468aef686b4b3908147ced1554dcb11751f7f3363d94
   - kind: symbol
     name: raf_census::JobReport
-    digest: e302ee1a65face3346fc7117755ebbec2b9d053aba29cc87fcc2729a06f6cb50
+    digest: fd0765877966af096c62abb385696c4aff5d865e7bcd3f823283c2d62fd5c2ea
   - kind: symbol
     name: raf_census::JobRow
-    digest: 482bddb2df658043edd07d2d6440411f2df1132d34cdb0fb0e88f4b3895bda89
+    digest: ef6213ee9d6a6129ebc0bd226540a970e1c18c71526c748d9f8347a4acb4ac6b
   - kind: symbol
     name: raf_census::LITERAL_TIER
     digest: acd5bf63e3cd092eb29f666d1627584ea79bdd0729f192ea934598d95f5f3aa1
@@ -247,7 +250,7 @@ inputs:
     digest: 23cf505d55c3740521a64158f01fd48dd265a0c9b2e0899b300e4367bf222188
   - kind: symbol
     name: raf_census::MatchRow
-    digest: 2c516882f49bc23aac9e818ae8f92e0ce269f7f5a77c91d2b8983e1b1ef6552b
+    digest: 2fec04edd127435be57bf8229e8e48bce1dcbfe40fe599e988ad70dff59193b0
   - kind: symbol
     name: raf_census::Member
     digest: 77794ad5ebd349c424355c15aa52ca35b49d16985ca9d93117a43f0c45c6aace
@@ -397,10 +400,10 @@ inputs:
     digest: 024665fb57e1d0347781572f35b5b8c7bdc9d60cf9080a46f41d5551ec771327
   - kind: symbol
     name: raf_census::report
-    digest: 74e50cf6d6254737269321145c2acace154d8d64a2fdeb9d952c04725ea2ad8d
+    digest: 59e1a4520ddf05cf648ebd2d1bb506c9bde534903c19e2cc0751e102bd375e06
   - kind: symbol
     name: raf_census::report::vocab
-    digest: 75c2750b4cd0b4466aad114a4c2837ab18e063568b8363983d608622a83b47ee
+    digest: 4a58804431030cef18f6838ddc10ed390655790341e1bd27620382d87dc705af
   - kind: symbol
     name: raf_source_fuzz::bin_crate::census_normalize::exercise
     digest: 81b246b507f22d41e7a9a8ecb6ee88f103e7adf416df0d365c8353c300b6e50c

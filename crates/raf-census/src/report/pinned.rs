@@ -7,7 +7,9 @@ use purrdf_lex::allocation::{Memory, OrderedTable, Resident};
 use raf_rdf::{Builder, Format, Graph, Node, TermValue};
 use std::collections::BTreeSet;
 
-use super::projection::{Evidence, JobRef, Sites, UnitRef, member_site, required_unit, site_id};
+use super::projection::{
+    Evidence, JobRef, MatchRef, Sites, UnitRef, member_site, required_unit, site_id,
+};
 use super::{Index, ReferenceSource, ReportError as E, mint, query, reference, shape, write};
 use crate::{Error, GateReport, MatchClass};
 
@@ -122,8 +124,14 @@ fn project<'a>(
                 .map(|(site, unit)| required_unit(*site, *unit)),
         )?;
         for job in jobs {
-            for (site, class) in job.matches() {
-                if selected.get(&site).is_some() {
+            for MatchRef {
+                site,
+                class,
+                findings,
+            } in job.matches()
+            {
+                // A match with findings is a source item, never a witness endpoint.
+                if findings.is_empty() && selected.get(&site).is_some() {
                     write_role(&mut graph, job.id, &site_id(site), class)?;
                 }
             }
@@ -183,7 +191,7 @@ fn project_witnesses<'a>(evidence: &Evidence<'a>, graph: &mut Builder) -> Result
 }
 
 fn write_role(graph: &mut Builder, job: &str, unit: &str, class: MatchClass) -> Result<(), E> {
-    let id = mint::reifier(job, unit);
+    let id = mint::reifier(job, unit).ok_or_else(|| E::Name(unit.into()))?;
     write::class(graph, &id, ROLE)?;
     write::text(graph, &id, "jobId", job)?;
     write::put(graph, &id, "member", TermValue::iri(unit))?;
@@ -232,7 +240,7 @@ fn validate(graph: &Graph) -> Result<(), E> {
                     )));
                 };
                 let job = shape::string(&node, "jobId")?;
-                if id != mint::reifier(&job, unit) {
+                if mint::reifier(&job, unit).is_none_or(|name| id != name) {
                     return Err(E::Name(id));
                 }
                 if *reference
