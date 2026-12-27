@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 # Local gates run on native Linux. `make precommit` checks the staged tree.
-# The merge gate runs the full checks and then the workspace tests. For a change to
-# files below .github/workflows/ alone it leaves out `test-release` and `fuzz-run`;
-# .githooks/gate-steps decides that. `make check` always runs both.
+# The merge gate runs the full checks and then the workspace tests. It leaves out
+# `census`, `workplan` and `licenses`, which the workspace tests repeat, and each of
+# `test-release` and `fuzz-run` when .githooks/gate-steps finds that it reads none of the changed paths.
+# `make check` always runs every step.
 # The license and reference selectors use the same complete repository policy
 # test binary as the workspace test target.
 #
@@ -42,7 +43,7 @@ FUZZ_MAX_LEN ?= 400000
 # The memory limits of every run, in MiB: the resident set, and one allocation.
 FUZZ_RSS_LIMIT_MB ?= 2048
 FUZZ_MALLOC_LIMIT_MB ?= 512
-.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-always check merge-gate hooks
+.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-shared check merge-gate hooks
 
 help: ## List the targets.
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -172,20 +173,22 @@ issue-refs: ## Fail on issue/PR tokens and process wording in tracked files.
 docs-sync: ## Rewrite the generated documentation blocks and create the capability index.
 	cargo run --locked -q -p cargo-raf-workplan -- --root '$(ROOT)' docs sync --copyright '$(DOCS_COPYRIGHT)' --licence '$(DOCS_LICENCE)'
 
-check-always: ## Run every step of `check` except test-release and fuzz-run.
+# `make test` runs the Census gate, the Workplan gate and the repository gates too, so the
+# merge gate, which ends with it, leaves out `census`, `workplan` and `licenses`.
+check-shared: ## Run the steps of `check` that the merge gate always runs.
 	$(MAKE) precommit
 	$(MAKE) clippy-all
-	$(MAKE) census
-	$(MAKE) workplan
 	$(MAKE) cross-check
 	$(MAKE) doc
 	$(MAKE) deny
 	$(MAKE) reuse
 	$(MAKE) msrv
-	$(MAKE) licenses
 
 check: ## Run the static, compiler, policy and audit gates.
-	$(MAKE) check-always
+	$(MAKE) check-shared
+	$(MAKE) census
+	$(MAKE) workplan
+	$(MAKE) licenses
 	$(MAKE) test-release
 	$(MAKE) fuzz-run
 
@@ -198,7 +201,7 @@ merge-gate: ## Run the full checks and workspace tests on the exact merge candid
 	  esac && \
 	  unset RAF_GATE_ROOT && export CARGO_TARGET_DIR="$$target" && \
 	  steps=$$(.githooks/gate-steps) && \
-	  $(MAKE) check-always ROOT='$(CURDIR)' && \
+	  $(MAKE) check-shared ROOT='$(CURDIR)' && \
 	  for step in $$steps; do $(MAKE) "$$step" ROOT='$(CURDIR)' || exit 1; done && \
 	  $(MAKE) test ROOT='$(CURDIR)'
 
