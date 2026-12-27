@@ -52,7 +52,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Changed
 
 - The minimum supported Rust version is 1.101.0.
-- The exact requirements are `syn` `=3.0.11`, `proc-macro2` `=1.0.112` and `gix` `=0.91.0`, and
+- The exact requirements are `syn` `=3.0.11`, `proc-macro2` `=1.0.113` and `gix` `=0.91.0`, and
   every other dependency is at the newest release that the crates which use it allow. A consumer
   must align its own requirements.
 - A `const` block is read as a generic argument, as in `call::<const { N + 1 }>()`, as an associated
@@ -64,6 +64,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `'a"text"`. Rust reserves the first form from edition 2021 only and reads the second. A space
   separates the tokens. Literals with a prefix, such as `b"text"`, and raw identifiers are read as
   before.
+- `k#name` is read as one identifier with that text, and a lifetime that starts with `k#` is refused.
 - `thin-rust-hex` writes and reads all hexadecimal text in place of `purrdf-hash`. The text and the
   accepted and refused inputs are the same.
 - The locked Census check accepts a `no_std` crate as a preferred provider.
@@ -124,6 +125,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
+- The parser bounds read `r#match` as a name. A block after it was counted as the arms of a `match`, so
+  a long chain of `|` in it reached the native parser without a refusal.
 - `raf_source::Workspace::par_load` reads files ahead for the whole load. A module path that
   names no file and the roots of later targets no longer hold every worker slot.
 - The reachability walk and the line coverage read a path that starts with `::` after a keyword, a

@@ -861,7 +861,11 @@ fn punctuation<'a>(cursor: &mut Cursor<'_>, byte: u8) -> Token<'a> {
 /// Lex an identifier, a keyword, or a literal that starts with a letter: a
 /// prefixed string, a raw string or a raw identifier. The cursor is on the
 /// first identifier character.
+///
+/// `r#match` and `k#match` are one identifier each and no keyword to the native
+/// parser. The token keeps the prefix, so its text equals no keyword.
 fn word<'a>(cursor: &mut Cursor<'a>) -> Token<'a> {
+    let text = cursor.remaining();
     let word = cursor.ident();
     match (word, cursor.peek(0)) {
         ("b" | "c", Some(b'"')) => {
@@ -880,15 +884,24 @@ fn word<'a>(cursor: &mut Cursor<'a>) -> Token<'a> {
                 cursor.skip_raw_string(hashes);
                 Token::Literal
             } else if word == "r" && hashes == 1 {
-                // A raw identifier such as `r#type`.
-                cursor.bump();
-                Token::Ident(cursor.ident())
+                prefixed_ident(cursor, text)
             } else {
                 Token::Ident(word)
             }
         }
+        ("k", Some(b'#')) if cursor.peek(1).is_some_and(is_ident_start) => {
+            prefixed_ident(cursor, text)
+        }
         _ => Token::Ident(word),
     }
+}
+
+/// Lex the rest of an identifier with a one-letter prefix, which starts `text`.
+/// The cursor is on the `#` after the prefix.
+fn prefixed_ident<'a>(cursor: &mut Cursor<'_>, text: &'a str) -> Token<'a> {
+    cursor.bump();
+    let width = "r#".len() + cursor.ident().len();
+    Token::Ident(text.split_at(width).0)
 }
 
 /// Skip a numeric literal and return true when it holds a `.`. `1.0` and

@@ -2158,7 +2158,9 @@ The native lexer refuses a name or a keyword directly before a `#`, a `"` or a `
 reserves these forms from edition 2021 and reads them in 2015 and 2018. The prefixes of
 a literal (`b`, `c`, `r`, `br` and `cr`) and a raw identifier are not refused. A lifetime
 directly before a `"`, as in `'a"text"`, is refused also, unless its name is one of these
-prefixes, although Rust reads it in every edition. A source that
+prefixes, although Rust reads it in every edition. `k#name` is one identifier with that
+text, and a lifetime that starts with `k#` is refused. The guard scan reads `r#match` and
+`k#match` as names and not as the keyword `match`. A source that
 writes a refused form does not load. A space before the `#` or the quote separates the
 tokens and removes this refusal; the syntax of the source must still be valid.
 These counters do not establish a complete native allocation or work bound.
