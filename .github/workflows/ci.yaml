@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 # Policy: ci 2
 
-# A pull request run stays within thirty minutes and 150 job minutes. The macOS
-# jobs exceed that, so they run on main, and on a pull request only when it
-# changes macOS code. `.githooks/ci-plan` decides what a change needs.
+# A pull request run stays within thirty minutes, and within 150 job minutes without
+# the macOS jobs. With them it takes more, so they run on main, and on a pull request
+# only when it changes macOS code. `.githooks/ci-plan` decides what a change needs.
 name: CI
 
 on:
@@ -190,7 +190,9 @@ jobs:
           key: ${{ matrix.label }}
           workspaces: ${{ matrix.package == 'cargo-raf-workplan' && '. -> ../../_temp/cargo-raf-workplan-target' || '. -> target' }}
           cache-bin: false
-          save-if: ${{ github.event_name == 'push' }}
+          # A change to documents alone builds one test of the root package, and a
+          # saved key is not written again.
+          save-if: ${{ github.event_name == 'push' && needs.plan.outputs.code == 'true' }}
       - name: Prepare exact registry archives for Census
         if: matrix.package == 'raf-census' || (matrix.package == 'rust-agentic-foundations' && contains(matrix.args, 'self_census'))
         run: |

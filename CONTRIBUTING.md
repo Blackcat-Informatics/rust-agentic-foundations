@@ -78,8 +78,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   shipping lints, dependency bans and sources, licence headers (`make reuse`),
   tracked text, and Markdown links.
   Both commit hooks run this target. Repository policy, Workplan and Census
-  tests run in the merge gate, and in CI for a change to code. CI runs the document
-  contract for every change.
+  tests run in the merge gate, and in CI for a change to code. CI runs the repository
+  policy tests and the document contract for every change.
 - **Push gate.** The `pre-push` hook exports the tip commit of each pushed branch
   or tag, except pushes to notes, ghprsq audit refs and `refs/tags/ghprsq/artifacts/*`
   evidence tags, with `git archive` and runs the static Workplan check (source bindings,
