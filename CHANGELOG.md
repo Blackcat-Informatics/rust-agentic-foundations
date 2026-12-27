@@ -121,13 +121,15 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   lifetime, an arrow or a generic parameter list, as `return ::demo::made()`, `-> ::demo::T` and
   `impl<T> ::demo::Tr for S`. An item that only such a path names is no longer orphan.
 - The line coverage takes the names of generated items from the paths that the source index reads.
-  `*const Made`, `&'static Made`, `where Made: Tr` and `super::super::made` now cover the
-  invocation that generates the item. A doc comment, a lifetime, a metavariable such as `$name`, a
+  `*const Made`, `&raw const MADE`, `&'static Made`, `where Made: Tr` and `super::super::made` now
+  cover the invocation that generates the item. The name that a `macro_rules!` inside a function
+  declares, a doc comment, a lifetime, a metavariable such as `$name`, a
   path that goes on from one, such as `$t::made`, and a name before a `:` with no space after it,
   such as `made:&u8`, no longer do, so an invocation that only one of these covered is reported as
   orphan. A path is looked up whole, also after `&'static`, `*const` and `let`, so
   `*const limits::Made` covers no invocation when that item exists. The keywords are those of the
-  edition of the target.
+  edition of the target. In edition 2015, `Self::made` and `<T>::made` also count where the crate
+  root has an item `made`.
 - The line coverage reads the pattern of a `let` as a whole. `Made` in `let Made(x)`,
   `let Made { x }` and `if let Made | Other` now covers the invocation that generates it. The name
   that `let mut made` or `let ref made` binds no longer does.
