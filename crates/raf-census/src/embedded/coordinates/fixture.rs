@@ -102,8 +102,8 @@ pub(in crate::embedded) fn check() {
 fn opaque_ranges() {
     for (source, expected) in [
         (
-            "type Alias = builtin#opaque(nested(\"café\"));",
-            "builtin#opaque(nested(\"café\"))",
+            "type Alias = builtin # opaque(nested(\"café\"));",
+            "builtin # opaque(nested(\"café\"))",
         ),
         (
             "fn owner() { match input { box \"café\" => (), } }",

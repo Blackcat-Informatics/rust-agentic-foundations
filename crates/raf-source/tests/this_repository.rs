@@ -161,8 +161,7 @@ fn prepared_source_keeps_counts_bound_to_its_input() {
         ("m!{'a'r#\"b\"()()\"#\"}", 0),
         ("m!{b'a'r#\"b\"()()\"#\"}", 0),
         ("mod\u{b}a;", 0),
-        // The native lexer reads these forms, which are not valid Rust.
-        ("m!{b'''('a)}", 0),
+        // The native lexer reads this form, which is not valid Rust.
         ("m!{'r\"a\\\"()()\"\"}", 0),
     ] {
         let prepared = prepare_source(&path, text).expect("admitted source data");
@@ -173,6 +172,21 @@ fn prepared_source_keeps_counts_bound_to_its_input() {
                 assert_eq!(bound, (nodes + excess, groups), "{text:?}");
             })
             .expect("the fixture lexes");
+    }
+    // The native lexer refuses a reserved prefix in every edition, and a lifetime
+    // before a string, and reads the two tokens when a space parts them.
+    for (text, reads) in [
+        ("m!{name\"text\"}", false),
+        ("m!{name \"text\"}", true),
+        ("m!{#a#b}", false),
+        ("m!{#a #b}", true),
+        ("extern\"C\" fn made() {}", false),
+        ("extern \"C\" fn made() {}", true),
+        ("m!{'a\"text\"}", false),
+        ("m!{'a \"text\"}", true),
+    ] {
+        let prepared = prepare_source(&path, text).expect("guards are not syntax validation");
+        assert_eq!(prepared.parse(|_| ()).is_ok(), reads, "{text}");
     }
     let malformed = prepare_source(&path, "fn {").expect("guards are not syntax validation");
     assert!(matches!(

@@ -1042,7 +1042,7 @@ fn verify_attributed_range_extent() {
         ("#[allow(unused)] 0..", false),
         ("|| { #[allow(unused)] 0..1 }", true),
         ("[0; { #[allow(unused)] 0..1 }]", true),
-        ("0 as builtin#opaque()", true),
+        ("0 as builtin # opaque()", true),
     ] {
         let ending = if semi { ";" } else { "" };
         let source = format!("#![no_implicit_prelude]\nfn helper() {{ {expression}{ending} }}");

@@ -7,13 +7,13 @@ subject: cap:census-embedded-clones#explanation
 inputs:
   - kind: section
     name: cap:census-embedded-clones#explanation
-    digest: d4238119e7c8f0805adc5e0fb5ccaf3df5a36b935d14dd4bf309368a6da15cf1
+    digest: e80d4bee51715c54df9e6f9adf4a1e0b4ab0d93eee403e444480643185a31686
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: 8587cbd187a41462478b2df3725b78d82846ac4e41d4a3e2e8a4a7b33cd901bb
+    digest: e8a2901d04fdb59a32fbf80fbdde0500210ba112e8edc06a140fba484c803eb4
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: 59875f62fe2802a86058630769feb88cfd35d98fe306cd54ac4cb85eee2a6389
@@ -49,7 +49,7 @@ inputs:
     digest: 82a9c6f5f539821441b047fe95b5dad10bc51aa9e7d53cbdc9d010997918ab93
   - kind: symbol
     name: raf_census::embedded::native_spans
-    digest: bbe15c666591717fc7c8beca3d9d5cd73071c9ddb2359427447a90776987fd71
+    digest: bbe0ea2e6603a981a9e9a7e7a37f1040f7251bf3d62451c3bda52d3de47c5ed1
   - kind: symbol
     name: raf_census::embedded::options::Options
     digest: bd1a43157da5cd13fc2629856df88ffc422b3578eba56ca9b44bae68f8bd2e4e
