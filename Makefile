@@ -3,8 +3,8 @@
 
 # Local gates run on native Linux. `make precommit` checks the staged tree.
 # The merge gate runs the full checks and then the workspace tests. It leaves out
-# `census` and `licenses`, which the workspace tests repeat, and each of `test-release` and
-# `fuzz-run` when .githooks/gate-steps finds that it reads none of the changed paths.
+# `census`, `workplan` and `licenses`, which the workspace tests repeat, and each of
+# `test-release` and `fuzz-run` when .githooks/gate-steps finds that it reads none of the changed paths.
 # `make check` always runs every step.
 # The license and reference selectors use the same complete repository policy
 # test binary as the workspace test target.
