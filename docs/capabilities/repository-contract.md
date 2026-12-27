@@ -15,7 +15,7 @@ bindings:
     - rust_agentic_foundations::test_crate::gate_steps::a_long_step_is_left_out_only_when_it_reads_none_of_the_changed_paths
     - rust_agentic_foundations::test_crate::gate_steps::the_rule_names_what_each_step_does_not_read
     - rust_agentic_foundations::test_crate::gate_steps::the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out
-    - rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_step_compiles_in_starts_that_step
+    - rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_fuzz_target_compiles_in_starts_the_fuzz_run
     - rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate
     - rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs
     - rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped
@@ -286,7 +286,7 @@ the check runs.
 `make test` on the merge candidate. It leaves out the Census, Workplan and licence steps,
 because `make test` runs the same checks. It leaves out the release tests or the
 fuzz run when that step reads none of the paths that the candidate changes.
-Neither step reads documents, change records or hosted job files. A change to the
+Neither step reads documents, change records or the files below `.github/`. A change to the
 root sources, tests or examples, to a command crate, to the document-contract crate,
 or to the tests of `raf-source` or `raf-workplan` runs the release tests alone,
 because the fuzz run builds and reads none of them. A change to the programs of the
@@ -297,7 +297,7 @@ moved file counts under both names. A path that the rule does not name, or no
 change at all, runs both steps. The gate log names the steps left out and the
 paths. A base that is missing, or that shares no commit with the candidate, stops
 the gate. `make check` always runs every step.
-<!-- raf:tested-by rust_agentic_foundations::test_crate::gate_steps::a_long_step_is_left_out_only_when_it_reads_none_of_the_changed_paths,rust_agentic_foundations::test_crate::gate_steps::the_rule_names_what_each_step_does_not_read,rust_agentic_foundations::test_crate::gate_steps::the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out,rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_step_compiles_in_starts_that_step,rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate -->
+<!-- raf:tested-by rust_agentic_foundations::test_crate::gate_steps::a_long_step_is_left_out_only_when_it_reads_none_of_the_changed_paths,rust_agentic_foundations::test_crate::gate_steps::the_rule_names_what_each_step_does_not_read,rust_agentic_foundations::test_crate::gate_steps::the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out,rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_fuzz_target_compiles_in_starts_the_fuzz_run,rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate -->
 
 **Licence and version integrity.** Pinned licence text must retain its digest,
 and the citation version must equal the workspace version. Altered text, missing
@@ -509,7 +509,7 @@ no separate interpretation of the documents or source index.
 | `rust_agentic_foundations::example_crate::prepare_census_archives` | example target | [Verification](#verification) |
 | `rust_agentic_foundations::example_crate::repository_gate` | example target | [Usage](#usage) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate` | test | [Contract](#contract) |
-| `rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_step_compiles_in_starts_that_step` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_fuzz_target_compiles_in_starts_the_fuzz_run` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_long_step_is_left_out_only_when_it_reads_none_of_the_changed_paths` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out` | test | [Contract](#contract) |

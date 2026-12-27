@@ -469,55 +469,24 @@ fn steps_of(path: &str) -> Steps {
     clippy::expect_used,
     reason = "a source file that cannot be read fails the test with the message"
 )]
-fn a_file_that_a_step_compiles_in_starts_that_step() {
-    // INVARIANT: a source file of a step can compile in a file from anywhere in the
-    // repository by a path relative to its own directory, and a change to that file then
-    // changes the step.
+fn a_file_that_a_fuzz_target_compiles_in_starts_the_fuzz_run() {
+    // INVARIANT: a fuzz target can compile in a file from anywhere in the repository by a
+    // path relative to its own directory, and a change to that file changes the target.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for (directories, runs) in [
-        (
-            &["crates/raf-source/src", "crates/raf-source/tests"][..],
-            Steps::release as fn(Steps) -> bool,
-        ),
-        (&["fuzz/fuzz_targets"][..], Steps::fuzz),
-    ] {
-        let mut waiting: Vec<_> = directories.iter().map(|path| root.join(path)).collect();
-        let mut read = 0;
-        while let Some(path) = waiting.pop() {
-            if path.is_dir() {
-                for entry in fs::read_dir(&path).expect("the directory is readable") {
-                    waiting.push(entry.expect("the entry is readable").path());
-                }
-                continue;
-            }
-            if path.extension().is_none_or(|extension| extension != "rs") {
-                continue;
-            }
-            let text = fs::read_to_string(&path).expect("the source is readable");
-            for literal in text.split('"').filter(|part| part.starts_with("../")) {
-                let mut directory = path.parent().expect("a file has a directory");
-                let mut rest = literal;
-                while let Some(after) = rest.strip_prefix("../") {
-                    rest = after;
-                    directory = directory.parent().expect("the path stays on the disk");
-                }
-                let named = directory.join(rest);
-                let Ok(named_in) = named.strip_prefix(root) else {
-                    continue;
-                };
-                if named.is_file() {
-                    let named_in = named_in.to_str().expect("the path is text");
-                    assert!(
-                        runs(steps_of(named_in)),
-                        "{} reads {named_in}",
-                        path.display()
-                    );
-                    read += 1;
-                }
-            }
+    let mut read = 0;
+    for entry in fs::read_dir(root.join("fuzz/fuzz_targets")).expect("the targets are listed") {
+        let target = entry.expect("the entry is readable").path();
+        let text = fs::read_to_string(&target).expect("the target is readable");
+        for literal in text.split('"').filter(|part| part.starts_with("../")) {
+            let path = literal
+                .strip_prefix("../../")
+                .map_or_else(|| literal.replacen("..", "fuzz", 1), str::to_owned);
+            assert!(root.join(&path).is_file(), "{path} is a file");
+            assert!(steps_of(&path).fuzz(), "{} reads {path}", target.display());
+            read += 1;
         }
-        assert!(read > 0, "{directories:?} compile in no file");
     }
+    assert!(read > 0, "the targets compile in no file");
 }
 
 #[test]

@@ -45,7 +45,7 @@ fi
 for path in $paths; do
     # A name that Git quotes starts with a quote, which no plain name does.
     case ${path#\"} in
-        # Neither step reads the documents, the change records or the hosted jobs.
+        # Neither step reads the documents, the change records or the hosted files.
         docs/* | work/* | .github/*) ;;
         # The release tests load every crate and the root tests as their input. The
         # fuzz targets build the libraries alone.

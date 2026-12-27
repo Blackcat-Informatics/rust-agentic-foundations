@@ -188,7 +188,7 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   same checks.
   It leaves out `make test-release` or `make fuzz-run` when that step reads none
   of the paths that the candidate changes: neither reads documents, change records
-  or hosted job files. The release tests do not read `fuzz/fuzz_targets/`. The fuzz run
+  or the files below `.github/`. The release tests do not read `fuzz/fuzz_targets/`. The fuzz run
   does not read the root `src/`, `tests/` and `examples/`, the command crates,
   `raf-docs-contract`, or the tests of `raf-source` and `raf-workplan`. The
   paths are counted from `git merge-base refs/remotes/origin/main HEAD`, so the
