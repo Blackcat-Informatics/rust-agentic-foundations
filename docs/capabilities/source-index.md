@@ -2138,10 +2138,14 @@ suffix, and the name of a lifetime is lexed again as a new token after its quote
 Unicode whitespace, including the two directional marks, separates guard words, lifetimes and numeric runs just as it does native
 tokens; it cannot conceal recursion keywords. Other non-ASCII characters
 remain native identifier data or cause native lex refusal before Syn parsing.
-The native lexer refuses in every edition the prefixes that Rust reserves from edition
-2021: a name directly before a `#`, a `"` or a `'`, as in `name"text"`. A source of
-edition 2015 or 2018 that writes one inside a macro does not load; a space after the
-name separates the tokens and loads.
+The native lexer refuses a name or a keyword directly before a `#`, a `"` or a `'`, as in
+`name"text"` and `extern"C"`, in every edition, inside a macro and outside one. Rust
+reserves these forms from edition 2021 and reads them in 2015 and 2018. The prefixes of
+a literal (`b`, `c`, `r`, `br` and `cr`) and a raw identifier are not refused. A lifetime
+directly before a `"`, as in `'a"text"`, is refused also, unless its name is one of these
+prefixes, although Rust reads it in every edition. A source that
+writes a refused form does not load; a space before the `#` or the quote separates the
+tokens and loads.
 These counters do not establish a complete native allocation or work bound.
 
 `prepare_source_with_memory` admits both delimiter stacks through the

@@ -218,7 +218,7 @@ from crates.io at the release version.
 
 List the exact dependencies that the public RAF packages impose on a consumer in
 each release's notes. Read the released manifests for the version requirements.
-Explain parser and wire-reader pins alongside the first release that changes
+Explain parser pins alongside the first release that changes
 them.
 
 The public RAF packages carry the following requirements into the consumer's lock

@@ -173,13 +173,17 @@ fn prepared_source_keeps_counts_bound_to_its_input() {
             })
             .expect("the fixture lexes");
     }
-    // The native lexer refuses a reserved prefix in every edition, and reads the two
-    // tokens when a space parts them.
+    // The native lexer refuses a reserved prefix in every edition, and a lifetime
+    // before a string, and reads the two tokens when a space parts them.
     for (text, reads) in [
         ("m!{name\"text\"}", false),
         ("m!{name \"text\"}", true),
         ("m!{#a#b}", false),
         ("m!{#a #b}", true),
+        ("extern\"C\" fn made() {}", false),
+        ("extern \"C\" fn made() {}", true),
+        ("m!{'a\"text\"}", false),
+        ("m!{'a \"text\"}", true),
     ] {
         let prepared = prepare_source(&path, text).expect("guards are not syntax validation");
         assert_eq!(prepared.parse(|_| ()).is_ok(), reads, "{text}");
