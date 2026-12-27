@@ -194,7 +194,7 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   checks it. `make check` by hand always runs both steps.
   CI runs on every pull request, and every hosted check is green before a merge.
   `.githooks/ci-plan` decides which jobs a change needs. A change to documents alone
-  runs the licence check and the document contract.
+  runs the licence check, the document contract and the repository gates.
 - **Never bypass a hook or a gate.** Do not pass a verification-bypass flag, edit a
   hook to pass, or weaken a gate or a lint to get green. Fix the cause. If a change
   cannot pass, it is not committed.

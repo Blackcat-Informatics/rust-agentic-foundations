@@ -176,7 +176,8 @@ Missing, dynamic, zero and excessive values refuse the native
 YAML policy gate.
 
 One planning job runs `.githooks/ci-plan`, and every other job reads its result.
-A change to documents alone runs the licence check and the document contract. The
+A change to documents alone runs the licence check, the document contract and the
+repository gates, which hold the fingerprint of the translated licence page. The
 documents are the files below `docs/` and `work/`, and the Markdown files of
 `.github/` and of the repository root. Every other path is code, a licence text and
 a Markdown file inside a crate too. A base that is missing, or a change that holds
@@ -385,8 +386,9 @@ An empty `tools/check.py` or an extensionless script beginning with
 
 ## Constraints
 
-Workflow execution budgets must be literal integers from one through fifteen; an absent,
-dynamic, zero or excessive value refuses the repository gate.
+Workflow execution budgets must be literal integers from one through fifteen, and
+through thirty for the hosted `test-release` job; an absent, dynamic, zero or excessive
+value refuses the repository gate.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget -->
 
 - Self-Census applies the ordinary native Census normal form and exact debt
@@ -407,10 +409,10 @@ dynamic, zero or excessive value refuses the repository gate.
 ## Explanation
 
 These maintainer-controlled jobs qualify RAF itself; they do not grant RAF
-authority to execute an inspected consumer. The document contract checks most of what a
-change to documents can break, so hosted CI runs it for such a change. The commit
-hook also scans the text and the links. A few other tests read a document, and the
-local merge gate runs them for every change.
+authority to execute an inspected consumer. The document contract and the repository
+gates check most of what a change to documents can break, so hosted CI runs them for
+such a change. The commit hook also scans the text and the links. A few other tests
+read a document, and the local merge gate runs them for every change.
 
 The dev profile of the root manifest optimizes the PurRDF packages that the document
 and report tests use, with debug assertions and overflow checks on. The parser and the

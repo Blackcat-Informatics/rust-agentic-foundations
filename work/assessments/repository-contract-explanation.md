@@ -7,7 +7,7 @@ subject: cap:repository-contract#explanation
 inputs:
   - kind: section
     name: cap:repository-contract#explanation
-    digest: 7b062f787d24962449823c41e1406c9b8446ceac6c0a0b64baed5143836efcd5
+    digest: dc4da20dcfe295d4a0bb7b356c5da71991b271845629abf33826a6a6d71036a8
   - kind: symbol
     name: rust_agentic_foundations
     digest: 55568b2214e473f89f19aaa70a81a5aede3b6327d30888525f8b5fe6a48edc6a

@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+# Policy: ci 2
 
 # A pull request run stays within thirty minutes and 150 job minutes. The macOS
 # jobs exceed that, so they run on main, and on a pull request only when it
@@ -70,7 +71,7 @@ jobs:
                ($packages | length) != (.workspace_members | length)
             then error("incomplete workspace package matrix")
             else {include: [$packages[] |
-              select($code or .name == "raf-docs-contract") |
+              select($code or .name == "raf-docs-contract" or .name == "rust-agentic-foundations") |
               . as $package |
               {package: .name, label: .name, args: [], docs: false,
                examples: any(.targets[]; (.kind | index("example")) != null),
@@ -80,6 +81,10 @@ jobs:
                 then $base + {args: ["--test", "docs_contract"]}
                 else error("raf-docs-contract must own the single document-contract test target")
                 end
+              elif .name == "rust-agentic-foundations" and ($code | not) then
+                if any(.targets[]; .name == "repo_gates" and .kind == ["test"])
+                then $base + {args: ["--test", "repo_gates"]}
+                else error("the root package must own the repository gates") end
               elif .name == "rust-agentic-foundations" then
                 $base + {
                   args: [.targets[] | select(.test) | selector | .[]],
@@ -153,7 +158,7 @@ jobs:
     name: test (${{ matrix.label }})
     needs: [plan, fmt, clippy]
     # A change to documents alone skips format and lint, and still runs the
-    # document contract.
+    # document contract and the repository gates.
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       (needs.plan.outputs.code == 'false' ||

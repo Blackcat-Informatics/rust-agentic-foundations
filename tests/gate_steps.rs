@@ -410,6 +410,11 @@ const PLANS: &[(bool, bool, &[Change])] = &[
         true,
         &[Text("src/lib.rs", r#"#[cfg(not(target_os = "linux"))]"#)],
     ),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", r#"#[cfg(target_arch = "aarch64")]"#)],
+    ),
     (true, true, &[Text("src/lib.rs", "#[cfg(unix)]")]),
     (
         true,
