@@ -524,6 +524,20 @@ impl<'a> Cursor<'a> {
     }
 }
 
+/// How far the last tokens go towards `mod name;`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ModuleFile {
+    /// No part of a declaration.
+    #[default]
+    None,
+    /// The keyword `mod`.
+    Keyword,
+    /// The keyword and a name.
+    Name,
+    /// The text holds a whole declaration.
+    Declared,
+}
+
 /// What the pre-scan of one admitted file counted.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Scan {
@@ -535,6 +549,9 @@ pub(crate) struct Scan {
     pub(crate) native_groups: usize,
     /// The highest value the recursion counter reached.
     pub(crate) recursion: usize,
+    /// Whether the text holds `mod name;`. A macro's body counts, so this only
+    /// suggests that the file has modules in files of their own.
+    pub(crate) module_file: ModuleFile,
 }
 
 impl Scan {
@@ -558,6 +575,12 @@ impl Scan {
             _ => units,
         };
         self.native_groups += usize::from(matches!(token, Token::Open(_)));
+        self.module_file = match (self.module_file, token) {
+            (ModuleFile::Declared, _) | (ModuleFile::Name, Token::Semi) => ModuleFile::Declared,
+            (ModuleFile::Keyword, Token::Ident(_)) => ModuleFile::Name,
+            (_, Token::Ident("mod")) => ModuleFile::Keyword,
+            _ => ModuleFile::None,
+        };
     }
 }
 

@@ -4,9 +4,10 @@
 //! Coordinator-owned speculation; native syntax never leaves its fresh worker.
 
 use super::{
-    Candidate, ConfigurationKey, Extracted as Parsed, ExtractionGrant, PARSE_STACK_BYTES, Parser,
-    PreparedSource, extract_head, parse_syntax, storage,
+    Candidate, ConfigurationKey, Extracted as Parsed, ExtractedHead, ExtractionGrant, Inspected,
+    PARSE_STACK_BYTES, Parser, PreparedSource, extract_head, parse_syntax, storage,
 };
+use crate::prescan::{ModuleFile, Scan};
 use crate::{
     ActiveConfiguration, DiskTree, FileId, LoadError, LoadErrorKind, LoadOptions, LockedBinding,
     MemoryTree, Opened, RelPath, SourceAuthorityId, Tree, TreeError,
@@ -174,12 +175,17 @@ struct Control {
     changed: Condvar,
 }
 
+/// What a worker gives back.
+struct Outcome {
+    text: String,
+    head: ExtractedHead,
+}
+
 /// The worker closure captures this one value by ownership. Its layout is
 /// admitted once per fixed slot; no separately allocated thread name is used.
 struct WorkerInput<'a> {
     file: RelPath,
     text: String,
-    scan: crate::prescan::Scan,
     control: &'a Control,
     configurations: Option<(&'a LoadOptions, ExtractionConfigurations<'a>)>,
     #[cfg(test)]
@@ -206,7 +212,7 @@ impl<'a> ExtractionConfigurations<'a> {
 }
 
 impl WorkerInput<'_> {
-    fn run(self) -> Result<Option<Parsed>, LoadError> {
+    fn run(self) -> Result<Option<Outcome>, LoadError> {
         #[cfg(test)]
         let _probe = tests::install(self.probe.clone());
         super::entry::claim_registry(&self.file)?;
@@ -249,10 +255,9 @@ impl WorkerInput<'_> {
             context,
         );
         drop(tree);
-        Ok(Some(Parsed {
+        Ok(Some(Outcome {
             text: self.text,
             head,
-            scan: self.scan,
         }))
     }
 }
@@ -393,10 +398,21 @@ impl Resources {
     }
 }
 
+/// The refusal of a tree whose observations of `path` differ.
+fn changed(path: &RelPath) -> LoadError {
+    LoadError::new(
+        path,
+        None,
+        LoadErrorKind::Internal {
+            what: "source changed between speculative parsing and canonical observation".into(),
+        },
+    )
+}
+
 enum Running<'scope> {
-    Worker(ScopedJoinHandle<'scope, Result<Option<Parsed>, LoadError>>),
+    Worker(ScopedJoinHandle<'scope, Result<Option<Outcome>, LoadError>>),
     Failed(LoadError),
-    Joined(std::thread::Result<Result<Option<Parsed>, LoadError>>),
+    Joined(std::thread::Result<Result<Option<Outcome>, LoadError>>),
     TreeFailed(TreeError),
     Panicked(Box<dyn std::any::Any + Send>),
     Empty,
@@ -406,6 +422,8 @@ struct Task<'scope> {
     path: RelPath,
     id: Option<FileId>,
     running: Running<'scope>,
+    /// The counts of the text, or zeros for a text that no worker reads.
+    scan: Scan,
     bytes: usize,
     // Final candidate storage retains its original guard through payload drop.
     _path_admission: Option<OwnedAdmission<PreparationAdmission<'scope>>>,
@@ -574,10 +592,10 @@ impl<'scope, 'env> Executor<'scope, 'env> {
         text: String,
         max_tokens: usize,
     ) -> Task<'scope> {
-        task.running = panic::catch_unwind(AssertUnwindSafe(|| {
+        (task.running, task.scan) = panic::catch_unwind(AssertUnwindSafe(|| {
             self.start_worker(slot, &task.path, text, max_tokens)
         }))
-        .unwrap_or_else(Running::Panicked);
+        .unwrap_or_else(|payload| (Running::Panicked(payload), Scan::default()));
         task
     }
 
@@ -599,7 +617,7 @@ impl<'scope, 'env> Executor<'scope, 'env> {
         memory: &mut Memory<'_, OwnedAdmission<PreparationAdmission<'_>>>,
     ) -> Result<Option<RelPath>, StorageError> {
         match candidate {
-            Candidate::Existing(path) => {
+            Candidate::NextRoot(path) | Candidate::LaterRoot(path) => {
                 memory.add_bytes(path.owned_layout()?)?;
                 Ok(Some(path.clone()))
             }
@@ -645,10 +663,10 @@ impl<'scope, 'env> Executor<'scope, 'env> {
         path: &RelPath,
         text: String,
         max_tokens: usize,
-    ) -> Running<'scope> {
+    ) -> (Running<'scope>, Scan) {
         let prepared = PreparedSource::new(path, &text, max_tokens);
         match prepared {
-            Err(error) => Running::Failed(error),
+            Err(error) => (Running::Failed(error), Scan::default()),
             Ok(prepared) => {
                 let scan = prepared.scan;
                 let control = &self.controls[slot];
@@ -656,13 +674,12 @@ impl<'scope, 'env> Executor<'scope, 'env> {
                 let input = WorkerInput {
                     file: path.clone(),
                     text,
-                    scan,
                     control,
                     configurations: self.configurations,
                     #[cfg(test)]
                     probe: self.probe.clone(),
                 };
-                match std::thread::Builder::new()
+                let running = match std::thread::Builder::new()
                     .stack_size(PARSE_STACK_BYTES)
                     .spawn_scoped(self.scope, move || input.run())
                 {
@@ -676,7 +693,8 @@ impl<'scope, 'env> Executor<'scope, 'env> {
                     Err(source) => {
                         Running::Failed(LoadError::new(path, None, LoadErrorKind::Spawn(source)))
                     }
-                }
+                };
+                (running, scan)
             }
         }
     }
@@ -708,9 +726,11 @@ impl Parser for Executor<'_, '_> {
         candidate: Candidate<'_>,
         options: &LoadOptions,
         seen: &dyn Fn(&FileId) -> bool,
-    ) -> bool {
+    ) -> Inspected {
         let path = match candidate {
-            Candidate::Existing(path) | Candidate::Joined { base: path, .. } => path,
+            Candidate::NextRoot(path)
+            | Candidate::LaterRoot(path)
+            | Candidate::Joined { base: path, .. } => path,
         };
         if matches!(
             self.configurations,
@@ -718,20 +738,25 @@ impl Parser for Executor<'_, '_> {
         ) && path.authority() != SourceAuthorityId::FIRST_PARTY
         {
             // Sealed backends charge the canonical budget during their reads.
-            return true;
+            return Inspected::Done;
         }
         let mut state = self.state.borrow_mut();
         // Slot zero always belongs to canonical progress, including a newly
-        // discovered descendant that sorts before every parked sibling.
-        let Some(slot) = (1..state.tasks.len()).find(|slot| state.tasks[*slot].is_none()) else {
-            return false;
+        // discovered descendant that sorts before every parked sibling. The next
+        // root is the next step of that progress.
+        let slots = match candidate {
+            Candidate::NextRoot(_) => 0..1,
+            Candidate::LaterRoot(_) | Candidate::Joined { .. } => 1..state.tasks.len(),
+        };
+        let Some(slot) = slots.into_iter().find(|slot| state.tasks[*slot].is_none()) else {
+            return Inspected::Waits;
         };
         let Ok(Some(prepared)) = self.prepare(candidate) else {
-            return true;
+            return Inspected::Done;
         };
         let path = &prepared.path;
         if state.tasks.iter().flatten().any(|task| task.path == *path) {
-            return true;
+            return Inspected::Done;
         }
         let opened = panic::catch_unwind(AssertUnwindSafe(|| {
             tree.read_unseen(path, options.max_file_bytes, &|id| {
@@ -744,9 +769,9 @@ impl Parser for Executor<'_, '_> {
             })
         }));
         let (id, text, deferred) = match opened {
-            Ok(Ok(Opened::Seen(_))) => {
-                return true;
-            }
+            // One of the two files of a module is absent as a rule. That answer owns
+            // no opaque payload, so it takes no slot from the files that exist.
+            Ok(Ok(Opened::Seen(_)) | Err(TreeError::NotFound { .. })) => return Inspected::Done,
             Ok(Ok(Opened::Read { id, text })) => (Some(id), Some(text), None),
             Ok(Err(error)) => (None, None, Some(Running::TreeFailed(error))),
             Err(payload) => (None, None, Some(Running::Panicked(payload))),
@@ -764,13 +789,14 @@ impl Parser for Executor<'_, '_> {
         let Some(bytes) = bytes else {
             drop(text);
             drop(id);
-            return true;
+            return Inspected::Done;
         };
         let PreparedCandidate { path, admission } = prepared;
         let task = Task {
             path,
             id,
             running: deferred.unwrap_or(Running::Empty),
+            scan: Scan::default(),
             bytes,
             _path_admission: Some(admission),
         };
@@ -780,8 +806,13 @@ impl Parser for Executor<'_, '_> {
             task
         };
         Self::admitted(&mut state, &task);
+        let inspected = if task.scan.module_file == ModuleFile::Declared {
+            Inspected::DeclaresModules
+        } else {
+            Inspected::Done
+        };
         state.tasks[slot] = Some(task);
-        true
+        inspected
     }
 
     fn parse(
@@ -803,6 +834,9 @@ impl Parser for Executor<'_, '_> {
             });
             if let Some((slot, task)) = admitted {
                 (slot, task, Some(text))
+            } else if state.tasks[0].is_some() {
+                // The next root was read ahead as one file and is now another.
+                return Err(changed(path));
             } else {
                 let task = self.start(
                     0,
@@ -810,6 +844,7 @@ impl Parser for Executor<'_, '_> {
                         path: path.clone(),
                         id: Some(id.clone()),
                         running: Running::Empty,
+                        scan: Scan::default(),
                         bytes: 0,
                         _path_admission: None,
                     },
@@ -864,14 +899,16 @@ impl Parser for Executor<'_, '_> {
                 })?;
             if let Some(observed) = observed {
                 if observed != parsed.text {
-                    return Err(LoadError::new(path, None, LoadErrorKind::Internal {
-                        what: "source changed between speculative parsing and canonical observation".into(),
-                    }));
+                    return Err(changed(path));
                 }
                 // Keep the bytes from the canonical Tree observation in the index.
                 parsed.text = observed;
             }
-            Ok(parsed)
+            Ok(Parsed {
+                text: parsed.text,
+                head: parsed.head,
+                scan: task.scan,
+            })
         })();
         // The speculative text has now died or been replaced by canonical text;
         // the returned value belongs to the canonical source accounting.

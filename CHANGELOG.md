@@ -14,6 +14,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
 - `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one
   reachability walk in several steps.
+- `raf_source::ReachWalk::paths` gives each path that the own tokens of a reached node write, as
+  a `raf_source::WrittenPath`.
 - `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
   and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
   option that raises its limit.
@@ -105,12 +107,16 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The embedded analysis reserves the storage of the native lexer and of the parser input
   from the scanned nodes and groups of a file, not from its length. The largest file of
   this repository needs 357 MB in place of 753 MB.
-- `cargo raf-workplan check` does about half of its former work. The line coverage continues
-  one walk of the bound items and parses only a file that can hold a module-level unit, and
-  the sections that a binding substantiates are read once for each document.
+- `cargo raf-workplan check` does less than half of its former work. The line coverage continues
+  one walk of the bound items and takes the paths that an item writes from that walk. It parses
+  only a file that can hold a module-level unit, and the sections that a binding substantiates are
+  read once for each document. On Linux the gate parses source files on four workers, and the
+  walk reads up to four files at once.
 
 ### Fixed
 
+- `raf_source::Workspace::par_load` reads files ahead for the whole load. A module path that
+  names no file and the roots of later targets no longer hold every worker slot.
 - The source index gives a target the edition of its own `edition` key, and takes an inherited
   value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
   the key.

@@ -10,13 +10,13 @@
 //! the work grows with the units plus the exceptions and not with their
 //! product.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use raf_okf::{CeilingLimit, Number};
 use raf_source::{LoadOptions, MemoryTree, Namespace, Node, Workspace};
 
-use super::{compute, lex_runs, within};
+use super::{compute, item_unit, name_missing, within};
 use crate::Workplan;
 use crate::coverage::render;
 use crate::strict::tests::fixture;
@@ -209,29 +209,73 @@ fn a_percent_is_compared_as_whole_numbers_without_division_or_overflow() {
 )]
 fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not()
  {
-    let wanted: BTreeSet<String> = ["made".to_string()].into();
-    let texts = |text: &str| -> Vec<String> {
-        lex_runs(text, &wanted)
-            .expect("lexes")
-            .into_iter()
-            .map(|run| run.text)
-            .collect()
+    // The paths ending in `made` that the function `f` of a crate with this
+    // text writes, and whether the report takes `made` as generated.
+    let read = |text: &str| -> (Vec<String>, bool) {
+        let source = Workspace::load(
+            &MemoryTree::from([
+                (
+                    "Cargo.toml",
+                    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+                ),
+                ("src/lib.rs", text),
+            ]),
+            &["."],
+        )
+        .expect("a workspace");
+        let id = source.resolve("demo::f").expect("the function").sites[0];
+        let walk = source
+            .reach_walk()
+            .extend(&[Node::Item(id)])
+            .expect("a walk");
+        let texts = walk
+            .paths(Node::Item(id))
+            .filter(|path| path.last() == "made")
+            .map(|path| path.to_string())
+            .collect();
+        let unit = item_unit(
+            &source,
+            0,
+            vec![source.item(id).expect("the item")],
+            &HashMap::new(),
+        );
+        let mut named = BTreeSet::new();
+        let wanted = BTreeSet::from(["made".to_string()]);
+        name_missing(&source, &walk, &unit, &wanted, &mut named).expect("a lookup");
+        (texts, !named.is_empty())
+    };
+    let paths = |texts: &[&str], named: bool| -> (Vec<String>, bool) {
+        (texts.iter().map(ToString::to_string).collect(), named)
     };
     assert_eq!(
-        texts("fn f() { made(); a::made(); ::b::made; crate::made(); }"),
-        ["made", "a::made", "::b::made", "crate::made"]
+        read("fn f() { made(); a::made(); ::b::made; crate::made(); }"),
+        paths(&["made", "a::made", "::b::made", "crate::made"], true)
     );
     assert_eq!(
-        texts("fn f() { x.made(); let made = 1; fn made() {} }"),
-        [""; 0]
+        read("fn f() { x.made(); let made = 1; fn made() {} }"),
+        paths(&[], false)
     );
-    assert_eq!(texts("S { made: 1 }; fn g(made: u8) {}"), [""; 0]);
-    assert_eq!(texts("fn f() { let made = || {}; made(); }"), ["made"]);
-    assert_eq!(texts("made::other(); other::made"), ["other::made"]);
-    // Offsets are those of the text, past a byte order mark.
-    let text = "\u{feff}fn f() { made() }";
-    let runs = lex_runs(text, &wanted).expect("lexes");
-    assert_eq!(runs[0].start, text.find("made").expect("made"));
+    assert_eq!(read("fn f(made: u8) { S { made: 1 }; }"), paths(&[], false));
+    assert_eq!(
+        read("fn f() { let made = || {}; made(); }"),
+        paths(&["made"], true)
+    );
+    assert_eq!(
+        read("fn f() { made::other(); other::made }"),
+        paths(&["other::made"], true)
+    );
+    // The type of `<T>::made` is not known, so a macro may have generated it.
+    assert_eq!(read("fn f() { <u8>::made() }"), paths(&["made"], true));
+    // A path that names an item is not generated.
+    assert_eq!(
+        read("fn f() { made() }\nfn made() {}"),
+        paths(&["made"], false)
+    );
+    // A path is read past a byte order mark and characters of several bytes.
+    assert_eq!(
+        read("\u{feff}/* é\n */ fn f() { \"éé\"; made() }"),
+        paths(&["made"], true)
+    );
 }
 
 /// Two workspaces: `demo` with one function, and `wide` with three.

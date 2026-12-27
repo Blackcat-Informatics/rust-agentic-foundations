@@ -14,31 +14,53 @@
 use super::{Delimiter, Token};
 use purrdf_lex::allocation::{Admission, Memory, StorageError};
 
+use crate::keyword::keyword;
+
 /// The keywords that open a construct the parser reads, or the syntax tree
 /// holds, by recursion: an expression or a closure head, a pattern, or a type.
-const COUNTED_KEYWORDS: [&str; 25] = [
-    "as", "async", "become", "box", "break", "const", "dyn", "fn", "for", "if", "impl", "let",
-    "loop", "match", "mod", "move", "mut", "ref", "return", "static", "try", "unsafe", "where",
-    "while", "yield",
-];
+fn counted_keyword(word: &str) -> bool {
+    matches!(
+        word.as_bytes(),
+        b"as"
+            | b"async"
+            | b"become"
+            | b"box"
+            | b"break"
+            | b"const"
+            | b"dyn"
+            | b"fn"
+            | b"for"
+            | b"if"
+            | b"impl"
+            | b"let"
+            | b"loop"
+            | b"match"
+            | b"mod"
+            | b"move"
+            | b"mut"
+            | b"ref"
+            | b"return"
+            | b"static"
+            | b"try"
+            | b"unsafe"
+            | b"where"
+            | b"while"
+            | b"yield"
+    )
+}
 
 /// The identifiers after a closing brace that continue the construct the
 /// group is part of, so the count of the level does not return to zero:
 /// `S {} as T`, `if a {} else {}` and `for S {} in it {}`.
 const CONTINUING_WORDS: [&str; 3] = ["as", "else", "in"];
 
-/// Every keyword of the language, strict and reserved. An identifier that is
-/// none of them, followed by `!`, names a macro.
-const KEYWORDS: [&str; 52] = [
-    "Self", "abstract", "as", "async", "await", "become", "box", "break", "const", "continue",
-    "crate", "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if",
-    "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub",
-    "ref", "return", "self", "static", "struct", "super", "trait", "true", "try", "type", "typeof",
-    "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
-];
-
 /// The keywords that end an operand, as a name does.
-const OPERAND_KEYWORDS: [&str; 7] = ["Self", "await", "crate", "false", "self", "super", "true"];
+fn operand_keyword(word: &str) -> bool {
+    matches!(
+        word.as_bytes(),
+        b"Self" | b"await" | b"crate" | b"false" | b"self" | b"super" | b"true"
+    )
+}
 
 /// The keywords of constructs that take a block. One of them between `match`
 /// and the next `{` of its level leaves open whose block that `{` starts.
@@ -283,8 +305,10 @@ impl Recursion {
     /// `token` says about the next one.
     fn before(&mut self, token: Token<'_>) -> Before {
         let macro_call = std::mem::take(&mut self.macro_call);
+        // An identifier that is no keyword, followed by `!`, names a macro.
+        let name = matches!(token, Token::Ident(word) if keyword(word).is_none());
         self.macro_call = match token {
-            Token::Ident(word) if !KEYWORDS.contains(&word) => {
+            Token::Ident(_) if name => {
                 if macro_call == 2 {
                     3
                 } else {
@@ -297,7 +321,7 @@ impl Recursion {
         let operand = std::mem::replace(
             &mut self.after_operand,
             match token {
-                Token::Ident(word) => !KEYWORDS.contains(&word) || OPERAND_KEYWORDS.contains(&word),
+                Token::Ident(word) => name || operand_keyword(word),
                 Token::Literal | Token::Float | Token::CloseOther => true,
                 _ => false,
             },
@@ -324,7 +348,7 @@ impl Recursion {
     ///   compound forms) counts one for each of its characters, except a `!`
     ///   that follows `#`, and [`DOUBLED_UNITS`] for each `&` or `<` of `&`,
     ///   `&&` or `<`; a number with a `.` counts one (after a `.` it is
-    ///   two tuple indices); each keyword of [`COUNTED_KEYWORDS`] counts one; a
+    ///   two tuple indices); each keyword of [`counted_keyword`] counts one; a
     ///   label (a lifetime followed by `:`) counts one; `::` counts
     ///   [`USE_SEPARATOR_UNITS`] inside a `use` declaration; and the `(`, `[`
     ///   or `{` that opens a group counts one in the level around it, except
@@ -433,11 +457,11 @@ impl Recursion {
     /// Count an identifier or a keyword.
     fn word(&mut self, word: &str) {
         let level = self.top();
-        match word {
-            "use" => level.lists.use_declaration = true,
-            "where" => level.lists.where_clause = true,
-            "if" => level.in_pattern = false,
-            "match" => {
+        match word.as_bytes() {
+            b"use" => level.lists.use_declaration = true,
+            b"where" => level.lists.where_clause = true,
+            b"if" => level.in_pattern = false,
+            b"match" => {
                 level.scrutinee = if level.scrutinee == Scrutinee::None {
                     Scrutinee::Clear
                 } else {
@@ -446,7 +470,7 @@ impl Recursion {
             }
             _ => {}
         }
-        if COUNTED_KEYWORDS.contains(&word) {
+        if counted_keyword(word) {
             self.add(1);
         }
     }

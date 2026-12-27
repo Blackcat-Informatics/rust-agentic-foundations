@@ -172,6 +172,10 @@ bindings:
     - raf_source::ReachWalk::extend
     - raf_source::ReachWalk::found
     - raf_source::ReachWalk::into_found
+    - raf_source::ReachWalk::paths
+    - raf_source::WrittenPath
+    - raf_source::WrittenPath::last
+    - raf_source::WrittenPath::is_of_type
     - raf_source::ImplId
     - raf_source::Node
     - raf_source::Edge
@@ -234,6 +238,8 @@ bindings:
     - raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes
     - raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling
     - raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed
+    - raf_source::parse::parallel::tests::an_absent_spelling_of_a_module_leaves_its_slot_to_the_files_that_exist
+    - raf_source::parse::parallel::tests::the_modules_of_a_target_are_read_ahead_before_the_roots_of_later_targets
     - raf_source::parse::parallel::tests::candidate_preparation_is_bounded_before_materializing_a_long_borrowed_path
     - raf_source::test_crate::parallel_loading::nested_inline_alternative_alias_and_target_loads_keep_the_serial_index_and_usage
     - raf_source::test_crate::parallel_loading::an_earlier_canonical_descendant_error_wins_over_a_speculative_backend_panic
@@ -922,6 +928,7 @@ bindings:
     - raf_source::reach::tests::a_doc_comment_is_no_run_whatever_character_ends_it
     - raf_source::reach::tests::each_run_goes_to_the_innermost_unit_that_holds_its_start
     - raf_source::reach::tests::the_work_of_a_walk_is_counted_exactly
+    - raf_source::reach::tests::the_files_lexed_ahead_are_those_that_waiting_nodes_read
     - raf_source::reach::tests::the_work_grows_with_the_items_and_the_references_and_not_their_product
     - raf_source::reach::tests::a_path_of_fifty_thousand_segments_is_walked_once_and_not_once_for_each_prefix
     - raf_source::reach::tests::the_keywords_are_those_of_the_edition
@@ -1252,7 +1259,14 @@ configuration decision, fact allowance, committed meter, interner and index ID.
 Independent owned inputs overlap lexing and native parsing on fresh workers;
 only the canonical head receives the current allowance and extracts facts.
 Native syntax, spans and parser TLS stay on their original worker.
-<!-- raf:tested-by raf_source::test_crate::parallel_loading::nested_inline_alternative_alias_and_target_loads_keep_the_serial_index_and_usage,raf_source::test_crate::parallel_loading::canonical_fact_allowances_refuse_the_exact_serial_position_beside_the_valid_limit,raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling,raf_source::test_crate::corpus_replay::every_corpus_file_is_refused_or_indexed_with_its_recorded_symbols_and_none_aborts,raf_source::test_crate::rustc_oracle::serial_and_parallel_indices_and_reports_agree_on_all_oracle_source_data -->
+A module names one of two files as a rule, so read-ahead asks for one that is
+absent. An absent file takes no worker slot. Any other failure of a read keeps its
+slot until its outcome is selected or every worker is joined.
+A file read ahead keeps its slot until the walk reaches it. Roots of later targets
+are read ahead only up to the first one whose text holds `mod name;`, until the walk
+of that target ends, so its modules find free slots. The root that the walk reads
+next takes the reserved slot.
+<!-- raf:tested-by raf_source::parse::parallel::tests::an_absent_spelling_of_a_module_leaves_its_slot_to_the_files_that_exist,raf_source::parse::parallel::tests::the_modules_of_a_target_are_read_ahead_before_the_roots_of_later_targets,raf_source::test_crate::parallel_loading::nested_inline_alternative_alias_and_target_loads_keep_the_serial_index_and_usage,raf_source::test_crate::parallel_loading::canonical_fact_allowances_refuse_the_exact_serial_position_beside_the_valid_limit,raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling,raf_source::test_crate::corpus_replay::every_corpus_file_is_refused_or_indexed_with_its_recorded_symbols_and_none_aborts,raf_source::test_crate::rustc_oracle::serial_and_parallel_indices_and_reports_agree_on_all_oracle_source_data -->
 
 Canonical reach selects buffered exceptional outcomes. An earlier input error
 wins over an unreached speculative failure; a selected worker panic resumes its
@@ -3549,10 +3563,12 @@ The answer is a `Reachability`: `reached`, every reached node once as a `Reached
 
 `Workspace::reach_walk()` gives a `ReachWalk` that has reached nothing. `extend(roots)` takes the walk and returns it with everything that these roots reach added, and `found()` or `into_found()` gives the `Reachability` so far. A caller whose next roots depend on what the first ones reach continues one walk: each file is lexed once and each path is resolved once for all the steps, and one account holds their charges against the limits of the load. The set of nodes is the one that `reachable` gives for all the roots together, however they are divided. The order and the first edge of a node follow the steps: each step runs breadth first from its roots in the order of their nodes and adds only what no earlier step reached. A step that refuses consumes the walk, so no partial answer remains. `reachable(roots)` is a walk of one step.
 
-### Counted reachability work
-<!-- raf:tested-by raf_source::reach::tests::the_work_of_a_walk_is_counted_exactly,raf_source::reach::tests::the_work_grows_with_the_items_and_the_references_and_not_their_product,raf_source::reach::tests::a_path_of_fifty_thousand_segments_is_walked_once_and_not_once_for_each_prefix -->
+`paths(node)` gives each path that the own tokens of a reached node write, as a `WrittenPath`, in the order of the text and whether or not an item has that name. It gives none for a node that no step has reached. A method call, a name where a `let` binds it and a bare `Self` are no paths here, and a use of the bound name is one. `last()` gives the last segment. `is_of_type()` tells that the path goes on from a type, as after `Self::` or `<T>::`, so its first segment names no item of the module.
 
-The work is counted, never timed: each file of a reached item is lexed once per package edition, on a thread of its own with the stack of the parse, whose span data is dropped with it, and its runs are given to their units in one pass; each run is resolved at most once for each module and test flag it is read with, or for each impl block or trait for a run that `Self` starts or a method called on `self`, and its prefixes in one walk of its segments, so a path of 50,000 segments reads each segment at most four times. What a run names is given to the walk when it is resolved, so a run of the same text read in the same place again gives nothing. The work of a walk grows with the items and the references of the workspace and not with their product: over a library of n functions each calling its own helper r times, the tokens read are n(9 + 3r), the steps of placing the runs nr + 4n - 3, the paths resolved n and the steps of the walk 6n + 1 + nr; over n modules below one opened module, each with a struct, an enum, a type alias, a constant, a static, a function, three impl blocks, one of them of a trait of k methods, and 2k methods that call each other through `Self::` and `self.`, every counted kind grows by equal steps in n and in k.
+### Counted reachability work
+<!-- raf:tested-by raf_source::reach::tests::the_files_lexed_ahead_are_those_that_waiting_nodes_read,raf_source::reach::tests::the_work_of_a_walk_is_counted_exactly,raf_source::reach::tests::the_work_grows_with_the_items_and_the_references_and_not_their_product,raf_source::reach::tests::a_path_of_fifty_thousand_segments_is_walked_once_and_not_once_for_each_prefix -->
+
+The work is counted, never timed: each file of a reached item is lexed once per package edition, on a thread of its own with the stack of the parse, whose span data is dropped with it. When a node needs a file, up to three files of nodes that wait in the queue are lexed beside it. Each result is counted, charged and, when it is a refusal, returned at the node that reads the file, so the answer and the first refusal are those of a walk of one file at a time. The runs of a file are given to their units in one pass; each run is resolved at most once for each module and test flag it is read with, or for each impl block or trait for a run that `Self` starts or a method called on `self`, and its prefixes in one walk of its segments, so a path of 50,000 segments reads each segment at most four times. What a run names is given to the walk when it is resolved, so a run of the same text read in the same place again gives nothing. The work of a walk grows with the items and the references of the workspace and not with their product: over a library of n functions each calling its own helper r times, the tokens read are n(9 + 3r), the steps of placing the runs nr + 4n - 3, the paths resolved n and the steps of the walk 6n + 1 + nr; over n modules below one opened module, each with a struct, an enum, a type alias, a constant, a static, a function, three impl blocks, one of them of a trait of k methods, and 2k methods that call each other through `Self::` and `self.`, every counted kind grows by equal steps in n and in k.
 
 ### Public surface visibility
 <!-- raf:tested-by raf_source::test_crate::exported_items::a_pub_function_is_exported_beside_private_and_restricted_ones_which_are_not,raf_source::test_crate::exported_items::a_pub_item_of_a_private_module_is_exported_only_through_a_pub_use_and_under_its_rename,raf_source::test_crate::exported_items::a_glob_re_export_brings_in_the_pub_items_of_its_module_only -->
@@ -5754,9 +5770,11 @@ one-byte-short refusal.
 | `raf_source::meter::tests::work_is_never_released_and_each_meter_counts_from_zero` | test | [Verification](#verification) |
 | `raf_source::meter::tests::work_up_to_the_limit_is_accepted_and_the_charge_that_passes_it_is_refused` | test | [Verification](#verification) |
 | `raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers` | test | [Contract](#contract) |
+| `raf_source::parse::parallel::tests::an_absent_spelling_of_a_module_leaves_its_slot_to_the_files_that_exist` | test | [Contract](#contract) |
 | `raf_source::parse::parallel::tests::candidate_preparation_is_bounded_before_materializing_a_long_borrowed_path` | test | [Constraints](#constraints) |
 | `raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed` | test | [Contract](#contract), [Constraints](#constraints), [Explanation](#explanation) |
 | `raf_source::parse::parallel::tests::native_parser_activations_overlap_and_the_head_advances_with_a_parked_sibling` | test | [Contract](#contract), [Explanation](#explanation) |
+| `raf_source::parse::parallel::tests::the_modules_of_a_target_are_read_ahead_before_the_roots_of_later_targets` | test | [Contract](#contract) |
 | `raf_source::path::display_tests::control_characters_in_a_refused_path_are_escaped` | test | [Constraints](#constraints) |
 | `raf_source::platform::tests::compiler_platform_refuses_incomplete_or_malformed_output` | test | [Contract](#contract) |
 | `raf_source::platform::tests::conditional_module_routes_remain_unknown` | test | [Contract](#contract) |
@@ -5783,6 +5801,7 @@ one-byte-short refusal.
 | `raf_source::reach::tests::format_candidates_charge_owned_bytes_and_return_worker_work_to_the_caller` | test | [Contract](#contract) |
 | `raf_source::reach::tests::path_keywords_start_a_run_and_other_keywords_are_no_segment` | test | [Verification](#verification) |
 | `raf_source::reach::tests::the_answers_a_step_keeps_are_charged_once_each_to_the_glob_bytes_budget` | test | [Contract](#contract) |
+| `raf_source::reach::tests::the_files_lexed_ahead_are_those_that_waiting_nodes_read` | test | [Contract](#contract) |
 | `raf_source::reach::tests::the_keywords_are_those_of_the_edition` | test | [Verification](#verification) |
 | `raf_source::reach::tests::the_work_grows_with_the_items_and_the_references_and_not_their_product` | test | [Contract](#contract) |
 | `raf_source::reach::tests::the_work_of_a_walk_is_counted_exactly` | test | [Contract](#contract) |

@@ -158,6 +158,24 @@ cargo test --test workplan
 
 Commit the refreshed documents and updated lockfile for a reproducible `cargo test --locked --test workplan` in CI. RAF's own repository also requires every recorded assessment to be current and accepted. Its test shows how to add that policy. [RAF's Workplan gate](crates/raf-docs-contract/tests/docs_contract.rs)
 
+#### Make the test faster in a debug build
+
+Cargo builds a dev-dependency without optimization unless the profile says otherwise. Most of the check's work is lexing and parsing source text. Optimize the packages that do it in the workspace's root `Cargo.toml`.
+
+```toml
+[profile.dev.package]
+raf-source.opt-level = 1
+raf-workplan.opt-level = 1
+raf-okf.opt-level = 1
+syn.opt-level = 1
+proc-macro2.opt-level = 1
+quote.opt-level = 1
+```
+
+The findings are the same. The first build takes longer, and these packages are built again only when their version or the compiler changes.
+
+The work of the check grows with the amount of source text, not faster. In a debug build it needs about 35 billion instructions for 103,000 lines of Rust and 161 billion for 611,000 lines. With the profile above, the first number is 17 billion. A larger workspace can expect times in the same proportion, so set this profile when the test has a time limit.
+
 ## Change a delivered contract
 
 To find documentation affected by a source edit, compare the checkout against a local commit before opening a change.

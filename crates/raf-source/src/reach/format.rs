@@ -277,12 +277,6 @@ pub(super) fn scan(
         ) {
             continue;
         }
-        if word(frame.tokens.get(at), "mod") {
-            frame.module_pending = true;
-        }
-        if punct(frame.tokens.get(at), ';') {
-            frame.module_pending = false;
-        }
         if matches!(frame.tokens.get(at), Some(TokenTree::Ident(_)))
             && let Some((path, leading, bang)) = macro_path(&frame.tokens, at)
             && let Some(TokenTree::Group(group)) = frame.tokens.get(bang + 1)
@@ -343,8 +337,47 @@ impl Frame {
         tokens: &mut usize,
         bytes: &mut usize,
     ) -> bool {
-        if word(self.tokens.get(at), "macro_rules")
-            && punct(self.tokens.get(at + 1), '!')
+        match &self.tokens[at] {
+            TokenTree::Ident(ident) => match ident.to_string().as_bytes() {
+                b"macro_rules" => self.macro_rules(at, scope, base, tokens),
+                b"use" => self.import(at, scope, tokens, bytes),
+                b"mod" => {
+                    self.module_pending = true;
+                    scope.std_bound |= word(self.tokens.get(at + 1), "std");
+                    false
+                }
+                b"type" | b"struct" => {
+                    scope.std_bound |= word(self.tokens.get(at + 1), "std");
+                    false
+                }
+                b"extern" => {
+                    scope.std_bound |= word(self.tokens.get(at + 1), "std")
+                        || (word(self.tokens.get(at + 1), "crate")
+                            && word(self.tokens.get(at + 2), "std"));
+                    false
+                }
+                _ => false,
+            },
+            TokenTree::Punct(punct) => match punct.as_char() {
+                '#' => self.attribute(at, scope, tokens, bytes),
+                ';' => {
+                    self.module_pending = false;
+                    false
+                }
+                _ => false,
+            },
+            TokenTree::Group(_) | TokenTree::Literal(_) => false,
+        }
+    }
+
+    fn macro_rules(
+        &mut self,
+        at: usize,
+        scope: &mut Scope,
+        base: usize,
+        tokens: &mut usize,
+    ) -> bool {
+        if punct(self.tokens.get(at + 1), '!')
             && let (Some(TokenTree::Ident(name)), Some(TokenTree::Group(body))) =
                 (self.tokens.get(at + 2), self.tokens.get(at + 3))
         {
@@ -363,63 +396,73 @@ impl Frame {
             *tokens += 3;
             return true;
         }
-        if word(self.tokens.get(at), "use") {
-            let end = self.tokens[at..]
-                .iter()
-                .position(|token| punct(Some(token), ';'))
-                .map(|n| at + n + 1);
-            if let Some(end) = end {
-                read_use(&self.tokens[at..end], scope, self.conditional, bytes);
-                self.at = end;
-                *tokens += end - at - 1;
-                self.conditional = false;
-                self.disabled = false;
-                return true;
-            }
-        }
-        if (word(self.tokens.get(at), "mod")
-            || word(self.tokens.get(at), "type")
-            || word(self.tokens.get(at), "struct")
-            || word(self.tokens.get(at), "extern"))
-            && (word(self.tokens.get(at + 1), "std")
-                || (word(self.tokens.get(at), "extern")
-                    && word(self.tokens.get(at + 1), "crate")
-                    && word(self.tokens.get(at + 2), "std")))
-        {
-            scope.std_bound = true;
-        }
-        if punct(self.tokens.get(at), '#') {
-            let inner = punct(self.tokens.get(at + 1), '!');
-            if let Some(TokenTree::Group(attribute)) =
-                self.tokens.get(at + if inner { 2 } else { 1 })
-            {
-                let attribute = attribute.stream().to_string();
-                *bytes += attribute.len();
-                let uncertain = attribute.starts_with("no_implicit_prelude")
-                    || attribute.starts_with("no_std")
-                    || attribute.starts_with("no_core")
-                    || attribute.starts_with("macro_use")
-                    || (attribute.starts_with("cfg_attr")
-                        && attribute
-                            .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
-                            .any(|s| {
-                                matches!(
-                                    s,
-                                    "no_implicit_prelude" | "no_std" | "no_core" | "macro_use"
-                                )
-                            }));
-                if inner {
-                    scope.disabled |= uncertain;
-                } else {
-                    self.disabled |= uncertain;
-                    self.conditional |= attribute.starts_with("cfg");
-                }
-                self.at = at + if inner { 3 } else { 2 };
-                *tokens += if inner { 2 } else { 1 };
-                return true;
-            }
-        }
         false
+    }
+
+    fn import(
+        &mut self,
+        at: usize,
+        scope: &mut Scope,
+        tokens: &mut usize,
+        bytes: &mut usize,
+    ) -> bool {
+        let end = self.tokens[at..]
+            .iter()
+            .position(|token| punct(Some(token), ';'))
+            .map(|n| at + n + 1);
+        let Some(end) = end else {
+            return false;
+        };
+        read_use(&self.tokens[at..end], scope, self.conditional, bytes);
+        self.at = end;
+        *tokens += end - at - 1;
+        self.conditional = false;
+        self.disabled = false;
+        true
+    }
+
+    fn attribute(
+        &mut self,
+        at: usize,
+        scope: &mut Scope,
+        tokens: &mut usize,
+        bytes: &mut usize,
+    ) -> bool {
+        let inner = punct(self.tokens.get(at + 1), '!');
+        let Some(TokenTree::Group(attribute)) = self.tokens.get(at + if inner { 2 } else { 1 })
+        else {
+            return false;
+        };
+        // The first word decides for every attribute but `cfg_attr`, so the text
+        // of a doc comment is never written.
+        let head = match attribute.stream().into_iter().next() {
+            Some(TokenTree::Ident(head)) => head.to_string(),
+            _ => String::new(),
+        };
+        let uncertain = ["no_implicit_prelude", "no_std", "no_core", "macro_use"]
+            .iter()
+            .any(|name| head.starts_with(name))
+            || (head.starts_with("cfg_attr") && {
+                let written = attribute.stream().to_string();
+                *bytes += written.len();
+                written
+                    .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                    .any(|s| {
+                        matches!(
+                            s,
+                            "no_implicit_prelude" | "no_std" | "no_core" | "macro_use"
+                        )
+                    })
+            });
+        if inner {
+            scope.disabled |= uncertain;
+        } else {
+            self.disabled |= uncertain;
+            self.conditional |= head.starts_with("cfg");
+        }
+        self.at = at + if inner { 3 } else { 2 };
+        *tokens += if inner { 2 } else { 1 };
+        true
     }
 }
 

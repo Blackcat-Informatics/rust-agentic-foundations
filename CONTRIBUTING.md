@@ -318,6 +318,8 @@ proprietary terms. A Contributor License Agreement (CLA) may be required before
 substantial contributions are merged. See [`LICENSING.md`](./LICENSING.md) for the
 full licensing scheme.
 
+Contributors are responsible for the provenance and licensing of everything they submit, regardless of the tools, methods or assistance used in its creation.
+
 ## Conduct
 
 Be respectful and constructive — see [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
