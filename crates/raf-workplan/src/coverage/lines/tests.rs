@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 use raf_okf::{CeilingLimit, Number};
 use raf_source::{LoadOptions, MemoryTree, Namespace, Node, Workspace};
 
-use super::{compute, item_unit, name_missing, within};
+use super::{compute, name_missing, within};
 use crate::Workplan;
 use crate::coverage::render;
 use crate::strict::tests::fixture;
@@ -230,15 +230,10 @@ fn read(text: &str) -> (Vec<String>, bool) {
         .filter(|path| path.last() == "made")
         .map(|path| path.to_string())
         .collect();
-    let unit = item_unit(
-        &source,
-        0,
-        vec![source.item(id).expect("the item")],
-        &HashMap::new(),
-    );
     let mut named = BTreeSet::new();
     let wanted = BTreeSet::from(["doc".to_string(), "made".to_string()]);
-    name_missing(&source, &walk, &unit, &wanted, &mut named).expect("a lookup");
+    let blocks = HashMap::new();
+    name_missing(&source, &walk, Node::Item(id), &blocks, &wanted, &mut named).expect("a lookup");
     (texts, !named.is_empty())
 }
 

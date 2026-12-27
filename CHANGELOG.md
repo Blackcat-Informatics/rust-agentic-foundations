@@ -130,6 +130,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `*const limits::Made` covers no invocation when that item exists. The keywords are those of the
   edition of the target. In edition 2015, `Self::made` and `<T>::made` also count where the crate
   root has an item `made`.
+- The line coverage reads a source that several targets share once for each reached copy, in the
+  module of that copy. A path that names an item in one target and a generated item in another
+  covers the invocation only from the target that generates the item.
 - The line coverage reads the pattern of a `let` as a whole. `Made` in `let Made(x)`,
   `let Made { x }` and `if let Made | Other` now covers the invocation that generates it. The name
   that `let mut made` or `let ref made` binds no longer does.

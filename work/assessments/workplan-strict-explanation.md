@@ -28,7 +28,7 @@ inputs:
     digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::coverage::lines
-    digest: 9ca35c3217aeff4ad869647a73db06c5485b7c9cf8b093406411f7be923fd9ba
+    digest: 8f361f1c28e4c62571ee9a6d47ebb50db73fefbfe0782ee016344a2fd0c9ba3a
   - kind: symbol
     name: raf_workplan::coverage::render::claims_table
     digest: ec714c03844e0af34c41358c7e1819d20cd86bdaa606446bad1eca24256e3e86

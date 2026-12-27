@@ -1069,6 +1069,8 @@ struct Gathered<'s> {
     of_file: Vec<std::ops::Range<usize>>,
     /// Exact indexed definitions bearing a compiler allocator registration.
     allocators: Vec<ItemId>,
+    /// The impl block of each item that is a member of one.
+    block_of: HashMap<ItemId, ImplId>,
 }
 
 /// The units of every file of `source`, file by file in the order of the
@@ -1102,6 +1104,7 @@ fn collect<'s>(source: &'s Workspace, judged: &BTreeSet<&str>) -> Result<Gathere
         units: Vec::new(),
         of_file: Vec::new(),
         allocators: Vec::new(),
+        block_of,
     };
     for (index, file) in source
         .files()
@@ -1127,7 +1130,8 @@ fn collect<'s>(source: &'s Workspace, judged: &BTreeSet<&str>) -> Result<Gathere
         let parsed = module_units(&file.path, &file.text)?;
         collect_allocators(&file.path, &parsed.allocators, &groups, &mut out.allocators)?;
         for copies in groups.into_values() {
-            out.units.push(item_unit(source, index, copies, &block_of));
+            let unit = item_unit(source, index, copies, &out.block_of);
+            out.units.push(unit);
         }
         for copies in blocks
             .get(&file.path)
@@ -1369,37 +1373,63 @@ fn generated_names(units: &[Unit]) -> BTreeSet<String> {
         .collect()
 }
 
-/// Add to `named` each of `wanted` that a path of `unit` ends in when no item
-/// has that path. The walk has read the paths of every node it reached, so no
-/// text is lexed again here.
-fn name_missing(
+/// Add to `named` each of `wanted` that the units name where no item is, from
+/// each node that the walk reached and `read` does not hold, and add it to
+/// `read`. The copies of a shared source are nodes of their own: each has the
+/// module and the edition of its target, so a path can name an item from one
+/// copy and what a macro generates from another.
+fn name_generated(
     source: &Workspace,
     walk: &ReachWalk<'_>,
-    unit: &Unit,
+    units: &Gathered<'_>,
     wanted: &BTreeSet<String>,
+    read: &mut BTreeSet<Node>,
     named: &mut BTreeSet<String>,
 ) -> Result<(), String> {
     let reach = walk.found();
-    // Each copy of a unit has the same text, so one reached copy gives its paths.
-    let node = match &unit.what {
-        What::Item(ids) => ids
-            .iter()
-            .map(|id| Node::Item(*id))
-            .find(|node| reach.contains(*node)),
-        What::Impl(ids) => ids
-            .iter()
-            .map(|id| Node::Impl(*id))
-            .find(|node| reach.contains(*node)),
-        What::Module(_) => None,
+    for unit in units.units.iter().filter(|unit| unit.covered) {
+        let copies: Vec<Node> = match &unit.what {
+            What::Item(ids) => ids.iter().map(|id| Node::Item(*id)).collect(),
+            What::Impl(ids) => ids.iter().map(|id| Node::Impl(*id)).collect(),
+            What::Module(_) => continue,
+        };
+        for node in copies {
+            if reach.contains(node) && read.insert(node) {
+                name_missing(source, walk, node, &units.block_of, wanted, named)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Add to `named` each of `wanted` that a path of `node` ends in when no item
+/// has that path from the module of the node. The walk has read the paths of
+/// every node it reached, so no text is lexed again here.
+fn name_missing(
+    source: &Workspace,
+    walk: &ReachWalk<'_>,
+    node: Node,
+    block_of: &HashMap<ItemId, ImplId>,
+    wanted: &BTreeSet<String>,
+    named: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    let module = match node {
+        Node::Item(id) => source
+            .item(id)
+            .map(|item| item_module(source, item, block_of)),
+        Node::Impl(id) => source.impl_block(id).map(|block| block.module.to_string()),
     };
-    for path in node.into_iter().flat_map(|node| walk.paths(node)) {
+    let Some(module) = module else {
+        return Err("a reached node has no indexed item or impl block".to_string());
+    };
+    for path in walk.paths(node) {
         add(Work::LineRuns, 1);
         let last = path.last();
         if named.contains(last) || !wanted.contains(last) {
             continue;
         }
         // What a path of a type names is no item of the module to look up.
-        if path.is_of_type() || missing_run(source, &unit.module, &path.to_string())? {
+        if path.is_of_type() || missing_run(source, &module, &path.to_string())? {
             named.insert(last.to_string());
         }
     }
@@ -1446,9 +1476,9 @@ fn cover(
         }
     }
     let wanted = generated_names(&units.units);
-    // The names and the units read for them so far; both only grow with the walk.
+    // The names and the nodes read for them so far; both only grow with the walk.
     let mut named: BTreeSet<String> = BTreeSet::new();
-    let mut read = vec![wanted.is_empty(); units.units.len()];
+    let mut read: BTreeSet<Node> = BTreeSet::new();
     let mut walk = source.reach_walk();
     let mut added: Vec<Node> = roots.nodes.iter().chain(extra).copied().collect();
     loop {
@@ -1474,11 +1504,8 @@ fn cover(
                 }
             };
         }
-        for (unit, read) in units.units.iter().zip(&mut read) {
-            if unit.covered && !*read {
-                *read = true;
-                name_missing(source, &walk, unit, &wanted, &mut named)?;
-            }
+        if !wanted.is_empty() {
+            name_generated(source, &walk, units, &wanted, &mut read, &mut named)?;
         }
         for unit in &mut units.units {
             let What::Module(module) = &unit.what else {

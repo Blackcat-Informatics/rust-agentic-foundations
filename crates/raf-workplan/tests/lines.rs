@@ -689,6 +689,28 @@ fn a_macro_invocation_is_orphan_with_its_range_and_covered_once_a_bound_function
     }
 }
 
+/// A path of a shared source is read from the module of each reached copy. In the
+/// library it names what the macro generates, and in the binary it names an item.
+#[test]
+fn a_shared_source_names_a_generated_item_only_from_the_copy_that_is_reached() {
+    let library = "macro_rules! make {\n    ($name:ident) => {\n        pub fn $name() {}\n    };\n}\nmake!(made);\nmod common;\npub fn run() {\n    common::go();\n}\n";
+    let ws = source(&[
+        ("src/lib.rs", library),
+        (
+            "src/main.rs",
+            "mod common;\nfn made() {}\nfn main() {\n    common::go();\n}\n",
+        ),
+        ("src/common.rs", "pub fn go() {\n    super::made();\n}\n"),
+    ]);
+    let generated = |bound: &str| {
+        orphans(&report_of(&ws, &[bound]))
+            .iter()
+            .any(|(item, _)| item == "demo::make!")
+    };
+    assert!(!generated("demo::run"));
+    assert!(generated("demo::bin_crate::demo::main"));
+}
+
 const TESTED_LIB: &str = "\
 pub fn run() {}
 
