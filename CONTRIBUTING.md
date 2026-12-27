@@ -78,7 +78,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   shipping lints, dependency bans and sources, licence headers (`make reuse`),
   tracked text, and Markdown links.
   Both commit hooks run this target. Repository policy, Workplan and Census
-  tests run in the merge and CI gates.
+  tests run in the merge gate, and in CI for a change to code. CI runs the repository
+  policy tests and the document contract for every change.
 - **Push gate.** The `pre-push` hook exports the tip commit of each pushed branch
   or tag, except pushes to notes, ghprsq audit refs and `refs/tags/ghprsq/artifacts/*`
   evidence tags, with `git archive` and runs the static Workplan check (source bindings,
@@ -122,14 +123,14 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   the mandatory gates below. Private documentation compilation requires explicit
   --trust-docs on each invocation, accepting arbitrary build-script and
   procedural-macro effects without a sandbox guarantee.
-- **CI budget.** Every job has a nine-minute execution budget, and the hosted
-  `test-release` job has fifteen minutes; the workflow gate refuses any job
-  budget above fifteen minutes. Source, fixture,
-  capability-document and build changes select every workspace package; unrelated
-  text changes retain the root repository gates and the document contract. Compiler and harness lint jobs apply
-  to source and asset changes. Licensing and both dependency-policy graphs are
-  checked on every run. The native YAML gate rejects an absent or excessive job
-  budget, including expression-based values whose bound cannot be established.
+- **CI budget.** Every hosted job states a budget of at most fifteen minutes, and
+  the `test-release` job may state thirty. The native YAML gate rejects an absent
+  or excessive budget, including expression-based values whose bound cannot be
+  established. [Job selection](.githooks/ci-plan) decides which jobs a change needs. A
+  change to documents alone runs the licence check, the document contract and the
+  repository gates. A change to code selects every workspace package, after format
+  and lint pass. The macOS jobs run on main, and on a pull request that changes macOS
+  code. Only a run on main saves the Rust build cache.
 - **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
   compilation target. The audit finds direct dependencies that none of the
@@ -307,16 +308,23 @@ The result has three limits:
 ## Licensing of contributions
 
 Contributions to **RAF** are accepted under **MIT OR Apache-2.0 OR
-MulanPSL-2.0** and, under the project CLA, under terms that permit separate
+MulanPSL-2.0** and, under the agreement below, under terms that permit separate
 proprietary/commercial licensing. Contributed documentation is accepted under
 CC-BY-4.0.
 
 By submitting a contribution you agree to license it under the terms above. For the
 dual-licensing reservation to extend to your contribution, you agree to license it to
 Blackcat Informatics® Inc. under terms that permit relicensing, including under
-proprietary terms. A Contributor License Agreement (CLA) may be required before
-substantial contributions are merged. See [`LICENSING.md`](./LICENSING.md) for the
-full licensing scheme.
+proprietary terms. See [`LICENSING.md`](./LICENSING.md) for the full licensing scheme.
+
+## Contributor License Agreement
+
+Contributions are accepted under the Blackcat Informatics® Inc. Individual
+Contributor License Agreement:
+https://gist.github.com/paudley/9dc0e45e79ad668b4c74b6c55a93e710
+
+CLA Assistant asks for your signature on your first pull request. One
+signature covers every Blackcat Informatics® repository that refers to it.
 
 Contributors are responsible for the provenance and licensing of everything they submit, regardless of the tools, methods or assistance used in its creation.
 

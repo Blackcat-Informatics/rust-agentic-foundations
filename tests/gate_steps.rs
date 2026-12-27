@@ -1,23 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Which changes let the merge gate leave out its two long steps, and how it stops
-//! when it cannot tell what changed.
+//! Which changes let the merge gate leave out its two long steps, which hosted jobs
+//! a change needs, and how both decisions stop when they cannot tell what changed.
 //!
-//! Each test runs the real `.githooks/gate-steps` in a fixture repository under the
-//! test target directory. One `git fast-import` stream writes every history of a
-//! fixture, so there is no checkout, no signature and no user configuration. The
-//! script only prints step names; no step runs.
+//! Each test runs the real `.githooks/gate-steps` or `.githooks/ci-plan` in a fixture
+//! repository under the test target directory. One `git fast-import` stream writes
+//! every history of a fixture, so there is no checkout, no signature and no user
+//! configuration. The scripts only print their decision; no step or job runs.
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use Change::{Delete, Move, Write};
+use Change::{Delete, Move, Text, Write};
 use Steps::{Both, Neither};
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/gate-steps");
+const PLAN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/ci-plan");
 const ORIGIN_MAIN: &str = "refs/remotes/origin/main";
 const WORKFLOW: &str = ".github/workflows/ci.yaml";
 
@@ -35,6 +36,8 @@ const BASE: &[Change] = &[
 /// which the import stream and the script's log share.
 enum Change {
     Write(&'static str),
+    /// A file with this one line.
+    Text(&'static str, &'static str),
     Delete(&'static str),
     Move(&'static str, &'static str),
 }
@@ -42,7 +45,7 @@ enum Change {
 impl Change {
     fn paths(&self) -> Vec<&'static str> {
         match self {
-            Write(path) | Delete(path) => vec![*path],
+            Write(path) | Text(path, _) | Delete(path) => vec![*path],
             Move(from, to) => vec![*from, *to],
         }
     }
@@ -182,17 +185,19 @@ impl Stream {
         .expect("the commit is formatted");
         for change in changes {
             let written = match change {
-                Write(path) => {
-                    let text = format!("{mark} {path}\n");
-                    let length = text.len();
-                    writeln!(self.text, "M 100644 inline {path}\ndata {length}\n{text}")
-                }
+                Write(path) => self.file(path, &format!("{mark} {path}\n")),
+                Text(path, line) => self.file(path, &format!("{line}\n")),
                 Delete(path) => writeln!(self.text, "D {path}"),
                 Move(from, to) => writeln!(self.text, "R {from} {to}"),
             };
             written.expect("the change is formatted");
         }
         mark
+    }
+
+    fn file(&mut self, path: &str, text: &str) -> std::fmt::Result {
+        let length = text.len();
+        writeln!(self.text, "M 100644 inline {path}\ndata {length}\n{text}")
     }
 }
 
@@ -259,12 +264,16 @@ impl Fixture {
         }
     }
 
-    /// Run the script with the commit of `mark` as `HEAD`.
+    fn gate_steps(&self, mark: usize) -> Output {
+        self.run(SCRIPT, &[], mark)
+    }
+
+    /// Run `script` with the commit of `mark` as `HEAD`.
     #[expect(
         clippy::expect_used,
         reason = "a script that cannot start fails the test with the message"
     )]
-    fn gate_steps(&self, mark: usize) -> Output {
+    fn run(&self, script: &str, args: &[&str], mark: usize) -> Output {
         let prefix = format!(":{mark} ");
         let commit = self
             .marks
@@ -276,9 +285,10 @@ impl Fixture {
             &["update-ref", "--no-deref", "HEAD", commit],
             Stdio::null(),
         );
-        isolated(SCRIPT, &self.root)
+        isolated(script, &self.root)
+            .args(args)
             .output()
-            .expect("the gate-steps script starts")
+            .expect("the script starts")
     }
 }
 
@@ -361,5 +371,101 @@ fn a_base_that_is_missing_or_unrelated_stops_the_gate() {
         assert!(!output.status.success(), "the gate stops: {log}");
         assert!(output.stdout.is_empty(), "no step is printed: {log}");
         assert!(log.contains(message), "the message names the ref: {log}");
+    }
+}
+
+/// The changes of a pull request, and whether it needs the build jobs and the macOS
+/// jobs.
+///
+/// INVARIANT: only the documents that the rule names leave the build jobs out. A path
+/// of any other kind counts as code, a Markdown file inside a crate too.
+const PLANS: &[(bool, bool, &[Change])] = &[
+    (
+        false,
+        false,
+        &[
+            Write("README.md"),
+            Write("docs/guide.md"),
+            Write("work/assessments/okf.md"),
+            Write(".github/PULL_REQUEST_TEMPLATE.md"),
+        ],
+    ),
+    (
+        false,
+        false,
+        &[Text("docs/guide.md", "It builds on macOS.")],
+    ),
+    (true, false, &[Write("docs/guide.md"), Write("src/lib.rs")]),
+    (true, false, &[Write("crates/a/tests/fixtures/review.md")]),
+    (true, false, &[Write("Cargo.lock")]),
+    (true, false, &[Write("LICENSE-MULAN")]),
+    (true, false, &[Write("LICENSES/MulanPSL-2.0.txt")]),
+    (true, false, &[Write("unknown")]),
+    (true, false, &[Write(WORKFLOW)]),
+    (true, false, &[Delete("src/lib.rs")]),
+    (true, false, &[Move("src/lib.rs", "docs/lib.md")]),
+    (true, false, &[Write(r#""docs\n/a.md""#)]),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", r#"#[cfg(not(target_os = "linux"))]"#)],
+    ),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", r#"#[cfg(target_arch = "aarch64")]"#)],
+    ),
+    (true, true, &[Text("src/lib.rs", "#[cfg(unix)]")]),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", "use std::os::unix::fs::MetadataExt;")],
+    ),
+    (
+        true,
+        true,
+        &[Text("src/lib.rs", "use std::os::linux::fs::MetadataExt;")],
+    ),
+    (true, true, &[Text("src/lib.rs", "use std::os::unix;")]),
+    (true, true, &[Text("src/lib.rs", "use std::os::{")]),
+    (true, true, &[Text("src/lib.rs", "        fd::OwnedFd,")]),
+    (true, false, &[Text("src/lib.rs", "use std::path::Path;")]),
+    (true, true, &[Text(WORKFLOW, "runs-on: macos-26")]),
+    (true, true, &[Write("crates/raf-source/src/tree/disk.rs")]),
+];
+
+#[test]
+fn only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs() {
+    let candidates: Vec<_> = PLANS.iter().map(|(_, _, changes)| vec![*changes]).collect();
+    let fixture = Fixture::new("plan", &candidates);
+
+    for ((code, macos, changes), tip) in PLANS.iter().zip(&fixture.tips) {
+        let output = fixture.run(PLAN, &[ORIGIN_MAIN], *tip);
+        let paths: Vec<_> = changes.iter().flat_map(Change::paths).collect();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{paths:?}: {log}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("code={code}\nmacos={macos}\n"),
+            "{paths:?}"
+        );
+    }
+
+    // INVARIANT: a decision that cannot be made fails, so no job is left out by mistake.
+    // The first commit is the base, so nothing changes from it to itself.
+    for (args, mark, message) in [
+        (vec![], fixture.tips[0], "name one base commit"),
+        (
+            vec!["missing"],
+            fixture.tips[0],
+            "missing does not name a commit",
+        ),
+        (vec![ORIGIN_MAIN], 1, "nothing changes from"),
+    ] {
+        let output = fixture.run(PLAN, &args, mark);
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "the script stops: {log}");
+        assert!(output.stdout.is_empty(), "no decision is printed: {log}");
+        assert!(log.contains(message), "the message names the cause: {log}");
     }
 }

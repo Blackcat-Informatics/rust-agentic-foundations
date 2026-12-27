@@ -38,8 +38,8 @@ not replace the rules below.
 - **Primary target first.** Through the 0.10 release, only the native Linux target is
   implemented and qualified. Other operating systems, architectures, WebAssembly and
   cross-compilation are reassessed after it. The hosted macOS build and test is a CI
-  check: its failures are fixed before merge like any other hosted check, but they
-  do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
+  check on main, and on a pull request that changes macOS code. Its failures are fixed
+  like those of any other hosted check, but they do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
 
 ---
 
@@ -193,6 +193,8 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   the paths. `.githooks/gate-steps` holds the rule and `tests/gate_steps.rs`
   checks it. `make check` by hand always runs both steps.
   CI runs on every pull request, and every hosted check is green before a merge.
+  `.githooks/ci-plan` decides which jobs a change needs. A change to documents alone
+  runs the licence check, the document contract and the repository gates.
 - **Never bypass a hook or a gate.** Do not pass a verification-bypass flag, edit a
   hook to pass, or weaken a gate or a lint to get green. Fix the cause. If a change
   cannot pass, it is not committed.
