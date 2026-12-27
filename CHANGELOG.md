@@ -52,9 +52,16 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Changed
 
 - The minimum supported Rust version is 1.101.0.
-- The exact requirements are `syn` `=3.0.10`, `gix` `=0.91.0` and `capnp` `=0.28.8`, and every
-  other dependency is at the newest release that the crates which use it allow. A consumer must
-  align its own requirements.
+- The exact requirements are `syn` `=3.0.10`, `proc-macro2` `=1.0.112` and `gix` `=0.91.0`, and
+  every other dependency is at the newest release that the crates which use it allow. A consumer
+  must align its own requirements.
+- `raf-census` and `cargo-raf-census` require `capnp` 0.28.8 or a newer 0.28 release in place of
+  exactly 0.28.1. A workspace can take a correction of `capnp` without a RAF release.
+- A name or a keyword directly before a `#`, a `"` or a `'`, as in `name"text"` and `extern"C"`, is
+  refused in a source of every edition, and so is a lifetime directly before a `"`, as in
+  `'a"text"`. Rust reserves the first form from edition 2021 only and reads the second. A space
+  separates the tokens. Literals with a prefix, such as `b"text"`, and raw identifiers are read as
+  before.
 - `thin-rust-hex` writes and reads all hexadecimal text in place of `purrdf-hash`. The text and the
   accepted and refused inputs are the same.
 - The locked Census check accepts a `no_std` crate as a preferred provider.

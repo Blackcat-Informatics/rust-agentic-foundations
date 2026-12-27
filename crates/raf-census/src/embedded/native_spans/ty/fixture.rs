@@ -34,7 +34,7 @@ pub(in crate::embedded) fn check() {
         "dyn (Trait) + 'a",
         "Trait + Send",
         "dyn Fn(u8) -> *const u8",
-        "builtin#opaque()",
+        "builtin # opaque()",
     ] {
         let source = format!("// prefix\ntype Alias = {spelling};");
         let path = raf_source::RelPath::new("type-endpoints.rs").unwrap();

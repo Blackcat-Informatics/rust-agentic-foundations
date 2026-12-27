@@ -871,10 +871,6 @@ fn word<'a>(cursor: &mut Cursor<'a>) -> Token<'a> {
         }
         ("b", Some(b'\'')) => {
             cursor.bump();
-            // The native lexer accepts `b'''` as the byte of a quote.
-            if cursor.peek(0) == Some(b'\'') && cursor.peek(1) == Some(b'\'') {
-                cursor.bump();
-            }
             cursor.skip_quoted(b'\'');
             Token::Literal
         }
