@@ -210,8 +210,9 @@ whose push run of CI skipped no job. It packages the public crates once, and one
 attestation covers those files. `examples/release_files.rs` accepts exactly one file for
 each public package at the one workspace version. It compares each digest with the index
 of the registry, names the packages that the registry lacks, and stops at a version that
-is yanked or has other bytes. A repeated run therefore uploads only what is missing. The
-workflow succeeds only when the registry states the attested digest for every package. A run from
+is yanked or has other bytes. A repeated run therefore uploads only what is missing. A
+run that publishes succeeds only when the registry states the attested digest for every package.
+A run from the tag without the input `publish` attests the files and uploads nothing. A run from
 main rehearses: it packages and compares, and it attests and uploads nothing.
 <!-- raf:tested-by rust_agentic_foundations::example_crate::release_files,rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version,rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version -->
 
@@ -415,7 +416,7 @@ An empty `tools/check.py` or an extensionless script beginning with
 ## Constraints
 
 Workflow execution budgets must be literal integers from one through fifteen, and
-through thirty for the hosted `test-release` job; an absent, dynamic, zero or excessive
+through thirty for the hosted jobs `test-release`, `packages` and `crates-io`; an absent, dynamic, zero or excessive
 value refuses the repository gate.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget -->
 

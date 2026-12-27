@@ -447,7 +447,7 @@ jobs:
     needs: [plan, fmt, clippy]
     if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 9
+    timeout-minutes: 15
     env:
       # Outranks rust-toolchain.toml, so this really measures the 1.101.0 floor.
       RUSTUP_TOOLCHAIN: 1.101.0

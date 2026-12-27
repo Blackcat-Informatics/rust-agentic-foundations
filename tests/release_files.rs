@@ -80,6 +80,20 @@ fn a_release_is_exactly_one_file_for_each_public_package_at_one_version() {
             "1".repeat(63)
         )
     );
+    assert_eq!(
+        refusal(Release::collect(METADATA, "raf-a-0.2.0.crate\n")),
+        r#"no digest and file name in the line "raf-a-0.2.0.crate""#
+    );
+    let unstated = METADATA.replace(r#", "publish": []"#, "");
+    assert_eq!(
+        refusal(Release::collect(&unstated, &sums(&both))),
+        "Cargo's metadata lacks the field publish"
+    );
+    let private = METADATA.replace(r#""path+a", "path+b", "#, "");
+    assert_eq!(
+        refusal(Release::collect(&private, &sums(&both))),
+        "the workspace has no public package"
+    );
     let mixed = METADATA.replace(
         r#""raf-b", "version": "0.2.0""#,
         r#""raf-b", "version": "0.1.0""#,
@@ -133,5 +147,9 @@ fn an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_y
     assert_eq!(
         pending(line("raf-a", "0.2.0", '2', false)),
         "the index file of raf-b names another package"
+    );
+    assert_eq!(
+        pending(line("raf-b", "0.2.0", '2', false).replace(",\"yanked\":false", "")),
+        "the index file of raf-b lacks the field yanked"
     );
 }

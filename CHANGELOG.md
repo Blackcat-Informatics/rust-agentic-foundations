@@ -10,8 +10,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Added
 
-- Each package file on crates.io has an attestation of the workflow run that built it. The contribution
-  guide gives the command that checks one.
+- Each package file of this and every newer version on crates.io has an attestation of the workflow run
+  that built it. The contribution guide gives the command that checks one.
 - `cargo raf-workplan check --timings` prints the time of each part of the check.
   `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
 - `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one

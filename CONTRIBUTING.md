@@ -76,7 +76,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
 - **Staged static gate.** Run `make precommit` to check the effective staged
   tree. It requires the installed hooks and checks formatting,
   shipping lints, dependency bans and sources, licence headers (`make reuse`),
-  tracked text, and Markdown links.
+  tracked text, and Markdown links. A commit that changes documents alone runs no
+  shipping lint.
   Both commit hooks run this target. Repository policy, Workplan and Census
   tests run in the merge gate, and in CI for a change to code. CI runs the repository
   policy tests and the document contract for every change.
@@ -125,7 +126,7 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   --trust-docs on each invocation, accepting arbitrary build-script and
   procedural-macro effects without a sandbox guarantee.
 - **CI budget.** Every hosted job states a budget of at most fifteen minutes, and
-  the `test-release` job may state thirty. The native YAML gate rejects an absent
+  the jobs `test-release`, `packages` and `crates-io` may state thirty. The native YAML gate rejects an absent
   or excessive budget, including expression-based values whose bound cannot be
   established. [Job selection](.githooks/ci-plan) decides which jobs a change needs. A
   change to documents alone runs the licence check, the document contract and the
@@ -259,8 +260,9 @@ Configure a GitHub trusted publisher for each public crate with owner
 `publish.yml` and environment `release`. The GitHub environment `release` admits
 only tags that match `v*` and has a required reviewer; each run waits for that approval
 before it publishes. A new crate needs an initial upload with a crates.io API token before
-its trusted publisher can be configured. Upload the file from the artifact `release` of a
-rehearsal.
+its trusted publisher can be configured. Upload it with `cargo publish --locked --package <name>`
+from the release commit, after a rehearsal and with the same nightly. The workflow then accepts
+the package only if its bytes are the ones that it packages itself.
 
 A release has these steps:
 

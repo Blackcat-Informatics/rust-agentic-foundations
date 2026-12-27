@@ -45,10 +45,10 @@ GIT_INDEX_FILE="$scratch/tree-index" git read-tree "$tree"
 GIT_INDEX_FILE="$scratch/tree-index" git checkout-index --all --ignore-skip-worktree-bits --prefix="$snapshot/"
 git ls-tree --full-tree -rz "$tree" > "$scratch/tracked"
 
-# Clippy reads no document. Without a change against HEAD, as for a new message of the
-# last commit, the rule has nothing to judge and Clippy runs.
+# Clippy reads no document. Without a commit before this one, or without a change against
+# it, as for a new message of the last commit, the rule has nothing to judge and Clippy runs.
 code=true
-if [[ $tree != "$(git rev-parse 'HEAD^{tree}')" ]]; then
+if last=$(git rev-parse --verify --quiet 'HEAD^{tree}') && [[ $tree != "$last" ]]; then
     plan=$(.githooks/ci-plan HEAD "$tree")
     if [[ $plan == code=false* ]]; then
         code=false

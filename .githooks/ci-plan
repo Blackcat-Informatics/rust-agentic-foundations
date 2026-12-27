@@ -6,8 +6,8 @@
 # Print which checks the changes from the commit BASE to TREE need, as lines that a
 # workflow step appends to its outputs. Without TREE they are the changes to HEAD.
 #   code=true   when a changed path is not a document, so every build job runs
-#   sources=ID  names the contents of every path that is not a document. Two commits
-#               with one ID build the same programs with the same compiler
+#   sources=ID  names the contents of every path that is not a document. A program that
+#               compiles no document in is the same for two commits with one ID
 # The rule names the documents, so a path of an unknown kind counts as code. A
 # licence text counts as code too, because a test of the code jobs holds its digest.
 # An error, or no change at all, stops the script.
