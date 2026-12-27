@@ -260,6 +260,15 @@ fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_
         read("fn f() { let made = || {}; made(); }"),
         paths(&["made"], true)
     );
+    // A `let` binds a whole pattern of one name, and a pattern with fields names a path.
+    assert_eq!(
+        read("fn f() { let mut made = 1; let ref made = 1; }"),
+        paths(&[], false)
+    );
+    assert_eq!(
+        read("fn f() { let made(x) = y; let made { x } = y; }"),
+        paths(&["made", "made"], true)
+    );
     assert_eq!(
         read("fn f() { made::other(); other::made }"),
         paths(&["other::made"], true)

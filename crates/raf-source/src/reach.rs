@@ -252,7 +252,7 @@ enum RunKind {
 }
 
 /// A run of a file: the byte offset of its first identifier, whether a `::`
-/// opens it, whether a `let` binds its first name, how it is read, and its
+/// opens it, whether a `let` binds its first name if it is the only one, how it is read, and its
 /// segments: `len` byte ranges of the file's text from `first` in
 /// [`Lexed::segs`], each without a raw-identifier prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -466,17 +466,28 @@ impl Level {
 
     /// What `word`, the next identifier, is to the scanner in `edition`: a
     /// keyword after a `'` is a lifetime, as `'static`, and one that goes on
-    /// from a `::` or a `.` or names a metavariable stands for no keyword.
-    fn word(&self, word: &str, edition: u16) -> Word {
+    /// from a `::` or a `.` stands for no keyword, as a raw identifier (`raw`)
+    /// does. The `mut` and `ref` of a `let` leave the name that it binds to
+    /// come. A metavariable opens no path.
+    fn word(&self, word: &str, raw: bool, edition: u16) -> Word {
         let after = |mark: char| matches!(self.last[2], Some(Tok::Punct { ch, .. }) if ch == mark);
         if after('\'') {
             return Word::Opens;
         }
-        if self.colons() || self.single_dot() {
+        if raw || self.colons() || self.single_dot() {
             return Word::Plain;
         }
+        let letting = matches!(
+            self.last[2],
+            Some(Tok::Ident {
+                word: Word::Let,
+                ..
+            })
+        );
         match Word::of(word) {
-            Word::Plain if word != "Self" && blocked(word, edition) && !after('$') => Word::Opens,
+            Word::Plain | Word::Let if after('$') => Word::Plain,
+            Word::Plain if letting && matches!(word, "mut" | "ref") => Word::Let,
+            Word::Plain if word != "Self" && blocked(word, edition) => Word::Opens,
             kind => kind,
         }
     }
@@ -665,7 +676,10 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
         lexed.tokens += 1;
         match tree {
             TokenTree::Group(group) => {
-                open = None;
+                // `let A(x)` and `let A { x }` match by the path `A` and do not bind it.
+                if let Some(run) = open.take() {
+                    lexed.runs[run.at].bound = false;
+                }
                 if group.delimiter() == Delimiter::Brace {
                     level.in_where = false;
                 }
@@ -753,11 +767,7 @@ fn scan_ident(
         Some(word) => (word, true),
         None => (text, false),
     };
-    let kind = if raw {
-        Word::Plain
-    } else {
-        level.word(word, edition)
-    };
+    let kind = level.word(word, raw, edition);
     let (start, end) = span;
     let seg = (end - word.len(), end);
     if !raw && word == "where" {
@@ -2157,8 +2167,8 @@ impl<'w> ReachWalk<'w> {
     /// no own tokens.
     ///
     /// They are what the walk read, whether or not an item has that name. A
-    /// method call, a name where a `let` binds it and a bare `Self` are no paths
-    /// here; a use of the bound name is one. A path in a macro invocation or a
+    /// method call, a bare `Self` and a name that is the whole pattern of a `let`
+    /// are no paths here; a use of the bound name is one. A path in a macro invocation or a
     /// macro body counts, as it does for the walk.
     ///
     /// ```
@@ -2299,7 +2309,9 @@ mod tests {
             texts("a::return::b; a::let::c; $made::d; $in::e; x.await::f; x.g::h"),
             ["a", "a", "x", "x"]
         );
+        assert_eq!(texts("$let::a"), Vec::<String>::new());
         // A `::` after a keyword or a lifetime opens a path of its own.
+        assert_eq!(texts("&'r#async ::a::b"), ["::a::b"]);
         assert_eq!(
             texts("return ::a::b; let ::c::D(x) = y; &'static ::e::F; dyn ::g; x as ::h::I"),
             ["::a::b", "::c::D", "x", "y", "::e::F", "::g", "x", "::h::I"]
@@ -2327,6 +2339,29 @@ mod tests {
         // Every edition's keywords end a run.
         assert_eq!(texts_in(2015, "a::fn::b; a::dyn::b"), ["a", "a::dyn::b"]);
         assert_eq!(texts_in(2024, "a::gen::b; a::r#gen::b"), ["a", "a::gen::b"]);
+    }
+
+    #[test]
+    #[expect(
+        clippy::expect_used,
+        reason = "a failed prerequisite must fail this test at the point of use"
+    )]
+    fn a_crate_root_writes_no_path_where_an_item_spans_its_whole_file() {
+        // INVARIANT: the span of the root is that of its file, which is also that of an
+        // item that fills the file, so the span alone does not tell them apart.
+        let tree = MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub fn f() { made() }"),
+        ]);
+        let ws = Workspace::load(&tree, &["."]).expect("a workspace");
+        let node = |path| Node::Item(ws.resolve(path).expect("an item").sites[0]);
+        let (root, function) = (node("demo"), node("demo::f"));
+        let walk = ws.reach_walk().extend(&[root, function]).expect("a walk");
+        assert_eq!(walk.paths(root).count(), 0);
+        assert_eq!(walk.paths(function).count(), 1);
     }
 
     #[test]

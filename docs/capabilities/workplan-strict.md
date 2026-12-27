@@ -492,8 +492,8 @@ covered when any item or impl block of its source is in the closure that
    is an identifier inside the invocation. That path is one that the
    [source index](./source-index.md) reads as a reference, or the name after a type in
    angle brackets (`<T>::made`), whose type is not looked up. A doc comment, a
-   lifetime, a metavariable (`$made`), a method, a field and a declared name are no
-   path. The `macro_rules!` that a covered
+   lifetime, a metavariable (`$made`), a method, a field, a declared name and
+   the name that a `let` binds are no path. The `macro_rules!` that a covered
    invocation invokes, read from its module and, for a name of one segment, from
    each module above it, is then a root, and the closure is taken again until no
    invocation is newly covered.
