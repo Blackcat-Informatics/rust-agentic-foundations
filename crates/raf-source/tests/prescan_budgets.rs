@@ -556,8 +556,8 @@ fn a_macro_call_counts_only_its_groups_and_a_match_pattern_only_its_alternatives
 
     // `r#match` and `k#match` are names, so the group after one is a block of
     // expressions, and `r#match!` is a macro call.
-    at_and_over("if r#match { b | c | d }", 5);
-    at_and_over("if k#match { b | c | d }", 5);
+    at_and_over("if r#match(x) { b | c | d }", 6);
+    at_and_over("if k#match(x) { b | c | d }", 6);
     at_and_over("r#match!(!x !x !x)", 2);
 
     let in_macro = format!("fn f() {{ m!({}); }}\n", "!x && y, ".repeat(20000));
@@ -578,7 +578,10 @@ fn a_macro_call_counts_only_its_groups_and_a_match_pattern_only_its_alternatives
     );
     assert_eq!(refusal(&block), Some(Budget::Recursion));
     for name in ["r#match", "k#match"] {
-        let named = format!("fn f() {{ if {name} {{ {}a }} }}\n", "a | ".repeat(limit()));
+        let named = format!(
+            "fn f() {{ if {name}(x) {{ {}a }} }}\n",
+            "a | ".repeat(limit())
+        );
         assert_eq!(refusal(&named), Some(Budget::Recursion), "{name}");
     }
 }

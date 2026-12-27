@@ -125,8 +125,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
-- The parser bounds read `r#match` as a name. A block after it was counted as the arms of a `match`, so
-  a long chain of `|` in it reached the native parser without a refusal.
+- The parser bounds read `r#match` as a name. The block in `if r#match(x) { a | b }` was counted as the
+  arms of a `match`, so a long chain of `|` in it reached the native parser without a refusal.
 - `raf_source::Workspace::par_load` reads files ahead for the whole load. A module path that
   names no file and the roots of later targets no longer hold every worker slot.
 - The reachability walk and the line coverage read a path that starts with `::` after a keyword, a
