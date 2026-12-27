@@ -262,7 +262,8 @@ only tags that match `v*` and has a required reviewer; each run waits for that a
 before it publishes. A new crate needs an initial upload with a crates.io API token before
 its trusted publisher can be configured. Upload it with `cargo publish --locked --package <name>`
 from the release commit, after a rehearsal and with the same nightly. The workflow then accepts
-the package only if its bytes are the ones that it packages itself.
+the package only if its bytes are the ones that it packages itself. When the crate depends on
+another RAF crate at the new version, that crate must be on the registry first.
 
 A release has these steps:
 
@@ -275,7 +276,9 @@ A release has these steps:
    alone starts nothing.
 4. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
    approve the environment, read that the run belongs to the tag and that its jobs
-   `packages` and `attest` passed.
+   `packages` and `attest` passed. The tag selects the workflow that checks the tag, so
+   check its commit yourself: `git fetch origin main --tags`, then
+   `git merge-base --is-ancestor v<version> origin/main` exits 0.
 5. When a job fails, correct the cause and run the failed jobs of the same run again. They
    use the same files and upload only the packages that the registry lacks. Do this soon:
    the workflow uses the current nightly, and a later Cargo can package other bytes, which
