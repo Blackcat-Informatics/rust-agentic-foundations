@@ -58,7 +58,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - A name or a keyword directly before a `#`, a `"` or a `'`, as in `name"text"` and `extern"C"`, is
   refused in a source of every edition, and so is a lifetime directly before a `"`, as in
   `'a"text"`. Rust reserves the first form from edition 2021 only and reads the second. A space
-  separates the tokens.
+  separates the tokens. Literals with a prefix, such as `b"text"`, and raw identifiers are read as
+  before.
 - `thin-rust-hex` writes and reads all hexadecimal text in place of `purrdf-hash`. The text and the
   accepted and refused inputs are the same.
 - The locked Census check accepts a `no_std` crate as a preferred provider.

@@ -2144,8 +2144,8 @@ reserves these forms from edition 2021 and reads them in 2015 and 2018. The pref
 a literal (`b`, `c`, `r`, `br` and `cr`) and a raw identifier are not refused. A lifetime
 directly before a `"`, as in `'a"text"`, is refused also, unless its name is one of these
 prefixes, although Rust reads it in every edition. A source that
-writes a refused form does not load; a space before the `#` or the quote separates the
-tokens and loads.
+writes a refused form does not load. A space before the `#` or the quote separates the
+tokens and removes this refusal; the syntax of the source must still be valid.
 These counters do not establish a complete native allocation or work bound.
 
 `prepare_source_with_memory` admits both delimiter stacks through the
