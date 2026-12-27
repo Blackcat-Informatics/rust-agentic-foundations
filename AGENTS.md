@@ -183,15 +183,17 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   the same tree.
   `make merge-gate` is the merge gate. The merge tool runs it on the signed
   candidate, and the tool's definition of the gate is not in this repository.
-  The target runs the steps of `make check` and then `make test`.
-  It leaves out `make test-release` and `make fuzz-run` when every path that the
-  candidate changes is below `.github/workflows/`, which neither step reads. The
+  The target runs the steps of `make check` and then `make test`. It leaves out
+  `make census` and `make licenses`, because `make test` runs the same checks.
+  It leaves out `make test-release` or `make fuzz-run` when that step reads none
+  of the paths that the candidate changes: neither reads documents, change records
+  or workflow files, and the fuzz run does not read tests or the command crates. The
   paths are counted from `git merge-base refs/remotes/origin/main HEAD`, so the
   changes of an earlier candidate in the same run count, and a moved file counts
-  under both names. Any other path, or no change at all, runs both steps. A base
-  that cannot be found stops the gate. The gate log names the steps left out and
-  the paths. `.githooks/gate-steps` holds the rule and `tests/gate_steps.rs`
-  checks it. `make check` by hand always runs both steps.
+  under both names. A path that the rule does not name, or no change at all, runs
+  both steps. A base that cannot be found stops the gate. The gate log names the
+  steps left out and the paths. `.githooks/gate-steps` holds the rule and
+  `tests/gate_steps.rs` checks it. `make check` by hand always runs every step.
   CI runs on every pull request, and every hosted check is green before a merge.
   `.githooks/ci-plan` decides which jobs a change needs. A change to documents alone
   runs the licence check, the document contract and the repository gates.

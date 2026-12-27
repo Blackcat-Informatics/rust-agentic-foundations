@@ -3,14 +3,14 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 # Print the long steps that the merge gate runs for HEAD, one per line:
-# test-release and fuzz-run, or nothing when every changed path is below
-# .github/workflows/, which neither step reads. The rule names what may be left
-# out, so any other path runs both, and so does an empty list of changes.
+# test-release, fuzz-run, both or none. A step is left out when it reads none of
+# the changed paths. The rule names the paths that a step does not read, so a path
+# that it does not name runs both, and so does an empty list of changes.
 #
 # The changes are counted from the commit HEAD shares with origin/main, not from
 # its first parent: a candidate can be built on another candidate, whose changes
-# land with it. The base, and the paths that allow the steps to be left out, go
-# to standard error. An error stops the gate.
+# land with it. The base, and the changed paths when a step is left out, go to
+# standard error. An error stops the gate.
 set -eu
 
 main=refs/remotes/origin/main
@@ -36,23 +36,44 @@ paths=$(git -c core.quotePath=true diff --name-only --no-renames --no-relative \
 set -f
 IFS='
 '
-workflows_only=false
+release=false
+fuzz=false
+if [ -z "$paths" ]; then
+    release=true
+    fuzz=true
+fi
 for path in $paths; do
-    case $path in
-        .github/workflows/* | \".github/workflows/*) workflows_only=true ;;
+    # A name that Git quotes starts with a quote, which no plain name does.
+    case ${path#\"} in
+        # Neither step reads the documents, the change records or the hosted jobs.
+        docs/* | work/* | .github/*) ;;
+        # The release tests load every crate and the root tests as their input. The
+        # fuzz targets build the libraries alone.
+        tests/* | examples/* | src/* | \
+            crates/cargo-raf-census/* | crates/cargo-raf-workplan/* | crates/raf-docs-contract/* | \
+            crates/raf-source/tests/* | crates/raf-workplan/tests/*) release=true ;;
+        # The release tests read the corpus of the harness, not its programs.
+        fuzz/fuzz_targets/*) fuzz=true ;;
+        */*)
+            release=true
+            fuzz=true
+            ;;
+        *.md) ;;
         *)
-            workflows_only=false
-            break
+            release=true
+            fuzz=true
             ;;
     esac
 done
 
 printf 'gate-steps: the base is %s\n' "$base" >&2
-if [ "$workflows_only" = true ]; then
-    echo 'gate-steps: leaving out test-release and fuzz-run, because only these paths change:' >&2
-    for path in $paths; do
-        printf '  %s\n' "$path" >&2
-    done
-else
-    printf '%s\n' test-release fuzz-run
-fi
+for step in "test-release $release" "fuzz-run $fuzz"; do
+    if [ "${step#* }" = true ]; then
+        printf '%s\n' "${step% *}"
+    else
+        printf 'gate-steps: leaving out %s, which reads none of the changed paths:\n' "${step% *}" >&2
+        for path in $paths; do
+            printf '  %s\n' "$path" >&2
+        done
+    fi
+done

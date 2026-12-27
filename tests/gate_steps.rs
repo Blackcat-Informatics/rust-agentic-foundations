@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Which changes let the merge gate leave out its two long steps, which hosted jobs
+//! Which changes let the merge gate leave out each of its two long steps, which hosted jobs
 //! a change needs, and how both decisions stop when they cannot tell what changed.
 //!
 //! Each test runs the real `.githooks/gate-steps` or `.githooks/ci-plan` in a fixture
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use Change::{Delete, Move, Text, Write};
-use Steps::{Both, Neither};
+use Steps::{Both, Fuzz, Neither, Release};
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/gate-steps");
 const PLAN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/ci-plan");
@@ -51,18 +51,33 @@ impl Change {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Steps {
     Both,
+    /// The release tests alone.
+    Release,
+    /// The fuzz run alone.
+    Fuzz,
     Neither,
+}
+
+impl Steps {
+    fn release(self) -> bool {
+        matches!(self, Both | Release)
+    }
+
+    fn fuzz(self) -> bool {
+        matches!(self, Both | Fuzz)
+    }
 }
 
 type Commits = &'static [&'static [Change]];
 
 /// The commits of a candidate on top of `origin/main`, and the steps it runs.
 ///
-/// INVARIANT: only a change confined to `.github/workflows/` leaves the steps out.
-/// The rows are samples. `the_rule_allows_one_directory` holds the extent of the rule.
+/// INVARIANT: a step is left out only when the rule names every changed path as one that
+/// it does not read. The rows are samples; `the_rule_names_what_each_step_does_not_read`
+/// holds the extent of the rule.
 const TABLE: &[(Steps, Commits)] = &[
     (Neither, &[&[Write(WORKFLOW)]]),
     (Neither, &[&[Write(".github/workflows/nested/new.yml")]]),
@@ -80,11 +95,27 @@ const TABLE: &[(Steps, Commits)] = &[
     (Both, &[]),
     (Both, &[&[]]),
     (Both, &[&[Write("crates/a/src/lib.rs")]]),
-    (Both, &[&[Write("src/lib.rs")]]),
-    (Both, &[&[Delete("src/lib.rs")]]),
-    (Both, &[&[Write("tests/a.rs")]]),
-    (Both, &[&[Write("examples/a.rs")]]),
-    (Both, &[&[Write("fuzz/fuzz_targets/a.rs")]]),
+    (Both, &[&[Write("crates/a/tests/a.rs")]]),
+    (Both, &[&[Write("crates/raf-census/tests/fixtures/a.ttl")]]),
+    (Both, &[&[Write("crates/raf-source/README.md")]]),
+    (Both, &[&[Write("crates/cargo-raf-census-old/src/a.rs")]]),
+    // The release tests load these files, and the fuzz targets do not build them.
+    (Release, &[&[Write("src/lib.rs")]]),
+    (Release, &[&[Delete("src/lib.rs")]]),
+    (Release, &[&[Write("tests/a.rs")]]),
+    (Release, &[&[Write("examples/a.rs")]]),
+    (
+        Release,
+        &[&[Write("crates/cargo-raf-workplan/src/main.rs")]],
+    ),
+    (Release, &[&[Write("crates/raf-source/tests/a.rs")]]),
+    (Release, &[&[Write("docs/guide.md"), Write("tests/a.rs")]]),
+    // The release tests do not read the programs of the harness.
+    (Fuzz, &[&[Write("fuzz/fuzz_targets/a.rs")]]),
+    (
+        Both,
+        &[&[Write("fuzz/fuzz_targets/a.rs"), Write("tests/a.rs")]],
+    ),
     (Both, &[&[Write("fuzz/corpus/parse-source/a")]]),
     (Both, &[&[Write("Cargo.toml")]]),
     (Both, &[&[Write("Cargo.lock")]]),
@@ -96,39 +127,34 @@ const TABLE: &[(Steps, Commits)] = &[
     (Both, &[&[Write(".cargo/config.toml")]]),
     (Both, &[&[Write("Makefile")]]),
     (Both, &[&[Write(".githooks/gate-steps")]]),
-    (Both, &[&[Write("docs/guide.md")]]),
-    (Both, &[&[Write("work/changes/a.md")]]),
-    (Both, &[&[Write("README.md")]]),
+    (Neither, &[&[Write("docs/guide.md")]]),
+    (Neither, &[&[Write("work/changes/a.md")]]),
+    (Neither, &[&[Write("README.md")]]),
+    (Neither, &[&[Write("README.md"), Write(WORKFLOW)]]),
     (Both, &[&[Write("LICENSES/MIT.txt")]]),
-    (Both, &[&[Write(".github/dependabot.yml")]]),
-    (Both, &[&[Write(".github/PULL_REQUEST_TEMPLATE.md")]]),
-    (Both, &[&[Write(".github/ISSUE_TEMPLATE/bug_report.yml")]]),
-    // Names that resemble the directory, and names that a shell can misread.
-    (Both, &[&[Write(".github/workflows-old/ci.yaml")]]),
+    (Neither, &[&[Write(".github/dependabot.yml")]]),
+    (Neither, &[&[Write(".github/PULL_REQUEST_TEMPLATE.md")]]),
+    // Names that resemble the directories, and names that a shell can misread.
+    (Both, &[&[Write(".github-old/ci.yaml")]]),
+    (Both, &[&[Write("docs-old/guide.md")]]),
+    (Both, &[&[Write("a/docs/guide.md")]]),
     (Both, &[&[Write("crates/a/.github/workflows/ci.yaml")]]),
     (Both, &[&[Write("-n")]]),
     (Both, &[&[Write(r#""a\n.github/workflows/b.yml""#)]]),
-    // A move into the directory, and out of it.
-    (Both, &[&[Move("src/lib.rs", ".github/workflows/lib.yml")]]),
+    // A move counts under both names.
     (
-        Both,
+        Release,
+        &[&[Move("src/lib.rs", ".github/workflows/lib.yml")]],
+    ),
+    (Release, &[&[Move("docs/guide.md", "tests/guide.md")]]),
+    (
+        Neither,
         &[&[Move("docs/guide.md", ".github/workflows/guide.yml")]],
     ),
-    (
-        Both,
-        &[&[Move(
-            ".github/dependabot.yml",
-            ".github/workflows/dependabot.yml",
-        )]],
-    ),
-    (Both, &[&[Move(WORKFLOW, "docs/ci.yaml")]]),
-    (Both, &[&[Move(WORKFLOW, ".github/ci.yaml")]]),
+    (Both, &[&[Move(WORKFLOW, "ci.yaml")]]),
     // A candidate that changes workflow files alone, built on one that does not.
-    (Both, &[&[Write("src/lib.rs")], &[Write(WORKFLOW)]]),
-    (
-        Both,
-        &[&[Move(WORKFLOW, "docs/ci.yaml")], &[Write(WORKFLOW)]],
-    ),
+    (Release, &[&[Write("src/lib.rs")], &[Write(WORKFLOW)]]),
+    (Both, &[&[Move(WORKFLOW, "ci.yaml")], &[Write(WORKFLOW)]]),
 ];
 
 /// A command in the fixture that reads no Git setting from outside it.
@@ -293,7 +319,7 @@ impl Fixture {
 }
 
 #[test]
-fn only_a_change_confined_to_workflow_files_leaves_out_the_long_steps() {
+fn a_long_step_is_left_out_only_when_it_reads_none_of_the_changed_paths() {
     let candidates: Vec<_> = TABLE.iter().map(|(_, commits)| commits.to_vec()).collect();
     let fixture = Fixture::new("table", &candidates);
 
@@ -306,48 +332,121 @@ fn only_a_change_confined_to_workflow_files_leaves_out_the_long_steps() {
         let log = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{paths:?}: {log}");
         let printed = String::from_utf8_lossy(&output.stdout);
-        match steps {
-            Both => assert_eq!(printed, "test-release\nfuzz-run\n", "{paths:?}: {log}"),
-            Neither => {
-                assert_eq!(printed, "", "{paths:?}: {log}");
+        let mut expected = String::new();
+        for (step, runs) in [
+            ("test-release", steps.release()),
+            ("fuzz-run", steps.fuzz()),
+        ] {
+            let notice = format!("leaving out {step}, which reads none of the changed paths:");
+            assert_eq!(log.contains(&notice), !runs, "{paths:?}: {log}");
+            if runs {
+                expected.push_str(step);
+                expected.push('\n');
+                continue;
+            }
+            for path in &paths {
                 assert!(
-                    log.contains("leaving out test-release and fuzz-run"),
-                    "the log names both steps: {log}"
+                    log.lines().any(|line| line.trim_start() == *path),
+                    "the log names {path}: {log}"
                 );
-                for path in paths {
-                    assert!(
-                        log.lines().any(|line| line.trim_start() == path),
-                        "the log names {path}: {log}"
-                    );
-                }
             }
         }
+        assert_eq!(printed, expected, "{paths:?}: {log}");
     }
 }
 
+/// The patterns of the rule for paths, in order, each with the steps that it starts.
+const RULE: [(&str, Steps); 6] = [
+    ("docs/* | work/* | .github/*", Neither),
+    (
+        "tests/* | examples/* | src/* | crates/cargo-raf-census/* | \
+         crates/cargo-raf-workplan/* | crates/raf-docs-contract/* | \
+         crates/raf-source/tests/* | crates/raf-workplan/tests/*",
+        Release,
+    ),
+    ("fuzz/fuzz_targets/*", Fuzz),
+    ("*/*", Both),
+    ("*.md", Neither),
+    ("*", Both),
+];
+
 #[test]
-fn the_rule_allows_one_directory() {
-    // INVARIANT: one pattern lets a path leave the steps out: the workflow directory,
-    // plain and as Git quotes it. A sample of paths cannot show that no other directory
-    // is allowed, so a wider rule has to change this list too.
-    let script = include_str!("../.githooks/gate-steps");
-    let rule: Vec<_> = script
+#[expect(
+    clippy::expect_used,
+    reason = "a rule of another form fails the test with the message"
+)]
+fn the_rule_names_what_each_step_does_not_read() {
+    // INVARIANT: a sample of paths cannot show that no other directory is left out, so a
+    // wider rule has to change this list too.
+    let script = include_str!("../.githooks/gate-steps").replace("\\\n", " ");
+    let (_, body) = script
+        .split_once("case ${path#\\\"} in\n")
+        .expect("the rule starts");
+    let (body, _) = body.split_once("esac").expect("the rule ends");
+    let code = body
         .lines()
-        .map(str::trim)
-        .skip_while(|line| *line != "case $path in")
-        .take_while(|line| *line != "esac")
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let rule: Vec<(String, Steps)> = code
+        .split(";;")
+        .filter(|arm| !arm.trim().is_empty())
+        .map(|arm| {
+            let (pattern, action) = arm.split_once(')').expect("an arm has a pattern");
+            let steps = match (
+                action.contains("release=true"),
+                action.contains("fuzz=true"),
+            ) {
+                (true, true) => Both,
+                (true, false) => Release,
+                (false, true) => Fuzz,
+                (false, false) => Neither,
+            };
+            let words: Vec<_> = pattern.split_whitespace().collect();
+            (words.join(" "), steps)
+        })
         .collect();
     assert_eq!(
         rule,
-        [
-            "case $path in",
-            r#".github/workflows/* | \".github/workflows/*) workflows_only=true ;;"#,
-            "*)",
-            "workflows_only=false",
-            "break",
-            ";;",
-        ]
+        RULE.map(|(pattern, steps)| (pattern.to_owned(), steps))
     );
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a manifest that cannot be read fails the test with the message"
+)]
+fn the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out() {
+    // INVARIANT: a crate whose change does not start the fuzz run is none that the
+    // harness builds, directly or through another crate.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut waiting = vec![root.join("fuzz/Cargo.toml")];
+    let mut built: Vec<String> = Vec::new();
+    while let Some(manifest) = waiting.pop() {
+        let text = fs::read_to_string(&manifest).expect("the manifest is readable");
+        for line in text.lines() {
+            let name = line.split([' ', '.', '=']).next().unwrap_or_default();
+            if name.contains("raf-")
+                && root.join("crates").join(name).is_dir()
+                && !built.iter().any(|crate_| crate_ == name)
+            {
+                built.push(name.to_owned());
+                waiting.push(root.join("crates").join(name).join("Cargo.toml"));
+            }
+        }
+    }
+    assert!(built.iter().any(|name| name == "raf-source"), "{built:?}");
+    let left_out: Vec<_> = RULE[1]
+        .0
+        .split(" | ")
+        .filter_map(|pattern| pattern.strip_prefix("crates/")?.strip_suffix("/*"))
+        .filter(|path| !path.contains('/'))
+        .collect();
+    assert_eq!(left_out.len(), 3, "{left_out:?}");
+    for name in left_out {
+        assert!(!built.iter().any(|crate_| crate_ == name), "{name}");
+    }
 }
 
 #[test]
