@@ -7,7 +7,7 @@ subject: cap:workplan-strict#contract
 inputs:
   - kind: section
     name: cap:workplan-strict#contract
-    digest: 81f5aac3d291b51989def55093bf3ffbf2cd81495de5b7a497dd515bed4615d4
+    digest: 3599200d8f6ac40b9c74ce2901bda0a32054cdc7856868b1319d5f9aa64221ce
   - kind: symbol
     name: raf_workplan::Gate::record_options
     digest: fcb708722e6060f4a916caf1e559a2ba2beea46f34f713081e7142892a64bbbe
@@ -28,7 +28,7 @@ inputs:
     digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::coverage::lines
-    digest: 281aa63e607346e839f574fe565ec323186934106a4674b0126b013e1556722e
+    digest: 3f2af8aec06f1862735958d15c48cd545b9d8c6386365f52d62b27e5243b692f
   - kind: symbol
     name: raf_workplan::coverage::render::claims_table
     digest: ec714c03844e0af34c41358c7e1819d20cd86bdaa606446bad1eca24256e3e86

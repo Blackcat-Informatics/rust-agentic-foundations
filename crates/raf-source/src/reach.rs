@@ -252,9 +252,9 @@ enum RunKind {
 }
 
 /// A run of a file: the byte offset of its first identifier, whether a `::`
-/// opens it, whether a `let` binds its first name if it is the only one, how it is read, and its
-/// segments: `len` byte ranges of the file's text from `first` in
-/// [`Lexed::segs`], each without a raw-identifier prefix.
+/// opens it, whether a `let` binds its first name if it is the only one, how it
+/// is read, and its segments: `len` byte ranges of the file's text from `first`
+/// in [`Lexed::segs`], each without a raw-identifier prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     start: u32,
@@ -309,6 +309,21 @@ impl Lexed {
     fn extend(&mut self, at: usize, seg: (usize, usize)) {
         self.runs[at].len += 1;
         self.segs.push((narrow(seg.0), narrow(seg.1)));
+    }
+
+    /// Read `next`, the token after the open run `open`. The first name of a `let`
+    /// stays one that the `let` binds only before a `=`, a `;` or a `@`: `let a = 1`,
+    /// `let a;`, `let a @ Some(_) = b`. Any other token makes it the head or a part
+    /// of a larger pattern, which can name an item: `let A(x)`, `let A { x }`,
+    /// `if let A | B`, `if let A..=B`, `let A::<u8>(x)`.
+    fn settle_binding(&mut self, open: Option<Open>, next: &TokenTree) {
+        let binds = matches!(next, TokenTree::Punct(punct)
+            if matches!(punct.as_char(), '=' | ';' | '@'));
+        if let Some(run) = open
+            && !binds
+        {
+            self.runs[run.at].bound = false;
+        }
     }
 
     /// Drop the last run and its segments.
@@ -674,12 +689,10 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
             continue;
         };
         lexed.tokens += 1;
+        lexed.settle_binding(open, &tree);
         match tree {
             TokenTree::Group(group) => {
-                // `let A(x)` and `let A { x }` match by the path `A` and do not bind it.
-                if let Some(run) = open.take() {
-                    lexed.runs[run.at].bound = false;
-                }
+                open = None;
                 if group.delimiter() == Delimiter::Brace {
                     level.in_where = false;
                 }
@@ -2166,10 +2179,13 @@ impl<'w> ReachWalk<'w> {
     /// none when no step has reached `node`, and none for a crate root, which has
     /// no own tokens.
     ///
-    /// They are what the walk read, whether or not an item has that name. A
-    /// method call, a bare `Self` and a name that is the whole pattern of a `let`
-    /// are no paths here; a use of the bound name is one. A path in a macro invocation or a
-    /// macro body counts, as it does for the walk.
+    /// They are given whether or not an item has that name. A method call, a bare
+    /// `Self` and a name that is the whole pattern of a `let`, or stands before the
+    /// `@` of one, are no paths here; a use of the bound name is one. A path in a
+    /// macro invocation or a macro body counts, as it does for the walk. The name
+    /// of a named format argument (`made` in `format!("{made}", made = 1)`) counts,
+    /// although the walk does not follow it, and a name that a format string
+    /// captures (`format!("{made}")`) does not, although the walk follows it.
     ///
     /// ```
     /// use raf_source::{MemoryTree, Node, Workspace};

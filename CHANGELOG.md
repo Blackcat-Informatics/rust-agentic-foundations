@@ -124,6 +124,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `*const Made`, `&'static Made`, `where Made: Tr` and `super::super::made` now cover the
   invocation that generates the item. A doc comment, a lifetime and a metavariable such as `$name`
   no longer do, so an invocation that only one of these covered is reported as orphan.
+- The line coverage reads the pattern of a `let` as a whole. `Made` in `let Made(x)`,
+  `let Made { x }` and `if let Made | Other` now covers the invocation that generates it. The name
+  that `let mut made` or `let ref made` binds no longer does. A path in the pattern, as
+  `limits::MADE`, is looked up whole, so one that names an item covers no invocation.
 - The source index gives a target the edition of its own `edition` key, and takes an inherited
   value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
   the key.

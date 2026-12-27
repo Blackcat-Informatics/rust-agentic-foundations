@@ -199,7 +199,8 @@ fn a_percent_is_compared_as_whole_numbers_without_division_or_overflow() {
     assert!(within(4, 9, &lines("99999999999999999999999999")));
 }
 
-#[test]
+/// The paths of the item `demo::f` of the library `text` that end in `made`, and
+/// whether the coverage reads one of them as naming something a macro generates.
 #[cfg_attr(
     test,
     expect(
@@ -207,46 +208,86 @@ fn a_percent_is_compared_as_whole_numbers_without_division_or_overflow() {
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )
 )]
+fn read(text: &str) -> (Vec<String>, bool) {
+    let source = Workspace::load(
+        &MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", text),
+        ]),
+        &["."],
+    )
+    .expect("a workspace");
+    let id = source.resolve("demo::f").expect("the function").sites[0];
+    let walk = source
+        .reach_walk()
+        .extend(&[Node::Item(id)])
+        .expect("a walk");
+    let texts = walk
+        .paths(Node::Item(id))
+        .filter(|path| path.last() == "made")
+        .map(|path| path.to_string())
+        .collect();
+    let unit = item_unit(
+        &source,
+        0,
+        vec![source.item(id).expect("the item")],
+        &HashMap::new(),
+    );
+    let mut named = BTreeSet::new();
+    let wanted = BTreeSet::from(["doc".to_string(), "made".to_string()]);
+    name_missing(&source, &walk, &unit, &wanted, &mut named).expect("a lookup");
+    (texts, !named.is_empty())
+}
+
+/// The answer of [`read`]: `texts` and `named`.
+fn paths(texts: &[&str], named: bool) -> (Vec<String>, bool) {
+    (texts.iter().map(ToString::to_string).collect(), named)
+}
+
+// A name that a `let` binds is a local name. One in a larger pattern can be an item's,
+// so an invocation that generates it must count as used.
+#[test]
+fn a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path() {
+    for bound in [
+        "let mut made = 1;",
+        "let ref made = 1;",
+        "let made;",
+        "let made @ Some(_) = y;",
+    ] {
+        assert_eq!(
+            read(&format!("fn f() {{ {bound} }}")),
+            paths(&[], false),
+            "{bound}"
+        );
+    }
+    for named in [
+        "let made(x) = y;",
+        "let made { x } = y;",
+        "let made::<u8>(x) = y;",
+        "if let made | Other = y {}",
+        "if let made..=MAX = y {}",
+        "let (made, x) = y;",
+    ] {
+        assert_eq!(
+            read(&format!("fn f() {{ {named} }}")),
+            paths(&["made"], true),
+            "{named}"
+        );
+    }
+    // The name of a format argument is a token of its own; a captured name is not.
+    assert_eq!(
+        read("fn f() { format!(\"{made}\", made = 1); }"),
+        paths(&["made"], true)
+    );
+    assert_eq!(read("fn f() { format!(\"{made}\"); }"), paths(&[], false));
+}
+
+#[test]
 fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not()
  {
-    // The paths ending in `made` that the function `f` of a crate with this
-    // text writes, and whether the report takes `made` as generated.
-    let read = |text: &str| -> (Vec<String>, bool) {
-        let source = Workspace::load(
-            &MemoryTree::from([
-                (
-                    "Cargo.toml",
-                    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-                ),
-                ("src/lib.rs", text),
-            ]),
-            &["."],
-        )
-        .expect("a workspace");
-        let id = source.resolve("demo::f").expect("the function").sites[0];
-        let walk = source
-            .reach_walk()
-            .extend(&[Node::Item(id)])
-            .expect("a walk");
-        let texts = walk
-            .paths(Node::Item(id))
-            .filter(|path| path.last() == "made")
-            .map(|path| path.to_string())
-            .collect();
-        let unit = item_unit(
-            &source,
-            0,
-            vec![source.item(id).expect("the item")],
-            &HashMap::new(),
-        );
-        let mut named = BTreeSet::new();
-        let wanted = BTreeSet::from(["doc".to_string(), "made".to_string()]);
-        name_missing(&source, &walk, &unit, &wanted, &mut named).expect("a lookup");
-        (texts, !named.is_empty())
-    };
-    let paths = |texts: &[&str], named: bool| -> (Vec<String>, bool) {
-        (texts.iter().map(ToString::to_string).collect(), named)
-    };
     assert_eq!(
         read("fn f() { made(); a::made(); ::b::made; crate::made(); }"),
         paths(&["made", "a::made", "::b::made", "crate::made"], true)
@@ -259,15 +300,6 @@ fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_
     assert_eq!(
         read("fn f() { let made = || {}; made(); }"),
         paths(&["made"], true)
-    );
-    // A `let` binds a whole pattern of one name, and a pattern with fields names a path.
-    assert_eq!(
-        read("fn f() { let mut made = 1; let ref made = 1; }"),
-        paths(&[], false)
-    );
-    assert_eq!(
-        read("fn f() { let made(x) = y; let made { x } = y; }"),
-        paths(&["made", "made"], true)
     );
     assert_eq!(
         read("fn f() { made::other(); other::made }"),

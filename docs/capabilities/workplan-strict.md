@@ -154,6 +154,7 @@ bindings:
     - raf_workplan::coverage::lines::tests::the_default_check_sweeps_each_counted_line_unit
     - raf_workplan::coverage::lines::tests::a_percent_is_compared_as_whole_numbers_without_division_or_overflow
     - raf_workplan::coverage::lines::tests::a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not
+    - raf_workplan::coverage::lines::tests::a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path
     - raf_workplan::coverage::lines::tests::a_walk_that_fails_is_the_one_error_of_the_report_and_one_finding_under_strict
     - raf_workplan::coverage::lines::tests::a_walk_that_fails_retains_a_single_typed_error_and_the_error_table
     - raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it
@@ -490,14 +491,17 @@ covered when any item or impl block of its source is in the closure that
    `examples` binding names; a module-level invocation is also covered when a covered unit names
    a path that resolves to nothing from that unit's module and whose last segment
    is an identifier inside the invocation. That path is one that the
-   [source index](./source-index.md) reads as a reference, or the name after a type in
+   [source index](./source-index.md) gives as written by the unit, with the name after a type in
    angle brackets (`<T>::made`), whose type is not looked up. A doc comment, a
-   lifetime, a metavariable (`$made`), a method, a field, a declared name and
-   the name that a `let` binds are no path. The `macro_rules!` that a covered
+   lifetime, a metavariable (`$made`), a method, a field, a declared name, a name
+   that a format string captures (`"{made}"`) and a name that is the whole pattern
+   of a `let` or stands before its `@` are no path. A name inside a larger pattern
+   (`let (made, x)`) and the name of a format argument (`made = 1`) are one, so
+   each covers an invocation that holds the name. The `macro_rules!` that a covered
    invocation invokes, read from its module and, for a name of one segment, from
    each module above it, is then a root, and the closure is taken again until no
    invocation is newly covered.
-<!-- raf:tested-by raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::a_macro_invocation_is_orphan_with_its_range_and_covered_once_a_bound_function_calls_what_it_generates -->
+<!-- raf:tested-by raf_workplan::coverage::lines::tests::a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path,raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::a_macro_invocation_is_orphan_with_its_range_and_covered_once_a_bound_function_calls_what_it_generates -->
 
 Trait and impl invocation lines are also covered when their exact enclosing
 indexed owner is reached, matched by physical containment and actual target/module
@@ -946,6 +950,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_okf::test_crate::tested_by::a_tested_by_marker_with_no_statement_directly_above_is_refused` | test | [Contract](#contract) |
 | `raf_okf::test_crate::tested_by::tested_by_markers_in_fences_code_spans_and_proposed_blocks_are_not_read` | test | [Verification](#verification) |
 | `raf_workplan::Workplan::check` | doctest | [Usage](#usage) |
+| `raf_workplan::coverage::lines::tests::a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not` | test | [Constraints](#constraints) |
 | `raf_workplan::coverage::lines::tests::a_percent_is_compared_as_whole_numbers_without_division_or_overflow` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit` | test | [Contract](#contract) |
