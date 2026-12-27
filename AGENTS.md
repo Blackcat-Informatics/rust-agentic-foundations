@@ -38,7 +38,7 @@ not replace the rules below.
 - **Primary target first.** Through the 0.10 release, only the native Linux target is
   implemented and qualified. Other operating systems, architectures, WebAssembly and
   cross-compilation are reassessed after it. The hosted macOS build and test is a CI
-  check on main, and on a pull request that changes macOS code. Its failures are fixed
+  check on main only. Its failures are fixed
   like those of any other hosted check, but they do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
 
 ---
@@ -172,7 +172,8 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
 - **The required gates are the hooks, local merge qualification and CI.**
   Both commit hooks run `make precommit` on the effective staged tree. It checks
   formatting, production Clippy, dependency bans and sources, licence headers,
-  tracked text and Markdown links. Keep warm-cache commits under 60 seconds.
+  tracked text and Markdown links. It leaves Clippy out of a commit that
+  changes documents alone; `.githooks/ci-plan` holds the rule. Keep warm-cache commits under 60 seconds.
   The `pre-push` hook runs the static Workplan gate and all-target Clippy with
   warnings denied on the tip of each pushed branch or tag. Pushes to
   `refs/notes/*`, `refs/ghprsq/*` and `refs/tags/ghprsq/artifacts/*` hold notes,

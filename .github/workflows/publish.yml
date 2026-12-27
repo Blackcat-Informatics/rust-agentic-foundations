@@ -1,32 +1,20 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+# Policy: release 1
+
+# A dispatch from main rehearses: it packages, compares with the registry and uploads
+# nothing. A dispatch from the release tag with `publish` uploads after the approval of
+# the environment `release`. The push of a tag alone starts nothing.
+# `examples/release_files.rs` makes each decision about files and the registry.
 name: Publish to crates.io
 
 on:
   workflow_dispatch:
     inputs:
-      commit:
-        description: Full commit SHA of the release on main
-        required: true
-        type: string
-      version:
-        description: Workspace release version
-        required: true
-        type: string
-      package:
-        description: Publish the full workspace or resume with one missing package
-        required: true
-        default: workspace
-        type: choice
-        options:
-          - workspace
-          - raf-okf
-          - raf-rdf
-          - raf-source
-          - raf-census
-          - raf-workplan
-          - cargo-raf-census
-          - cargo-raf-workplan
+      publish:
+        description: Publish this release tag to crates.io
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,14 +23,106 @@ concurrency:
   group: crates-io-publish
   cancel-in-progress: false
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  packages:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    environment: release
+    timeout-minutes: 30
     permissions:
       actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: nightly
+      - name: Package every public crate once
+        run: |
+          mkdir release
+          cargo metadata --locked --no-deps --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          cargo package --locked --workspace --exclude rust-agentic-foundations \
+            --exclude raf-docs-contract --exclude raf-fixtures
+          cp target/package/*.crate release/
+          (cd release && sha256sum -- *.crate) > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" release/
+          cargo run --locked --example release_files -- \
+            collect "$RUNNER_TEMP/metadata.json" release/SHA256SUMS > "$RUNNER_TEMP/names"
+      - name: Require a version that the registry does not hold with other bytes
+        run: |
+          .github/release-index "$RUNNER_TEMP/index" < "$RUNNER_TEMP/names"
+          cargo run --locked --example release_files -- \
+            pending "$RUNNER_TEMP/metadata.json" release/SHA256SUMS "$RUNNER_TEMP/index"
+      - name: Check that every dependency is current
+        run: make pins
+      - name: Require the release tag on a commit of main that passed the whole CI
+        if: inputs.publish || github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er '.packages[] | select(.name == "raf-okf") | .version' \
+            "$RUNNER_TEMP/metadata.json")
+          if [[ "$GITHUB_REF" != "refs/tags/v$version" ]]; then
+            echo "Start the release from the tag v$version." >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo 'The tagged commit is not on main.' >&2
+            exit 1
+          fi
+          # A push that changes documents alone skips the jobs that compile and test, and
+          # its run still succeeds. A run without a skipped job checked the whole commit.
+          run=$(gh run list --workflow ci.yaml --branch main --commit "$(git rev-parse HEAD)" \
+            --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+          if [[ -z "$run" ]] || ! gh run view "$run" --json jobs --jq \
+            'if (.jobs | length) > 0 and all(.jobs[]; .conclusion == "success")
+             then empty else error("incomplete") end'; then
+            echo 'The commit needs a push run of CI on main that skipped no job.' >&2
+            exit 1
+          fi
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  attest:
+    # A rehearsal attests nothing, so every attestation stands for a release tag.
+    if: github.ref_type == 'tag'
+    needs: packages
+    runs-on: ubuntu-26.04
+    timeout-minutes: 9
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Compare the files with their digests
+        run: cd release && sha256sum --check --strict SHA256SUMS
+      - name: Attest the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
+
+  crates-io:
+    if: inputs.publish
+    needs: attest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
       contents: read
       id-token: write
     steps:
@@ -54,52 +134,47 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: nightly
-      - name: Check release commit, version and CI
-        shell: bash
-        env:
-          EXPECTED_COMMIT: ${{ inputs.commit }}
-          EXPECTED_VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Get the attested files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      # Cargo uploads only what it packages itself, so its files must equal the attested ones.
+      - name: Require the attested files
         run: |
-          if [[ "$EXPECTED_COMMIT" != "$GITHUB_SHA" || $(git rev-parse HEAD) != "$GITHUB_SHA" ]]; then
-            echo 'The release commit must match the dispatched main commit.' >&2
-            exit 1
-          fi
-          version=$(cargo metadata --locked --no-deps --format-version 1 |
-            jq -er '[.packages[].version] | unique |
-              if length == 1 then .[0] else error("RAF packages must share one version") end')
-          if [[ "$EXPECTED_VERSION" != "$version" ]]; then
-            echo 'The requested version must match the workspace version.' >&2
-            exit 1
-          fi
-          conclusion=$(gh run list --workflow ci.yaml --branch main --commit "$GITHUB_SHA" \
-            --event push --limit 1 --json conclusion --jq '.[0].conclusion // ""')
-          if [[ "$conclusion" != success ]]; then
-            echo 'The release commit must pass the push CI workflow on main.' >&2
-            exit 1
-          fi
-          printf 'Release %s from commit %s\n' "$version" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Check that every dependency is current
-        run: make pins
+          cargo metadata --locked --no-deps --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          cargo run --locked --example release_files -- \
+            collect "$RUNNER_TEMP/metadata.json" release/SHA256SUMS > "$RUNNER_TEMP/names"
+          cargo package --locked --workspace --exclude rust-agentic-foundations \
+            --exclude raf-docs-contract --exclude raf-fixtures
+          (cd target/package && sha256sum --check --strict "$GITHUB_WORKSPACE/release/SHA256SUMS")
+      - name: Find the packages that the registry lacks
+        run: |
+          .github/release-index "$RUNNER_TEMP/index" < "$RUNNER_TEMP/names"
+          cargo run --locked --example release_files -- \
+            pending "$RUNNER_TEMP/metadata.json" release/SHA256SUMS "$RUNNER_TEMP/index" \
+            > "$RUNNER_TEMP/pending"
       - name: Authenticate to crates.io
         id: registry
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-      - name: Publish
+      # Cargo orders the packages by their dependencies.
+      - name: Publish the packages that the registry lacks
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.registry.outputs.token }}
-          PACKAGE: ${{ inputs.package }}
         run: |
-          case "$PACKAGE" in
-            workspace)
-              cargo publish --locked --registry crates-io \
-                -p raf-okf -p raf-rdf -p raf-source -p raf-census -p raf-workplan \
-                -p cargo-raf-census -p cargo-raf-workplan
-              ;;
-            raf-okf|raf-rdf|raf-source|raf-census|raf-workplan|cargo-raf-census|cargo-raf-workplan)
-              cargo publish --locked --registry crates-io --package "$PACKAGE"
-              ;;
-            *)
-              echo 'Select a public RAF package or the full workspace.' >&2
-              exit 1
-              ;;
-          esac
+          mapfile -t packages < "$RUNNER_TEMP/pending"
+          if (( ${#packages[@]} > 0 )); then
+            cargo publish --locked --registry crates-io "${packages[@]/#/--package=}"
+          fi
+      - name: Require that the registry serves every attested file
+        run: |
+          for attempt in {1..10}; do
+            .github/release-index "$RUNNER_TEMP/index" < "$RUNNER_TEMP/names"
+            if cargo run --quiet --locked --example release_files -- \
+              verify "$RUNNER_TEMP/metadata.json" release/SHA256SUMS "$RUNNER_TEMP/index"; then
+              exit 0
+            fi
+            echo "Attempt $attempt of 10 did not find the whole release." >&2
+            sleep 30
+          done
+          exit 1

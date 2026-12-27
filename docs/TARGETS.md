@@ -29,7 +29,7 @@ exists. Every other target walks the same modules, in the same order and with
 the same results, without it.
 
 Hosted CI jobs build the workspace on macOS for each commit on main that changes
-code, and for a pull request that changes macOS code. They run its
+code, and for no pull request. They run its
 library, binary, test and documentation test targets there; examples compile but
 do not run. The jobs find platform failures; they do not qualify macOS. Lint
 capture, descriptor-relative publication and the `parallel_cost` example refuse

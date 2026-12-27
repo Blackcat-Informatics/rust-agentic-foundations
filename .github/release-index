@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+# Download the crates.io index file of each package that standard input names into DIRECTORY.
+# A package that the registry does not know gets an empty file. Any other answer stops.
+# Every name has four characters or more, so its index path has the general form.
+set -euo pipefail
+
+directory=${1:?name the directory for the index files}
+mkdir -p "$directory"
+while read -r name; do
+  status=$(curl --silent --show-error --retry 5 --output "$directory/$name" \
+    --write-out '%{http_code}' \
+    "https://index.crates.io/${name:0:2}/${name:2:2}/$name")
+  case "$status" in
+    200) ;;
+    404) : > "$directory/$name" ;;
+    *)
+      echo "crates.io answered $status for the index file of $name" >&2
+      exit 1
+      ;;
+  esac
+done

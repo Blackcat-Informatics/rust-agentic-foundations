@@ -130,8 +130,7 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   established. [Job selection](.githooks/ci-plan) decides which jobs a change needs. A
   change to documents alone runs the licence check, the document contract and the
   repository gates. A change to code selects every workspace package, after format
-  and lint pass. The macOS jobs run on main, and on a pull request that changes macOS
-  code. Only a run on main saves the Rust build cache.
+  and lint pass. The macOS jobs run on main only. Only a run on main saves the Rust build cache.
 - **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
   compilation target. The audit finds direct dependencies that none of the
@@ -257,24 +256,42 @@ static documentation from the package contents.
 
 Configure a GitHub trusted publisher for each public crate with owner
 `Blackcat-Informatics`, repository `rust-agentic-foundations`, workflow
-`publish.yml` and environment `release`. Restrict the GitHub `release`
-environment to the `main` branch and give it a required reviewer; each run waits for
-that approval before it publishes. A new crate needs an initial upload with a
-crates.io API token before its trusted publisher can be configured.
+`publish.yml` and environment `release`. The GitHub environment `release` admits
+only tags that match `v*` and has a required reviewer; each run waits for that approval
+before it publishes. A new crate needs an initial upload with a crates.io API token before
+its trusted publisher can be configured. Upload the file from the artifact `release` of a
+rehearsal.
 
-After maintainer approval, dispatch **Publish to crates.io** from `main` with
-the full release commit SHA, the workspace version and `workspace` as the
-package. The workflow checks that the selected commit passed push CI and Cargo
-publishes the public packages in dependency order. If publication stops
-partway, check each exact version in the registry. For versions already
-published, confirm the archive's `.cargo_vcs_info.json` identifies the release
-commit. Dispatch each missing package from that commit. Publish `raf-okf`,
-`raf-rdf` and `raf-source` before `raf-census` and `raf-workplan`, then publish
-`cargo-raf-census` and `cargo-raf-workplan`. Keep `main` at the release commit
-until the registry has all seven packages. Verify fresh registry installs,
-the static docs.rs builds and a new consumer of the published libraries on the declared
-Rust floor before publishing the signed version tag and release notes. This command builds
-the consumer:
+A release has these steps:
+
+1. Merge the version change, and wait for the push run of CI on that commit of `main`.
+   It must succeed without a skipped job. A commit that changes documents alone skips
+   the jobs that compile and test, so do not tag one.
+2. Rehearse with `gh workflow run publish.yml --ref main`. The run packages the public
+   crates, compares them with the registry and checks `make pins`. It uploads nothing.
+3. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
+   alone starts nothing.
+4. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
+   approve the environment, read that the run belongs to the tag and that its jobs
+   `packages` and `attest` passed.
+5. When a job fails, correct the cause and run the failed jobs of the same run again. They
+   use the same files and upload only the packages that the registry lacks. Do this soon:
+   the workflow uses the current nightly, and a later Cargo can package other bytes, which
+   the run refuses. The run also stops when the registry holds this version
+   with other bytes or has yanked it; release a new version then.
+
+The run ends when the registry states the attested digest for every package. A person who
+downloads a file checks where it was built with this command:
+
+```sh
+gh attestation verify <file> --repo Blackcat-Informatics/rust-agentic-foundations \
+  --signer-workflow Blackcat-Informatics/rust-agentic-foundations/.github/workflows/publish.yml \
+  --source-ref refs/tags/v<version>
+```
+
+Verify fresh registry installs, the static docs.rs builds and a new consumer of the
+published libraries on the declared Rust floor before publishing the release notes. This
+command builds the consumer:
 
 ```sh
 make msrv-consumer RAF_VERSION=<version>
