@@ -122,12 +122,15 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `impl<T> ::demo::Tr for S`. An item that only such a path names is no longer orphan.
 - The line coverage takes the names of generated items from the paths that the source index reads.
   `*const Made`, `&'static Made`, `where Made: Tr` and `super::super::made` now cover the
-  invocation that generates the item. A doc comment, a lifetime and a metavariable such as `$name`
-  no longer do, so an invocation that only one of these covered is reported as orphan.
+  invocation that generates the item. A doc comment, a lifetime, a metavariable such as `$name`, a
+  path that goes on from one, such as `$t::made`, and a name before a `:` with no space after it,
+  such as `made:&u8`, no longer do, so an invocation that only one of these covered is reported as
+  orphan. A path is looked up whole, also after `&'static`, `*const` and `let`, so
+  `*const limits::Made` covers no invocation when that item exists. The keywords are those of the
+  edition of the target.
 - The line coverage reads the pattern of a `let` as a whole. `Made` in `let Made(x)`,
   `let Made { x }` and `if let Made | Other` now covers the invocation that generates it. The name
-  that `let mut made` or `let ref made` binds no longer does. A path in the pattern, as
-  `limits::MADE`, is looked up whole, so one that names an item covers no invocation.
+  that `let mut made` or `let ref made` binds no longer does.
 - The source index gives a target the edition of its own `edition` key, and takes an inherited
   value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
   the key.

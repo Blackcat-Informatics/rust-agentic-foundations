@@ -312,16 +312,19 @@ impl Lexed {
     }
 
     /// Read `next`, the token after the open run `open`. The first name of a `let`
-    /// stays one that the `let` binds only before a `=`, a `;` or a `@`: `let a = 1`,
-    /// `let a;`, `let a @ Some(_) = b`. Any other token makes it the head or a part
-    /// of a larger pattern, which can name an item: `let A(x)`, `let A { x }`,
-    /// `if let A | B`, `if let A..=B`, `let A::<u8>(x)`.
+    /// is the head or a part of a larger pattern, which can name an item, before a
+    /// token that goes on with a pattern: `let A(x)`, `let A { x }`, `let A::<u8>(x)`,
+    /// `if let A | B`, `if let A..=B` and `let a!(x)`. Before any other token it is
+    /// the name that the `let` binds, also in the text of a macro: `let a = 1`,
+    /// `let a @ Some(_) = b`, `let a $(: $t)? = 1`.
     fn settle_binding(&mut self, open: Option<Open>, next: &TokenTree) {
-        let binds = matches!(next, TokenTree::Punct(punct)
-            if matches!(punct.as_char(), '=' | ';' | '@'));
-        if let Some(run) = open
-            && !binds
-        {
+        let Some(run) = open else { return };
+        let goes_on = match next {
+            TokenTree::Group(group) => group.delimiter() != Delimiter::Bracket,
+            TokenTree::Punct(punct) => matches!(punct.as_char(), ':' | '|' | '.' | '!'),
+            TokenTree::Ident(_) | TokenTree::Literal(_) => false,
+        };
+        if goes_on {
             self.runs[run.at].bound = false;
         }
     }

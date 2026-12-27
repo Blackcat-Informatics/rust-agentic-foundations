@@ -256,6 +256,8 @@ fn a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path() {
         "let ref made = 1;",
         "let made;",
         "let made @ Some(_) = y;",
+        "macro_rules! m { ($($t:ty)?) => { let made $(: $t)? = 1; } }",
+        "m!(let made, 1);",
     ] {
         assert_eq!(
             read(&format!("fn f() {{ {bound} }}")),
@@ -269,6 +271,7 @@ fn a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path() {
         "let made::<u8>(x) = y;",
         "if let made | Other = y {}",
         "if let made..=MAX = y {}",
+        "let made!(x) = y;",
         "let (made, x) = y;",
     ] {
         assert_eq!(

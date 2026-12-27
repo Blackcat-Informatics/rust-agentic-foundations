@@ -491,10 +491,11 @@ covered when any item or impl block of its source is in the closure that
    `examples` binding names; a module-level invocation is also covered when a covered unit names
    a path that resolves to nothing from that unit's module and whose last segment
    is an identifier inside the invocation. That path is one that the
-   [source index](./source-index.md) gives as written by the unit, with the name after a type in
-   angle brackets (`<T>::made`), whose type is not looked up. A doc comment, a
-   lifetime, a metavariable (`$made`), a method, a field, a declared name, a name
-   that a format string captures (`"{made}"`) and a name that is the whole pattern
+   [source index](./source-index.md) gives as written by the unit, with the name after
+   a type in angle brackets or after `Self` (`<T>::made`, `Self::made`), whose type is
+   not looked up. A doc comment, a lifetime, a metavariable (`$made`) and what goes on
+   from one (`$t::made`), a method, a field, a declared name, a name that a format
+   string captures (`"{made}"`) and a name that is the whole pattern
    of a `let` or stands before its `@` are no path. A name inside a larger pattern
    (`let (made, x)`) and the name of a format argument (`made = 1`) are one, so
    each covers an invocation that holds the name. The `macro_rules!` that a covered
