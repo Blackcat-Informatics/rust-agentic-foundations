@@ -96,8 +96,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   definition of the gate is not in this repository. The tool records the gate's
   exit status and can reuse a pass for the same tree and command.
   Hosted CI checks compilation, policy and the workspace tests. The local
-  gate also runs instrumented fuzzing. The gate leaves out `make census` and
-  `make licenses`, which `make test` repeats. It leaves out `make test-release` or
+  gate also runs instrumented fuzzing. The gate leaves out `make census`,
+  `make workplan` and `make licenses`, which `make test` repeats. It leaves out `make test-release` or
   `make fuzz-run` when the step reads none of the changed paths, and says so in its
   log.
   [Step selection](.githooks/gate-steps)

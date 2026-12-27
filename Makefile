@@ -173,12 +173,11 @@ issue-refs: ## Fail on issue/PR tokens and process wording in tracked files.
 docs-sync: ## Rewrite the generated documentation blocks and create the capability index.
 	cargo run --locked -q -p cargo-raf-workplan -- --root '$(ROOT)' docs sync --copyright '$(DOCS_COPYRIGHT)' --licence '$(DOCS_LICENCE)'
 
-# `make test` runs the Census gate and the repository gates too, so the merge gate, which
-# ends with it, leaves out `census` and `licenses`.
+# `make test` runs the Census gate, the Workplan gate and the repository gates too, so the
+# merge gate, which ends with it, leaves out `census`, `workplan` and `licenses`.
 check-shared: ## Run the steps of `check` that the merge gate always runs.
 	$(MAKE) precommit
 	$(MAKE) clippy-all
-	$(MAKE) workplan
 	$(MAKE) cross-check
 	$(MAKE) doc
 	$(MAKE) deny
@@ -188,6 +187,7 @@ check-shared: ## Run the steps of `check` that the merge gate always runs.
 check: ## Run the static, compiler, policy and audit gates.
 	$(MAKE) check-shared
 	$(MAKE) census
+	$(MAKE) workplan
 	$(MAKE) licenses
 	$(MAKE) test-release
 	$(MAKE) fuzz-run

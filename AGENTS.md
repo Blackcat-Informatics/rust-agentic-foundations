@@ -184,10 +184,13 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   `make merge-gate` is the merge gate. The merge tool runs it on the signed
   candidate, and the tool's definition of the gate is not in this repository.
   The target runs the steps of `make check` and then `make test`. It leaves out
-  `make census` and `make licenses`, because `make test` runs the same checks.
+  `make census`, `make workplan` and `make licenses`, because `make test` runs the
+  same checks.
   It leaves out `make test-release` or `make fuzz-run` when that step reads none
   of the paths that the candidate changes: neither reads documents, change records
-  or workflow files, and the fuzz run does not read tests or the command crates. The
+  or hosted job files. The release tests do not read `fuzz/fuzz_targets/`. The fuzz run
+  does not read the root `src/`, `tests/` and `examples/`, the command crates,
+  `raf-docs-contract`, or the tests of `raf-source` and `raf-workplan`. The
   paths are counted from `git merge-base refs/remotes/origin/main HEAD`, so the
   changes of an earlier candidate in the same run count, and a moved file counts
   under both names. A path that the rule does not name, or no change at all, runs
