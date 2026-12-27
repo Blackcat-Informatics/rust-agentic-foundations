@@ -148,14 +148,14 @@ or origin are not.
 ## Contributions
 
 Code contributions to RAF are accepted under **MIT OR Apache-2.0 OR
-MulanPSL-2.0** and, under the project CLA, under terms that permit separate
-proprietary/commercial licensing. For the commercial reservation above to
+MulanPSL-2.0** and, under the
+[Contributor License Agreement](./CONTRIBUTING.md#contributor-license-agreement),
+under terms that permit separate proprietary/commercial licensing. For the commercial reservation above to
 extend to contributed material, contributors agree to license their
 contributions to Blackcat Informatics® Inc. under terms that permit
 relicensing, including under proprietary terms. Documentation
-contributions (all `*.md` files) are licensed under CC-BY-4.0. A Contributor
-License Agreement may be required before substantial contributions are
-merged. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for details.
+contributions (all `*.md` files) are licensed under CC-BY-4.0. The
+agreement is required for every contribution. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for details.
 
 ## Copyright notice
 

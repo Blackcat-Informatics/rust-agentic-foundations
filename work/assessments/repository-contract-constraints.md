@@ -7,7 +7,7 @@ subject: cap:repository-contract#constraints
 inputs:
   - kind: section
     name: cap:repository-contract#constraints
-    digest: 6f7e6f929319d380d075ab6e534ba3b2482af0f42cf6d61c55e6ab5d2e2bec5d
+    digest: 1104c79eea7fadcf71cafdaa1e5f0751e982cb714ba2334664fbd9cdb7c2090c
   - kind: symbol
     name: rust_agentic_foundations
     digest: 55568b2214e473f89f19aaa70a81a5aede3b6327d30888525f8b5fe6a48edc6a
