@@ -221,23 +221,26 @@ each release's notes. Read the released manifests for the version requirements.
 Explain parser and wire-reader pins alongside the first release that changes
 them.
 
-The public RAF packages carry the following exact requirements into the consumer's lock
+The public RAF packages carry the following requirements into the consumer's lock
 graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
 | `syn` | `=3.0.10` | Source parsing in Census and Source |
-| `proc-macro2` | `=1.0.108` | Parser spans and tokens in Census, Source and Workplan |
+| `proc-macro2` | `=1.0.112` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |
-| `capnp` | `=0.28.8` | Cap'n Proto history and reader evidence in Census |
+| `capnp` | `0.28.8`, a lower bound within 0.28 | Cap'n Proto history and reader evidence in Census |
 | `gix` | `=0.91.0` | Native Git access in Source |
 | `imara-diff` | `=0.2.0` | Document history comparison in Workplan |
 
 The source parser pins preserve the implementations used to qualify the
-resource bounds. The `capnp` pin keeps descriptor and canonical payload reads
-on the qualified Rust wire reader and its generated schema. Changing it
-requires rechecking the framing, traversal limits and descriptor fixtures.
+resource bounds. `capnp` has no exact requirement. Census reads messages through
+the public API of that crate and the schema module inside it, and it has no
+generated code of its own. A consumer takes a correction with
+`cargo update -p capnp` and needs no RAF release. The lower bound is the release
+that the Census tests run with. Raise it with each newer release, and check the
+framing, the traversal limits and the descriptor fixtures then.
 The PurRDF requirements use the `=5` release series. A consumer's manifest
 requirements must resolve jointly with these requirements.
 
