@@ -227,7 +227,7 @@ graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
-| `syn` | `=3.0.10` | Source parsing in Census and Source |
+| `syn` | `=3.0.11` | Source parsing in Census and Source |
 | `proc-macro2` | `=1.0.112` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |

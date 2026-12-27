@@ -52,9 +52,11 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Changed
 
 - The minimum supported Rust version is 1.101.0.
-- The exact requirements are `syn` `=3.0.10`, `proc-macro2` `=1.0.112` and `gix` `=0.91.0`, and
+- The exact requirements are `syn` `=3.0.11`, `proc-macro2` `=1.0.112` and `gix` `=0.91.0`, and
   every other dependency is at the newest release that the crates which use it allow. A consumer
   must align its own requirements.
+- A `const` block is read as a generic argument, as in `call::<const { N + 1 }>()`, as an associated
+  argument and as the default of a const parameter. A source with one of these was refused before.
 - `raf-census` and `cargo-raf-census` require `capnp` 0.28.8 or a newer 0.28 release in place of
   exactly 0.28.1. A workspace can take a correction of `capnp` without a RAF release.
 - A name or a keyword directly before a `#`, a `"` or a `'`, as in `name"text"` and `extern"C"`, is
