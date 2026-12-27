@@ -13,7 +13,7 @@ inputs:
     digest: b5be6eff4ea4e844a1478edcb6f60d8bc9ead95ba14144cdadcb6c62a572c7a7
   - kind: symbol
     name: raf_workplan::coverage
-    digest: eae5a6ad05640f2ce138f79bc0e95a71c0c29cc20cf962f6ca7df0725e772095
+    digest: 57c829c12d7631e9c882c5b100f1e0fda35e24033adfe976e74a11c64dc03a74
 verdict: accepted
 by: agent
 ---

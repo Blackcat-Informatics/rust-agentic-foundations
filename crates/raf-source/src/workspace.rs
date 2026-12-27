@@ -2035,7 +2035,13 @@ impl RootsAhead {
     ) {
         if self.next <= index {
             self.next = index;
-            self.inspect(walker, Candidate::NextRoot(&targets[index].root));
+            // The walk reads this root now, so reading it ahead gains nothing
+            // when no other file can be read beside it.
+            if parser.has_capacity() {
+                self.inspect(walker, Candidate::NextRoot(&targets[index].root));
+            } else {
+                self.next += 1;
+            }
         }
         while self.with_modules.is_none_or(|target| target < index)
             && parser.has_capacity()

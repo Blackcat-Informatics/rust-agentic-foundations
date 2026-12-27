@@ -174,7 +174,7 @@ quote.opt-level = 1
 
 The findings are the same. The first build takes longer, and these packages are built again only when their version or the compiler changes.
 
-The work of the check grows with the amount of source text, not faster. In a debug build it needs about 35 billion instructions for 103,000 lines of Rust and 161 billion for 611,000 lines. With the profile above, the first number is 17 billion. A larger workspace can expect times in the same proportion, so set this profile when the test has a time limit.
+The work of the check grows with the amount of source text, not faster. In a debug build it needs about 34 billion instructions for 103,000 lines of Rust and 161 billion for 611,000 lines. With the profile above, the first number is 17 billion. `valgrind --tool=callgrind` counts them for `cargo raf-workplan check` built for `x86_64-unknown-linux-musl`. A larger workspace can expect times in the same proportion, so set this profile when the test has a time limit.
 
 ## Change a delivered contract
 

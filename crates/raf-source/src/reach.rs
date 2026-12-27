@@ -252,9 +252,9 @@ enum RunKind {
 }
 
 /// A run of a file: the byte offset of its first identifier, whether a `::`
-/// opens it, whether a `let` binds its first name, how it is read, and its segments: `len` byte ranges of the
-/// file's text from `first` in [`Lexed::segs`], each without a
-/// raw-identifier prefix.
+/// opens it, whether a `let` binds its first name, how it is read, and its
+/// segments: `len` byte ranges of the file's text from `first` in
+/// [`Lexed::segs`], each without a raw-identifier prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     start: u32,
@@ -350,6 +350,9 @@ enum Word {
     /// `let`, after which an identifier is a name that a pattern binds or a
     /// path that a pattern starts with.
     Let,
+    /// A lifetime or any other keyword. It is no segment, so a `::` after it
+    /// opens a path (`return ::a::b`, `&'a ::b::C`).
+    Opens,
 }
 
 impl Word {
@@ -375,7 +378,8 @@ enum Tok {
     /// An identifier, whether it is the last segment of the open run, and
     /// what it is to the scanner.
     Ident { in_run: bool, word: Word },
-    /// A punctuation character and whether the next character joins it.
+    /// A punctuation character and whether the next character joins it. The
+    /// `>` of `->` and `=>` closes no bracket, so nothing joins it.
     Punct { ch: char, joint: bool },
     /// A literal or a delimited group.
     Other,
@@ -460,13 +464,36 @@ impl Level {
             )
     }
 
-    /// What `word`, the next identifier, is to the scanner: a keyword after
-    /// a `'` is a lifetime, as `'static`.
-    fn word(&self, word: &str) -> Word {
-        if matches!(self.last[2], Some(Tok::Punct { ch: '\'', .. })) {
-            Word::Plain
-        } else {
-            Word::of(word)
+    /// What `word`, the next identifier, is to the scanner in `edition`: a
+    /// keyword after a `'` is a lifetime, as `'static`, and one that goes on
+    /// from a `::` or a `.` or names a metavariable stands for no keyword.
+    fn word(&self, word: &str, edition: u16) -> Word {
+        let after = |mark: char| matches!(self.last[2], Some(Tok::Punct { ch, .. }) if ch == mark);
+        if after('\'') {
+            return Word::Opens;
+        }
+        if self.colons() || self.single_dot() {
+            return Word::Plain;
+        }
+        match Word::of(word) {
+            Word::Plain if word != "Self" && blocked(word, edition) && !after('$') => Word::Opens,
+            kind => kind,
+        }
+    }
+
+    /// The punctuation character `ch` as the scanner remembers it.
+    fn punct(&self, ch: char, joint: bool) -> Tok {
+        let arrow = ch == '>'
+            && matches!(
+                self.last[2],
+                Some(Tok::Punct {
+                    ch: '-' | '=',
+                    joint: true
+                })
+            );
+        Tok::Punct {
+            ch,
+            joint: joint && !arrow,
         }
     }
 }
@@ -505,9 +532,17 @@ fn place(level: &Level, word: &str, raw: bool, supers: bool, edition: u16) -> Pl
                     Place::Extend
                 }
             }
-            Some(Tok::Ident { in_run: false, .. }) => Place::Skip,
+            // It goes on from a segment that is no run, as `$made::x`.
+            Some(Tok::Ident { word, .. }) if !matches!(word, Word::Opens | Word::Let) => {
+                Place::Skip
+            }
             _ if blocked(word) || path_word => Place::Skip,
-            Some(Tok::Punct { ch: '>', .. }) => Place::Start(false, RunKind::Qualified),
+            // `<T>::name`. A `>` apart from the `::` ends something else, as in
+            // `impl<T> ::a::Tr` and `-> ::a::B`.
+            Some(Tok::Punct {
+                ch: '>',
+                joint: true,
+            }) => Place::Start(false, RunKind::Qualified),
             _ => Place::Start(true, RunKind::Path),
         };
     }
@@ -688,7 +723,8 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
                         level.in_where = false;
                     }
                 }
-                level.push(Tok::Punct { ch, joint });
+                let tok = level.punct(ch, joint);
+                level.push(tok);
             }
             TokenTree::Literal(_) => {
                 open = None;
@@ -717,7 +753,11 @@ fn scan_ident(
         Some(word) => (word, true),
         None => (text, false),
     };
-    let kind = if raw { Word::Plain } else { level.word(word) };
+    let kind = if raw {
+        Word::Plain
+    } else {
+        level.word(word, edition)
+    };
     let (start, end) = span;
     let seg = (end - word.len(), end);
     if !raw && word == "where" {
@@ -1429,8 +1469,12 @@ impl<'a> Walk<'a> {
     }
 
     /// The paths of [`ReachWalk::paths`] for the reached node `node`; `None`
-    /// when its file is not lexed, as that of a crate root.
+    /// for a crate root, whose span is that of its file and can be that of an
+    /// item in it, and for a node whose file is not lexed.
     fn written(&self, node: Node) -> Option<impl Iterator<Item = WrittenPath<'_>>> {
+        if matches!(node, Node::Item(id) if self.index.is_root(id)) {
+            return None;
+        }
         let unit = self.unit(node)?;
         let key = (unit.file.clone(), self.index.edition(unit.module));
         let runs = self.files_runs.get(&key)?;
@@ -2109,12 +2153,13 @@ impl<'w> ReachWalk<'w> {
     }
 
     /// The paths that the own tokens of `node` write, in the order of the text;
-    /// none when no step has reached `node`.
+    /// none when no step has reached `node`, and none for a crate root, which has
+    /// no own tokens.
     ///
     /// They are what the walk read, whether or not an item has that name. A
     /// method call, a name where a `let` binds it and a bare `Self` are no paths
-    /// here; a use of the bound name is one. A path in a macro invocation or a macro body counts, as it does for
-    /// the walk.
+    /// here; a use of the bound name is one. A path in a macro invocation or a
+    /// macro body counts, as it does for the walk.
     ///
     /// ```
     /// use raf_source::{MemoryTree, Node, Workspace};
@@ -2224,6 +2269,16 @@ mod tests {
         // item by it.
         assert_eq!(texts("Vec::<u8>::new()"), ["Vec", "u8", "<>::new"]);
         assert_eq!(texts("<T as Tr>::f"), ["T", "Tr", "<>::f"]);
+        // A `>` that is part of an arrow or stands apart from the `::` closes no
+        // type that the name belongs to.
+        assert_eq!(
+            texts(
+                "fn f() -> ::a::T {} m => ::b::x; g()->::c::T; for<'a> ::d::Tr; impl<T> ::e::Tr for S"
+            ),
+            [
+                "::a::T", "m", "::b::x", "g", "::c::T", "::d::Tr", "T", "::e::Tr", "S"
+            ]
+        );
         assert_eq!(texts("r#match::x"), ["match::x"]);
         assert_eq!(texts("a :: b"), ["a::b"]);
         assert_eq!(texts("f(a::b, c)"), ["f", "a::b", "c"]);
@@ -2240,6 +2295,15 @@ mod tests {
         // A keyword ends the run, and what goes on after it is no run.
         assert_eq!(texts("a::crate; a::self::b"), ["a", "a"]);
         assert_eq!(texts("r#fn::r#match"), ["fn::match"]);
+        assert_eq!(
+            texts("a::return::b; a::let::c; $made::d; $in::e; x.await::f; x.g::h"),
+            ["a", "a", "x", "x"]
+        );
+        // A `::` after a keyword or a lifetime opens a path of its own.
+        assert_eq!(
+            texts("return ::a::b; let ::c::D(x) = y; &'static ::e::F; dyn ::g; x as ::h::I"),
+            ["::a::b", "::c::D", "x", "y", "::e::F", "::g", "x", "::h::I"]
+        );
         assert_eq!(texts("pub use a as b;"), ["a", "b"]);
         // `Self` starts a run of its own and is no later segment.
         assert_eq!(

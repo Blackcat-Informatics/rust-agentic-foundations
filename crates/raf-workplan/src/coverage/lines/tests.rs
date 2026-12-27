@@ -240,7 +240,7 @@ fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_
             &HashMap::new(),
         );
         let mut named = BTreeSet::new();
-        let wanted = BTreeSet::from(["made".to_string()]);
+        let wanted = BTreeSet::from(["doc".to_string(), "made".to_string()]);
         name_missing(&source, &walk, &unit, &wanted, &mut named).expect("a lookup");
         (texts, !named.is_empty())
     };
@@ -266,6 +266,25 @@ fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_
     );
     // The type of `<T>::made` is not known, so a macro may have generated it.
     assert_eq!(read("fn f() { <u8>::made() }"), paths(&["made"], true));
+    // A pointer, a lifetime, a `where` clause and a keyword stand before a path.
+    assert_eq!(
+        read("fn f(p: *const made, q: &'static made) where made: Tr { return ::demo::made() }"),
+        paths(&["made", "made", "made", "::demo::made"], true)
+    );
+    assert_eq!(
+        read("pub use a::b::f;\nmod a { pub mod b { pub fn f() { super::super::made } } }"),
+        paths(&["super::super::made"], true)
+    );
+    // `super` past the crate root names no module that a macro could fill.
+    assert_eq!(
+        read("fn f() { super::super::made }"),
+        paths(&["super::super::made"], false)
+    );
+    // A doc comment, a lifetime and a metavariable are no path.
+    assert_eq!(
+        read("/// made\nfn f<'made>(x: &'made u8) { m!($made) }"),
+        paths(&[], false)
+    );
     // A path that names an item is not generated.
     assert_eq!(
         read("fn f() { made() }\nfn made() {}"),

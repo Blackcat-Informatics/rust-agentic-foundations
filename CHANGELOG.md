@@ -117,6 +117,13 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 - `raf_source::Workspace::par_load` reads files ahead for the whole load. A module path that
   names no file and the roots of later targets no longer hold every worker slot.
+- The reachability walk and the line coverage read a path that starts with `::` after a keyword, a
+  lifetime, an arrow or a generic parameter list, as `return ::demo::made()`, `-> ::demo::T` and
+  `impl<T> ::demo::Tr for S`. An item that only such a path names is no longer orphan.
+- The line coverage takes the names of generated items from the paths that the source index reads.
+  `*const Made`, `&'static Made`, `where Made: Tr` and `super::super::made` now cover the
+  invocation that generates the item. A doc comment, a lifetime and a metavariable such as `$name`
+  no longer do, so an invocation that only one of these covered is reported as orphan.
 - The source index gives a target the edition of its own `edition` key, and takes an inherited
   value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
   the key.

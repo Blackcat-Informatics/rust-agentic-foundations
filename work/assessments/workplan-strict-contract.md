@@ -7,7 +7,7 @@ subject: cap:workplan-strict#contract
 inputs:
   - kind: section
     name: cap:workplan-strict#contract
-    digest: b7ead76bc48374310067b6a4829adf0317e69ab2b8ba2c6298e37302d82f285f
+    digest: 6ead576345d4d8b4cfa334841b931667e82548e91d2c6369f180b61d910af892
   - kind: symbol
     name: raf_workplan::Gate::record_options
     digest: fcb708722e6060f4a916caf1e559a2ba2beea46f34f713081e7142892a64bbbe
@@ -28,7 +28,7 @@ inputs:
     digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::coverage::lines
-    digest: dbbbf2a09849ed4820192141c2121742e94c0ea60ca20a5a3659d0f10a6e8141
+    digest: 690eb961f2b6ce6a039dde91ba5be4ff9247e141406d4941d1dd8de52b3dd404
   - kind: symbol
     name: raf_workplan::coverage::render::claims_table
     digest: ec714c03844e0af34c41358c7e1819d20cd86bdaa606446bad1eca24256e3e86
@@ -49,7 +49,7 @@ inputs:
     digest: 839543d6539e441577e7ba5afedceabfd09fb17fd18542564ed4432c13331895
   - kind: symbol
     name: raf_workplan::work
-    digest: a12641f798ca2966e2032b3fa7a3b7871f038d89d808d5e89658b2b25e79b472
+    digest: aee188e456aae2b32baeaf4572b09419a29c46b6ca909c738274a9c5067e24d9
 verdict: accepted
 by: agent
 ---
