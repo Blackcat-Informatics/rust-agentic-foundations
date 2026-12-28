@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+name: Dependency policy
+on:
+  schedule:
+    - cron: '21 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      RAF_THIN_REPO: ${{ github.workspace }}/.stage/thin-rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-inputs
+      - name: Check current resolution and publish the snapshot in the run summary
+        run: |
+          make deps-refresh
+          {
+            echo '```turtle'
+            cat raf-deps-snapshot.ttl
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          make deps

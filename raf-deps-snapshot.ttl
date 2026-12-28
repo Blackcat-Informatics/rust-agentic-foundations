@@ -1,0 +1,7 @@
+VERSION "1.2"
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/6d13570deca17132b0620df0ca9f6e6c26ff50482445b85741c57101f002392e>
+<> <https://blackcatinformatics.ca/raf/report/1#captured> "1798486380" .
+<> <https://blackcatinformatics.ca/raf/report/1#inputs> "937db370fb62d018531e711e7ccc8791974c508b0fb6a8e6cee68e97eb6f227a" .
+<> <https://blackcatinformatics.ca/raf/report/1#schema> "raf-freshness-1" .
+<#workspace-0> <https://blackcatinformatics.ca/raf/report/1#workspace> "." .
+<#workspace-1> <https://blackcatinformatics.ca/raf/report/1#workspace> "fuzz" .

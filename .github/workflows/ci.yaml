@@ -26,6 +26,20 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
+  deps:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      RAF_THIN_REPO: ${{ github.workspace }}/.stage/thin-rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-inputs
+      - name: Verify policy and snapshot age
+        run: make deps deps-age
+
   plan:
     runs-on: ubuntu-26.04
     timeout-minutes: 9
@@ -453,7 +467,7 @@ jobs:
   # A job that the change does not need counts as passed. Any other job that did not
   # succeed fails the run.
   ci:
-    needs: [plan, fmt, clippy, test_packages, test-release, cross-check, macos, fuzz_checks, doc, deny, msrv, reuse]
+    needs: [plan, deps, fmt, clippy, test_packages, test-release, cross-check, macos, fuzz_checks, doc, deny, msrv, reuse]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 9
@@ -467,7 +481,7 @@ jobs:
             .plan.outputs as $plan |
             to_entries[] |
             select(.value.result != "success") |
-            select((.value.result == "skipped" and (.key | IN("plan", "reuse", "test_packages") | not) and
+            select((.value.result == "skipped" and (.key | IN("plan", "deps", "reuse", "test_packages") | not) and
                     ($plan.code == "false" or
                      (.key == "macos" and $plan.macos == "false" and ($push | not)))) | not) |
             "\(.key): \(.value.result)"' <<< "$NEEDS")

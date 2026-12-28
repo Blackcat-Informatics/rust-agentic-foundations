@@ -313,6 +313,23 @@ impl Workspace {
         Self::members_with_syntax(tree, root, options, SyntaxLoad::Ordinary(None))
     }
 
+    /// List the Cargo member manifests without loading target source.
+    ///
+    /// # Errors
+    /// Refuses missing, malformed or ambiguous workspace membership and exhausted budgets.
+    pub fn member_packages(
+        tree: &dyn Tree,
+        root: &RelPath,
+        options: &LoadOptions,
+    ) -> Result<Vec<Package>, LoadError> {
+        let selected = crate::discovery::workspace_members(tree, root, &Meter::new(options))?;
+        Ok(selected
+            .packages
+            .into_iter()
+            .map(|found| found.package)
+            .collect())
+    }
+
     /// Load the workspace members' libraries, binaries and build scripts.
     ///
     /// Uses the membership rules of [`Self::load_members`]. Selects the shipping

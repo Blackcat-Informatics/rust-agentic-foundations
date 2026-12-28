@@ -17,6 +17,7 @@ targets = []
 
 [dependencies]
 clap.workspace = true
+purrdf-rdf.workspace = true
 raf-census.workspace = true
 raf-rdf.workspace = true
 raf-source.workspace = true

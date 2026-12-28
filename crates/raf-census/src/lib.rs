@@ -72,6 +72,7 @@ mod version;
 
 pub use census::{Census, FileCtx};
 pub use error::{Error, VisibilityError};
+pub use gate::deps::{DependencyGate, DependencyReport};
 pub use gate::{
     ArchiveCache, BoundClassification, BoundRole, DEBT_FILE, DebtWrite, ExternalReference,
     ForeignField, ForeignLedgerAdapter, Gate, GateReport, LEDGER_FILE, LedgerExtension,

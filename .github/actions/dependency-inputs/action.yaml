@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+name: Prepare dependency inputs
+description: Install nightly Rust and check out the pinned provider repository
+runs:
+  using: composite
+  steps:
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+      with:
+        toolchain: nightly # keep in sync with rust-toolchain.toml
+        components: clippy
+    - name: Restore the Rust build cache
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        cache-bin: false
+        save-if: ${{ github.event_name == 'push' }}
+    - name: Checkout the pinned provider definitions
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: Blackcat-Informatics/thin-rust
+        ref: 3096b847b3c4f56be45a487c6cece5ad9db71983
+        path: .stage/thin-rust
+        persist-credentials: false

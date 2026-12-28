@@ -5,6 +5,7 @@
 
 pub(crate) mod bounds;
 mod declarations;
+pub(crate) use declarations::matcher;
 mod enum_usage;
 mod extensions;
 mod flag;
@@ -169,7 +170,6 @@ pub struct Ledger {
 
 impl Ledger {
     /// Canonical starter policy scanning the entire workspace with default options.
-    #[cfg(target_os = "linux")]
     pub(crate) fn starter_turtle() -> Result<String, E> {
         let mut graph = Builder::new();
         super::write::root(&mut graph, "Ledger", crate::NORMAL_FORM)?;

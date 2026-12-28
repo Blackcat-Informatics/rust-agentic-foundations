@@ -60,19 +60,19 @@ pub struct ProductionInputs {
     findings: Vec<String>,
 }
 
-fn frame(hash: &mut Sha256, bytes: &[u8]) {
+pub(super) fn frame(hash: &mut Sha256, bytes: &[u8]) {
     hash.update(&(bytes.len() as u64).to_be_bytes());
     hash.update(bytes);
 }
 
-fn file_error(path: &RelPath, source: raf_source::TreeError) -> Error {
+pub(super) fn file_error(path: &RelPath, source: raf_source::TreeError) -> Error {
     Error::Tree {
         file: path.to_string(),
         source,
     }
 }
 
-fn manifest<'a>(path: &RelPath, text: &'a str) -> Result<CargoLintManifest<'a>, Error> {
+pub(super) fn manifest<'a>(path: &RelPath, text: &'a str) -> Result<CargoLintManifest<'a>, Error> {
     CargoLintManifest::parse(text).map_err(|source| Error::LintManifest {
         file: path.to_string(),
         source,

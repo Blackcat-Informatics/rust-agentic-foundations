@@ -16,12 +16,14 @@ use std::path::PathBuf;
 pub(crate) enum Kind {
     Ledger,
     WholeBody,
+    Dependencies,
     Embedded,
 }
 
 impl Kind {
     pub(crate) const fn target(self) -> &'static str {
         match self {
+            Self::Dependencies => crate::gate::deps::DEBT,
             Self::Ledger => crate::LEDGER_FILE,
             Self::WholeBody => crate::DEBT_FILE,
             Self::Embedded => crate::embedded::DEBT_FILE,
@@ -29,6 +31,7 @@ impl Kind {
     }
     const fn temporary(self) -> &'static str {
         match self {
+            Self::Dependencies => ".raf-deps-debt.ttl.write",
             Self::Ledger => ".helpers-ledger.ttl.write",
             Self::WholeBody => ".census-debt.ttl.write",
             Self::Embedded => ".census-embedded-debt.ttl.write",
@@ -87,7 +90,7 @@ impl<'tree> Publication<'tree> {
                             Kind::Ledger => {
                                 "ledger publication is busy; retry after the other writer ends"
                             }
-                            Kind::WholeBody | Kind::Embedded => {
+                            Kind::WholeBody | Kind::Dependencies | Kind::Embedded => {
                                 "debt publication is busy; retry after the other writer ends"
                             }
                         },

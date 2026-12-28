@@ -1,0 +1,37 @@
+---
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: CC-BY-4.0
+type: Assessment
+id: assessment:census-dependencies-explanation
+subject: cap:census-dependencies#explanation
+inputs:
+  - kind: section
+    name: cap:census-dependencies#explanation
+    digest: 041ed6ad67f521e57cb5913239e126ed7973a1d9736c1162210f5e7ecb384b3a
+  - kind: symbol
+    name: cargo_raf_census::deps::run
+    digest: bb006ab7945497687a050fa96d55a91a1ba8acf3499c05931c4dfb27a0cdc283
+  - kind: symbol
+    name: raf_census::DependencyGate
+    digest: fe8ac1dc5f69c7178ca1b6d7c8eacabc1bcc009400724463caa3dfb7c0b888b1
+  - kind: symbol
+    name: raf_census::DependencyGate::check
+    digest: 2ac7864ed1d3fded610b5e3b93065a03d0488097d896555676e1be58912b0125
+  - kind: symbol
+    name: raf_census::DependencyGate::load
+    digest: 2178ae12d43448a383d222ede5c555ade373189e85eb6b6db22ae59e457f966f
+  - kind: symbol
+    name: raf_census::DependencyGate::providers
+    digest: eadf0c5122481521ad7d8ac2f69e1eff755384d468b8076baeb4e148c480b750
+  - kind: symbol
+    name: raf_census::DependencyGate::snapshot
+    digest: a08a5e61cbc99d787fa097b00e1399aa8433a4f806d13f17691b2e73590f97dc
+  - kind: symbol
+    name: raf_census::DependencyReport
+    digest: b024b3db11270a92a6405497db37745e700f6b94d35abdb88794aa204fcc4c24
+  - kind: symbol
+    name: raf_source::Workspace::member_packages
+    digest: 860e0f9d6f177b9315e824f826e9966fd75dd82ca2cdd46920aa74f395feaeaf
+verdict: accepted
+by: agent
+---
