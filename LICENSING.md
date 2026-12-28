@@ -92,11 +92,7 @@ notices and their redistribution conditions remain
 controlling. The dependency policy admits the additional Unicode and BSD terms
 only for their named packages; it does not add them to the general license list.
 
-The published `purrdf-testkit` package embeds JSON Schema specification
-meta-schemas under BSD-3-Clause. Its bundled copyright notice, redistribution
-conditions and disclaimer remain controlling for that data. The dependency
-policy admits these terms only for the audited published 4 release line. The `purrdf-text`
-package also retains the Snowball English conformance corpus's BSD-3-Clause
+The `purrdf-text` package retains the Snowball English conformance corpus's BSD-3-Clause
 notice; those test data keep their original terms.
 
 The native Git and diff dependencies include `foldhash` 0.1.5 and 0.2.0 and

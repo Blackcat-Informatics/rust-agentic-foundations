@@ -11,7 +11,7 @@ use std::ops::Range;
 
 use super::resource::{Meter, Refusal, Scratch};
 use super::{names, policy};
-use purrdf_hash::blake3;
+use thin_rust_blake3 as blake3;
 
 /// Separate lexical namespaces and kinds of control-flow destinations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

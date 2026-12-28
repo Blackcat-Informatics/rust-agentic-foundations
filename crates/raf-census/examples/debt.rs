@@ -15,9 +15,9 @@ mod registration;
 
 use std::{collections::BTreeMap, error::Error, fs, path::Path};
 
-use purrdf_testkit::TempDir;
 use raf_census::{DEBT_FILE, DebtRecord, Gate, LEDGER_FILE, NORMAL_FORM, REPORT_FORM};
 use raf_rdf::{Builder, Format, TermValue as Term, Triple, vocab};
+use thin_rust_testkit::TempDir;
 
 fn put(graph: &mut Builder, node: &str, key: &str, object: Term) -> Result<(), raf_rdf::Error> {
     graph.insert(Triple {

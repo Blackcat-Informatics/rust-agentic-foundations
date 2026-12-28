@@ -19,7 +19,7 @@ raf-rdf.workspace = true
 raf-source.workspace = true
 raf-workplan.workspace = true
 purrdf-core.workspace = true
-purrdf-deflate.workspace = true
+thin-rust-deflate.workspace = true
 purrdf-gts.workspace = true
 
 [lints]

@@ -35,9 +35,9 @@ not replace the rules below.
   functionality possible.
 - **Maximal performance.** Aim for the optimal Rust solution, and use the advanced
   features of the language where they pay.
-- **Primary target first.** Through the 0.10 release, only the native Linux target is
-  implemented and qualified. Other operating systems, architectures, WebAssembly and
-  cross-compilation are reassessed after it. The hosted macOS build and test is a CI
+- **Primary target first.** RAF implements and qualifies its primary native Linux
+  target. Other operating systems, architectures, WebAssembly and cross-compilation
+  require separate qualification. The hosted macOS build and test is a CI
   check on main, and on a pull request that changes macOS code. Its failures are fixed
   like those of any other hosted check, but they do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
 
@@ -221,7 +221,7 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   to be current and accepted. Both checks share the gate's source index.
   `tests/self_census.rs` runs the production Census gate through the locked check
   over the workspace and fuzz roots, with the canonical ledger and exact adopted
-  debt; that ledger requires `purrdf.*` to supply the BLAKE3 digest and
+  debt; that ledger requires `thin-rust-blake3` to supply the BLAKE3 digest and
   `thin-rust-hex` to supply hexadecimal text, with no exclusion and no debt.
 - **No test asserts time.** Tracked Rust under any crate's `src`, `tests` or
   `examples`, and under the root `tests/`, may not name a clock or a wait on one
@@ -296,7 +296,8 @@ tables (a gate fails when they differ).
   callers through the native API, and remove the duplicate. A missing API is named
   precisely; it does not authorize a fallback, a parallel implementation or changed
   semantics. Keep a local adapter only for RAF-specific policy, and state that
-  boundary. For hexadecimal text the preferred supplier is `thin-rust-hex`.
+  boundary. Use thin-rust for BLAKE3, hexadecimal text and the other primitives
+  whose contracts RAF has adopted.
 - **Search before writing.** Use the census and the source index to find an existing
   solution before adding new code. The self-Census gate refuses a new duplicate.
 - **Normal-form stability.** A normal form version is fixed by the content of its

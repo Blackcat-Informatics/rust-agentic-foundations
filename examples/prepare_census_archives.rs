@@ -29,10 +29,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let archives = DiskTree::new(&index)?;
     for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
         let catalog = LockedCatalog::load(&tree, &RelPath::new(lock)?, &options)?;
-        for package in catalog
-            .packages()
-            .filter(|row| row.name().starts_with("purrdf-") || row.name() == "thin-rust-hex")
-        {
+        for package in catalog.packages().filter(|row| {
+            row.name().starts_with("purrdf-")
+                || matches!(row.name(), "thin-rust-blake3" | "thin-rust-hex")
+        }) {
             prepare(package, &archives, &index, limit)?;
         }
     }
@@ -126,7 +126,7 @@ fn prepare(
     if !matches_checksum(&downloaded, checksum) {
         return Err(format!("download of {url} differs from the locked archive checksum").into());
     }
-    let staging = purrdf_testkit::TempDir::new_in(index)?;
+    let staging = thin_rust_testkit::TempDir::new_in(index)?;
     let pending = staging.path().join(&archive);
     fs::write(&pending, &downloaded)?;
     fs::rename(&pending, &path)?;

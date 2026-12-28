@@ -120,7 +120,7 @@ impl Draw {
     /// A generator for `seed`, which is mixed so that neighbouring seeds draw
     /// unrelated sequences; the state is never zero.
     pub(crate) fn seeded(seed: u64) -> Self {
-        Self(purrdf_hash::mix::splitmix64_step(seed) | 1)
+        Self(thin_rust_mix::splitmix64_step(seed) | 1)
     }
 
     /// One of `items`, which are not empty.

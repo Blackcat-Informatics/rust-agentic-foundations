@@ -9,10 +9,10 @@ use crate::{
     LoadError, LoadErrorKind, LoadOptions, LockedCatalog, LockedPackageId, LockedSource,
     LockedSourceKind, RelPath, TreeError,
 };
-use purrdf_hash::sha1::Sha1;
 use purrdf_lex::allocation::Memory;
 use purrdf_lex::walk::{try_equal_range_by, try_sort_unstable_by};
 use std::path::{Path, PathBuf};
+use thin_rust_sha1::Sha1;
 
 /// A committed repository read by the native Git library, without checkout reads.
 ///

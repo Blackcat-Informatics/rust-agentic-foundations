@@ -869,7 +869,7 @@ fn deep_type(levels: usize, generics: usize) -> String {
     for _ in 0..levels {
         ty = format!(
             "({},)",
-            purrdf_testkit::text::nested("A<", &ty, ">", generics)
+            thin_rust_testkit::text::nested("A<", &ty, ">", generics)
         );
     }
     ty

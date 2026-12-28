@@ -1,5 +1,5 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/ede489958a81127b109a3b67fd15e7070a6ea26e4bc93ef8cedb9a88c6fee599>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/5da373bb2e87bb30701a8dda6aadb3ede6c9a2f5bd8e77dbf8bb2e6e4320a307>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#job> <#digest> .
 <> <https://blackcatinformatics.ca/raf/report/1#job> <#hex> .
@@ -10,14 +10,14 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/ede489958a8112
 <#digest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#LedgerJob> .
 <#digest> <https://blackcatinformatics.ca/raf/report/1#enforced> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
 <#digest> <https://blackcatinformatics.ca/raf/report/1#forbiddenConstant> "1779033703"^^<http://www.w3.org/2001/XMLSchema#integer> .
-<#digest> <https://blackcatinformatics.ca/raf/report/1#homeSymbol> "purrdf_hash::blake3::hash" .
-<#digest> <https://blackcatinformatics.ca/raf/report/1#jobId> "purrdf-digest" .
+<#digest> <https://blackcatinformatics.ca/raf/report/1#homeSymbol> "thin_rust_blake3::hash" .
+<#digest> <https://blackcatinformatics.ca/raf/report/1#jobId> "blake3-digest" .
 <#digest> <https://blackcatinformatics.ca/raf/report/1#preferredProvider> <#digest-provider> .
-<#digest> <https://blackcatinformatics.ca/raf/report/1#summary> "The BLAKE3 digest comes from PurRDF" .
+<#digest> <https://blackcatinformatics.ca/raf/report/1#summary> "The BLAKE3 digest comes from thin-rust-blake3" .
 <#digest-provider> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#PreferredProvider> .
 <#digest-provider> <https://blackcatinformatics.ca/raf/report/1#consumer> "raf_workplan::digest::blake3_hash" .
-<#digest-provider> <https://blackcatinformatics.ca/raf/report/1#entryPoint> "purrdf_hash::blake3::hash" .
-<#digest-provider> <https://blackcatinformatics.ca/raf/report/1#package> "purrdf.*" .
+<#digest-provider> <https://blackcatinformatics.ca/raf/report/1#entryPoint> "thin_rust_blake3::hash" .
+<#digest-provider> <https://blackcatinformatics.ca/raf/report/1#package> "thin-rust-blake3" .
 <#hex> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#LedgerJob> .
 <#hex> <https://blackcatinformatics.ca/raf/report/1#enforced> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
 <#hex> <https://blackcatinformatics.ca/raf/report/1#forbiddenFingerprint> "rule:hex-digit-radix" .

@@ -12,10 +12,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use purrdf_hash::fixed::FixedState;
 use std::mem::size_of;
 use std::ops::Range;
 use std::sync::Arc;
+use thin_rust_fixed_hash::FixedState;
 
 use quote::ToTokens as _;
 use syn::spanned::Spanned as _;

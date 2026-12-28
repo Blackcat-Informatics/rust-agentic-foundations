@@ -233,8 +233,8 @@ impl<'m> Record<'m> {
                 )?;
                 return Err(Failure::Growth {
                     digest: pair.digest,
-                    left: *purrdf_hash::blake3::hash(pair.left.as_bytes()).as_bytes(),
-                    right: *purrdf_hash::blake3::hash(pair.right.as_bytes()).as_bytes(),
+                    left: *thin_rust_blake3::hash(pair.left.as_bytes()).as_bytes(),
+                    right: *thin_rust_blake3::hash(pair.right.as_bytes()).as_bytes(),
                     recorded,
                     present: count.get(),
                 });

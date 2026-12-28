@@ -10,7 +10,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[cfg_attr(
@@ -23,7 +23,7 @@ impl Scratch {
     fn new() -> Self {
         let binary = std::env::current_exe().expect("the test binary");
         let target = binary.parent().expect("the test target directory");
-        Self(purrdf_testkit::TempDir::new_in(target).expect("create publication fixture"))
+        Self(thin_rust_testkit::TempDir::new_in(target).expect("create publication fixture"))
     }
 }
 

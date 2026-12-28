@@ -378,13 +378,12 @@ writer and refuses policy requiring missing repository registrations.
 <!-- raf:tested-by raf_census::example_crate::debt,cargo_raf_census::test_crate::delivery::debt_command_adopts_refuses_growth_and_records_shrink_through_the_real_gate,cargo_raf_census::test_crate::delivery::registered_code_is_required_explicitly_without_recording_partial_debt -->
 
 
-The native hashing example creates `purrdf_hash::blake3::Hasher`, passes the
+The native hashing example creates `thin_rust_blake3::Hasher`, passes the
 input to `Hasher::update(&mut state, input)` and returns
 `Hasher::finalize(&state)`. Its typed caller consumes the returned `Hash` bytes
 and compares a nonempty message with independently frozen BLAKE3 output. The
-Gate judges that same source using the compiled dependency's exact committed
-definitions. Source discovery uses `purrdf_testkit::paths::workspace_root()`;
-missing Git objects are an actionable failure.
+Gate judges that same source using the dependency's exact definitions from the registry archive. The
+lock file checksum authenticates the archive. Missing or mismatched archive data fails the check.
 <!-- raf:tested-by raf_census::test_crate::census_gate::configured_provider_tracks_native_state_updates_and_refuses_parallel_mutation -->
 
 Registering the rule on a gate. The gate runs `NoStdSleep::fixtures()` first and

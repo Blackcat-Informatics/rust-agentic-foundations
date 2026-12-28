@@ -26,7 +26,7 @@ pub fn crate_archive(name: &str, version: &str, files: &[(&str, &str)]) -> Vec<u
     let graph = purrdf_gts::reader::read(&encoded, false, None);
     let tar = purrdf_gts::tar::to_tar_vec(&graph, &purrdf_gts::tar::ToTarOptions::default())
         .expect("the fixture tar is written");
-    purrdf_deflate::gzip::compress(&tar, purrdf_deflate::Level::DEFAULT)
+    thin_rust_deflate::gzip::compress(&tar, thin_rust_deflate::Level::DEFAULT)
 }
 
 /// The lock file checksum of an archive.

@@ -202,7 +202,7 @@ fn reference_report() -> String {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn pinned_reference_report() -> String {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let repository = scratch.path().join("pinned");
     raf_fixtures::git_repo::init(&repository);
     let body = "(value:u32)->u32 { let doubled=value*2; doubled+65536 }";
@@ -1445,7 +1445,7 @@ fn two_fresh_loads_of_a_multi_package_workspace_give_identical_bytes() {
         &builtin::of(&spread_tree(SPREAD), "ws").expect("second load"),
     );
 
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).expect("scratch");
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).expect("scratch");
     for (name, forward) in [("forward", true), ("reverse", false)] {
         let dir = scratch.path().join(name);
         if forward {
@@ -1505,7 +1505,7 @@ fn identical_report_bytes(first: &str, second: &str) {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn an_absolute_directory_reports_the_same_as_the_relative_spelling() {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).expect("scratch");
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).expect("scratch");
     let root = scratch
         .path()
         .canonicalize()

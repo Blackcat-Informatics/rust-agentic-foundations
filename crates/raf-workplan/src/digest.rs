@@ -34,7 +34,7 @@
 //! digest is a pure function of the text: equal on every run and every
 //! platform.
 //!
-//! SHA-256 streams through [`purrdf_core::ContentHasher`]. The digest detects
+//! SHA-256 streams through [`thin_rust_sha2::Sha256`]. The digest detects
 //! change; it is not a secret, and its
 //! comparison is not constant-time.
 //!
@@ -43,10 +43,10 @@
 //! That internal identity path applies no record-input framing or line-ending
 //! normalization and does not change the SHA-256 record-input contract.
 
-use purrdf_core::ContentHasher;
 use std::error::Error;
 use std::fmt;
 use std::str::FromStr;
+use thin_rust_sha2::Sha256;
 
 use raf_okf::{ArchitectureModel, Body, CapabilitySection};
 use raf_source::{Item, ResolveError, SymbolKind, Workspace};
@@ -64,8 +64,8 @@ pub(crate) fn blake3_hex(bytes: &[u8]) -> String {
 }
 
 /// The BLAKE3 digest of `bytes`, delegated whole to the native hash library.
-fn blake3_hash(bytes: &[u8]) -> purrdf_hash::blake3::Hash {
-    purrdf_hash::blake3::hash(bytes)
+fn blake3_hash(bytes: &[u8]) -> thin_rust_blake3::Hash {
+    thin_rust_blake3::hash(bytes)
 }
 
 /// The lowercase hexadecimal text of `bytes`, delegated whole to the hexadecimal library.
@@ -103,9 +103,9 @@ impl Digest {
     pub fn section(body: &Body, section: CapabilitySection) -> Option<Self> {
         // `section_digest` has replaced CRLF already; the text is hashed as it is.
         let authored = section_digest(body, section)?;
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         field(&mut hasher, "section", section.slug(), authored.text());
-        Some(Self(*hasher.finish().as_bytes()))
+        Some(Self(hasher.finalize()))
     }
 
     /// The digest of the source text of the symbol `path`, resolved through
@@ -174,7 +174,7 @@ impl Digest {
     /// # Errors
     /// Returns [`SymbolDigestError::Source`] if an indexed span has no source.
     pub fn review_item(source: &Workspace, item: &Item) -> Result<Self, SymbolDigestError> {
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         let text = review_residual(
             source,
             item,
@@ -200,7 +200,7 @@ impl Digest {
                 );
             }
         }
-        Ok(Self(*hasher.finish().as_bytes()))
+        Ok(Self(hasher.finalize()))
     }
 
     /// The review digest of every definition of one canonical item path.
@@ -237,22 +237,22 @@ impl Digest {
                 path: path.to_string(),
             });
         }
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         for item in items {
             let name = format!("{}:{}:{}", item.namespace, item.file, item.path);
             let digest = Self::review_item(source, item)?;
             field(&mut hasher, "review-definition", &name, &digest.to_string());
         }
-        Ok(Self(*hasher.finish().as_bytes()))
+        Ok(Self(hasher.finalize()))
     }
 
     /// The digest of the text of a record file, with CRLF read as LF: the
     /// field `record NUL NUL <length> NUL <text>`.
     #[must_use]
     pub fn record(text: &str) -> Self {
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         field(&mut hasher, "record", "", &lf(text));
-        Self(*hasher.finish().as_bytes())
+        Self(hasher.finalize())
     }
 
     /// The digest of the exact bytes of the file at the repository-relative
@@ -262,10 +262,10 @@ impl Digest {
     /// artifact is a measurement or a log, and a binary file has no lines.
     #[must_use]
     pub fn artifact(path: &str, bytes: &[u8]) -> Self {
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         header(&mut hasher, "artifact", path, bytes.len());
         hasher.update(bytes);
-        Self(*hasher.finish().as_bytes())
+        Self(hasher.finalize())
     }
 
     /// The versioned closed architecture declarations, independent of prose.
@@ -278,9 +278,9 @@ impl Digest {
     pub fn declaration(model: &ArchitectureModel) -> Self {
         use purrdf_lex::json::record::ToJson as _;
         let text = purrdf_lex::json::write_compact(&model.to_json());
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         field(&mut hasher, "declaration", "architecture-model-1", &text);
-        Self(*hasher.finish().as_bytes())
+        Self(hasher.finalize())
     }
 
     /// A capability's native binding declarations and architecture model.
@@ -296,14 +296,14 @@ impl Digest {
                 .with("bindings", capability.bindings.to_json())
                 .with("model", capability.model.to_json()),
         );
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         field(
             &mut hasher,
             "declaration",
             "capability-declaration-1",
             &purrdf_lex::json::write_compact(&value),
         );
-        Self(*hasher.finish().as_bytes())
+        Self(hasher.finalize())
     }
 
     /// The 32 bytes of the digest.
@@ -620,11 +620,11 @@ pub(crate) fn symbol_texts(
 fn symbol_of(path: &str, mut sites: Vec<Site<'_>>) -> Digest {
     sites.sort_by(|a, b| a.0.cmp(&b.0));
     sites.dedup_by(|a, b| a.0 == b.0);
-    let mut hasher = ContentHasher::default();
+    let mut hasher = Sha256::new();
     for (_, text) in sites {
         field(&mut hasher, "symbol", path, &lf(text));
     }
-    Digest(*hasher.finish().as_bytes())
+    Digest(hasher.finalize())
 }
 
 /// `text` with each CRLF replaced by LF, in one pass.
@@ -634,13 +634,13 @@ fn lf(text: &str) -> String {
 
 /// Feed one field `kind NUL name NUL length NUL text` to `hasher`. The text
 /// is hashed as given: the callers have replaced its CRLF line endings once.
-fn field(hasher: &mut ContentHasher, kind: &str, name: &str, text: &str) {
+fn field(hasher: &mut Sha256, kind: &str, name: &str, text: &str) {
     header(hasher, kind, name, text.len());
     hasher.update(text.as_bytes());
 }
 
 /// Feed the head `kind NUL name NUL length NUL` of a field to `hasher`.
-fn header(hasher: &mut ContentHasher, kind: &str, name: &str, length: usize) {
+fn header(hasher: &mut Sha256, kind: &str, name: &str, length: usize) {
     hasher.update(kind.as_bytes());
     hasher.update(&[0]);
     hasher.update(name.as_bytes());
@@ -652,7 +652,7 @@ fn header(hasher: &mut ContentHasher, kind: &str, name: &str, length: usize) {
 /// Identity framing and the shared SHA-256 implementation's known vectors.
 #[cfg(test)]
 mod tests {
-    use super::{ContentHasher, Digest, blake3_hex, field, symbol_of};
+    use super::{Digest, Sha256, blake3_hex, field, symbol_of};
 
     /// A review owns each leaf once, including a first declaration at byte zero.
     #[test]
@@ -755,12 +755,12 @@ mod tests {
         for length in [0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 1000] {
             let whole = sha256(&message[..length]);
             for piece in [1, 3, 64, 100] {
-                let mut hasher = ContentHasher::default();
+                let mut hasher = Sha256::new();
                 for chunk in message[..length].chunks(piece) {
                     hasher.update(chunk);
                 }
                 assert_eq!(
-                    hasher.finish().to_hex(),
+                    thin_rust_hex::encode(&hasher.finalize()),
                     whole,
                     "{length} in pieces of {piece}"
                 );
@@ -775,11 +775,11 @@ mod tests {
     }
 
     fn digest_of(fields: &[(&str, &str, &str)]) -> Digest {
-        let mut hasher = ContentHasher::default();
+        let mut hasher = Sha256::new();
         for (kind, name, text) in fields {
             field(&mut hasher, kind, name, text);
         }
-        Digest(*hasher.finish().as_bytes())
+        Digest(hasher.finalize())
     }
 
     /// The kind separates the domains: equal names and equal bytes give

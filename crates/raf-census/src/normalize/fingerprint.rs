@@ -8,7 +8,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::form::Form;
-use purrdf_hash::blake3;
+use thin_rust_blake3 as blake3;
 
 /// The id of the byte encoding a form is hashed under: the tokens in order,
 /// each as its UTF-8 length (u32, little endian) followed by its bytes; the

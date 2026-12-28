@@ -10,7 +10,7 @@
 
 pub(crate) mod globs;
 
-use purrdf_testkit::text::nested as nest;
+use thin_rust_testkit::text::nested as nest;
 
 /// A named source text and the symbols a correct index holds for it.
 pub(crate) struct Shape {

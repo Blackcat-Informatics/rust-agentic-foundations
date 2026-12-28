@@ -21,8 +21,10 @@ capnp.workspace = true
 # Strict Ed25519 verification of signed compiler captures.
 purrdf-ed25519.workspace = true
 # Shared native BLAKE3 identities; goldens pin the complete portable bytes.
-purrdf-hash.workspace = true
+thin-rust-blake3.workspace = true
+thin-rust-frame.workspace = true
 thin-rust-hex.workspace = true
+thin-rust-sha2.workspace = true
 # Native absolute-IRI laws for persisted source-qualified debt descriptors.
 purrdf-iri.workspace = true
 # The lexer for function bodies and macro arguments; `span-locations` gives
@@ -45,7 +47,7 @@ syn = { workspace = true, features = ["full", "parsing", "printing", "visit"] }
 
 [dev-dependencies]
 raf-fixtures.workspace = true
-purrdf-testkit.workspace = true
+thin-rust-testkit.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix.workspace = true

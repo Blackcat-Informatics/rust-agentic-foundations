@@ -421,7 +421,7 @@ fn identity<S: Admission + ?Sized, O: Admission + ?Sized>(
     scratch: &mut Memory<'_, S>,
     output: &mut Memory<'_, O>,
 ) -> Result<String, Error> {
-    let mut hasher = purrdf_hash::blake3::Hasher::new();
+    let mut hasher = thin_rust_blake3::Hasher::new();
     let digest = Stream::new(|extent: &[u8]| {
         hasher.update(extent);
         Ok(())

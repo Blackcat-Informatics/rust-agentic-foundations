@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 /// A fresh directory under the system temporary directory, removed on drop.
 pub(crate) struct Scratch {
-    _owned: purrdf_testkit::TempDir,
+    _owned: thin_rust_testkit::TempDir,
     base: PathBuf,
 }
 
@@ -33,7 +33,7 @@ impl Scratch {
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )]
     pub(crate) fn new() -> Self {
-        let owned = purrdf_testkit::TempDir::new_in(std::env::temp_dir())
+        let owned = thin_rust_testkit::TempDir::new_in(std::env::temp_dir())
             .expect("create scratch directory");
         Self {
             base: fs::canonicalize(owned.path()).expect("canonicalise scratch directory"),

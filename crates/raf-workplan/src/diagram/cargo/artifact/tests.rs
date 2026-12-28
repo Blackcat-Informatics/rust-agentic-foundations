@@ -30,8 +30,8 @@ fn admit(selection: &Selection, messages: &[Value]) -> Result<Vec<LibraryArtifac
         reason = "a failed fixture operation is a test failure at the point of use"
     )
 )]
-fn fixture() -> (purrdf_testkit::TempDir, Selection, PathBuf) {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+fn fixture() -> (thin_rust_testkit::TempDir, Selection, PathBuf) {
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let root = scratch.path().canonicalize().unwrap();
     let target_directory = root.join("target");
     let path = target_directory.join("unexpected/named.html");

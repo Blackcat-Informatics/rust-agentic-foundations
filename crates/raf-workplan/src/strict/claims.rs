@@ -636,9 +636,9 @@ fn is_heading(trimmed: &str) -> bool {
 /// digest of its text with each run of whitespace read as one space.
 fn constraint_unit(rows: &[Row<'_>], first: usize, last: usize, text: &[String]) -> Unit {
     let folded = fold(&text.join(" "));
-    let hash = purrdf_core::content_store::ContentDigest::of(folded.as_bytes());
+    let hash = thin_rust_sha2::Sha256::digest(folded.as_bytes());
     let mut key = String::from("c-");
-    thin_rust_hex::encode_into(&hash.as_bytes()[..DIGEST_DIGITS / 2], &mut key);
+    thin_rust_hex::encode_into(&hash[..DIGEST_DIGITS / 2], &mut key);
     let item = folded
         .strip_prefix(['-', '*', '+'])
         .map_or(folded.as_str(), str::trim_start);

@@ -25,10 +25,10 @@ inputs:
     digest: ebde2af1d68a275119254469624ce9b194c49cdbb4d78dcbdd4190cf91269795
   - kind: symbol
     name: raf_workplan::assessment
-    digest: d0134b7e76051d3a7ef13ab4e6e4be502688eda9f95b365418e6d83b204cbc6b
+    digest: 5971db7f51fd3de4d1008bf5e6a059428cbf2a68cb01369a9a3ff61f5351986d
   - kind: symbol
     name: raf_workplan::record
-    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
+    digest: accb26b494c5acf22238c3ba0fcd51729180f4b9d9a3e3b42ee7b4c4657157cd
 verdict: accepted
 by: agent
 ---

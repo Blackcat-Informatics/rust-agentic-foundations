@@ -16,9 +16,9 @@ use capnp::{
     traits::HasTypeId,
 };
 use purrdf_ed25519::SigningKey;
-use purrdf_testkit::TempDir;
 use raf_fixtures::git_repo;
 use raf_rdf::{Builder, TermValue, vocab};
+use thin_rust_testkit::TempDir;
 
 use super::{assert_refused, commit_statement, digest, put, row, text};
 

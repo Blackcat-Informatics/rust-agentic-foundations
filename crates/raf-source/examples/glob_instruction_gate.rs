@@ -32,7 +32,7 @@ const SHAPES: [(&str, u128); 9] = [
 ];
 
 pub(crate) fn counter(csv: &str, verbose: &str) -> Result<u64, String> {
-    purrdf_testkit::bench::counter::InstructionSample::from_perf(csv, verbose)
+    thin_rust_testkit::bench::counter::InstructionSample::from_perf(csv, verbose)
         .map(|sample| sample.instructions)
 }
 

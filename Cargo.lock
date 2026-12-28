@@ -56,12 +56,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bumpalo"
-version = "3.20.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
-
-[[package]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -84,13 +78,12 @@ dependencies = [
 
 [[package]]
 name = "cargo-raf-census"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "capnp",
  "clap",
  "purrdf-core",
  "purrdf-ed25519",
- "purrdf-testkit",
  "raf-census",
  "raf-fixtures",
  "raf-rdf",
@@ -98,16 +91,16 @@ dependencies = [
  "rustix",
  "syn",
  "thin-rust-hex",
+ "thin-rust-testkit",
 ]
 
 [[package]]
 name = "cargo-raf-workplan"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "clap",
  "purrdf-lex",
  "purrdf-rdf",
- "purrdf-testkit",
  "purrdf-toml",
  "purrdf-xsd",
  "raf-fixtures",
@@ -115,6 +108,7 @@ dependencies = [
  "raf-rdf",
  "raf-source",
  "raf-workplan",
+ "thin-rust-testkit",
 ]
 
 [[package]]
@@ -1622,17 +1616,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "purrdf-testkit"
-version = "5.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5dd3278603c3d55da9e8c6efdf35079700dc30b32f7b87ae15c5073aac481eba"
-dependencies = [
- "purrdf-hash",
- "purrdf-regex",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "purrdf-text"
 version = "5.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1695,17 +1678,15 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "raf-census"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "capnp",
  "proc-macro2",
  "purrdf-core",
  "purrdf-ed25519",
- "purrdf-hash",
  "purrdf-iri",
  "purrdf-jsonschema",
  "purrdf-lex",
- "purrdf-testkit",
  "purrdf-toml",
  "purrdf-xsd",
  "raf-fixtures",
@@ -1713,81 +1694,83 @@ dependencies = [
  "raf-source",
  "rustix",
  "syn",
+ "thin-rust-blake3",
+ "thin-rust-frame",
  "thin-rust-hex",
+ "thin-rust-sha2",
+ "thin-rust-testkit",
 ]
 
 [[package]]
 name = "raf-docs-contract"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "purrdf-core",
  "purrdf-lex",
  "purrdf-rdf",
- "purrdf-testkit",
  "raf-okf",
  "raf-source",
  "raf-workplan",
  "rust-agentic-foundations",
+ "thin-rust-testkit",
 ]
 
 [[package]]
 name = "raf-fixtures"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "purrdf-core",
- "purrdf-deflate",
  "purrdf-gts",
  "raf-census",
  "raf-okf",
  "raf-rdf",
  "raf-source",
  "raf-workplan",
+ "thin-rust-deflate",
 ]
 
 [[package]]
 name = "raf-okf"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "cap",
  "purrdf-core",
- "purrdf-hash",
  "purrdf-lex",
  "purrdf-markdown",
  "purrdf-rdf",
  "purrdf-shapes",
  "purrdf-xsd",
  "thin-rust-alloc-probe",
+ "thin-rust-blake3",
  "thin-rust-hex",
+ "thin-rust-mix",
 ]
 
 [[package]]
 name = "raf-rdf"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "purrdf-core",
- "purrdf-deflate",
- "purrdf-hash",
  "purrdf-iri",
  "purrdf-lex",
  "purrdf-rdf",
  "purrdf-xsd",
+ "thin-rust-blake3",
+ "thin-rust-deflate",
  "thin-rust-hex",
 ]
 
 [[package]]
 name = "raf-source"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "gix",
  "libc",
  "proc-macro2",
  "purrdf-core",
- "purrdf-deflate",
  "purrdf-gts",
- "purrdf-hash",
  "purrdf-iri",
  "purrdf-lex",
- "purrdf-testkit",
  "purrdf-toml",
  "purrdf-xsd",
  "quote",
@@ -1795,23 +1778,27 @@ dependencies = [
  "rustix",
  "syn",
  "thin-rust-alloc-probe",
+ "thin-rust-deflate",
+ "thin-rust-fixed-hash",
+ "thin-rust-fnv",
  "thin-rust-hex",
+ "thin-rust-mix",
+ "thin-rust-sha1",
+ "thin-rust-testkit",
  "unicode-ident",
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "raf-workplan"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "imara-diff",
  "proc-macro2",
  "purrdf-core",
- "purrdf-hash",
  "purrdf-lex",
  "purrdf-markdown",
  "purrdf-rdf",
- "purrdf-testkit",
  "purrdf-text",
  "purrdf-xsd",
  "raf-fixtures",
@@ -1819,7 +1806,11 @@ dependencies = [
  "raf-rdf",
  "raf-source",
  "rustix",
+ "thin-rust-blake3",
  "thin-rust-hex",
+ "thin-rust-mix",
+ "thin-rust-sha2",
+ "thin-rust-testkit",
 ]
 
 [[package]]
@@ -1848,18 +1839,18 @@ checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
 
 [[package]]
 name = "rust-agentic-foundations"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "proc-macro2",
  "purrdf-core",
  "purrdf-lex",
- "purrdf-testkit",
  "purrdf-toml",
  "raf-census",
  "raf-rdf",
  "raf-source",
  "raf-workplan",
  "thin-rust-hex",
+ "thin-rust-testkit",
 ]
 
 [[package]]
@@ -1956,9 +1947,9 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "syn"
-version = "3.0.11"
+version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a94fe7f87ab77057b1672484e386eb8645b0b9b59db4ee8caca9ee41997aef2"
+checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1985,10 +1976,62 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56"
 
 [[package]]
+name = "thin-rust-blake3"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa8ed4925a972ab03ff92cb3cbfae97b339c26d6aaa6981766824f4bed791b4c"
+dependencies = [
+ "thin-rust-error",
+]
+
+[[package]]
+name = "thin-rust-block"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc"
+
+[[package]]
+name = "thin-rust-crc32"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13f8782f2e86713211c5b020ed376503ab1c994a2b745e09d99eb326246cd547"
+
+[[package]]
+name = "thin-rust-deflate"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e30e2af0d135823b03c56c84d9c4244b28871ce5ca067fb392bfc9c17bed29c"
+dependencies = [
+ "thin-rust-crc32",
+ "thin-rust-error",
+]
+
+[[package]]
 name = "thin-rust-error"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e"
+
+[[package]]
+name = "thin-rust-fixed-hash"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b3d28fabb042c3c34d51d5a184c910f726082dafd1b95f481215ff733ac5953"
+dependencies = [
+ "thin-rust-mix",
+]
+
+[[package]]
+name = "thin-rust-fnv"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce"
+
+[[package]]
+name = "thin-rust-frame"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bcd461b5b6ee646e27c870321303e33890faf6446208ba4fec0143a9e78045c8"
 
 [[package]]
 name = "thin-rust-hex"
@@ -2000,23 +2043,61 @@ dependencies = [
 ]
 
 [[package]]
-name = "thiserror"
-version = "2.0.24"
+name = "thin-rust-mix"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
+checksum = "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a"
+
+[[package]]
+name = "thin-rust-sha1"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2026297fd125c33e75b8c1b481aaf66625f6c1e967d163b984269f91d30abcc0"
+dependencies = [
+ "thin-rust-block",
+]
+
+[[package]]
+name = "thin-rust-sha2"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390"
+dependencies = [
+ "thin-rust-block",
+]
+
+[[package]]
+name = "thin-rust-testkit"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+dependencies = [
+ "thin-rust-error",
+ "thin-rust-fnv",
+ "thin-rust-hex",
+ "thin-rust-mix",
+ "thin-rust-sha2",
+]
+
+[[package]]
+name = "thiserror"
+version = "2.0.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.24"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
+checksum = "8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -2060,50 +2141,6 @@ checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
 dependencies = [
  "same-file",
  "winapi-util",
-]
-
-[[package]]
-name = "wasm-bindgen"
-version = "0.2.131"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18e5f814917065b8ddd19846d13f505774b4a5467eecb0bbe8d4b09212855868"
-dependencies = [
- "cfg-if",
- "rustversion",
- "wasm-bindgen-macro",
- "wasm-bindgen-shared",
-]
-
-[[package]]
-name = "wasm-bindgen-macro"
-version = "0.2.131"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d872aa2e0562d356030319721e531a8ed7d9a5993665fdbec34164f39b91b1a8"
-dependencies = [
- "quote",
- "wasm-bindgen-macro-support",
-]
-
-[[package]]
-name = "wasm-bindgen-macro-support"
-version = "0.2.131"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ee02243e690d838d8614750216a99a50c90d06273916bfe0fc863c708b95fe1"
-dependencies = [
- "bumpalo",
- "proc-macro2",
- "quote",
- "syn",
- "wasm-bindgen-shared",
-]
-
-[[package]]
-name = "wasm-bindgen-shared"
-version = "0.2.131"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4"
-dependencies = [
- "unicode-ident",
 ]
 
 [[package]]

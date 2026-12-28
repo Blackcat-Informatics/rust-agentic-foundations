@@ -49,6 +49,6 @@ pub(crate) fn report(ws: &Workspace) -> String {
     format!(
         "libraries={libraries} lines={} digest={:016x}",
         out.lines().count(),
-        purrdf_hash::fnv::fnv1a64(out.as_bytes())
+        thin_rust_fnv::fnv1a64(out.as_bytes())
     )
 }

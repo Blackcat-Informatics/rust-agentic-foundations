@@ -93,7 +93,7 @@ fn assert_verdict(root: &Path, destination: &Path, run: &ProductionLintRun, find
 fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let root = scratch.path().join("demo");
     let tools = scratch.path().join("tools");
     let cargo_home = scratch.path().join("cargo-home");
@@ -212,7 +212,7 @@ esac
 )]
 fn default_checks_require_passing_production_evidence_for_the_current_sources_and_policy() {
     // Both entry points must require a clean verdict for exactly the inspected inputs.
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let root = scratch.path().join("demo");
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("Cargo.toml"), MANIFEST).unwrap();
