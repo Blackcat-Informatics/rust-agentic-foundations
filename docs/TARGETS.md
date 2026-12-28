@@ -3,14 +3,10 @@
 
 # Supported targets
 
-Through the 0.10 release, RAF supports and qualifies the primary native Linux
-target used by its standard repository gates.
-
-Other operating systems, secondary Linux architectures and ABIs, and foreign
-execution runtimes are outside this release scope. The cross-target checks are
-the Apple compile and the hosted macOS build and test described below.
-Additional targets will be reassessed after the 0.10 release. That reassessment
-determines any additional support.
+RAF supports and qualifies the primary native Linux target used by its standard
+repository gates. Other operating systems, secondary Linux architectures and ABIs,
+and foreign execution runtimes require separate qualification. The cross-target
+checks are the Apple compile and the hosted macOS build and test described below.
 
 Native libraries, binaries, tests, benchmarks, examples and build scripts remain
 covered. The stable minimum supported Rust version and the development nightly

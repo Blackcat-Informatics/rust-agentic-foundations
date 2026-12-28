@@ -454,7 +454,7 @@ mod tests {
         )
     )]
     fn a_directory_swap_after_preflight_refuses_replacement_publication() {
-        let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir())
+        let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir())
             .expect("create replacement fixture");
         let root = scratch.path();
         let record = Record::Coverage(CoverageRecord::new(Vec::new(), Vec::new()));

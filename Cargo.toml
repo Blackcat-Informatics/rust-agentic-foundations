@@ -18,7 +18,7 @@ proc-macro2.workspace = true
 purrdf-lex.workspace = true
 purrdf-core.workspace = true
 thin-rust-hex.workspace = true
-purrdf-testkit.workspace = true
+thin-rust-testkit.workspace = true
 purrdf-toml.workspace = true
 raf-census.workspace = true
 raf-rdf.workspace = true
@@ -34,21 +34,21 @@ default-members = [".", "crates/raf-docs-contract"]
 exclude = ["fuzz"]
 
 [workspace.dependencies]
-rust-agentic-foundations = { path = ".", version = "0.10.1" }
+rust-agentic-foundations = { path = ".", version = "0.11.0" }
 cap = "0.1.2"
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 windows-sys = { version = "0.101.0", default-features = false, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 raf-fixtures = { path = "crates/raf-fixtures" }
-raf-census = { path = "crates/raf-census", version = "0.10.1" }
-raf-okf = { path = "crates/raf-okf", version = "0.10.1" }
-raf-rdf = { path = "crates/raf-rdf", version = "0.10.1" }
-raf-source = { path = "crates/raf-source", version = "0.10.1" }
-raf-workplan = { path = "crates/raf-workplan", version = "0.10.1" }
+raf-census = { path = "crates/raf-census", version = "0.11.0" }
+raf-okf = { path = "crates/raf-okf", version = "0.11.0" }
+raf-rdf = { path = "crates/raf-rdf", version = "0.11.0" }
+raf-source = { path = "crates/raf-source", version = "0.11.0" }
+raf-workplan = { path = "crates/raf-workplan", version = "0.11.0" }
 
 # Native parser resource audits depend on these exact implementations.
 # Keep feature selection at each caller; pins do not freeze unified features.
-syn = { version = "=3.0.10", default-features = false }
-proc-macro2 = { version = "=1.0.112", default-features = false }
+syn = { version = "=3.0.12", default-features = false }
+proc-macro2 = { version = "=1.0.113", default-features = false }
 quote = { version = "=1.0.47", default-features = false }
 unicode-ident = "=1.0.27"
 rustix = { version = "1.1.7", default-features = false, features = ["fs", "std"] }
@@ -58,7 +58,6 @@ capnp = { version = "0.28.8", features = ["unaligned"] }
 purrdf-markdown = { version = "=5" }
 purrdf-toml = { version = "=5" }
 purrdf-ed25519 = { version = "=5" }
-purrdf-hash = { version = "=5" }
 purrdf-lex = { version = "=5" }
 purrdf-jsonschema = { version = "=5" }
 purrdf-xsd = { version = "=5" }
@@ -66,15 +65,22 @@ purrdf-rdf = { version = "=5" }
 purrdf-shapes = { version = "=5" }
 purrdf-core = { version = "=5" }
 purrdf-iri = { version = "=5" }
-purrdf-deflate = { version = "=5" }
 purrdf-gts = { version = "=5" }
 purrdf-text = { version = "=5" }
-purrdf-testkit = { version = "=5" }
-thin-rust-alloc-probe = { version = "0.1.1" }
-thin-rust-hex = { version = "0.1.1" }
+thin-rust-alloc-probe = { version = "0.1.2" }
+thin-rust-blake3 = "0.1.1"
+thin-rust-deflate = "0.1.4"
+thin-rust-fixed-hash = "0.1.0"
+thin-rust-fnv = "0.1.1"
+thin-rust-frame = "0.1.2"
+thin-rust-hex = "0.1.2"
+thin-rust-mix = "0.1.1"
+thin-rust-sha1 = "0.1.1"
+thin-rust-sha2 = "0.1.2"
+thin-rust-testkit = "0.1.2"
 
 [workspace.package]
-version = "0.10.1"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.101.0"
 authors = ["Blackcat Informatics Inc."]
@@ -137,3 +143,4 @@ purrdf-rdf.opt-level = 1
 purrdf-text.opt-level = 1
 purrdf-toml.opt-level = 1
 purrdf-xsd.opt-level = 1
+thin-rust-blake3.opt-level = 1

@@ -22,7 +22,7 @@ inputs:
     digest: 9d8101cb40654cbe57f6c08d22e3593532157a6534b6da6aeb363549037bae17
   - kind: symbol
     name: raf_workplan::diagram
-    digest: b2ed57ea297cbb6df45c971a0fa0d3351bb10fa5d2a7257631905bf5fe4a5023
+    digest: f13eda1374f30e8152ab7c607353e4ddcb1b71f24edac4f875c4f5a6ba666b9b
   - kind: symbol
     name: raf_workplan::evidence
     digest: 9bc6a5db8676876d31ff55439cb476b50775b23e5b1a9032980e8d83cc8c7571
@@ -31,7 +31,7 @@ inputs:
     digest: 9c6ade67fe9ff855815bec907d2b5f290db140b814c1c121caebaaa7886fb998
   - kind: symbol
     name: raf_workplan::record
-    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
+    digest: accb26b494c5acf22238c3ba0fcd51729180f4b9d9a3e3b42ee7b4c4657157cd
 verdict: accepted
 by: agent
 ---

@@ -103,7 +103,7 @@ fn verify_sealed(
         });
     }
     if canonical != text {
-        let offset = purrdf_deflate::common_prefix_len(canonical.as_bytes(), text.as_bytes());
+        let offset = thin_rust_deflate::common_prefix_len(canonical.as_bytes(), text.as_bytes());
         let position = purrdf_iri::LineIndex::new(text)
             .try_locate(text, offset)
             .map_err(|e| Error::Value(e.to_string()))?;

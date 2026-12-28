@@ -182,7 +182,9 @@ thirty.
 Missing, dynamic, zero and excessive values refuse the native
 YAML policy gate.
 
-One planning job runs `.githooks/ci-plan`, and every other job reads its result.
+One planning job runs `.githooks/ci-plan` to select the build and test jobs.
+The independent `deps` job builds `cargo-raf-census` and checks dependency policy
+and snapshot age on every run.
 A change to documents alone runs the licence check, the document contract and the
 repository gates, which hold the fingerprint of the translated licence page. The
 documents are the files below `docs/` and `work/`, and the Markdown files of
@@ -192,8 +194,8 @@ nothing, stops the run.
 
 The plan also names the contents of every path that is not a document. A run on main
 that changes code saves the test programs of the document contract and of the repository
-gates under that name. A change to documents alone runs the saved programs and builds
-nothing. It compiles them when none is saved for its sources.
+gates under that name. For a change to documents alone, the package tests run
+the saved programs and compile them only when none is saved for the same sources.
 
 A change to code selects every package, from Cargo's complete workspace inventory.
 Format and all-target Clippy pass before the build and test jobs start. The
@@ -234,12 +236,12 @@ fail their compilation target.
 selected read root, through `Gate::check_locked`. The canonical `helpers-ledger.ttl`
 declares both the first-party workspace and `fuzz` roots, with the standard token
 threshold and source limits, and two enforced jobs with no exclusion and no debt:
-`purrdf.*` supplies the BLAKE3 digest, and `thin-rust-hex` supplies hexadecimal text. The
+`thin-rust-blake3` supplies the BLAKE3 digest, and `thin-rust-hex` supplies hexadecimal text. The
 locked evaluation takes the lock catalog from `Cargo.lock` (the fuzz harness
 row from `fuzz/Cargo.lock`), every first-party manifest with its discovered targets
-under a declared Linux configuration, and the direct `purrdf-*` and `thin-rust-hex` registry sources
+under a declared Linux configuration, and the registry sources for PurRDF, `thin-rust-blake3` and `thin-rust-hex`
 sealed from their original `.crate` archives through `LockedRegistry` of `raf-census`.
-`make registry-archives` reads both lock files and downloads the locked PurRDF and `thin-rust-hex`
+`make registry-archives` reads both lock files and downloads those locked
 archives from crates.io into a build-owned directory. It prints the absolute
 directory for `RAF_GATE_REGISTRY_CACHE`. The Census check, workspace test target
 and hosted jobs supply this directory. Preparation authenticates each archive before

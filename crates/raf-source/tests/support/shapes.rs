@@ -10,7 +10,7 @@
 
 pub(crate) mod globs;
 
-use purrdf_testkit::text::nested as nest;
+use thin_rust_testkit::text::nested as nest;
 
 /// A named source text and the symbols a correct index holds for it.
 pub(crate) struct Shape {
@@ -763,7 +763,7 @@ fn type_expression_and_item_families() -> Vec<Family> {
             Recursion,
             f,
         ),
-        family("raw_identifiers", raw_identifiers, 640, Recursion, f),
+        family("raw_identifiers", raw_identifiers, 960, Recursion, f),
         family("doc_comments", doc_comments, 101, Recursion, f),
         family(
             "doc_comment_items",

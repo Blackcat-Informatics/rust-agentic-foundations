@@ -16,7 +16,6 @@ use std::{
     },
 };
 
-use purrdf_testkit::TempDir;
 use raf_census::{
     DEBT_FILE, DebtRecord, DebtWrite, Gate, GateReport, LedgerExtension, NORMAL_FORM, REPORT_FORM,
 };
@@ -25,6 +24,7 @@ use raf_source::{
     DeclaredCfg, DeclaredConfiguration, DiskTree, LoadOptions, LockedCatalog, LockedEdge,
     LockedManifest, LockedPackage, RelPath, TargetKind,
 };
+use thin_rust_testkit::TempDir;
 
 fn put(graph: &mut Builder, subject: &str, key: &str, object: Term) -> Result<(), raf_rdf::Error> {
     graph.insert(Triple {

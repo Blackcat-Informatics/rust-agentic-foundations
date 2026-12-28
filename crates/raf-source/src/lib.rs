@@ -174,6 +174,7 @@ mod imported;
 mod index;
 mod intern;
 mod item;
+mod keyword;
 mod locked;
 mod manifest;
 mod members;
@@ -229,7 +230,7 @@ pub use parse::{
 };
 pub use path::{PathError, RelPath, SourceAuthorityId};
 pub use platform::{CompilerPlatform, CompilerPlatformError, TestPlatformGuard};
-pub use reach::{Edge, Node, ReachError, ReachWalk, Reachability, Reached};
+pub use reach::{Edge, Node, ReachError, ReachWalk, Reachability, Reached, WrittenPath};
 pub use resolve::{Resolution, ResolutionAttempt, ResolveError};
 pub use root::discover_root;
 /// The `syn` that produced the facts, re-exported so a consumer parses with the

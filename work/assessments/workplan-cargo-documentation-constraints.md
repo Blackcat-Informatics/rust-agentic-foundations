@@ -13,7 +13,7 @@ inputs:
     digest: 54fcff086f7ba256f84cdb41f6f25cd62675ec187714b649f11bb8dbc9cec426
   - kind: symbol
     name: raf_workplan::diagram::cargo
-    digest: eedb4e8f2de315dd20a0aa6ce172d91812c82f13c3fd8eb2a0f25ac02fc148bf
+    digest: a2921ac6d2aaf15cab9da3e23c84e26de17ee7c3ac334890ab5407fd9c28393d
   - kind: symbol
     name: raf_workplan::diagram::cargo::CargoDocOptions
     digest: 67827eb309b94c8adb33a8876a6d376a0f95008674e5fe2dfa64fe2252d7c7bd

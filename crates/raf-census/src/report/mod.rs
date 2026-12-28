@@ -22,11 +22,11 @@ pub(crate) mod write;
 
 pub use debt::{DebtChange, DebtGroup, DebtRecord, MAX_DEBT_BYTES};
 pub use error::ReportError;
-pub(crate) use ledger::reference_family;
 pub use ledger::{
     BenchLink, Ledger, LedgerDistinct, LedgerExtensionGraph, LedgerJob, LedgerPattern,
     LedgerVariant, MAX_LEDGER_BYTES, NamePattern, PatternMatcher, PatternScope, PreferredProvider,
 };
+pub(crate) use ledger::{matcher, reference_family};
 pub use pinned::ReferenceMatchReport;
 pub use query::{Query, QueryReport};
 pub use reference::{ReferenceConstantRow, ReferenceSource, ReferenceWitness};

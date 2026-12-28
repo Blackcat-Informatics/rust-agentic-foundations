@@ -304,7 +304,7 @@ fn explicit_path_roots_require_the_actual_owning_manifest_locator() {
     );
     let parent =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.stage/reference-sources");
-    let owned = purrdf_testkit::TempDir::new_in(&parent).unwrap();
+    let owned = thin_rust_testkit::TempDir::new_in(&parent).unwrap();
     let root = owned.path();
     for path in [
         "Cargo.toml",
@@ -338,7 +338,7 @@ fn explicit_path_roots_require_the_actual_owning_manifest_locator() {
         .check_tree(&tree)
         .unwrap_err();
     assert!(opaque.to_string().contains("opaque Tree"), "{opaque}");
-    let other = purrdf_testkit::TempDir::new_in(&parent).unwrap();
+    let other = thin_rust_testkit::TempDir::new_in(&parent).unwrap();
     std::fs::write(
         other.path().join("Cargo.toml"),
         "[package]\nname='helper'\nversion='1.0.0'\nedition='2024'\n",
@@ -536,7 +536,11 @@ fn unhomed_ledger(selectors: &[&str]) -> String {
 /// which every `acme-*` family also names, and on each named package under
 /// `vendor/`, beside the workspace and outside its first-party packages. The
 /// ledger declares the given reference selectors and no job.
-fn family_fixture(selectors: &[&str], vendors: &[&str], consumer: &str) -> purrdf_testkit::TempDir {
+fn family_fixture(
+    selectors: &[&str],
+    vendors: &[&str],
+    consumer: &str,
+) -> thin_rust_testkit::TempDir {
     workspace_fixture(selectors, "acme-member", vendors, consumer)
 }
 
@@ -552,7 +556,7 @@ fn workspace_fixture(
     member: &str,
     vendors: &[&str],
     consumer: &str,
-) -> purrdf_testkit::TempDir {
+) -> thin_rust_testkit::TempDir {
     let spec = |text: &str| {
         let (name, version) = text.split_once('@').unwrap_or((text, "1.0.0"));
         (name.to_owned(), version.to_owned())
@@ -561,7 +565,7 @@ fn workspace_fixture(
     let parent =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.stage/reference-sources");
     std::fs::create_dir_all(&parent).unwrap();
-    let owned = purrdf_testkit::TempDir::new_in(&parent).unwrap();
+    let owned = thin_rust_testkit::TempDir::new_in(&parent).unwrap();
     let mut files = vec![
         (
             "ws/Cargo.toml".to_owned(),
@@ -620,7 +624,7 @@ fn workspace_fixture(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn scanned_versions(fixture: &purrdf_testkit::TempDir) -> Vec<(String, String)> {
+fn scanned_versions(fixture: &thin_rust_testkit::TempDir) -> Vec<(String, String)> {
     let report = fixture_gate(fixture.path().join("ws")).check().unwrap();
     let index = report.census().index(report.jobs()).unwrap();
     let mut packages: Vec<_> = index
@@ -633,7 +637,7 @@ fn scanned_versions(fixture: &purrdf_testkit::TempDir) -> Vec<(String, String)> 
 }
 
 /// The names of the packages whose source the reference scan read.
-fn scanned(fixture: &purrdf_testkit::TempDir) -> Vec<String> {
+fn scanned(fixture: &thin_rust_testkit::TempDir) -> Vec<String> {
     scanned_versions(fixture)
         .into_iter()
         .map(|(name, _)| name)
@@ -695,7 +699,7 @@ fn family_selector_scans_every_matching_dependency_but_no_member() {
 fn family_selector_follows_lock_growth_without_a_ledger_edit() {
     let three = family_fixture(&["acme-*"], &["acme-a", "acme-b", "acme-c"], "");
     let four = family_fixture(&["acme-*"], &["acme-a", "acme-b", "acme-c", "acme-d"], "");
-    let ledger = |fixture: &purrdf_testkit::TempDir| {
+    let ledger = |fixture: &thin_rust_testkit::TempDir| {
         std::fs::read(fixture.path().join("ws/helpers-ledger.ttl")).unwrap()
     };
     assert_eq!(ledger(&three), ledger(&four));
@@ -941,7 +945,7 @@ fn locked_git_reference_copy_is_a_hard_finding() {
         CommittedGitTree, LoadOptions, LockedCatalog, LockedEdge, LockedManifest,
         LockedPackageRoots, LockedTree, MemoryTree,
     };
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let repository = scratch.path().join("kit");
     git_repo::init(&repository);
     files::write(
@@ -1840,8 +1844,8 @@ fn registry_consumer(
     source: &str,
     locked: &[u8],
     archive: Option<&[u8]>,
-) -> (raf_source::MemoryTree, purrdf_testkit::TempDir) {
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+) -> (raf_source::MemoryTree, thin_rust_testkit::TempDir) {
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     if let Some(archive) = archive {
         raf_fixtures::registry::place(
             cache.path(),
@@ -1884,7 +1888,7 @@ fn acme_core(body: &str) -> Vec<u8> {
 
 fn registry_check(
     tree: &raf_source::MemoryTree,
-    cache: &purrdf_testkit::TempDir,
+    cache: &thin_rust_testkit::TempDir,
 ) -> Result<raf_census::GateReport, raf_census::Error> {
     let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()));
     fixture_gate(".").check_locked_registry(tree, &registry)
@@ -1985,7 +1989,7 @@ fn registry_scenario(
     archive: &[u8],
     extra: &str,
 ) -> Result<raf_census::GateReport, raf_census::Error> {
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", archive);
     let lock = format!(
         "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='{source}'\nchecksum='{}'\n{extra}",
@@ -2141,16 +2145,16 @@ fn a_transitive_row_of_the_same_name_is_not_sealed() {
         ("Cargo.lock", lock.as_str()),
         ("helpers-ledger.ttl", ledger.as_str()),
     ]);
-    let check = |cache: &purrdf_testkit::TempDir| {
+    let check = |cache: &thin_rust_testkit::TempDir| {
         let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()))
             .seal("acme-core");
         fixture_gate(".").check_locked_registry(&tree, &registry)
     };
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", &archive);
     let report = check(&cache).unwrap();
     assert!(report.is_clean(), "{:?}", report.findings());
-    let empty = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let empty = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let message = check(&empty).unwrap_err().to_string();
     assert!(message.contains("acme-core 1.0.0"), "{message}");
     assert!(!message.contains("2.0.0"), "{message}");
@@ -2168,20 +2172,20 @@ fn a_transitive_row_of_the_same_name_is_not_sealed() {
 fn the_cached_archive_is_chosen_by_its_checksum_and_the_lock_read_is_bounded() {
     let archive = acme_core(PROVIDED);
     let stale = acme_core("pub fn provided() {}");
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "a-first", "acme-core", "1.0.0", &stale);
     raf_fixtures::registry::place(cache.path(), "b-second", "acme-core", "1.0.0", &archive);
     let (tree, _) = registry_consumer("acme-core", COPIED, &archive, None);
     let found = registry_check(&tree, &cache).unwrap();
     assert_eq!(found.findings().len(), 1, "{:?}", found.findings());
-    let other = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let other = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(other.path(), "a-first", "acme-core", "1.0.0", &stale);
     let message = registry_check(&tree, &other).unwrap_err().to_string();
     assert!(
         message.contains("a-first") && message.contains("does not match the lock checksum"),
         "{message}"
     );
-    let root = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let root = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     files::write(
         root.path(),
         &[
@@ -2237,7 +2241,7 @@ fn a_sealed_selector_that_manifest_and_lock_disagree_about_is_refused_beside_an_
             ("helpers-ledger.ttl", ledger.as_str()),
         ])
     };
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", &archive);
     let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()))
         .seal("acme-core");
@@ -2267,7 +2271,7 @@ fn a_sealed_selector_that_manifest_and_lock_disagree_about_is_refused_beside_an_
             .set_len((256 << 20) + 1)
             .unwrap();
     };
-    let skipped = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let skipped = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     oversize(skipped.path());
     raf_fixtures::registry::place(skipped.path(), "b-second", "acme-core", "1.0.0", &archive);
     let later = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(skipped.path()))
@@ -2278,7 +2282,7 @@ fn a_sealed_selector_that_manifest_and_lock_disagree_about_is_refused_beside_an_
             .unwrap()
             .is_clean()
     );
-    let only = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let only = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     oversize(only.path());
     let alone = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(only.path()))
         .seal("acme-core");
@@ -2320,7 +2324,7 @@ fn an_unnamed_declaration_is_bound_to_the_default_registry_only() {
         ("Cargo.lock", lock.as_str()),
         ("helpers-ledger.ttl", ledger.as_str()),
     ]);
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", &archive);
     let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()))
         .seal("acme-core");
@@ -2358,7 +2362,7 @@ fn an_unnamed_declaration_with_only_a_custom_registry_row_is_refused() {
             ("Cargo.lock", lock.as_str()),
             ("helpers-ledger.ttl", ledger.as_str()),
         ]);
-        let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", &archive);
         let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()))
             .seal("acme-core");
@@ -2388,7 +2392,7 @@ fn an_unnamed_declaration_with_only_a_custom_registry_row_is_refused() {
 )]
 fn seal_alone_is_not_a_reference_beside_seal_reference() {
     let archive = acme_core(PROVIDED);
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", &archive);
     let lock = format!(
         "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='{CRATES_IO}'\nchecksum='{}'\n",
@@ -2484,7 +2488,7 @@ fn a_git_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neig
         ("Cargo.lock", lock.as_str()),
         ("helpers-ledger.ttl", ledger.as_str()),
     ]);
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let message = registry_check(&tree, &cache).unwrap_err().to_string();
     assert!(
         message.contains("package \"kit\" has no admitted local reference source"),
@@ -2525,7 +2529,7 @@ fn an_outside_path_reference_is_refused_by_the_registry_route_beside_a_clean_reg
         ("Cargo.lock", lock),
         ("helpers-ledger.ttl", ledger.as_str()),
     ]);
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let message = registry_check(&tree, &cache).unwrap_err().to_string();
     assert!(
         message.contains("selected outgoing row has no checked source/manifest package"),
@@ -2554,8 +2558,8 @@ fn an_outside_path_reference_is_refused_by_the_registry_route_beside_a_clean_reg
 )]
 fn an_outside_path_reference_is_refused_by_the_registry_route_on_disk_beside_a_clean_registry_neighbour()
  {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-    let cache = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()));
     let ledger = unhomed_ledger(&["kit"]);
     let lock = "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['kit']\n[[package]]\nname='kit'\nversion='1.0.0'\n";
@@ -2589,7 +2593,7 @@ fn an_outside_path_reference_is_refused_by_the_registry_route_on_disk_beside_a_c
     );
 
     let archive = acme_core(PROVIDED);
-    let neighbour = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let neighbour = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     raf_fixtures::registry::place(cache.path(), "index-0", "acme-core", "1.0.0", &archive);
     let lock = format!(
         "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='{CRATES_IO}'\nchecksum='{}'\n",

@@ -227,7 +227,7 @@ fn a_link_that_escapes_the_workspace_root_is_refused() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn a_vector_symlink_leading_out_of_the_root_is_refused_beside_an_inside_link() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let root = scratch.path().join("workspace");
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::create_dir_all(root.join("vectors")).unwrap();
@@ -306,7 +306,7 @@ fn a_bench_of_a_sealed_dependency_is_not_a_first_party_bench_beside_a_local_one(
         CommittedGitTree, LoadOptions, LockedCatalog, LockedEdge, LockedManifest,
         LockedPackageRoots, LockedTree, RelPath,
     };
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let repository = scratch.path().join("kit");
     raf_fixtures::git_repo::init(&repository);
     raf_fixtures::files::write(

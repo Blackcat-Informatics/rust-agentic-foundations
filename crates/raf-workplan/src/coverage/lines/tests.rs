@@ -10,13 +10,13 @@
 //! the work grows with the units plus the exceptions and not with their
 //! product.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use raf_okf::{CeilingLimit, Number};
 use raf_source::{LoadOptions, MemoryTree, Namespace, Node, Workspace};
 
-use super::{compute, lex_runs, within};
+use super::{compute, name_missing, within};
 use crate::Workplan;
 use crate::coverage::render;
 use crate::strict::tests::fixture;
@@ -199,7 +199,8 @@ fn a_percent_is_compared_as_whole_numbers_without_division_or_overflow() {
     assert!(within(4, 9, &lines("99999999999999999999999999")));
 }
 
-#[test]
+/// The paths of the item `demo::f` of the library `text` that end in `made`, and
+/// whether the coverage reads one of them as naming something a macro generates.
 #[cfg_attr(
     test,
     expect(
@@ -207,31 +208,132 @@ fn a_percent_is_compared_as_whole_numbers_without_division_or_overflow() {
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )
 )]
+fn read(text: &str) -> (Vec<String>, bool) {
+    let source = Workspace::load(
+        &MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", text),
+        ]),
+        &["."],
+    )
+    .expect("a workspace");
+    let id = source.resolve("demo::f").expect("the function").sites[0];
+    let walk = source
+        .reach_walk()
+        .extend(&[Node::Item(id)])
+        .expect("a walk");
+    let texts = walk
+        .paths(Node::Item(id))
+        .filter(|path| path.last() == "made")
+        .map(|path| path.to_string())
+        .collect();
+    let mut named = BTreeSet::new();
+    let wanted = BTreeSet::from(["doc".to_string(), "made".to_string()]);
+    let blocks = HashMap::new();
+    name_missing(&source, &walk, Node::Item(id), &blocks, &wanted, &mut named).expect("a lookup");
+    (texts, !named.is_empty())
+}
+
+/// The answer of [`read`]: `texts` and `named`.
+fn paths(texts: &[&str], named: bool) -> (Vec<String>, bool) {
+    (texts.iter().map(ToString::to_string).collect(), named)
+}
+
+// A name that a `let` binds is a local name. One in a larger pattern can be an item's,
+// so an invocation that generates it must count as used.
+#[test]
+fn a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path() {
+    for bound in [
+        "let mut made = 1;",
+        "let ref made = 1;",
+        "let made;",
+        "let made @ Some(_) = y;",
+        "macro_rules! m { ($($t:ty)?) => { let made $(: $t)? = 1; } }",
+        "m!(let made, 1);",
+    ] {
+        assert_eq!(
+            read(&format!("fn f() {{ {bound} }}")),
+            paths(&[], false),
+            "{bound}"
+        );
+    }
+    for named in [
+        "let made(x) = y;",
+        "let made { x } = y;",
+        "let made::<u8>(x) = y;",
+        "if let made | Other = y {}",
+        "if let made..=MAX = y {}",
+        "let made!(x) = y;",
+        "let (made, x) = y;",
+    ] {
+        assert_eq!(
+            read(&format!("fn f() {{ {named} }}")),
+            paths(&["made"], true),
+            "{named}"
+        );
+    }
+    // The name of a format argument is a token of its own; a captured name is not.
+    assert_eq!(
+        read("fn f() { format!(\"{made}\", made = 1); }"),
+        paths(&["made"], true)
+    );
+    assert_eq!(read("fn f() { format!(\"{made}\"); }"), paths(&[], false));
+}
+
+#[test]
 fn a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not()
  {
-    let wanted: BTreeSet<String> = ["made".to_string()].into();
-    let texts = |text: &str| -> Vec<String> {
-        lex_runs(text, &wanted)
-            .expect("lexes")
-            .into_iter()
-            .map(|run| run.text)
-            .collect()
-    };
     assert_eq!(
-        texts("fn f() { made(); a::made(); ::b::made; crate::made(); }"),
-        ["made", "a::made", "::b::made", "crate::made"]
+        read("fn f() { made(); a::made(); ::b::made; crate::made(); }"),
+        paths(&["made", "a::made", "::b::made", "crate::made"], true)
     );
     assert_eq!(
-        texts("fn f() { x.made(); let made = 1; fn made() {} }"),
-        [""; 0]
+        read("fn f() { x.made(); let made = 1; fn made() {} }"),
+        paths(&[], false)
     );
-    assert_eq!(texts("S { made: 1 }; fn g(made: u8) {}"), [""; 0]);
-    assert_eq!(texts("fn f() { let made = || {}; made(); }"), ["made"]);
-    assert_eq!(texts("made::other(); other::made"), ["other::made"]);
-    // Offsets are those of the text, past a byte order mark.
-    let text = "\u{feff}fn f() { made() }";
-    let runs = lex_runs(text, &wanted).expect("lexes");
-    assert_eq!(runs[0].start, text.find("made").expect("made"));
+    assert_eq!(read("fn f(made: u8) { S { made: 1 }; }"), paths(&[], false));
+    assert_eq!(
+        read("fn f() { let made = || {}; made(); }"),
+        paths(&["made"], true)
+    );
+    assert_eq!(
+        read("fn f() { made::other(); other::made }"),
+        paths(&["other::made"], true)
+    );
+    // The type of `<T>::made` is not known, so a macro may have generated it.
+    assert_eq!(read("fn f() { <u8>::made() }"), paths(&["made"], true));
+    // A pointer, a lifetime, a `where` clause and a keyword stand before a path.
+    assert_eq!(
+        read("fn f(p: *const made, q: &'static made) where made: Tr { return ::demo::made() }"),
+        paths(&["made", "made", "made", "::demo::made"], true)
+    );
+    assert_eq!(
+        read("pub use a::b::f;\nmod a { pub mod b { pub fn f() { super::super::made } } }"),
+        paths(&["super::super::made"], true)
+    );
+    // `super` past the crate root names no module that a macro could fill.
+    assert_eq!(
+        read("fn f() { super::super::made }"),
+        paths(&["super::super::made"], false)
+    );
+    // A doc comment, a lifetime and a metavariable are no path.
+    assert_eq!(
+        read("/// made\nfn f<'made>(x: &'made u8) { m!($made) }"),
+        paths(&[], false)
+    );
+    // A path that names an item is not generated.
+    assert_eq!(
+        read("fn f() { made() }\nfn made() {}"),
+        paths(&["made"], false)
+    );
+    // A path is read past a byte order mark and characters of several bytes.
+    assert_eq!(
+        read("\u{feff}/* é\n */ fn f() { \"éé\"; made() }"),
+        paths(&["made"], true)
+    );
 }
 
 /// Two workspaces: `demo` with one function, and `wide` with three.

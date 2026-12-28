@@ -49,11 +49,9 @@ and pull requests are welcome.
 
 ## Development
 
-The [supported-target policy](docs/TARGETS.md) limits implementation and
-qualification through the 0.10 release to the primary native Linux target.
-Other operating systems and secondary compilation targets are subject to
-reassessment after that release. Native Cargo target kinds and the
-stable MSRV and nightly toolchains remain covered.
+The [supported-target policy](docs/TARGETS.md) qualifies the primary native Linux
+target. Native Cargo target kinds, the stable minimum Rust version and the
+development nightly all fall within that qualification.
 
 ```bash
 make hooks   # install the commit, merge-commit and pre-push hooks (core.hooksPath = .githooks)
@@ -130,7 +128,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   or excessive budget, including expression-based values whose bound cannot be
   established. [Job selection](.githooks/ci-plan) decides which jobs a change needs. A
   change to documents alone runs the licence check, the document contract and the
-  repository gates. A change to code selects every workspace package, after format
+  repository gates. Every run checks dependency policy and snapshot age.
+  A change to code selects every workspace package, after format
   and lint pass. The macOS jobs run on main only. Only a run on main saves the Rust build cache.
 - **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
@@ -227,8 +226,8 @@ graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
-| `syn` | `=3.0.10` | Source parsing in Census and Source |
-| `proc-macro2` | `=1.0.112` | Parser spans and tokens in Census, Source and Workplan |
+| `syn` | `=3.0.12` | Source parsing in Census and Source |
+| `proc-macro2` | `=1.0.113` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |
 | `capnp` | `0.28.8`, a lower bound within 0.28 | Cap'n Proto history and reader evidence in Census |
@@ -394,6 +393,8 @@ https://gist.github.com/paudley/9dc0e45e79ad668b4c74b6c55a93e710
 
 CLA Assistant asks for your signature on your first pull request. One
 signature covers every Blackcat Informatics® repository that refers to it.
+
+Contributors are responsible for the provenance and licensing of everything they submit, regardless of the tools, methods or assistance used in its creation.
 
 ## Conduct
 

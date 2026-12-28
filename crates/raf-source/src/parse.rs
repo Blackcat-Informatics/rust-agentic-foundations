@@ -72,7 +72,10 @@ pub(crate) fn storage(file: &RelPath, source: purrdf_lex::allocation::StorageErr
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 pub(crate) enum Candidate<'a> {
-    Existing(&'a RelPath),
+    /// The root that the walk reads next. It takes the reserved slot.
+    NextRoot(&'a RelPath),
+    /// The root of a later target.
+    LaterRoot(&'a RelPath),
     Joined {
         base: &'a RelPath,
         stem: Option<&'a str>,
@@ -84,6 +87,18 @@ pub(crate) enum Candidate<'a> {
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 pub(crate) struct ConfigurationOrdinal(pub(crate) usize);
+
+/// What became of one candidate for read-ahead.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Inspected {
+    /// No slot is free: the candidate waits.
+    Waits,
+    /// The candidate is dealt with.
+    Done,
+    /// The candidate is dealt with, and its text declares modules in files.
+    DeclaresModules,
+}
 
 /// A configuration admitted during canonical target selection.
 #[cfg(target_os = "linux")]
@@ -111,7 +126,7 @@ pub(crate) trait Parser {
         previous: usize,
         next: usize,
     ) -> Result<(), purrdf_lex::allocation::StorageError>;
-    /// False leaves this candidate for a future frontier advance.
+    /// Read one candidate ahead of the walk, if a slot is free.
     #[cfg(target_os = "linux")]
     fn speculate(
         &self,
@@ -119,7 +134,7 @@ pub(crate) trait Parser {
         candidate: Candidate<'_>,
         options: &LoadOptions,
         seen: &dyn Fn(&crate::FileId) -> bool,
-    ) -> bool;
+    ) -> Inspected;
     #[cfg(target_os = "linux")]
     fn parse(
         &self,

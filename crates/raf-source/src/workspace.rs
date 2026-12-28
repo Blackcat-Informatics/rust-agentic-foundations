@@ -35,7 +35,7 @@ use crate::meter::{ItemAdmission, Meter, Usage};
 use crate::modtree::{Reach, TargetId, Visited, WalkConfiguration, Walked, Walker, tidy};
 use crate::options::LoadOptions;
 #[cfg(target_os = "linux")]
-use crate::parse::ConfigurationKey;
+use crate::parse::{Candidate, ConfigurationKey, Inspected};
 use crate::path::{PathError, RelPath};
 use crate::reach::{Node, ReachError, ReachWalk, Reachability};
 use crate::resolve::{Resolution, ResolutionAttempt, ResolveError};
@@ -311,6 +311,23 @@ impl Workspace {
         options: &LoadOptions,
     ) -> Result<Self, LoadError> {
         Self::members_with_syntax(tree, root, options, SyntaxLoad::Ordinary(None))
+    }
+
+    /// List the Cargo member manifests without loading target source.
+    ///
+    /// # Errors
+    /// Refuses missing, malformed or ambiguous workspace membership and exhausted budgets.
+    pub fn member_packages(
+        tree: &dyn Tree,
+        root: &RelPath,
+        options: &LoadOptions,
+    ) -> Result<Vec<Package>, LoadError> {
+        let selected = crate::discovery::workspace_members(tree, root, &Meter::new(options))?;
+        Ok(selected
+            .packages
+            .into_iter()
+            .map(|found| found.package)
+            .collect())
     }
 
     /// Load the workspace members' libraries, binaries and build scripts.
@@ -2009,6 +2026,56 @@ fn walk_source_syntax(
     })
 }
 
+/// The target roots that are read ahead of the walk.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct RootsAhead {
+    /// The first target whose root is not yet inspected.
+    next: usize,
+    /// The last inspected target whose root declares modules in files.
+    with_modules: Option<usize>,
+}
+
+#[cfg(target_os = "linux")]
+impl RootsAhead {
+    /// Read roots ahead before the walk of target `index`.
+    ///
+    /// A root keeps its slot until the walk reaches it, so roots of later targets
+    /// would hold every slot while the modules of a large target are read. No root
+    /// is read past one that declares modules until the walk of that target ends.
+    fn advance(
+        &mut self,
+        walker: &Walker<'_>,
+        parser: &dyn crate::parse::Parser,
+        targets: &[Target],
+        index: usize,
+    ) {
+        if self.next <= index {
+            self.next = index;
+            // The walk reads this root now, so reading it ahead gains nothing
+            // when no other file can be read beside it.
+            if parser.has_capacity() {
+                self.inspect(walker, Candidate::NextRoot(&targets[index].root));
+            } else {
+                self.next += 1;
+            }
+        }
+        while self.with_modules.is_none_or(|target| target < index)
+            && parser.has_capacity()
+            && let Some(target) = targets.get(self.next)
+        {
+            self.inspect(walker, Candidate::LaterRoot(&target.root));
+        }
+    }
+
+    fn inspect(&mut self, walker: &Walker<'_>, root: Candidate<'_>) {
+        if walker.speculate(root) == Inspected::DeclaresModules {
+            self.with_modules = Some(self.next);
+        }
+        self.next += 1;
+    }
+}
+
 fn walk_sources(
     tree: &dyn Tree,
     targets: &[Target],
@@ -2019,17 +2086,12 @@ fn walk_sources(
     parser: Option<&dyn crate::parse::Parser>,
 ) -> Result<Walked, LoadError> {
     let mut walker = Walker::with_parser(tree, meter, parser);
-    let mut frontier = 1;
+    #[cfg(target_os = "linux")]
+    let mut roots = RootsAhead::default();
     for (index, (target, origin)) in targets.iter().zip(origins).enumerate() {
-        frontier = frontier.max(index + 1);
         #[cfg(target_os = "linux")]
         if let Some(parser) = parser {
-            while parser.has_capacity() && frontier < targets.len() {
-                if !walker.speculate(&targets[frontier].root) {
-                    break;
-                }
-                frontier += 1;
-            }
+            roots.advance(&walker, parser, targets, index);
         }
         let locked = bindings
             .get(target.package_id.index())

@@ -1,0 +1,454 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The host captures Cargo's dry runs and exact Git heads. Evaluation never runs a command.
+
+use super::{
+    DependencyGate, DependencyReport, Level, Result, Row, SNAPSHOT, document, invalid, optional,
+    path, read,
+};
+use crate::gate::lints::frame;
+use raf_source::{
+    LoadOptions, LockedCatalog, LockedGitReference, LockedPackage, LockedSourceKind, RelPath, Tree,
+    Workspace,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use thin_rust_sha2::Sha256;
+
+pub(super) fn revision(value: &str) -> Result<()> {
+    if value.len() != 40
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err(invalid("expected a full lowercase Git commit hash"));
+    }
+    Ok(())
+}
+
+fn join(root: &RelPath, file: &str) -> Result<RelPath> {
+    root.join(file).map_err(|e| invalid(e.to_string()))
+}
+
+fn actions(output: &str) -> Result<Vec<&str>> {
+    let mut locked = None;
+    let mut complete = false;
+    let mut rows = Vec::new();
+    for line in output.lines().map(str::trim) {
+        if line == "warning: not updating lockfile due to dry run" {
+            complete = true;
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Locking ") {
+            if locked.is_some() {
+                return Err(invalid("multiple Cargo resolutions in one capture"));
+            }
+            locked = rest
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<usize>().ok());
+        }
+        if line.is_empty()
+            || line.starts_with("note: ")
+            || line.starts_with("Running as unit: ")
+            || line.starts_with("cargo wrapper: ")
+            || line.starts_with("Blocking waiting for file lock ")
+            || line.starts_with("Locking ")
+        {
+            continue;
+        }
+        let mut words = line.split_whitespace();
+        let Some(action @ ("Adding" | "Removing" | "Updating" | "Downgrading" | "Unchanged")) =
+            words.next()
+        else {
+            return Err(invalid(
+                "unexpected Cargo output, inspect the verbose dry run",
+            ));
+        };
+        if action == "Updating"
+            && (line.ends_with(" index") || line.starts_with("Updating git repository "))
+        {
+            continue;
+        }
+        if words.next().is_none()
+            || !words
+                .next()
+                .is_some_and(|v| v.starts_with('v') && v.len() > 1)
+        {
+            return Err(invalid(
+                "unrecognized Cargo action, check the verbose dry run",
+            ));
+        }
+        if line.contains("://") && line.contains('@') {
+            return Err(invalid("remove credentialed URLs from Cargo sources"));
+        }
+        rows.push(line);
+    }
+    if !complete
+        || locked.is_none()
+        || locked.is_some_and(|n| {
+            n > rows
+                .iter()
+                .filter(|line| !line.starts_with("Unchanged ") && !line.starts_with("Removing "))
+                .count()
+        })
+    {
+        return Err(invalid(
+            "incomplete Cargo update evidence, repeat the verbose dry run",
+        ));
+    }
+    Ok(rows)
+}
+
+pub(super) fn check_edges(tree: &dyn Tree, ws: &Workspace, root: &RelPath) -> Result<()> {
+    let options = LoadOptions::default();
+    let lock = LockedCatalog::load(tree, &join(root, "Cargo.lock")?, &options)?;
+    let file = join(root, "Cargo.toml")?;
+    let patches = super::super::lints::manifest(&file, &read(tree, &file)?)?
+        .crates_io_patches()
+        .map_err(|source| crate::Error::LintManifest {
+            file: file.to_string(),
+            source,
+        })?;
+    super::super::registry::check_edges(&lock, ws, &options, &patches)
+}
+
+impl DependencyGate {
+    pub(super) fn freshness_level(&self, key: &str) -> Result<Level> {
+        match Level::parse(self.settings.optional(key)?.unwrap_or("required"))? {
+            Level::Ratchet => Err(invalid("freshness supports required or suggested")),
+            level => Ok(level),
+        }
+    }
+
+    /// Digest the resolution inputs for comparison before and after external capture.
+    ///
+    /// # Errors
+    /// Fails when any workspace, manifest, configuration or lock cannot be read.
+    pub fn input_id(&self, tree: &dyn Tree) -> Result<String> {
+        let mut digest = Sha256::new();
+        for file in self.input_files(tree)? {
+            frame(&mut digest, file.as_str().as_bytes());
+            frame(&mut digest, read(tree, &file)?.as_bytes());
+        }
+        Ok(thin_rust_hex::Lower(&digest.finalize()).to_string())
+    }
+
+    /// List the local files which bind a capture to the consumer.
+    ///
+    /// # Errors
+    /// Returns a source error if workspace discovery fails.
+    pub fn input_files(&self, tree: &dyn Tree) -> Result<BTreeSet<RelPath>> {
+        let mut files = BTreeSet::from([path("raf-deps.ttl")?]);
+        for root in &self.roots {
+            for file in ["Cargo.toml", "Cargo.lock"] {
+                files.insert(join(root, file)?);
+            }
+            for package in Workspace::member_packages(tree, root, &LoadOptions::default())? {
+                files.insert(package.manifest);
+            }
+            for file in [
+                ".cargo/config",
+                ".cargo/config.toml",
+                "rust-toolchain.toml",
+                "rust-toolchain",
+            ] {
+                let config = file.starts_with(".cargo/");
+                let file = join(root, file)?;
+                if let Some(text) = optional(tree, &file)? {
+                    if config && super::super::lints::manifest(&file, &text)?.has_include() {
+                        return Err(invalid(format!(
+                            "inline included Cargo settings in {file} before capture"
+                        )));
+                    }
+                    files.insert(file);
+                }
+            }
+        }
+        Ok(files)
+    }
+
+    /// List the remote observations needed for a capture, excluding reviewed exact revisions.
+    ///
+    /// # Errors
+    /// Returns a load error if a workspace lock is missing or malformed.
+    pub fn git_refs(&self, tree: &dyn Tree) -> Result<BTreeMap<String, String>> {
+        let mut refs = BTreeMap::new();
+        for root in &self.roots {
+            let lock =
+                LockedCatalog::load(tree, &join(root, "Cargo.lock")?, &LoadOptions::default())?;
+            for source in lock
+                .packages()
+                .filter_map(LockedPackage::source)
+                .filter(|s| s.kind() == LockedSourceKind::Git)
+            {
+                let repo = source.repository();
+                let policy = self.git.get(repo);
+                if policy.is_some_and(|p| p.many("revision").next().is_some()) {
+                    continue;
+                }
+                let branch = policy
+                    .and_then(|p| p.many("branch").next())
+                    .unwrap_or("HEAD");
+                refs.insert(repo.to_owned(), branch.to_owned());
+            }
+        }
+        Ok(refs)
+    }
+
+    /// Seal a complete set of successful host dry runs and Git ref observations.
+    /// The capture timestamp is UTC seconds supplied by the host.
+    ///
+    /// # Errors
+    /// Refuses changed inputs, incomplete evidence and unexpected workspaces or Git heads.
+    pub fn snapshot(
+        &self,
+        tree: &dyn Tree,
+        before: &str,
+        captured: u64,
+        cargo: &BTreeMap<String, String>,
+        git: &BTreeMap<String, String>,
+    ) -> Result<String> {
+        if self.input_id(tree)? != before || captured == 0 || cargo.len() != self.roots.len() {
+            return Err(invalid(
+                "resolution inputs changed or missing, repeat capture",
+            ));
+        }
+        let mut header = document::root("raf-freshness-1");
+        header.put("inputs", before);
+        header.put("captured", captured.to_string());
+        let mut rows = BTreeMap::new();
+        for root in &self.roots {
+            let mut row = Row::default();
+            row.put("workspace", root.to_string());
+            let output = cargo
+                .get(&root.to_string())
+                .ok_or_else(|| invalid(format!("missing dry run for {root}")))?;
+            for change in actions(output)? {
+                row.put("change", change);
+            }
+            rows.insert(format!("#workspace-{}", rows.len()), row);
+        }
+        for (repo, observation) in git {
+            let (branch, hash) = observation
+                .rsplit_once('@')
+                .ok_or_else(|| invalid("supply branch@hash"))?;
+            revision(hash)?;
+            let mut row = Row::default();
+            row.put("repository", repo);
+            row.put("branch", branch);
+            row.put("revision", hash);
+            rows.insert(format!("#git-{}", rows.len()), row);
+        }
+        let output = document::render(&header, &rows)?;
+        self.compare(tree, &output, &mut DependencyReport::default())?;
+        Ok(output)
+    }
+
+    /// Read the validated capture time for an external age policy.
+    ///
+    /// # Errors
+    /// Returns a refusal for missing, malformed or stale input evidence.
+    pub fn captured(&self, tree: &dyn Tree) -> Result<u64> {
+        self.compare(
+            tree,
+            &read(tree, &path(SNAPSHOT)?)?,
+            &mut DependencyReport::default(),
+        )
+    }
+
+    pub(super) fn verify_snapshot(
+        &self,
+        tree: &dyn Tree,
+        report: &mut DependencyReport,
+    ) -> Result<()> {
+        self.compare(tree, &read(tree, &path(SNAPSHOT)?)?, report)?;
+        Ok(())
+    }
+
+    fn compare(&self, tree: &dyn Tree, input: &str, report: &mut DependencyReport) -> Result<u64> {
+        let (header, rows, _) = document::read(input, "raf-freshness-1", false)?;
+        header.closed(&["schema", "inputs", "captured"])?;
+        if header.one("inputs")? != self.input_id(tree)? {
+            return Err(invalid(
+                "snapshot inputs changed, refresh the dependency snapshot",
+            ));
+        }
+        let mut workspaces = BTreeMap::new();
+        let mut git = BTreeMap::new();
+        for row in rows.values() {
+            if let Some(root) = row.optional("workspace")? {
+                row.closed(&["workspace", "change"])?;
+                if workspaces.insert(root, row).is_some() {
+                    return Err(invalid("duplicate workspace evidence"));
+                }
+            } else {
+                row.closed(&["repository", "branch", "revision"])?;
+                revision(row.one("revision")?)?;
+                if git.insert(row.one("repository")?, row).is_some() {
+                    return Err(invalid("duplicate Git observation"));
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        let options = LoadOptions::default();
+        for root in &self.roots {
+            let evidence = workspaces
+                .remove(root.to_string().as_str())
+                .ok_or_else(|| invalid(format!("missing snapshot for {root}")))?;
+            let lock = LockedCatalog::load(tree, &join(root, "Cargo.lock")?, &options)?;
+            let members = Workspace::member_packages(tree, root, &options)?;
+            let names: BTreeSet<_> = members.iter().map(|p| p.name.as_str()).collect();
+            for change in evidence.many("change") {
+                self.update(change, root, &lock, &names, report)?;
+            }
+            for pkg in lock.packages() {
+                if let Some(source) = pkg.source().filter(|s| s.kind() == LockedSourceKind::Git) {
+                    let repo = source.repository();
+                    let actual = source
+                        .revision()
+                        .ok_or_else(|| invalid("missing Git pin"))?;
+                    if let Some(LockedGitReference::Revision(request)) = source.reference()
+                        && request.len() == 40
+                        && request.bytes().all(|b| b.is_ascii_hexdigit())
+                        && !request.eq_ignore_ascii_case(actual)
+                    {
+                        return Err(invalid(format!(
+                            "Git revision and lock disagree for {repo}"
+                        )));
+                    }
+                    let policy = self.git.get(repo);
+                    let expected = if let Some(approved) =
+                        policy.and_then(|rule| rule.many("revision").next())
+                    {
+                        approved
+                    } else {
+                        let branch = policy
+                            .and_then(|rule| rule.many("branch").next())
+                            .unwrap_or("HEAD");
+                        let observed = git.get(repo).ok_or_else(|| {
+                            invalid(format!("missing {repo} {branch} observation"))
+                        })?;
+                        if observed.one("branch")? != branch {
+                            return Err(invalid(format!("wrong branch for {repo}")));
+                        }
+                        seen.insert(repo.to_owned());
+                        observed.one("revision")?
+                    };
+                    if actual != expected {
+                        let mut row = package_row(root, &lock, pkg, &names);
+                        row.put("summary", format!("Git pin differs for {repo}"));
+                        row.put("lockedRevision", actual);
+                        row.put("resolvedRevision", expected);
+                        report.push(row, self.freshness_level("pins")?)?;
+                    }
+                }
+            }
+        }
+        if !workspaces.is_empty() || seen.len() != git.len() {
+            return Err(invalid("unexpected snapshot observations"));
+        }
+        header
+            .one("captured")?
+            .parse()
+            .ok()
+            .filter(|v| *v > 0 && i64::try_from(*v).is_ok())
+            .ok_or_else(|| invalid("invalid snapshot time"))
+    }
+
+    fn update(
+        &self,
+        change: &str,
+        root: &RelPath,
+        lock: &LockedCatalog,
+        names: &BTreeSet<&str>,
+        report: &mut DependencyReport,
+    ) -> Result<()> {
+        let mut parts = change.split_whitespace();
+        let action = parts.next().ok_or_else(|| invalid(change))?;
+        let name = parts.next().ok_or_else(|| invalid(change))?;
+        let version = parts
+            .next()
+            .and_then(|v| v.strip_prefix('v'))
+            .ok_or_else(|| invalid(change))?;
+        let mut candidates = lock
+            .packages()
+            .filter(|p| p.name() == name && p.version() == version);
+        let mut row = if let Some(pkg) = candidates.next().filter(|_| candidates.next().is_none()) {
+            package_row(root, lock, pkg, names)
+        } else {
+            let mut row = Row::default();
+            row.put("workspace", root.to_string());
+            row.put("package", name);
+            row.put("scope", "unknown");
+            row
+        };
+        row.put("summary", change);
+        let held = change
+            .split_once("(available: v")
+            .and_then(|(_, rest)| rest.split([')', ' ']).next());
+        if let Some(value) = held {
+            row.put("available", value);
+        }
+        if let Some((_, next)) = change.split_once(" -> v") {
+            row.put(
+                "resolved",
+                next.split_whitespace()
+                    .next()
+                    .ok_or_else(|| invalid(change))?,
+            );
+        }
+        // Cargo follows its own selectors. Only the full observation can decide
+        // whether a hash change agrees with the consumer's selected reference.
+        let mut level = if change.contains(" -> #") {
+            if !lock.packages().any(|p| {
+                p.name() == name
+                    && p.version() == version
+                    && p.source()
+                        .is_some_and(|s| s.kind() == LockedSourceKind::Git)
+            }) {
+                return Err(invalid("Git update without a matching locked package"));
+            }
+            Level::Suggested
+        } else {
+            self.freshness_level("updates")?
+        };
+        if action == "Unchanged" {
+            if held.is_none() {
+                if !change.contains("(requires Rust ") {
+                    return Err(invalid(change));
+                }
+                level = Level::Suggested;
+            } else {
+                level = self.freshness_level("held")?;
+            }
+        } else if !matches!(action, "Updating" | "Adding" | "Removing" | "Downgrading") {
+            return Err(invalid(change));
+        }
+        if held.is_some() && self.freshness_level("held")? == Level::Required {
+            level = Level::Required;
+        }
+        report.push(row, level)
+    }
+}
+
+fn package_row(
+    root: &RelPath,
+    lock: &LockedCatalog,
+    pkg: &LockedPackage,
+    names: &BTreeSet<&str>,
+) -> Row {
+    let mut row = Row::default();
+    row.put("workspace", root.to_string());
+    row.put("package", pkg.name());
+    row.put("locked", pkg.version());
+    let mut scope = "transitive";
+    for owner in lock.packages().filter(|p| {
+        p.source().is_none() && names.contains(p.name()) && p.dependencies().contains(&pkg.id())
+    }) {
+        scope = "direct";
+        row.put("owner", owner.name());
+    }
+    row.put("scope", scope);
+    row
+}

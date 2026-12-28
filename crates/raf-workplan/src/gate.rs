@@ -130,7 +130,7 @@ impl Error for GateError {
 /// use raf_source::RelPath;
 /// use raf_workplan::{Gate, SyncOptions, Workplan};
 ///
-/// let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir())?;
+/// let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir())?;
 /// let dir = scratch.path();
 /// let sections: String = ["Purpose", "Contract", "Usage", "Examples", "Constraints", "Explanation", "Verification"]
 ///     .iter()
@@ -305,7 +305,7 @@ impl Gate {
         })?;
         self.require_capabilities(&tree)?;
         let roots = self.roots();
-        let workspace = Workspace::load(&tree, &roots).map_err(|source| GateError::Source {
+        let workspace = load(&tree, &roots).map_err(|source| GateError::Source {
             dir: self.dir.clone(),
             roots: self.roots.clone(),
             source: Box::new(source),
@@ -648,4 +648,30 @@ fn place(finding: &Finding) -> String {
         Location::Section(name) => format!("{} (section `{name}`)", finding.file),
         _ => finding.file.clone(),
     }
+}
+
+/// The sources below `roots`. Files are parsed on four workers, and the index
+/// is the one that a load on one thread gives. More workers gain nothing: the
+/// walk that takes their results is the limit.
+#[cfg(target_os = "linux")]
+fn load(tree: &DiskTree, roots: &[&str]) -> Result<Workspace, LoadError> {
+    Workspace::par_load(tree, roots, &raf_source::LoadOptions::default(), &workers())
+}
+
+#[cfg(target_os = "linux")]
+#[expect(
+    clippy::expect_used,
+    reason = "the constant worker count and its scheduler grant are valid"
+)]
+fn workers() -> raf_source::ParallelOptions {
+    let workers = std::num::NonZeroUsize::new(4).expect("INVARIANT: four workers is nonzero");
+    raf_source::ParallelOptions::new(workers, 16 * 1024 * 1024)
+        .expect("INVARIANT: four scheduler slots fit in the grant")
+}
+
+/// The sources below `roots`. The loader with parse workers is qualified on
+/// Linux only.
+#[cfg(not(target_os = "linux"))]
+fn load(tree: &DiskTree, roots: &[&str]) -> Result<Workspace, LoadError> {
+    Workspace::load(tree, roots)
 }

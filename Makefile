@@ -43,7 +43,7 @@ FUZZ_MAX_LEN ?= 400000
 # The memory limits of every run, in MiB: the resident set, and one allocation.
 FUZZ_RSS_LIMIT_MB ?= 2048
 FUZZ_MALLOC_LIMIT_MB ?= 512
-.PHONY: help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-shared check merge-gate hooks
+.PHONY: deps-build deps deps-age deps-refresh help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-shared check merge-gate hooks
 
 help: ## List the targets.
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -177,6 +177,7 @@ docs-sync: ## Rewrite the generated documentation blocks and create the capabili
 # merge gate, which ends with it, leaves out `census`, `workplan` and `licenses`.
 check-shared: ## Run the steps of `check` that the merge gate always runs.
 	$(MAKE) precommit
+	$(MAKE) deps
 	$(MAKE) clippy-all
 	$(MAKE) cross-check
 	$(MAKE) doc
@@ -205,5 +206,17 @@ merge-gate: ## Run the full checks and workspace tests on the exact merge candid
 	  for step in $$steps; do $(MAKE) "$$step" ROOT='$(CURDIR)' || exit 1; done && \
 	  $(MAKE) test ROOT='$(CURDIR)'
 
-hooks: ## Use .githooks for this clone (local config only).
+deps-build:
+	cargo build --locked -p cargo-raf-census
+
+deps: deps-build ## Check dependency policy and the committed freshness evidence.
+	.githooks/dependencies check
+
+deps-age: deps-build ## Require a snapshot within the last seven days.
+	.githooks/dependencies age
+
+deps-refresh: deps-build ## Capture live Cargo resolution for both workspaces.
+	.githooks/dependencies refresh
+
+hooks: deps-build ## Use .githooks for this clone (local config only).
 	git config core.hooksPath .githooks

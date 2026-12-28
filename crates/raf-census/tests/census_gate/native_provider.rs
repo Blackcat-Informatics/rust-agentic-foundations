@@ -17,7 +17,7 @@ mod native_hash;
 const INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const CONSUMER: &str = include_str!("../support/native_hash.rs");
 
-fn context(name: &str) -> DeclaredConfiguration<'_> {
+fn context<'a>(name: &'a str, features: &'a [&'a str]) -> DeclaredConfiguration<'a> {
     const ATOMS: &[CfgAtom<'_>] = &[
         CfgAtom::Name("unix"),
         CfgAtom::Value("target_os", "linux"),
@@ -28,7 +28,7 @@ fn context(name: &str) -> DeclaredConfiguration<'_> {
     ];
     DeclaredConfiguration::new(
         DeclaredCfg::complete("native-linux-provider", ATOMS),
-        &[],
+        features,
         TargetKind::Lib,
         name,
     )
@@ -39,7 +39,7 @@ fn context(name: &str) -> DeclaredConfiguration<'_> {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn ledger() -> String {
-    let mut graph = provider_policy("purrdf-hash", "purrdf_hash::blake3::Hasher::new");
+    let mut graph = provider_policy("thin-rust-blake3", "thin_rust_blake3::Hasher::new");
     for (subject, predicate, old) in [
         ("#provider", "consumer", "demo::run"),
         ("#job", "homeSymbol", "demo::alias"),
@@ -61,9 +61,9 @@ fn ledger() -> String {
         );
     }
     for api in [
-        "purrdf_hash::blake3::Hasher::update",
-        "purrdf_hash::blake3::Hasher::finalize",
-        "purrdf_hash::blake3::Hash::as_bytes",
+        "thin_rust_blake3::Hasher::update",
+        "thin_rust_blake3::Hasher::finalize",
+        "thin_rust_blake3::Hash::as_bytes",
     ] {
         put(
             &mut graph,
@@ -91,7 +91,7 @@ pub(super) fn actual_registry_hasher() {
     assert_eq!(native_hash::digest(&[0, 1, 2]).as_bytes(), &expected);
 
     let lock = format!(
-        "{}\n[[package]]\nname='demo'\nversion='1.0.0'\ndependencies=['purrdf-hash']\n",
+        "{}\n[[package]]\nname='demo'\nversion='1.0.0'\ndependencies=['thin-rust-blake3']\n",
         include_str!("../../../../Cargo.lock")
     );
     let lock_tree = MemoryTree::from([("Cargo.lock", lock.as_str())]);
@@ -100,14 +100,14 @@ pub(super) fn actual_registry_hasher() {
         LockedCatalog::load(&lock_tree, &RelPath::new("Cargo.lock").unwrap(), &options).unwrap();
     let native = catalog
         .packages()
-        .find(|row| row.name() == "purrdf-hash")
+        .find(|row| row.name() == "thin-rust-blake3")
         .unwrap();
     assert_eq!(native.source().unwrap().kind(), LockedSourceKind::Registry);
     assert_eq!(
         native.source().unwrap().repository(),
         INDEX.strip_prefix("registry+").unwrap()
     );
-    assert!(native.version().starts_with("5."), "{}", native.version());
+    assert!(native.version().starts_with("0.1."), "{}", native.version());
     let demo = catalog
         .packages()
         .find(|row| row.name() == "demo")
@@ -121,7 +121,7 @@ pub(super) fn actual_registry_hasher() {
     let invalid = RegistryArchiveTree::from_bytes(&catalog, native.id(), &altered, &options)
         .expect_err("changed archive bytes must fail authentication");
     assert!(invalid.to_string().contains("checksum"), "{invalid}");
-    let manifest = "[package]\nname='demo'\nversion='1.0.0'\nedition='2024'\n[dependencies]\npurrdf-hash={version='=5'}\n";
+    let manifest = "[package]\nname='demo'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nthin-rust-blake3={version='0.1.1'}\n";
     let ledger = ledger();
     let tree = MemoryTree::from([
         ("Cargo.toml", manifest),
@@ -130,16 +130,16 @@ pub(super) fn actual_registry_hasher() {
         ("helpers-ledger.ttl", ledger.as_str()),
     ]);
     let edges = [LockedEdge::new(
-        "dependencies.purrdf-hash",
+        "dependencies.thin-rust-blake3",
         Some(RegistryIndex::new(None, INDEX)),
     )];
     let local = [
         LockedManifest::new(demo, RelPath::new("Cargo.toml").unwrap(), &edges)
-            .with_configuration(context("demo")),
+            .with_configuration(context("demo", &[])),
     ];
     let roots = [
         LockedManifest::new(native.id(), RelPath::new("Cargo.toml").unwrap(), &[])
-            .with_configuration(context("purrdf_hash")),
+            .with_configuration(context("thin_rust_blake3", &["default", "std"])),
     ];
     let sources = [LockedPackageRoots::new(
         LockedTree::Registry(&registry),

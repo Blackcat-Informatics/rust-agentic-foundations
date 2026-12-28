@@ -52,6 +52,11 @@ pub(crate) fn run(
         Some(configure) => (configure(gate), true),
         None => (gate, false),
     };
+    let gate = if matches!(args.command, Command::Check { .. }) {
+        gate
+    } else {
+        gate.without_production_lints()
+    };
     run_gate(
         args,
         gate,
@@ -70,12 +75,10 @@ fn run_gate(
     output: &mut dyn Write,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, crate::error::Error> {
-    let gate = if matches!(args.command, Command::Check { .. }) {
-        gate
-    } else {
-        gate.without_production_lints()
-    };
     match &args.command {
+        Command::Deps(options) => {
+            crate::deps::run(&args.workspace, options, output).map_err(Into::into)
+        }
         Command::Init => init(&gate, output),
         Command::CapnpReaderEvidence(_)
         | Command::CapnpReaderAdmission(_)
@@ -1126,7 +1129,7 @@ pub(crate) fn read(path: &Path, limit: usize) -> Result<String, Error> {
     })
 }
 
-fn stdout(source: std::io::Error) -> Error {
+pub(crate) fn stdout(source: std::io::Error) -> Error {
     Error::Io {
         file: "<stdout>".into(),
         source,
@@ -1174,7 +1177,7 @@ mod tests {
     )]
     fn a_report_gets_its_path_only_when_it_is_complete_and_never_replaces_a_file() {
         let binary = std::env::current_exe().unwrap();
-        let scratch = purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
+        let scratch = thin_rust_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
         let root = scratch.path();
         let name = format!("{}.nt", "a".repeat(252));
         let target = root.join(&name);
@@ -1256,9 +1259,9 @@ mod tests {
         clippy::unwrap_used,
         reason = "a failed fixture operation is a test failure at the point of use"
     )]
-    fn scratch() -> purrdf_testkit::TempDir {
+    fn scratch() -> thin_rust_testkit::TempDir {
         let binary = std::env::current_exe().unwrap();
-        purrdf_testkit::TempDir::new_in(binary.ancestors().nth(3).unwrap()).unwrap()
+        thin_rust_testkit::TempDir::new_in(binary.ancestors().nth(3).unwrap()).unwrap()
     }
 
     #[test]

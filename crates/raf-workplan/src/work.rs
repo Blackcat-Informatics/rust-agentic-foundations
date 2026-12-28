@@ -68,8 +68,6 @@ pub(crate) enum Work {
     LineUnits,
     /// A line of a unit of the line report marked.
     LineMarks,
-    /// A token lexed for the paths that may name what a macro generates.
-    LineTokens,
     /// A path judged for whether it names what a macro generates.
     LineRuns,
     /// A walk of the bound items for the line report.
@@ -132,7 +130,7 @@ impl<S> Counted<S> {
 
 /// The number of kinds of [`Work`].
 #[cfg(test)]
-const KINDS: usize = 29;
+const KINDS: usize = 28;
 
 /// Every kind of [`Work`], in tally order.
 #[cfg(test)]
@@ -161,7 +159,6 @@ const ALL: [Work; KINDS] = [
     Work::StrictUnits,
     Work::LineUnits,
     Work::LineMarks,
-    Work::LineTokens,
     Work::LineRuns,
     Work::LineRounds,
     Work::ExceptionsIndexed,

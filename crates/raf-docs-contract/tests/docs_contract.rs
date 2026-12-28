@@ -87,6 +87,7 @@ const INVENTORY: Inventory = Inventory {
     capabilities: &[
         ("census-cli", "delivered"),
         ("census-debt-ratchet", "delivered"),
+        ("census-dependencies", "delivered"),
         ("census-detectors", "delivered"),
         ("census-embedded-clones", "delivered"),
         ("census-ledger", "delivered"),
@@ -136,6 +137,13 @@ const INVENTORY: Inventory = Inventory {
         "assessment:census-debt-ratchet-purpose",
         "assessment:census-debt-ratchet-usage",
         "assessment:census-debt-ratchet-verification",
+        "assessment:census-dependencies-constraints",
+        "assessment:census-dependencies-contract",
+        "assessment:census-dependencies-examples",
+        "assessment:census-dependencies-explanation",
+        "assessment:census-dependencies-purpose",
+        "assessment:census-dependencies-usage",
+        "assessment:census-dependencies-verification",
         "assessment:census-detectors-constraints",
         "assessment:census-detectors-contract",
         "assessment:census-detectors-examples",
@@ -2485,7 +2493,7 @@ fn inventory_rejects_an_index_the_table_does_not_list() {
 /// A scratch directory removed when dropped, named by process id and a
 /// counter; a directory left by an earlier process of the same id is skipped.
 #[cfg(unix)]
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 #[cfg(unix)]
 impl Scratch {
@@ -2495,7 +2503,7 @@ impl Scratch {
     )]
     fn new() -> Self {
         Self(
-            purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
+            thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
                 .expect("create document fixture"),
         )
     }

@@ -65,7 +65,7 @@ fn batch_publication_reserves_inode_capacity_before_staging() {
     limit.current = Some(96);
     setrlimit(Resource::Nofile, limit).expect("set only the controlled child's soft limit");
 
-    let directory = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
+    let directory = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("create descriptor publication fixture");
     let parent = directory.path().join("docs/capabilities");
     fs::create_dir_all(&parent).unwrap();
@@ -665,7 +665,7 @@ fn check_and_sync_agree_after_each_repair() {
 // --- on a disk ---------------------------------------------------------------
 
 /// A unique directory under the test target, removed on drop.
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[expect(
@@ -674,7 +674,7 @@ impl Scratch {
     )]
     fn new(tag: &str) -> Self {
         Self(
-            purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
+            thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
                 .unwrap_or_else(|error| panic!("create {tag} fixture: {error}")),
         )
     }

@@ -243,7 +243,7 @@ fn help_and_version_output_failures_exit_two_beside_successful_output() {
                 Some(2),
                 "{args:?} {shape:?} {output:?}"
             );
-            assert!(purrdf_testkit::text::stderr_utf8(&output).contains(expected));
+            assert!(thin_rust_testkit::text::stderr_utf8(&output).contains(expected));
             let successful = support::run_in(repo.root(), shape, args).expect(0);
             assert_ne!(successful.stdout, "");
             assert_eq!(

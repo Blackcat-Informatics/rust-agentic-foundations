@@ -10,7 +10,7 @@ inputs:
     digest: c42f01388e7ff79595f899cf5be9f51d0c67ad1c9386320f41cf72492c59ee7d
   - kind: symbol
     name: raf_workplan::Gate
-    digest: eda243d966562deb0d923e9458dd3e9344acb23463eafaef60240537d2a6e44d
+    digest: 2fe2a106e85c15fdaa661d908deaf55b6e9a9ecbf4fbd5205e920e9b5108118c
   - kind: symbol
     name: raf_workplan::Gate::assert_clean
     digest: 16ca22b64d06956c48d1f8df708840f0d406ee752c06890b5e3dc5d27a8d5517

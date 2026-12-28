@@ -10,7 +10,7 @@
 
 use std::cmp::Reverse;
 
-use purrdf_hash::blake3;
+use thin_rust_blake3 as blake3;
 
 use super::names;
 use super::proof::{Atom, Event, encode as update};

@@ -102,8 +102,8 @@ fn ledger_graph(version: u32) -> Builder {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn fixture() -> purrdf_testkit::TempDir {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+fn fixture() -> thin_rust_testkit::TempDir {
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     source_fixture(scratch.path());
     fs::write(scratch.path().join("helpers-ledger.ttl"), ledger(1)).unwrap();
     scratch
@@ -187,7 +187,8 @@ fn refuses_over_the_limit(root: &Path, command: &[&str], limit: usize) {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn init_creates_a_clean_structural_policy_and_preserves_existing_records() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     source_fixture(root);
     let ledger_path = root.join(raf_census::LEDGER_FILE);
@@ -262,7 +263,8 @@ fn init_creates_a_clean_structural_policy_and_preserves_existing_records() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn init_refuses_source_and_git_administration_destinations() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     source_fixture(root);
     for name in [raf_census::LEDGER_FILE, ".helpers-ledger.ttl.write"] {
@@ -380,7 +382,8 @@ fn request_files(
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_checks_committed_file_identities() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, RPC_BASE);
@@ -438,7 +441,8 @@ const DECLARATIONS_BASE: &[u8] = include_bytes!("fixtures/capnp/declarations-bas
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_compares_file_declaration_identities() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, DECLARATIONS_BASE);
@@ -609,7 +613,8 @@ fn capnp_history_refuses_malformed_constant_types() {
     const FOREIGN: u64 = DECLARATIONS_FILE + 2;
     const TARGET: u64 = DECLARATIONS_FILE + 3;
     const UNRELATED: u64 = DECLARATIONS_FILE + 4;
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let file = FixtureDeclaration {
@@ -695,7 +700,8 @@ fn capnp_history_refuses_malformed_constant_types() {
 fn capnp_history_refuses_malformed_annotation_types() {
     const ANNOTATION: u64 = DECLARATIONS_FILE + 1;
     const TARGET: u64 = DECLARATIONS_FILE + 2;
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let file = FixtureDeclaration {
@@ -758,7 +764,8 @@ fn capnp_history_refuses_malformed_annotation_types() {
 fn capnp_history_refuses_invalid_declaration_ownership() {
     const CHILD: u64 = DECLARATIONS_FILE + 1;
     const OTHER: u64 = DECLARATIONS_FILE + 2;
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, DECLARATIONS_BASE);
@@ -847,7 +854,8 @@ fn capnp_history_refuses_invalid_declaration_ownership() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_bounds_file_declaration_nesting() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit_chain = |depth| {
@@ -896,7 +904,8 @@ fn capnp_history_bounds_file_declaration_nesting() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_refuses_inconsistent_file_identities() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, RPC_BASE);
@@ -982,7 +991,8 @@ fn capnp_history_refuses_inconsistent_file_identities() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_checks_inline_rpc_methods() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit = |bytes| commit_capnp_descriptor(root, bytes);
@@ -1026,7 +1036,8 @@ fn capnp_history_compares_named_rpc_endpoints() {
     const INPUT: &str = "0xeec2000000000002";
     const GENERIC_READER: &str = "0xeec200000000000b";
     const ARITY_READER: &str = "0xeec200000000000d";
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit = |bytes| commit_capnp_descriptor(root, bytes);
@@ -1087,7 +1098,8 @@ fn capnp_history_compares_named_rpc_endpoints() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_compares_nested_generic_rpc_owners() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit = |bytes| commit_capnp_descriptor(root, bytes);
@@ -1138,7 +1150,8 @@ fn capnp_history_refuses_invalid_nested_generic_rpc_owners() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn assert_capnp_rpc_refusals(descriptor: &[u8], refusals: &[(&str, &str)]) {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let invalid = commit_capnp_descriptor(root, descriptor);
@@ -1159,7 +1172,8 @@ fn assert_capnp_rpc_refusals(descriptor: &[u8], refusals: &[(&str, &str)]) {
 )]
 fn capnp_history_compares_implicit_rpc_parameters() {
     const READER: &str = "0xeec4400000000002";
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base =
@@ -1235,7 +1249,8 @@ fn capnp_history_compares_unbound_rpc_endpoints() {
     const READER: &str = "0xcd8cb54000000005";
     let compatible = include_bytes!("fixtures/capnp/rpc-unbound-compatible.bin");
     let wire_unbound = unbound_binding_request(compatible);
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, include_bytes!("fixtures/capnp/rpc-unbound-base.bin"));
@@ -1330,7 +1345,8 @@ fn unbound_binding_request(mut descriptor: &[u8]) -> Vec<u8> {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_refuses_invalid_named_rpc_endpoints() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let invalid =
@@ -1383,7 +1399,8 @@ fn capnp_history_refuses_invalid_named_rpc_endpoints() {
 )]
 fn capnp_history_compares_rpc_inheritance() {
     const LEAF: &str = "0xeec4000000000005";
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit = |bytes| commit_capnp_descriptor(root, bytes);
@@ -1419,7 +1436,8 @@ fn capnp_history_compares_rpc_inheritance() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_refuses_invalid_rpc_inheritance() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let descriptor = commit_capnp_descriptor(
@@ -1469,7 +1487,8 @@ fn capnp_history_compares_branded_rpc_inheritance() {
         "0xeec4900000000009",
         DIAMOND,
     ];
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(
@@ -1535,7 +1554,8 @@ fn capnp_history_refuses_invalid_branded_rpc_inheritance() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_refuses_unsupported_rpc_endpoints() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, RPC_BASE);
@@ -1599,7 +1619,7 @@ fn capnp_history_refuses_unsupported_rpc_endpoints() {
 )]
 fn capnp_history_checks_committed_compiler_layouts() {
     let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let scratch = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let descriptor = root.join("schema.bin");
@@ -1685,7 +1705,8 @@ fn capnp_history_checks_committed_compiler_layouts() {
 fn capnp_history_compares_data_field_annotations() {
     const SERVICE: &str = "0xefc1329300000057";
     let descriptor = include_bytes!("fixtures/capnp/field-annotations-base.bin");
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, descriptor);
@@ -1820,7 +1841,8 @@ fn capnp_history_compares_enumerant_annotations() {
     const SHADE_ID: u64 = 0xfa42_ee55_0000_0075;
     const LABEL_ID: u64 = 0xfa42_ee55_0000_0071;
     let descriptor = include_bytes!("fixtures/capnp/enumerant-annotations-base.bin");
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, descriptor);
@@ -1930,7 +1952,8 @@ const NOMINAL_SERVICE: u64 = 0xfa42_ee55_0000_0085;
 fn capnp_history_compares_nominal_declaration_annotations() {
     use capnp::schema_capnp::brand;
 
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, NOMINAL_ANNOTATIONS);
@@ -2001,7 +2024,8 @@ fn capnp_history_refuses_invalid_nominal_declaration_annotations() {
     use capnp::schema_capnp::node;
     use raf_census::capnp_history::{self as history, DescriptorError};
 
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, NOMINAL_ANNOTATIONS);
@@ -2085,7 +2109,8 @@ const APPLICATION_MARKER_ID: u64 = 0xfa42_ee55_0000_0097;
 fn capnp_history_compares_file_and_scalar_annotation_applications() {
     use capnp::schema_capnp::{brand, node};
 
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, FILE_APPLICATIONS);
@@ -2164,7 +2189,8 @@ fn capnp_history_compares_file_and_scalar_annotation_applications() {
 fn capnp_history_refuses_invalid_file_and_scalar_annotation_applications() {
     use capnp::schema_capnp::{brand, node};
 
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, FILE_APPLICATIONS);
@@ -2318,7 +2344,8 @@ const RPC_INPUT_ID: u64 = 0xe17e_2600_d6c5_1c65;
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_history_compares_rpc_annotation_applications() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, RPC_ANNOTATIONS);
@@ -2357,7 +2384,8 @@ fn capnp_history_compares_rpc_annotation_applications() {
 fn capnp_history_refuses_invalid_rpc_annotation_applications() {
     use capnp::schema_capnp::{brand, node};
 
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let base = commit_capnp_descriptor(root, RPC_ANNOTATIONS);
@@ -2493,7 +2521,7 @@ fn capnp_history_compares_required_pointer_fields_in_committed_descriptors() {
     const ROOT: &str = "0xf1804b9b18ae6505";
     const MARKER: &str = "0xe91447cf636b013a";
     let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let scratch = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit = |bytes: &[u8]| commit_capnp_descriptor(root, bytes);
@@ -2608,7 +2636,7 @@ fn capnp_history_compares_declared_pointer_pairs() {
         "0xbfff7293108cab62",
     ];
     let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let scratch = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let commit = |bytes: &[u8]| commit_capnp_descriptor(root, bytes);
@@ -2877,7 +2905,8 @@ const DEMAND_GUARD_SOURCES: &[(&str, &str)] = &[
 #[test]
 #[expect(clippy::unwrap_used, reason = "every fixture operation must succeed")]
 fn visibility_demand_distinguishes_shipping_test_and_incomplete_evidence() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     write_demand_fixture(root);
     let args = ["visibility", "--demand"];
@@ -3093,7 +3122,7 @@ fn demand_declaration<'a>(graph: &'a raf_rdf::Graph, symbol: &str) -> raf_rdf::N
 )]
 fn visibility_counts_definitions_and_cross_member_paths_in_dependency_tiers() {
     let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let scratch = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let root = scratch.path();
     let base_manifest = "[package]\nname='base'\nversion='0.1.0'\nedition='2024'\n";
     files::write(
@@ -3777,7 +3806,7 @@ fn registered_query(
 )]
 fn registered_queries_share_cli_bytes_and_refuse_before_output() {
     let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let scratch = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let root = scratch.path();
     source_fixture(root);
     let ledger = root.join(raf_census::LEDGER_FILE);
@@ -4666,7 +4695,7 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
         &["migrate", "--ledger", "old.ttl", "--index", "old-index.ttl"],
     );
     assert!(result.status.success(), "{result:?}");
-    let text = purrdf_testkit::text::stdout_utf8(&result);
+    let text = thin_rust_testkit::text::stdout_utf8(&result);
     assert_eq!(
         Ledger::from_turtle(&text).unwrap().jobs()[0].job.id,
         "number"
@@ -4698,7 +4727,7 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     ];
     let result = run(root, &words);
     assert!(result.status.success(), "{result:?}");
-    Ledger::from_turtle(&purrdf_testkit::text::stdout_utf8(&result)).unwrap();
+    Ledger::from_turtle(&thin_rust_testkit::text::stdout_utf8(&result)).unwrap();
     assert_eq!(fs::read_to_string(root.join("old.toml")).unwrap(), foreign);
     assert_eq!(fs::read_to_string(root.join("old.json")).unwrap(), baseline);
     fs::write(
@@ -4708,7 +4737,7 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     .unwrap();
     let unmapped = run(root, &words);
     assert_eq!(unmapped.status.code(), Some(1));
-    assert!(purrdf_testkit::text::stdout_utf8(&unmapped).contains("# unmapped:"));
+    assert!(thin_rust_testkit::text::stdout_utf8(&unmapped).contains("# unmapped:"));
 }
 
 #[expect(
@@ -4892,7 +4921,7 @@ fn ledger_inspection() {
                 && matches!(&source.kind, raf_source::LoadErrorKind::Syntax { .. })),
         "{error}"
     );
-    let caller = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let caller = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let result = alone(
         Command::new(env!("CARGO_BIN_EXE_cargo-raf-census"))
             .current_dir(caller.path())
@@ -5017,7 +5046,7 @@ fn baseline_discovery() {
         Baseline::from_ntriples(std::str::from_utf8(&result.stdout).unwrap()).unwrap(),
         native
     );
-    let caller = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let caller = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let turtle = alone(
         Command::new(env!("CARGO_BIN_EXE_cargo-raf-census"))
             .current_dir(caller.path())
@@ -5153,7 +5182,7 @@ fn registered_code_is_required_explicitly_without_recording_partial_debt() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn self_test_needs_no_workspace_writes_nothing_and_prints_stable_case_lines() {
-    let empty = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let empty = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let first = run(empty.path(), &["raf-census", "self-test"]);
     let second = run(empty.path(), &["raf-census", "self-test"]);
     let text = String::from_utf8(first.stdout.clone()).unwrap();
@@ -5178,7 +5207,7 @@ fn self_test_needs_no_workspace_writes_nothing_and_prints_stable_case_lines() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn self_test_ignores_the_workspace_flag_even_for_a_path_that_does_not_exist() {
-    let empty = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let empty = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let plain = run(empty.path(), &["raf-census", "self-test"]);
     let flagged = run(
         empty.path(),
@@ -5207,7 +5236,7 @@ fn self_test_ignores_the_workspace_flag_even_for_a_path_that_does_not_exist() {
 )]
 fn reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory() {
     let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let scratch = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let root = scratch.path();
     source_fixture(root);
     fs::write(root.join(raf_census::LEDGER_FILE), ledger(1)).unwrap();
@@ -5219,7 +5248,7 @@ fn reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory() {
         writeln!(text, "pub const VALUE_{index}: u32 = {};", index + 100).unwrap();
     }
     fs::write(root.join("src/lib.rs"), text).unwrap();
-    let outside = purrdf_testkit::TempDir::new_in(target).unwrap();
+    let outside = thin_rust_testkit::TempDir::new_in(target).unwrap();
     let repository = outside.path().join("upstream");
     let plain = outside.path().join("plain");
     let library = format!("pub fn provided{body}\n");
@@ -5626,7 +5655,7 @@ fn write_consumer(root: &Path, copy: &str, extra: &str) {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partial_verdict() {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let root = ban_workspace(scratch.path());
     write_consumer(&root, &scaled(2, 7), "");
     let checked = run(&root, &["check", "--no-production-lints"]);
@@ -5678,7 +5707,7 @@ fn ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partia
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn a_ledger_reference_composes_with_a_pinned_commit_in_one_run() {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let root = ban_workspace(scratch.path());
     write_consumer(&root, &scaled(2, 7), "");
     ledger_reference_composes_with_a_pinned_commit(scratch.path(), &root);
@@ -5692,7 +5721,7 @@ fn a_ledger_reference_composes_with_a_pinned_commit_in_one_run() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn a_reference_that_selects_nothing_refuses_every_command_without_a_verdict() {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let root = ban_workspace(scratch.path());
     write_consumer(&root, &scaled(2, 7), "");
     unusable_reference_inputs_refuse_without_a_verdict(scratch.path(), &root);
@@ -5856,7 +5885,7 @@ fn sealed_words<'a>(command: &[&'a str], cache: &'a Path) -> Vec<&'a str> {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let archive = acme_core_archive(ACME_CORE);
     let (root, cache) = registry_workspace(scratch.path(), &archive);
     raf_fixtures::registry::place(&cache, "index.crates.io-0", "acme-core", "1.0.0", &archive);
@@ -5958,7 +5987,7 @@ fn registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_se
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn registry_options_refuse_by_name_without_a_partial_verdict() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let featured = "[package]\nname='acme-core'\nversion='1.0.0'\nedition='2024'\n[features]\ndefault=['std']\nstd=[]\n";
     let archive = acme_core_archive(featured);
     let (root, cache) = registry_workspace(scratch.path(), &archive);
@@ -6044,7 +6073,7 @@ fn registry_options_refuse_by_name_without_a_partial_verdict() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn a_sealed_registry_selector_is_a_reference_without_a_ledger_entry() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let archive = acme_core_archive(ACME_CORE);
     let (root, cache) = registry_workspace(scratch.path(), &archive);
     raf_fixtures::registry::place(&cache, "index.crates.io-0", "acme-core", "1.0.0", &archive);
@@ -6142,7 +6171,7 @@ const REGISTRY_COMMANDS: [&[&str]; 4] = [
 )]
 fn a_git_reference_is_refused_by_job_count_fingerprint_and_debt_beside_a_clean_registry_neighbour()
 {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let (root, cache) = git_and_registry_workspace(scratch.path());
 
     write_ledger_with(&root, &["acme-core", "kit"], true);
@@ -6177,7 +6206,7 @@ fn a_git_reference_is_refused_by_job_count_fingerprint_and_debt_beside_a_clean_r
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let archive = acme_core_archive(ACME_CORE);
     let (root, cache) = registry_workspace(scratch.path(), &archive);
     let commit = "0123456789abcdef0123456789abcdef01234567";

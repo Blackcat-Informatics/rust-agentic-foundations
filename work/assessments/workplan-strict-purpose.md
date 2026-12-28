@@ -28,7 +28,7 @@ inputs:
     digest: a3d5c79e046c5eacbde43cd4013f1684f55e0bf63415661d9ea83b3f396ea953
   - kind: symbol
     name: raf_workplan::coverage::lines
-    digest: dbbbf2a09849ed4820192141c2121742e94c0ea60ca20a5a3659d0f10a6e8141
+    digest: 8f361f1c28e4c62571ee9a6d47ebb50db73fefbfe0782ee016344a2fd0c9ba3a
   - kind: symbol
     name: raf_workplan::coverage::render::claims_table
     digest: ec714c03844e0af34c41358c7e1819d20cd86bdaa606446bad1eca24256e3e86
@@ -37,7 +37,7 @@ inputs:
     digest: 793e2f3e0f00b0de8fd87eb763542d5440be88895b9f501a79820295e1785925
   - kind: symbol
     name: raf_workplan::debt
-    digest: 19cb50becc9c65b2fd5e092e94ac986520b51d6a348b45dec61e6a1a1d193dfd
+    digest: 7c5af2dfb20e90d5acd21a461bcda748f6eeb7cb91858c4516f1278a76e326d7
   - kind: symbol
     name: raf_workplan::obligation::Touch
     digest: ca407531ac5b02455378a18b4a8188e2007434ae9f0c34e07bd4b5fc23d8c499
@@ -46,13 +46,13 @@ inputs:
     digest: ae57f2bd96ea153dc8b2936b97d47898ab8e26bd5cb8cd730d2823f4a3bf860d
   - kind: symbol
     name: raf_workplan::record
-    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
+    digest: accb26b494c5acf22238c3ba0fcd51729180f4b9d9a3e3b42ee7b4c4657157cd
   - kind: symbol
     name: raf_workplan::strict
-    digest: 839543d6539e441577e7ba5afedceabfd09fb17fd18542564ed4432c13331895
+    digest: 0161dce39a9c0a0420ab817e14329d831104749846acfcca5f61ab2e7dbc238a
   - kind: symbol
     name: raf_workplan::work
-    digest: a12641f798ca2966e2032b3fa7a3b7871f038d89d808d5e89658b2b25e79b472
+    digest: aee188e456aae2b32baeaf4572b09419a29c46b6ca909c738274a9c5067e24d9
 verdict: accepted
 by: agent
 ---

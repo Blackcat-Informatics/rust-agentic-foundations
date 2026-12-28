@@ -371,8 +371,7 @@ impl Lcg {
         )
     )]
     fn next(&mut self, below: usize) -> usize {
-        let value =
-            purrdf_hash::mix::lcg64_next(&mut self.0, purrdf_hash::mix::LCG64_MMIX_INCREMENT);
+        let value = thin_rust_mix::lcg64_next(&mut self.0, thin_rust_mix::LCG64_MMIX_INCREMENT);
         usize::try_from((value >> 33) % (below as u64)).expect("small")
     }
 }

@@ -12,10 +12,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use purrdf_hash::fixed::FixedState;
 use std::mem::size_of;
 use std::ops::Range;
 use std::sync::Arc;
+use thin_rust_fixed_hash::FixedState;
 
 use quote::ToTokens as _;
 use syn::spanned::Spanned as _;
@@ -740,6 +740,66 @@ impl<'t> Positions<'t> {
     }
 }
 
+/// The span of an item from its first outer attribute, or from the first token
+/// that `lead` writes, to the closing brace of its body.
+///
+/// [`Spanned`](syn::spanned::Spanned) writes the whole item into a new token
+/// stream to read its first and its last token. An item with a body needs
+/// neither copy: the body can be most of a file.
+fn braced(
+    attrs: &[Attribute],
+    lead: &[&dyn quote::ToTokens],
+    brace: &syn::token::Brace,
+) -> proc_macro2::Span {
+    let close = brace.span.close();
+    let first = attrs
+        .iter()
+        .find(|attr| matches!(attr.style, syn::AttrStyle::Outer))
+        .map(|attr| attr.pound_token.span)
+        .or_else(|| {
+            lead.iter()
+                .find_map(|part| part.to_token_stream().into_iter().next())
+                .map(|token| token.span())
+        })
+        .unwrap_or_else(|| brace.span.open());
+    first.join(close).unwrap_or(first)
+}
+
+/// The span of `item`.
+fn whole_item(item: &Item) -> proc_macro2::Span {
+    match item {
+        Item::Fn(f) => braced(&f.attrs, &[&f.vis, &f.sig], &f.block.brace_token),
+        Item::Impl(block) => whole_impl(block),
+        Item::Mod(module) => whole_module(module),
+        _ => item.span(),
+    }
+}
+
+/// The span of an impl block.
+fn whole_impl(block: &syn::ItemImpl) -> proc_macro2::Span {
+    braced(
+        &block.attrs,
+        &[
+            &block.modifiers.defaultness,
+            &block.unsafety,
+            &block.impl_token,
+        ],
+        &block.brace_token,
+    )
+}
+
+/// The span of a module declaration, with its items when it is inline.
+fn whole_module(module: &syn::ItemMod) -> proc_macro2::Span {
+    match &module.content {
+        Some((brace, _)) => braced(
+            &module.attrs,
+            &[&module.vis, &module.unsafety, &module.mod_token],
+            brace,
+        ),
+        None => module.span(),
+    }
+}
+
 /// Every name a parameter pattern binds, in source order. Types are not
 /// visited, so a path in a type is not a binding.
 struct Bindings<F> {
@@ -1420,7 +1480,7 @@ impl Extractor<'_> {
         inherited: TestRole,
         body: &mut ModBody,
     ) -> Found<Option<ItemFact>> {
-        let whole = item.span();
+        let whole = whole_item(item);
         let fact = match item {
             Item::Fn(f) => {
                 let fact = self.item(
@@ -1513,7 +1573,7 @@ impl Extractor<'_> {
             body.items.push(fact);
             return Ok(());
         }
-        let whole = item.span();
+        let whole = whole_item(item);
         match item {
             Item::Macro(m) => {
                 if let Some(ident) = &m.ident {
@@ -1836,7 +1896,14 @@ impl Extractor<'_> {
         inherited: TestRole,
         body: &mut ModBody,
     ) -> Found<Option<ItemFact>> {
-        let whole = member.span();
+        let whole = match member {
+            syn::ImplItem::Fn(f) => braced(
+                &f.attrs,
+                &[&f.vis, &f.modifiers.defaultness, &f.sig],
+                &f.block.brace_token,
+            ),
+            _ => member.span(),
+        };
         let fact = match member {
             syn::ImplItem::Fn(f) => {
                 let fact = self.item(
@@ -1893,7 +1960,7 @@ impl Extractor<'_> {
         inherited: TestRole,
         body: &mut ModBody,
     ) -> Found<ImplFact> {
-        let whole = block.span();
+        let whole = whole_impl(block);
         let line = block.impl_token.span.start().line;
         let summary = summarize(&block.attrs, &FactMeter::scratch())?;
         let test = role(summary.own_test, inherited);
@@ -2006,7 +2073,7 @@ impl Extractor<'_> {
             name,
             name_line,
             name_start,
-            span: self.positions.span(module.span())?,
+            span: self.positions.span(whole_module(module))?,
             body_span,
             vis,
             attrs: summary.facts,

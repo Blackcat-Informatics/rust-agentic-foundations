@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use purrdf_hash::fixed::FixedState;
+use thin_rust_fixed_hash::FixedState;
 
 use crate::cost::{hash_entry, shared_text};
 use crate::item::SharedStr;

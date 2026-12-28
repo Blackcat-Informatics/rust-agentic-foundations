@@ -1,5 +1,5 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/2e34119fdf1ddfb09f2c0be0710704ea88c0a3fd6340658d9da0e5c37fd394cf>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/56dee80645826a338256d33b1237365011d198c02a3ea401259d039d8a4f8a59>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#DebtRecord> .
 <> <https://blackcatinformatics.ca/raf/report/1#normalForm> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#reportForm> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
@@ -91,15 +91,6 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/2e34119fdf1ddf
 <#debt/body/raf_source::members::manifest_error,raf_source::workspace::manifest_error> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#BodyDebt> .
 <#debt/body/raf_source::members::manifest_error,raf_source::workspace::manifest_error> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_source::members::manifest_error" .
 <#debt/body/raf_source::members::manifest_error,raf_source::workspace::manifest_error> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_source::workspace::manifest_error" .
-<#debt/body/raf_source::reach::Level::colons,raf_workplan::coverage::lines::Scan::colons> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#BodyDebt> .
-<#debt/body/raf_source::reach::Level::colons,raf_workplan::coverage::lines::Scan::colons> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_source::reach::Level::colons" .
-<#debt/body/raf_source::reach::Level::colons,raf_workplan::coverage::lines::Scan::colons> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_workplan::coverage::lines::Scan::colons" .
-<#debt/body/raf_source::reach::Level::push,raf_workplan::coverage::lines::Scan::push> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#BodyDebt> .
-<#debt/body/raf_source::reach::Level::push,raf_workplan::coverage::lines::Scan::push> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_source::reach::Level::push" .
-<#debt/body/raf_source::reach::Level::push,raf_workplan::coverage::lines::Scan::push> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_workplan::coverage::lines::Scan::push" .
-<#debt/body/raf_source::reach::Level::single_dot,raf_workplan::coverage::lines::Scan::single_dot> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#BodyDebt> .
-<#debt/body/raf_source::reach::Level::single_dot,raf_workplan::coverage::lines::Scan::single_dot> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_source::reach::Level::single_dot" .
-<#debt/body/raf_source::reach::Level::single_dot,raf_workplan::coverage::lines::Scan::single_dot> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_workplan::coverage::lines::Scan::single_dot" .
 <#debt/body/raf_source::settle::Bound::iter,std::iter::IntoIterator::into_iter> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#BodyDebt> .
 <#debt/body/raf_source::settle::Bound::iter,std::iter::IntoIterator::into_iter> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "raf_source::settle::Bound::iter" .
 <#debt/body/raf_source::settle::Bound::iter,std::iter::IntoIterator::into_iter> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "std::iter::IntoIterator::into_iter" .

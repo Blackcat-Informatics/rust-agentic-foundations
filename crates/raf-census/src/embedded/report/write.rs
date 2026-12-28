@@ -38,7 +38,7 @@ impl<'run> Writer<'_, '_, '_, 'run> {
         self.emit
             .number(&id, "sourceAuthority", file.path.authority().index())?;
         self.emit.text(&id, "file", file.path.as_str())?;
-        let mut hash = purrdf_hash::blake3::Hasher::new();
+        let mut hash = thin_rust_blake3::Hasher::new();
         let mut lines = 1usize;
         for extent in file.text.as_bytes().chunks(256) {
             self.schema.meter.work(extent.len())?;

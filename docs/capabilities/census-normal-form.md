@@ -408,8 +408,8 @@ ellipsis; it cannot be parsed as an identity. For
 ### Portable token encoding
 <!-- raf:tested-by raf_census::test_crate::forms::the_digest_is_blake3_of_length_prefixed_tokens -->
 
-Hashing uses `purrdf-hash`'s native Rust BLAKE3 implementation. The hash crate has
-no runtime dependencies and needs no external C or assembly build. Its token encoding is
+Hashing uses `thin-rust-blake3` and needs no external C or assembly build.
+The token encoding is
 independent of pointer width and endianness: each UTF-8 token has a little-endian
 `u32` byte length before its bytes. `cargo metadata` discovery for reference
 packages belongs to the host reference-scan layer; this core never invokes it.

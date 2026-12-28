@@ -75,19 +75,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
-use std::panic;
-use std::str::FromStr;
-use std::thread;
 
-use proc_macro2::{Spacing, TokenStream, TokenTree};
 use raf_okf::{Ceiling, CeilingClass, CeilingLimit, Exception, ExceptionTarget, Location};
 use raf_source::syn::spanned::Spanned;
 use raf_source::syn::visit::Visit;
 use raf_source::syn::{self, Item as SynItem};
 use raf_source::{
-    ImplBlock, ImplId, Item, ItemId, Namespace, Node, PARSE_STACK_BYTES, RelPath, ResolveError,
-    SelfType, SourceFile, SymbolKind, TargetId, TargetKind, TestRole, Unexpanded, Workspace,
-    parse_source,
+    ImplBlock, ImplId, Item, ItemId, Namespace, Node, ReachWalk, RelPath, ResolveError, SelfType,
+    SourceFile, SymbolKind, TargetId, TargetKind, TestRole, Unexpanded, Workspace, parse_source,
 };
 
 use crate::finding::kind;
@@ -686,226 +681,6 @@ fn found_in(items: &[SynItem], modules: &mut Vec<String>, out: &mut Vec<Found>) 
     }
 }
 
-/// A path run of a file whose last segment is an identifier that a macro
-/// invocation holds: the byte where it starts, its text and that segment.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Run {
-    start: usize,
-    text: String,
-    segments: usize,
-    last: String,
-}
-
-/// The words that are no segment of a path, beside `crate`, `self` and
-/// `super`, which start one.
-const KEYWORDS: [&str; 49] = [
-    "Self", "abstract", "as", "async", "await", "become", "box", "break", "const", "continue",
-    "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl",
-    "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref",
-    "return", "static", "struct", "trait", "true", "try", "type", "typeof", "unsafe", "unsized",
-    "use", "virtual", "where", "while", "yield",
-];
-
-/// The words after which an identifier is a name being declared or bound,
-/// not a path.
-const DECLARES: [&str; 10] = [
-    "fn", "struct", "enum", "union", "trait", "type", "mod", "const", "static", "let",
-];
-
-/// The runs of `text` whose last segment is one of `wanted`, lexed on a
-/// thread of its own so that the span data of the lexer dies with it.
-fn runs_of(path: &RelPath, text: &str, wanted: &BTreeSet<String>) -> Result<Vec<Run>, String> {
-    thread::scope(|scope| {
-        let worker = thread::Builder::new()
-            .name(path.to_string())
-            .stack_size(PARSE_STACK_BYTES)
-            .spawn_scoped(scope, move || lex_runs(text, wanted))
-            .map_err(|error| format!("{path}: the thread that lexes it cannot start: {error}"))?;
-        match worker.join() {
-            Ok(result) => result.map_err(|error| format!("{path}: {error}")),
-            Err(payload) => panic::resume_unwind(payload),
-        }
-    })
-}
-
-/// [`runs_of`] on the calling thread. A byte order mark and a shebang line
-/// are left out, as `syn` leaves them out, and offsets stay those of `text`.
-fn lex_runs(text: &str, wanted: &BTreeSet<String>) -> Result<Vec<Run>, String> {
-    let mut base = 0;
-    let mut body = text;
-    if let Some(rest) = body.strip_prefix('\u{feff}') {
-        base += '\u{feff}'.len_utf8();
-        body = rest;
-    }
-    if let Some(after) = body.strip_prefix("#!")
-        && !after.trim_start().starts_with('[')
-    {
-        let cut = body.find('\n').unwrap_or(body.len());
-        base += cut;
-        body = body.split_at(cut).1;
-    }
-    let stream = TokenStream::from_str(body).map_err(|error| error.to_string())?;
-    let mut runs = Vec::new();
-    let mut stack: Vec<(proc_macro2::token_stream::IntoIter, Scan)> =
-        vec![(stream.into_iter(), Scan::default())];
-    while let Some((tokens, scan)) = stack.last_mut() {
-        let Some(tree) = tokens.next() else {
-            scan.close(&mut runs, wanted);
-            stack.pop();
-            if let Some((_, outer)) = stack.last_mut() {
-                outer.push(Tok::Other);
-            }
-            continue;
-        };
-        add(Work::LineTokens, 1);
-        match tree {
-            TokenTree::Group(group) => {
-                scan.close(&mut runs, wanted);
-                stack.push((group.stream().into_iter(), Scan::default()));
-            }
-            TokenTree::Ident(ident) => {
-                let raw = ident.to_string();
-                let start = base + ident.span().byte_range().start;
-                scan.ident(&raw, start, &mut runs, wanted);
-            }
-            TokenTree::Punct(punct) => {
-                scan.punct(
-                    punct.as_char(),
-                    punct.spacing() == Spacing::Joint,
-                    &mut runs,
-                    wanted,
-                );
-            }
-            TokenTree::Literal(_) => {
-                scan.close(&mut runs, wanted);
-                scan.push(Tok::Other);
-            }
-        }
-    }
-    Ok(runs)
-}
-
-/// A token as the run scanner remembers it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tok {
-    /// An identifier, and whether the identifier after it is declared by it.
-    Ident { declares: bool },
-    /// A punctuation character and whether the next one joins it.
-    Punct { ch: char, joint: bool },
-    /// A literal or a group.
-    Other,
-}
-
-/// The run scanner of one level of delimiters: the last three tokens and the
-/// open run.
-#[derive(Default)]
-struct Scan {
-    last: [Option<Tok>; 3],
-    open: Option<Run>,
-}
-
-impl Scan {
-    fn push(&mut self, tok: Tok) {
-        self.last = [self.last[1], self.last[2], Some(tok)];
-    }
-
-    /// True when the last two tokens are `::`.
-    fn colons(&self) -> bool {
-        matches!(
-            (self.last[1], self.last[2]),
-            (
-                Some(Tok::Punct {
-                    ch: ':',
-                    joint: true
-                }),
-                Some(Tok::Punct { ch: ':', .. })
-            )
-        )
-    }
-
-    /// True when the last token is a `.` that is not part of `..`.
-    fn single_dot(&self) -> bool {
-        matches!(
-            self.last[2],
-            Some(Tok::Punct {
-                ch: '.',
-                joint: false
-            })
-        ) && !matches!(
-            self.last[1],
-            Some(Tok::Punct {
-                ch: '.',
-                joint: true
-            })
-        )
-    }
-
-    /// End the open run, keeping it when its last segment is wanted.
-    fn close(&mut self, runs: &mut Vec<Run>, wanted: &BTreeSet<String>) {
-        if let Some(run) = self.open.take()
-            && wanted.contains(&run.last)
-        {
-            runs.push(run);
-        }
-    }
-
-    fn ident(&mut self, raw: &str, start: usize, runs: &mut Vec<Run>, wanted: &BTreeSet<String>) {
-        let plain = raw.strip_prefix("r#");
-        let word = plain.unwrap_or(raw);
-        let path_word = plain.is_none() && matches!(word, "crate" | "self" | "super");
-        let keyword = plain.is_none() && KEYWORDS.contains(&word);
-        let declares = plain.is_none() && DECLARES.contains(&word);
-        if self.colons() && self.open.is_some() && !keyword && !path_word {
-            if let Some(run) = self.open.as_mut() {
-                run.text.push_str("::");
-                run.text.push_str(word);
-                run.segments += 1;
-                run.last = word.to_string();
-            }
-        } else {
-            let leading = self.colons() && self.open.is_none();
-            self.close(runs, wanted);
-            let after_declaring = matches!(self.last[2], Some(Tok::Ident { declares: true }));
-            if !keyword && !self.single_dot() && !after_declaring {
-                let text = if leading {
-                    format!("::{word}")
-                } else {
-                    word.to_string()
-                };
-                self.open = Some(Run {
-                    start,
-                    text,
-                    segments: 1,
-                    last: word.to_string(),
-                });
-            }
-        }
-        self.push(Tok::Ident { declares });
-    }
-
-    fn punct(&mut self, ch: char, joint: bool, runs: &mut Vec<Run>, wanted: &BTreeSet<String>) {
-        let second = matches!(
-            self.last[2],
-            Some(Tok::Punct {
-                ch: ':',
-                joint: true
-            })
-        );
-        if ch == ':' && !joint && !second {
-            // A single `:`: a run of one segment before it is a name being
-            // bound or a field, not a path.
-            if self.open.as_ref().is_some_and(|run| run.segments == 1) {
-                self.open = None;
-            } else {
-                self.close(runs, wanted);
-            }
-        } else if ch != ':' {
-            self.close(runs, wanted);
-        }
-        self.push(Tok::Punct { ch, joint });
-    }
-}
-
 /// The exceptions of the record by what each names, so that a unit looks up
 /// its own paths and the modules above them, and a file its own path and the
 /// directories above it, whatever the number of exceptions.
@@ -1292,11 +1067,10 @@ struct Gathered<'s> {
     units: Vec<Unit>,
     /// The units of each file, as a range of `units`.
     of_file: Vec<std::ops::Range<usize>>,
-    /// The runs whose last segment a macro invocation holds, each with the
-    /// innermost item or impl unit that holds its start.
-    runs: Vec<(Run, Option<usize>)>,
     /// Exact indexed definitions bearing a compiler allocator registration.
     allocators: Vec<ItemId>,
+    /// The impl block of each item that is a member of one.
+    block_of: HashMap<ItemId, ImplId>,
 }
 
 /// The units of every file of `source`, file by file in the order of the
@@ -1329,8 +1103,8 @@ fn collect<'s>(source: &'s Workspace, judged: &BTreeSet<&str>) -> Result<Gathere
         files: Vec::new(),
         units: Vec::new(),
         of_file: Vec::new(),
-        runs: Vec::new(),
         allocators: Vec::new(),
+        block_of,
     };
     for (index, file) in source
         .files()
@@ -1356,7 +1130,8 @@ fn collect<'s>(source: &'s Workspace, judged: &BTreeSet<&str>) -> Result<Gathere
         let parsed = module_units(&file.path, &file.text)?;
         collect_allocators(&file.path, &parsed.allocators, &groups, &mut out.allocators)?;
         for copies in groups.into_values() {
-            out.units.push(item_unit(source, index, copies, &block_of));
+            let unit = item_unit(source, index, copies, &out.block_of);
+            out.units.push(unit);
         }
         for copies in blocks
             .get(&file.path)
@@ -1379,40 +1154,7 @@ fn collect<'s>(source: &'s Workspace, judged: &BTreeSet<&str>) -> Result<Gathere
         out.units.extend(invocations);
         out.of_file.push(begin..out.units.len());
     }
-    collect_runs(source, judged, &mut out)?;
     Ok(out)
-}
-
-/// Collect reference runs only for the unchanged module-level name heuristic.
-fn collect_runs(
-    source: &Workspace,
-    judged: &BTreeSet<&str>,
-    out: &mut Gathered<'_>,
-) -> Result<(), String> {
-    let wanted: BTreeSet<String> = out
-        .units
-        .iter()
-        .filter_map(|unit| match &unit.what {
-            What::Module(module) if module.invoked.is_some() && module.owners.is_none() => {
-                Some(&module.idents)
-            }
-            _ => None,
-        })
-        .flatten()
-        .cloned()
-        .collect();
-    if !wanted.is_empty() {
-        for (index, file) in source
-            .files()
-            .filter(|file| judged.contains(file.package.as_str()))
-            .enumerate()
-        {
-            let runs = runs_of(&file.path, &file.text, &wanted)?;
-            let range = out.of_file[index].clone();
-            place(&out.units, range, runs, &mut out.runs)?;
-        }
-    }
-    Ok(())
 }
 
 /// Match compiler registrations to exact indexed static definitions.
@@ -1454,26 +1196,6 @@ fn indexed_invocations(
         },
     )?;
     Ok(invocations)
-}
-
-/// Give each run of a file to the innermost item or impl unit of `range`
-/// whose bytes hold its start, in one sweep of both in byte order.
-fn place(
-    units: &[Unit],
-    range: std::ops::Range<usize>,
-    runs: Vec<Run>,
-    out: &mut Vec<(Run, Option<usize>)>,
-) -> Result<(), String> {
-    within_units(
-        units,
-        range,
-        runs,
-        |run| run.start,
-        |run, open| {
-            out.push((run, open.last().map(|span| span.2)));
-            Ok(())
-        },
-    )
 }
 
 /// Visit positions with their containing physical units, outermost first.
@@ -1635,6 +1357,85 @@ fn roots(plan: &Workplan<'_>) -> Roots {
     roots
 }
 
+/// The identifiers of the module-level invocations whose macro may generate what
+/// a path names, which no indexed owner decides.
+fn generated_names(units: &[Unit]) -> BTreeSet<String> {
+    units
+        .iter()
+        .filter_map(|unit| match &unit.what {
+            What::Module(module) if module.invoked.is_some() && module.owners.is_none() => {
+                Some(&module.idents)
+            }
+            _ => None,
+        })
+        .flatten()
+        .cloned()
+        .collect()
+}
+
+/// Add to `named` each of `wanted` that the units name where no item is, from
+/// each node that the walk reached and `read` does not hold, and add it to
+/// `read`. The copies of a shared source are nodes of their own: each has the
+/// module and the edition of its target, so a path can name an item from one
+/// copy and what a macro generates from another.
+fn name_generated(
+    source: &Workspace,
+    walk: &ReachWalk<'_>,
+    units: &Gathered<'_>,
+    wanted: &BTreeSet<String>,
+    read: &mut BTreeSet<Node>,
+    named: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    let reach = walk.found();
+    for unit in units.units.iter().filter(|unit| unit.covered) {
+        let copies: Vec<Node> = match &unit.what {
+            What::Item(ids) => ids.iter().map(|id| Node::Item(*id)).collect(),
+            What::Impl(ids) => ids.iter().map(|id| Node::Impl(*id)).collect(),
+            What::Module(_) => continue,
+        };
+        for node in copies {
+            if reach.contains(node) && read.insert(node) {
+                name_missing(source, walk, node, &units.block_of, wanted, named)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Add to `named` each of `wanted` that a path of `node` ends in when no item
+/// has that path from the module of the node. The walk has read the paths of
+/// every node it reached, so no text is lexed again here.
+fn name_missing(
+    source: &Workspace,
+    walk: &ReachWalk<'_>,
+    node: Node,
+    block_of: &HashMap<ItemId, ImplId>,
+    wanted: &BTreeSet<String>,
+    named: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    let module = match node {
+        Node::Item(id) => source
+            .item(id)
+            .map(|item| item_module(source, item, block_of)),
+        Node::Impl(id) => source.impl_block(id).map(|block| block.module.to_string()),
+    };
+    let Some(module) = module else {
+        return Err("a reached node has no indexed item or impl block".to_string());
+    };
+    for path in walk.paths(node) {
+        add(Work::LineRuns, 1);
+        let last = path.last();
+        if named.contains(last) || !wanted.contains(last) {
+            continue;
+        }
+        // What a path of a type names is no item of the module to look up.
+        if path.is_of_type() || missing_run(source, &module, &path.to_string())? {
+            named.insert(last.to_string());
+        }
+    }
+    Ok(())
+}
+
 /// Mark the covered units: the closure of the roots, the macro invocations
 /// and `const _` items of the opened modules and the example targets, and the
 /// invocations a covered unit names a generated item of, whose `macro_rules!`
@@ -1674,7 +1475,10 @@ fn cover(
             roots.nodes.insert(Node::Item(*id));
         }
     }
-    let mut unresolved: HashMap<(String, String), bool> = HashMap::new();
+    let wanted = generated_names(&units.units);
+    // The names and the nodes read for them so far; both only grow with the walk.
+    let mut named: BTreeSet<String> = BTreeSet::new();
+    let mut read: BTreeSet<Node> = BTreeSet::new();
     let mut walk = source.reach_walk();
     let mut added: Vec<Node> = roots.nodes.iter().chain(extra).copied().collect();
     loop {
@@ -1700,26 +1504,8 @@ fn cover(
                 }
             };
         }
-        let mut named: BTreeSet<String> = BTreeSet::new();
-        for (run, holder) in &units.runs {
-            add(Work::LineRuns, 1);
-            let Some(unit) = holder
-                .map(|at| &units.units[at])
-                .filter(|unit| unit.covered)
-            else {
-                continue;
-            };
-            let key = (unit.module.clone(), run.text.clone());
-            let missing = if let Some(missing) = unresolved.get(&key) {
-                *missing
-            } else {
-                let missing = missing_run(source, &unit.module, &run.text)?;
-                unresolved.insert(key, missing);
-                missing
-            };
-            if missing {
-                named.insert(run.last.clone());
-            }
+        if !wanted.is_empty() {
+            name_generated(source, &walk, units, &wanted, &mut read, &mut named)?;
         }
         for unit in &mut units.units {
             let What::Module(module) = &unit.what else {

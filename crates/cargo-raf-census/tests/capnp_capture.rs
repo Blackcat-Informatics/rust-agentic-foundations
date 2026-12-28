@@ -233,7 +233,8 @@ fn history(root: &Path, base: &str, current: &str, key: Option<&SigningKey>) -> 
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_compares_layouts_with_ordered_import_directories() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -307,7 +308,8 @@ fn capnp_capture_compares_layouts_with_ordered_import_directories() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_refuses_unrecorded_or_nonregular_earlier_imports() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -349,7 +351,8 @@ fn capnp_capture_refuses_unrecorded_or_nonregular_earlier_imports() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_refuses_invalid_import_directory_declarations() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -406,7 +409,8 @@ fn capnp_capture_refuses_invalid_import_directory_declarations() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_authenticates_the_exact_pinned_inputs() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -474,7 +478,8 @@ fn capnp_capture_authenticates_the_exact_pinned_inputs() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_refuses_an_open_compiler_import_set() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -512,7 +517,8 @@ fn capnp_capture_refuses_an_open_compiler_import_set() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_reads_literal_dependencies_missing_from_the_request() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -604,7 +610,8 @@ fn edited_descriptor(edit: impl FnOnce(code_generator_request::Builder<'_>)) -> 
 fn capnp_capture_refuses_import_identity_mismatch_and_root_escape() {
     const MIDDLE: u64 = 0xe914_47cf_636b_013a;
     const SPARE: u64 = 0xbedd_0c55_85e3_8aff;
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);
@@ -650,7 +657,8 @@ fn capnp_capture_refuses_import_identity_mismatch_and_root_escape() {
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn capnp_capture_refuses_oversized_inputs() {
-    let scratch = purrdf_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
+    let scratch =
+        thin_rust_testkit::TempDir::new_in(Path::new(env!("CARGO_TARGET_TMPDIR"))).unwrap();
     let root = scratch.path();
     git_repo::init(root);
     let key = SigningKey::from_bytes(&[3; 32]);

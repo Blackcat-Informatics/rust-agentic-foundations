@@ -179,9 +179,9 @@ mod tests {
         clippy::expect_used,
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )]
-    fn hub_crate(n: usize) -> purrdf_testkit::TempDir {
+    fn hub_crate(n: usize) -> thin_rust_testkit::TempDir {
         let owned =
-            purrdf_testkit::TempDir::new_in(std::env::temp_dir()).expect("a scratch directory");
+            thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).expect("a scratch directory");
         let dir = owned.path();
         std::fs::create_dir_all(dir.join("src")).expect("create the scratch crate");
         std::fs::write(

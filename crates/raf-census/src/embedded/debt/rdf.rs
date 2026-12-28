@@ -35,7 +35,7 @@ const ROOT_FIELDS: [&str; 5] = [
 ];
 
 fn endpoint_id<'m>(value: &str, meter: &'m Meter) -> Result<Text<'m>, Failure<'m>> {
-    let mut hash = purrdf_hash::blake3::Hasher::new();
+    let mut hash = thin_rust_blake3::Hasher::new();
     for extent in value.as_bytes().chunks(256) {
         meter.work(extent.len())?;
         hash.update(extent);

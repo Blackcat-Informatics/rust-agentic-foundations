@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use raf_workplan::root::{RootError, discover};
 
 /// A scratch directory, removed when dropped.
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[expect(
@@ -18,7 +18,7 @@ impl Scratch {
     )]
     fn new() -> Self {
         let parent = fs::canonicalize(std::env::temp_dir()).expect("a canonical temporary parent");
-        Self(purrdf_testkit::TempDir::new_in(parent).expect("a scratch directory"))
+        Self(thin_rust_testkit::TempDir::new_in(parent).expect("a scratch directory"))
     }
 
     fn path(&self) -> &Path {

@@ -416,7 +416,7 @@ fn contents(file: &fs::File) -> io::Result<(Vec<u8>, Snapshot)> {
         return Err(refused("metadata file changed while its bytes were read"));
     }
     // Diagram ownership guards already use the native BLAKE3 byte identity.
-    let digest = thin_rust_hex::Lower(purrdf_hash::blake3::hash(&bytes).as_bytes()).to_string();
+    let digest = thin_rust_hex::Lower(thin_rust_blake3::hash(&bytes).as_bytes()).to_string();
     Ok((
         bytes,
         Snapshot {
@@ -819,7 +819,7 @@ mod tests {
     )]
     fn a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open() {
         let binary = std::env::current_exe().unwrap();
-        let scratch = purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
+        let scratch = thin_rust_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap();
         let root = Root::open(scratch.path()).unwrap();
         let held = root.lock_lifecycle().unwrap();
         let copy = held.0.try_clone().unwrap();

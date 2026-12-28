@@ -50,6 +50,7 @@ use crate::error::{LoadError, LoadErrorKind};
 use crate::facts::TestRole;
 use crate::index::Index;
 use crate::item::{ImplId, ItemId, SharedStr, SymbolKind};
+use crate::keyword::{Keyword, keyword};
 use crate::meter::{Meter, Steps, Transient};
 use crate::options::LoadOptions;
 use crate::parse::PARSE_STACK_BYTES;
@@ -245,18 +246,22 @@ enum RunKind {
     /// The name of a method called on `self` (`self.name(` or
     /// `self.name::<`), read as `Self::name` is.
     Method,
+    /// A path that goes on from a type in angle brackets (`<T>::name`). The
+    /// walk names nothing by it, because it does not know the type.
+    Qualified,
 }
 
 /// A run of a file: the byte offset of its first identifier, whether a `::`
-/// opens it, how it is read, and its segments: `len` byte ranges of the
-/// file's text from `first` in [`Lexed::segs`], each without a
-/// raw-identifier prefix.
+/// opens it, whether a `let` binds its first name if it is the only one, how it
+/// is read, and its segments: `len` byte ranges of the file's text from `first`
+/// in [`Lexed::segs`], each without a raw-identifier prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Run {
     start: u32,
     first: u32,
     len: u32,
     leading_colon: bool,
+    bound: bool,
     kind: RunKind,
 }
 
@@ -293,6 +298,7 @@ impl Lexed {
             first: narrow(self.segs.len()),
             len: 1,
             leading_colon,
+            bound: false,
             kind,
         });
         self.segs.push((narrow(seg.0), narrow(seg.1)));
@@ -303,6 +309,24 @@ impl Lexed {
     fn extend(&mut self, at: usize, seg: (usize, usize)) {
         self.runs[at].len += 1;
         self.segs.push((narrow(seg.0), narrow(seg.1)));
+    }
+
+    /// Read `next`, the token after the open run `open`. The first name of a `let`
+    /// is the head or a part of a larger pattern, which can name an item, before a
+    /// token that goes on with a pattern: `let A(x)`, `let A { x }`, `let A::<u8>(x)`,
+    /// `if let A | B`, `if let A..=B` and `let a!(x)`. Before any other token it is
+    /// the name that the `let` binds, also in the text of a macro: `let a = 1`,
+    /// `let a @ Some(_) = b`, `let a $(: $t)? = 1`.
+    fn settle_binding(&mut self, open: Option<Open>, next: &TokenTree) {
+        let Some(run) = open else { return };
+        let goes_on = match next {
+            TokenTree::Group(group) => group.delimiter() != Delimiter::Bracket,
+            TokenTree::Punct(punct) => matches!(punct.as_char(), ':' | '|' | '.' | '!'),
+            TokenTree::Ident(_) | TokenTree::Literal(_) => false,
+        };
+        if goes_on {
+            self.runs[run.at].bound = false;
+        }
     }
 
     /// Drop the last run and its segments.
@@ -320,38 +344,15 @@ struct LexFailure {
     column: usize,
 }
 
-/// The words that are no segment of a path in every edition, beside `crate`,
-/// `self` and `super`, which start one, and `Self`, which starts one read in
-/// its impl block or trait: the strict and reserved keywords of edition 2015.
-const KEYWORDS: [&str; 43] = [
-    "abstract", "as", "become", "box", "break", "const", "continue", "do", "else", "enum",
-    "extern", "false", "final", "fn", "for", "if", "impl", "in", "let", "loop", "macro", "match",
-    "mod", "move", "mut", "override", "priv", "pub", "ref", "return", "static", "struct", "trait",
-    "true", "type", "typeof", "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
-];
-
-/// The keywords that edition 2018 adds.
-const KEYWORDS_2018: [&str; 4] = ["async", "await", "dyn", "try"];
-
-/// The keyword that edition 2024 adds.
-const KEYWORD_2024: &str = "gen";
-
 /// True when `word` cannot be a segment of a path at all in `edition`, or
 /// goes on no run (`Self`).
 fn blocked(word: &str, edition: u16) -> bool {
-    word == "Self"
-        || KEYWORDS.contains(&word)
-        || (edition >= 2018 && KEYWORDS_2018.contains(&word))
-        || (edition >= 2024 && word == KEYWORD_2024)
+    match keyword(word) {
+        Some(Keyword::Since(since)) => edition >= since,
+        Some(Keyword::SelfType) => true,
+        Some(Keyword::PathStart) | None => false,
+    }
 }
-
-/// The words after which an identifier is the name an item declares, not a
-/// path: `fn helper` declares `helper`. `const` is not one of them: the name
-/// of a constant is a run of one segment before a single `:`, and after
-/// `*const` and `&raw const` comes a path.
-const DECLARES: [&str; 8] = [
-    "fn", "struct", "enum", "union", "trait", "type", "mod", "static",
-];
 
 /// What an identifier is to the scanner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,6 +365,29 @@ enum Word {
     MacroRules,
     /// `self`, after whose `.` a called name is a method of `Self`.
     SelfValue,
+    /// `let`, after which an identifier is a name that a pattern binds or a
+    /// path that a pattern starts with.
+    Let,
+    /// A lifetime or any other keyword. It is no segment, so a `::` after it
+    /// opens a path (`return ::a::b`, `&'a ::b::C`).
+    Opens,
+}
+
+impl Word {
+    /// What `word` is to the scanner, unless it is a lifetime. `const` declares
+    /// no name here: the name of a constant is a run of one segment before a
+    /// single `:`, and after `*const` and `&raw const` comes a path.
+    fn of(word: &str) -> Self {
+        match word.as_bytes() {
+            b"fn" | b"struct" | b"enum" | b"union" | b"trait" | b"type" | b"mod" | b"static" => {
+                Self::Declares
+            }
+            b"macro_rules" => Self::MacroRules,
+            b"self" => Self::SelfValue,
+            b"let" => Self::Let,
+            _ => Self::Plain,
+        }
+    }
 }
 
 /// A token as the run scanner remembers it.
@@ -372,7 +396,8 @@ enum Tok {
     /// An identifier, whether it is the last segment of the open run, and
     /// what it is to the scanner.
     Ident { in_run: bool, word: Word },
-    /// A punctuation character and whether the next character joins it.
+    /// A punctuation character and whether the next character joins it. The
+    /// `>` of `->` and `=>` closes no bracket, so nothing joins it.
     Punct { ch: char, joint: bool },
     /// A literal or a delimited group.
     Other,
@@ -457,19 +482,47 @@ impl Level {
             )
     }
 
-    /// What `word`, the next identifier, is to the scanner: a keyword after
-    /// a `'` is a lifetime, as `'static`.
-    fn word(&self, word: &str) -> Word {
-        if matches!(self.last[2], Some(Tok::Punct { ch: '\'', .. })) {
-            Word::Plain
-        } else if DECLARES.contains(&word) {
-            Word::Declares
-        } else if word == "macro_rules" {
-            Word::MacroRules
-        } else if word == "self" {
-            Word::SelfValue
-        } else {
-            Word::Plain
+    /// What `word`, the next identifier, is to the scanner in `edition`: a
+    /// keyword after a `'` is a lifetime, as `'static`, and one that goes on
+    /// from a `::` or a `.` stands for no keyword, as a raw identifier (`raw`)
+    /// does. The `mut` and `ref` of a `let` leave the name that it binds to
+    /// come. A metavariable opens no path.
+    fn word(&self, word: &str, raw: bool, edition: u16) -> Word {
+        let after = |mark: char| matches!(self.last[2], Some(Tok::Punct { ch, .. }) if ch == mark);
+        if after('\'') {
+            return Word::Opens;
+        }
+        if raw || self.colons() || self.single_dot() {
+            return Word::Plain;
+        }
+        let letting = matches!(
+            self.last[2],
+            Some(Tok::Ident {
+                word: Word::Let,
+                ..
+            })
+        );
+        match Word::of(word) {
+            Word::Plain | Word::Let if after('$') => Word::Plain,
+            Word::Plain if letting && matches!(word, "mut" | "ref") => Word::Let,
+            Word::Plain if word != "Self" && blocked(word, edition) => Word::Opens,
+            kind => kind,
+        }
+    }
+
+    /// The punctuation character `ch` as the scanner remembers it.
+    fn punct(&self, ch: char, joint: bool) -> Tok {
+        let arrow = ch == '>'
+            && matches!(
+                self.last[2],
+                Some(Tok::Punct {
+                    ch: '-' | '=',
+                    joint: true
+                })
+            );
+        Tok::Punct {
+            ch,
+            joint: joint && !arrow,
         }
     }
 }
@@ -508,8 +561,17 @@ fn place(level: &Level, word: &str, raw: bool, supers: bool, edition: u16) -> Pl
                     Place::Extend
                 }
             }
-            Some(Tok::Ident { in_run: false, .. } | Tok::Punct { ch: '>', .. }) => Place::Skip,
+            // It goes on from a segment that is no run, as `$made::x`.
+            Some(Tok::Ident { word, .. }) if !matches!(word, Word::Opens | Word::Let) => {
+                Place::Skip
+            }
             _ if blocked(word) || path_word => Place::Skip,
+            // `<T>::name`. A `>` apart from the `::` ends something else, as in
+            // `impl<T> ::a::Tr` and `-> ::a::B`.
+            Some(Tok::Punct {
+                ch: '>',
+                joint: true,
+            }) => Place::Start(false, RunKind::Qualified),
             _ => Place::Start(true, RunKind::Path),
         };
     }
@@ -522,6 +584,60 @@ fn place(level: &Level, word: &str, raw: bool, supers: bool, edition: u16) -> Pl
         Some(Tok::Punct { ch: '$', .. }) if word != "crate" => Place::Skip,
         _ if self_type => Place::Start(false, RunKind::SelfPath),
         _ => Place::Start(false, RunKind::Path),
+    }
+}
+
+/// The lines of a lexed text: the byte offset where each starts, and whether it
+/// is ASCII alone, so that a column of it is an offset.
+///
+/// The lexer gives the line and the column of a token at the price of one
+/// binary search. It gives its byte range only after counting characters and
+/// keeping each answer in a map, which costs more than lexing the token.
+struct Lines<'t> {
+    text: &'t str,
+    starts: Vec<(usize, bool)>,
+}
+
+impl<'t> Lines<'t> {
+    fn new(text: &'t str) -> Self {
+        let mut at = 0;
+        let starts = text
+            .split_inclusive('\n')
+            .map(|line| {
+                let start = at;
+                at += line.len();
+                (start, line.is_ascii())
+            })
+            .collect();
+        Self { text, starts }
+    }
+
+    /// The byte offset of `place`, whose line counts from one and whose column
+    /// counts characters. A place past the text is its end.
+    fn offset(&self, place: proc_macro2::LineColumn) -> usize {
+        let line = place.line.checked_sub(1).and_then(|at| self.starts.get(at));
+        let Some(&(start, ascii)) = line else {
+            return self.text.len();
+        };
+        if ascii {
+            return start + place.column;
+        }
+        self.text
+            .get(start..)
+            .and_then(|rest| rest.char_indices().nth(place.column))
+            .map_or(self.text.len(), |(at, _)| start + at)
+    }
+}
+
+/// True when `next`, the token after a name, makes the name a call: a `(` or the
+/// first `:` of a `::`.
+fn calls(next: Option<&TokenTree>) -> bool {
+    match next {
+        Some(TokenTree::Group(group)) => group.delimiter() == Delimiter::Parenthesis,
+        Some(TokenTree::Punct(punct)) => {
+            punct.as_char() == ':' && punct.spacing() == Spacing::Joint
+        }
+        _ => false,
     }
 }
 
@@ -541,6 +657,7 @@ fn place(level: &Level, word: &str, raw: bool, supers: bool, edition: u16) -> Pl
 /// of the whole comment, so that `doc` is written nowhere: it starts no run,
 /// and no byte of the comment is read as a segment.
 fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
+    let lines = Lines::new(text.get(base..).unwrap_or_default());
     let mut lexed = Lexed::default();
     let mut stack: Vec<(proc_macro2::token_stream::IntoIter, Level)> =
         vec![(stream.into_iter(), Level::default())];
@@ -553,17 +670,10 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
     let mut method: Option<(usize, (usize, usize))> = None;
     while let Some((tokens, level)) = stack.last_mut() {
         let tree = tokens.next();
-        if let Some((start, seg)) = method.take() {
-            let called = match &tree {
-                Some(TokenTree::Group(group)) => group.delimiter() == Delimiter::Parenthesis,
-                Some(TokenTree::Punct(punct)) => {
-                    punct.as_char() == ':' && punct.spacing() == Spacing::Joint
-                }
-                _ => false,
-            };
-            if called {
-                lexed.start(start, false, RunKind::Method, seg);
-            }
+        if let Some((start, seg)) = method.take()
+            && calls(tree.as_ref())
+        {
+            lexed.start(start, false, RunKind::Method, seg);
         }
         let next_colon = matches!(&tree, Some(TokenTree::Punct(punct)) if punct.as_char() == ':');
         if let Some((at, joint)) = colon.take()
@@ -582,6 +692,7 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
             continue;
         };
         lexed.tokens += 1;
+        lexed.settle_binding(open, &tree);
         match tree {
             TokenTree::Group(group) => {
                 open = None;
@@ -591,12 +702,19 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
                 stack.push((group.stream().into_iter(), Level::default()));
             }
             TokenTree::Ident(ident) => {
-                let range = ident.span().byte_range();
-                let span = (base + range.start, base + range.end);
-                // A span's ends are character boundaries of the lexed text:
-                // the lexer counts characters and gives their byte offsets.
-                if text.get(span.0..span.1).is_some_and(|word| ident == word) {
-                    open = scan_ident(&mut lexed, level, open, &ident, span, edition, &mut method);
+                let written = ident.to_string();
+                let start = base + lines.offset(ident.span().start());
+                let span = (start, start + written.len());
+                if text.get(span.0..span.1) == Some(written.as_str()) {
+                    open = scan_ident(
+                        &mut lexed,
+                        level,
+                        open,
+                        &written,
+                        span,
+                        edition,
+                        &mut method,
+                    );
                 } else {
                     open = None;
                     level.push(Tok::Ident {
@@ -635,7 +753,8 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
                         level.in_where = false;
                     }
                 }
-                level.push(Tok::Punct { ch, joint });
+                let tok = level.punct(ch, joint);
+                level.push(tok);
             }
             TokenTree::Literal(_) => {
                 open = None;
@@ -646,7 +765,7 @@ fn scan(stream: TokenStream, text: &str, base: usize, edition: u16) -> Lexed {
     lexed
 }
 
-/// Scan the identifier `ident`, written in the text at the byte range
+/// Scan the identifier written as `text`, in the text at the byte range
 /// `span`, after the tokens of `level`, with the open run `open`, and return
 /// the open run after it. A name after `self.` is kept in `method` until the
 /// next token.
@@ -654,18 +773,17 @@ fn scan_ident(
     lexed: &mut Lexed,
     level: &mut Level,
     open: Option<Open>,
-    ident: &proc_macro2::Ident,
+    text: &str,
     span: (usize, usize),
     edition: u16,
     method: &mut Option<(usize, (usize, usize))>,
 ) -> Option<Open> {
-    let text = ident.to_string();
     // A raw identifier is never a keyword.
     let (word, raw) = match text.strip_prefix("r#") {
         Some(word) => (word, true),
-        None => (text.as_str(), false),
+        None => (text, false),
     };
-    let kind = if raw { Word::Plain } else { level.word(word) };
+    let kind = level.word(word, raw, edition);
     let (start, end) = span;
     let seg = (end - word.len(), end);
     if !raw && word == "where" {
@@ -689,6 +807,13 @@ fn scan_ident(
         }
         Place::Start(leading_colon, kind) => {
             let at = lexed.start(start, leading_colon, kind, seg);
+            lexed.runs[at].bound = matches!(
+                level.last[2],
+                Some(Tok::Ident {
+                    word: Word::Let,
+                    ..
+                })
+            );
             (
                 true,
                 Some(Open {
@@ -742,29 +867,47 @@ fn lex_text(text: &str, edition: u16) -> Result<Lexed, LexFailure> {
     Ok(lexed)
 }
 
-/// Lex the text of `file` on a thread of its own, whose span data is dropped
-/// with it, with the stack of the parse thread.
-fn lex(file: &RelPath, text: &str, edition: u16) -> Result<Lexed, ReachError> {
+/// How many files are lexed at once.
+const LEX_THREADS: usize = 4;
+
+/// How many waiting nodes one look for files to lex ahead reads.
+const LOOK_AHEAD: usize = 1024;
+
+/// Lex each text of `sources`, its file and its edition beside it, on a thread
+/// of its own, whose span data is dropped with it, with the stack of the parse
+/// thread. The results are in the order of `sources`.
+fn lex(sources: &[(&RelPath, &str, u16)]) -> Vec<Result<Lexed, ReachError>> {
     thread::scope(|scope| {
-        let worker = thread::Builder::new()
-            .name(file.to_string())
-            .stack_size(PARSE_STACK_BYTES)
-            .spawn_scoped(scope, move || lex_text(text, edition))
-            .map_err(|source| {
-                ReachError::Source(LoadError::new(file, None, LoadErrorKind::Spawn(source)))
-            })?;
-        match worker.join() {
-            Ok(Ok(lexed)) => Ok(lexed),
-            Ok(Err(failure)) => Err(ReachError::Source(LoadError::new(
-                file,
-                Some(failure.line),
-                LoadErrorKind::Syntax {
-                    message: failure.message,
-                    column: failure.column,
-                },
-            ))),
-            Err(payload) => panic::resume_unwind(payload),
-        }
+        let workers: Vec<_> = sources
+            .iter()
+            .map(|&(file, text, edition)| {
+                thread::Builder::new()
+                    .name(file.to_string())
+                    .stack_size(PARSE_STACK_BYTES)
+                    .spawn_scoped(scope, move || lex_text(text, edition))
+            })
+            .collect();
+        workers
+            .into_iter()
+            .zip(sources)
+            .map(|(worker, (file, ..))| {
+                let worker = worker.map_err(|source| {
+                    ReachError::Source(LoadError::new(file, None, LoadErrorKind::Spawn(source)))
+                })?;
+                match worker.join() {
+                    Ok(Ok(lexed)) => Ok(lexed),
+                    Ok(Err(failure)) => Err(ReachError::Source(LoadError::new(
+                        file,
+                        Some(failure.line),
+                        LoadErrorKind::Syntax {
+                            message: failure.message,
+                            column: failure.column,
+                        },
+                    ))),
+                    Err(payload) => panic::resume_unwind(payload),
+                }
+            })
+            .collect()
     })
 }
 
@@ -1058,6 +1201,10 @@ struct Walk<'a> {
     /// The runs of each file lexed so far, with the edition whose keywords
     /// were used. One physical file can be shared by packages of different editions.
     files_runs: BTreeMap<(RelPath, u16), FileRuns>,
+    /// What lexing gave for files that waiting nodes need and no node has read
+    /// yet, fewer than [`LEX_THREADS`]. The node that reads a file takes its
+    /// result, so a refusal is given where a walk of one file at a time gives it.
+    ahead: BTreeMap<(RelPath, u16), Result<Lexed, ReachError>>,
     /// The texts of the runs resolved so far, by the place they were read
     /// in. What a run named was given to the walk when it was resolved, so a
     /// run of the same text read in the same place again gives nothing.
@@ -1151,6 +1298,7 @@ impl<'a> Walk<'a> {
             block_modules_of,
             roots,
             files_runs: BTreeMap::new(),
+            ahead: BTreeMap::new(),
             seen: BTreeMap::new(),
             blocks: BTreeMap::new(),
             format_identity: None,
@@ -1170,11 +1318,13 @@ impl<'a> Walk<'a> {
         if self.files_runs.contains_key(&key) {
             return Ok(key);
         }
-        let text = self
-            .files
-            .get(file)
-            .map_or("", |source| source.text.as_str());
-        let lexed = lex(file, text, key.1)?;
+        if !self.ahead.contains_key(&key) {
+            self.lex_ahead(vec![key.clone()]);
+        }
+        let Some(lexed) = self.ahead.remove(&key) else {
+            unreachable!("the file was lexed above")
+        };
+        let lexed = lexed?;
         work::add(Work::ReachTokens, lexed.tokens);
         work::add(Work::ReachFormatTokens, lexed.format_tokens);
         work::add(Work::ReachFormatBytes, lexed.format_bytes);
@@ -1253,6 +1403,128 @@ impl<'a> Walk<'a> {
         Ok(key)
     }
 
+    /// Lex the file of `node`, which the walk reads next, with those of the nodes
+    /// that wait in `queue`. Each of these is read when its turn comes, unless
+    /// the walk refuses before, so no file is lexed for nothing.
+    fn prepare(&mut self, node: Node, queue: &VecDeque<Queued>, at: &BTreeMap<Node, usize>) {
+        let Some(key) = self.unread(node) else {
+            return;
+        };
+        let mut keys = vec![key];
+        let mut last = place_of(self.index, node).0;
+        for &(waiting, ..) in queue.iter().take(LOOK_AHEAD) {
+            if keys.len() + self.ahead.len() == LEX_THREADS {
+                break;
+            }
+            // The nodes of one file are mostly beside each other.
+            let file = place_of(self.index, waiting).0;
+            if file == last || at.contains_key(&waiting) {
+                continue;
+            }
+            last = file;
+            if let Some(key) = self.unread(waiting)
+                && !keys.contains(&key)
+            {
+                keys.push(key);
+            }
+        }
+        self.lex_ahead(keys);
+    }
+
+    /// The file and the edition that `node` is read with, when it is not lexed.
+    fn unread(&self, node: Node) -> Option<(RelPath, u16)> {
+        if matches!(node, Node::Item(id) if self.roots.contains(&id)) {
+            return None;
+        }
+        let unit = self.unit(node)?;
+        let key = (unit.file.clone(), self.index.edition(unit.module));
+        (!self.files_runs.contains_key(&key) && !self.ahead.contains_key(&key)).then_some(key)
+    }
+
+    fn lex_ahead(&mut self, keys: Vec<(RelPath, u16)>) {
+        let sources: Vec<_> = keys
+            .iter()
+            .map(|(file, edition)| {
+                let text = self
+                    .files
+                    .get(file)
+                    .map_or("", |source| source.text.as_str());
+                (file, text, *edition)
+            })
+            .collect();
+        let lexed = lex(&sources);
+        self.ahead.extend(keys.into_iter().zip(lexed));
+    }
+
+    /// The unit of `node`; `None` for an item that no module holds, whose
+    /// tokens the walk does not read.
+    fn unit(&self, node: Node) -> Option<Unit<'a>> {
+        let index = self.index;
+        match node {
+            Node::Item(id) => {
+                let item = &index.items[id.0];
+                let home = self.homes[id.0];
+                // A module's own tokens end where its body starts.
+                let before = match (item.kind, &item.body) {
+                    (SymbolKind::Mod, Some(body)) => body.start_byte,
+                    _ => usize::MAX,
+                };
+                home.module.map(|module| Unit {
+                    file: &item.file,
+                    line: item.name_line,
+                    span: (item.span.start_byte, item.span.end_byte),
+                    before,
+                    module,
+                    test: item.test != TestRole::None,
+                    owner: home.owner,
+                })
+            }
+            Node::Impl(id) => {
+                let block = &index.impl_blocks[id.0];
+                Some(Unit {
+                    file: &block.file,
+                    line: block.line,
+                    span: (block.span.start_byte, block.span.end_byte),
+                    before: usize::MAX,
+                    module: block.module_index,
+                    test: block.test != TestRole::None,
+                    owner: Some(Owner::Block(id)),
+                })
+            }
+        }
+    }
+
+    /// The paths of [`ReachWalk::paths`] for the reached node `node`; `None`
+    /// for a crate root, whose span is that of its file and can be that of an
+    /// item in it, and for a node whose file is not lexed.
+    fn written(&self, node: Node) -> Option<impl Iterator<Item = WrittenPath<'_>>> {
+        if matches!(node, Node::Item(id) if self.index.is_root(id)) {
+            return None;
+        }
+        let unit = self.unit(node)?;
+        let key = (unit.file.clone(), self.index.edition(unit.module));
+        let runs = self.files_runs.get(&key)?;
+        let text = self.files.get(unit.file)?.text.as_str();
+        let positions = runs.by_unit.get(&unit.span)?;
+        Some(
+            positions
+                .iter()
+                .map(|position| runs.runs[*position as usize])
+                .take_while(move |run| (run.start as usize) < unit.before)
+                .filter(|run| match run.kind {
+                    RunKind::Method => false,
+                    RunKind::SelfPath => run.len > 1,
+                    RunKind::Path | RunKind::Qualified => !(run.bound && run.len == 1),
+                })
+                .map(move |run| WrittenPath {
+                    text,
+                    segs: &runs.segs[run.segs()],
+                    leading_colon: run.leading_colon,
+                    of_type: matches!(run.kind, RunKind::SelfPath | RunKind::Qualified),
+                }),
+        )
+    }
+
     /// Give `out` the items the own tokens of `unit` name: the runs of its file given
     /// to its span that start before where its own tokens end, each read in
     /// its place the first time its text is read there.
@@ -1284,7 +1556,7 @@ impl<'a> Walk<'a> {
             if start >= unit.before {
                 break;
             }
-            if suppressed.binary_search(&start).is_ok() {
+            if suppressed.binary_search(&start).is_ok() || run.kind == RunKind::Qualified {
                 continue;
             }
             work::add(Work::ReachSteps, 1);
@@ -1310,7 +1582,7 @@ impl<'a> Walk<'a> {
                     (Ctx::Owner(owner), format!("Self::{}", word(1)))
                 }
                 (RunKind::Method, Some(owner)) => (Ctx::Owner(owner), format!(".{}", word(0))),
-                (RunKind::SelfPath | RunKind::Method, _) => continue,
+                (RunKind::SelfPath | RunKind::Method | RunKind::Qualified, _) => continue,
             };
             let mut held = btree_entry::<Box<str>, ()>() + key.len();
             if !self.seen.contains_key(&ctx) {
@@ -1432,22 +1704,7 @@ impl<'a> Walk<'a> {
                         }
                     }
                 }
-                let home = self.homes[id.0];
-                if first && let Some(module) = home.module {
-                    // A module's own tokens end where its body starts.
-                    let before = match (item.kind, &item.body) {
-                        (SymbolKind::Mod, Some(body)) => body.start_byte,
-                        _ => usize::MAX,
-                    };
-                    let unit = Unit {
-                        file: &item.file,
-                        line: item.name_line,
-                        span: (item.span.start_byte, item.span.end_byte),
-                        before,
-                        module,
-                        test: item.test != TestRole::None,
-                        owner: home.owner,
-                    };
+                if first && let Some(unit) = self.unit(node) {
                     self.references(meter, &unit, &mut out)?;
                 }
             }
@@ -1457,16 +1714,9 @@ impl<'a> Walk<'a> {
                     for member in &block.members {
                         out.push(Node::Item(*member), Edge::ImplOf)?;
                     }
-                    let unit = Unit {
-                        file: &block.file,
-                        line: block.line,
-                        span: (block.span.start_byte, block.span.end_byte),
-                        before: usize::MAX,
-                        module: block.module_index,
-                        test: block.test != TestRole::None,
-                        owner: Some(Owner::Block(id)),
-                    };
-                    self.references(meter, &unit, &mut out)?;
+                    if let Some(unit) = self.unit(node) {
+                        self.references(meter, &unit, &mut out)?;
+                    }
                 }
             }
         }
@@ -1675,6 +1925,53 @@ fn place_of(index: &Index, node: Node) -> (&RelPath, usize) {
     }
 }
 
+/// A path that the own tokens of a reached node write, as
+/// [`ReachWalk::paths`] gives it.
+#[derive(Debug, Clone, Copy)]
+pub struct WrittenPath<'w> {
+    text: &'w str,
+    segs: &'w [(u32, u32)],
+    leading_colon: bool,
+    of_type: bool,
+}
+
+impl<'w> WrittenPath<'w> {
+    #[expect(
+        clippy::string_slice,
+        reason = "the runs retain validated identifier boundaries in this exact source"
+    )]
+    fn segment(&self, (start, end): (u32, u32)) -> &'w str {
+        &self.text[start as usize..end as usize]
+    }
+
+    /// Its last segment, without a raw-identifier prefix.
+    #[must_use]
+    pub fn last(&self) -> &'w str {
+        self.segs.last().map_or("", |seg| self.segment(*seg))
+    }
+
+    /// True when the path goes on from a type: `Self::name` or `<T>::name`.
+    /// Its first segment is then no name of the module that holds it.
+    #[must_use]
+    pub const fn is_of_type(&self) -> bool {
+        self.of_type
+    }
+}
+
+/// The path without spaces and raw-identifier prefixes. A path that goes on
+/// from a type in angle brackets shows only the segments after the type.
+impl fmt::Display for WrittenPath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (at, seg) in self.segs.iter().enumerate() {
+            if at > 0 || self.leading_colon {
+                f.write_str("::")?;
+            }
+            f.write_str(self.segment(*seg))?;
+        }
+        Ok(())
+    }
+}
+
 /// A walk of [`Workspace::reachable`](crate::Workspace::reachable) that takes
 /// its roots in steps.
 ///
@@ -1846,6 +2143,7 @@ impl<'w> ReachWalk<'w> {
                     .map_err(ReachError::Budget)?;
                 at.insert(node, reached.len());
                 reached.push(Reached { node, edge, from });
+                walk.prepare(node, &queue, at);
             }
             let was_opened = opened.len();
             // The step holds what it leads to until the queue has taken it.
@@ -1880,6 +2178,41 @@ impl<'w> ReachWalk<'w> {
         &self.found
     }
 
+    /// The paths that the own tokens of `node` write, in the order of the text;
+    /// none when no step has reached `node`, and none for a crate root, which has
+    /// no own tokens.
+    ///
+    /// They are given whether or not an item has that name. A method call, a bare
+    /// `Self` and a name that is the whole pattern of a `let`, or stands before the
+    /// `@` of one, are no paths here; a use of the bound name is one. A path in a
+    /// macro invocation or a macro body counts, as it does for the walk. The name
+    /// of a named format argument (`made` in `format!("{made}", made = 1)`) counts,
+    /// although the walk does not follow it, and a name that a format string
+    /// captures (`format!("{made}")`) does not, although the walk follows it.
+    ///
+    /// ```
+    /// use raf_source::{MemoryTree, Node, Workspace};
+    ///
+    /// let tree = MemoryTree::from([
+    ///     ("Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+    ///     ("src/lib.rs", "pub fn run() { let kept = made::by_macro(); kept.go() }\n"),
+    /// ]);
+    /// let ws = Workspace::load(&tree, &["."])?;
+    /// let run = Node::Item(ws.resolve("demo::run")?.sites[0]);
+    /// let walk = ws.reach_walk().extend(&[run])?;
+    /// let paths: Vec<String> = walk.paths(run).map(|path| path.to_string()).collect();
+    /// assert_eq!(paths, ["made::by_macro", "kept"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn paths(&self, node: Node) -> impl Iterator<Item = WrittenPath<'_>> {
+        self.walk
+            .as_ref()
+            .filter(|_| self.found.contains(node))
+            .and_then(|walk| walk.written(node))
+            .into_iter()
+            .flatten()
+    }
+
     /// The nodes that the steps have reached, without the walk.
     #[must_use]
     pub fn into_found(self) -> Reachability {
@@ -1889,10 +2222,11 @@ impl<'w> ReachWalk<'w> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fmt::Write as _;
     use std::mem::size_of;
 
-    use super::{DECLARES, Edge, Run, RunKind, Walk, lex_text, place_runs};
+    use super::{Edge, Run, RunKind, Walk, Word, lex_text, place_runs};
     use crate::budget::Budget;
     use crate::cost::{btree_entry, vec_slot};
     use crate::error::LoadErrorKind;
@@ -1925,6 +2259,7 @@ mod tests {
                     .collect();
                 let shown = match run.kind {
                     RunKind::Method => format!(".{}", words.join("::")),
+                    RunKind::Qualified => format!("<>::{}", words.join("::")),
                     RunKind::Path | RunKind::SelfPath => format!(
                         "{}{}",
                         if run.leading_colon { "::" } else { "" },
@@ -1959,8 +2294,20 @@ mod tests {
         assert_eq!(texts("x.helper(); x.0.y"), ["x", "x"]);
         assert_eq!(texts("0..LIMIT; ..=END"), ["LIMIT", "END"]);
         assert_eq!(texts("::std::fmt::Debug"), ["::std::fmt::Debug"]);
-        assert_eq!(texts("Vec::<u8>::new()"), ["Vec", "u8"]);
-        assert_eq!(texts("<T as Tr>::f"), ["T", "Tr"]);
+        // The name after a type in angle brackets is kept apart: the walk reads no
+        // item by it.
+        assert_eq!(texts("Vec::<u8>::new()"), ["Vec", "u8", "<>::new"]);
+        assert_eq!(texts("<T as Tr>::f"), ["T", "Tr", "<>::f"]);
+        // A `>` that is part of an arrow or stands apart from the `::` closes no
+        // type that the name belongs to.
+        assert_eq!(
+            texts(
+                "fn f() -> ::a::T {} m => ::b::x; g()->::c::T; for<'a> ::d::Tr; impl<T> ::e::Tr for S"
+            ),
+            [
+                "::a::T", "m", "::b::x", "g", "::c::T", "::d::Tr", "T", "::e::Tr", "S"
+            ]
+        );
         assert_eq!(texts("r#match::x"), ["match::x"]);
         assert_eq!(texts("a :: b"), ["a::b"]);
         assert_eq!(texts("f(a::b, c)"), ["f", "a::b", "c"]);
@@ -1977,6 +2324,17 @@ mod tests {
         // A keyword ends the run, and what goes on after it is no run.
         assert_eq!(texts("a::crate; a::self::b"), ["a", "a"]);
         assert_eq!(texts("r#fn::r#match"), ["fn::match"]);
+        assert_eq!(
+            texts("a::return::b; a::let::c; $made::d; $in::e; x.await::f; x.g::h"),
+            ["a", "a", "x", "x"]
+        );
+        assert_eq!(texts("$let::a"), Vec::<String>::new());
+        // A `::` after a keyword or a lifetime opens a path of its own.
+        assert_eq!(texts("&'r#async ::a::b"), ["::a::b"]);
+        assert_eq!(
+            texts("return ::a::b; let ::c::D(x) = y; &'static ::e::F; dyn ::g; x as ::h::I"),
+            ["::a::b", "::c::D", "x", "y", "::e::F", "::g", "x", "::h::I"]
+        );
         assert_eq!(texts("pub use a as b;"), ["a", "b"]);
         // `Self` starts a run of its own and is no later segment.
         assert_eq!(
@@ -2003,6 +2361,29 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::expect_used,
+        reason = "a failed prerequisite must fail this test at the point of use"
+    )]
+    fn a_crate_root_writes_no_path_where_an_item_spans_its_whole_file() {
+        // INVARIANT: the span of the root is that of its file, which is also that of an
+        // item that fills the file, so the span alone does not tell them apart.
+        let tree = MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub fn f() { made() }"),
+        ]);
+        let ws = Workspace::load(&tree, &["."]).expect("a workspace");
+        let node = |path| Node::Item(ws.resolve(path).expect("an item").sites[0]);
+        let (root, function) = (node("demo"), node("demo::f"));
+        let walk = ws.reach_walk().extend(&[root, function]).expect("a walk");
+        assert_eq!(walk.paths(root).count(), 0);
+        assert_eq!(walk.paths(function).count(), 1);
+    }
+
+    #[test]
     fn a_lifetime_a_metavariable_a_declared_name_and_a_bound_name_are_no_run() {
         assert_eq!(texts("&'a T; 'label: loop {}"), ["T"]);
         assert_eq!(texts("&'static Foo"), ["Foo"]);
@@ -2026,7 +2407,7 @@ mod tests {
 
     #[test]
     fn const_declares_nothing_so_a_pointer_and_a_raw_borrow_name_their_path() {
-        assert!(!DECLARES.contains(&"const"));
+        assert_eq!(Word::of("const"), Word::Plain);
         assert_eq!(
             texts("fn f(p: *const Helper, q: *mut Other) {}"),
             ["Helper", "Other"]
@@ -2173,6 +2554,7 @@ mod tests {
             first: 0,
             len: 1,
             leading_colon: false,
+            bound: false,
             kind: RunKind::Path,
         }
     }
@@ -2200,6 +2582,63 @@ mod tests {
     }
 
     const MANIFEST: &str = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+
+    /// Files are lexed together only when a waiting node reads them: one file for
+    /// each thread, the file that is needed now among them, no file that no node
+    /// waits for, and nothing left when the walk ends.
+    #[test]
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::expect_used,
+            reason = "fixture prerequisites and required observations carry their assertion messages"
+        )
+    )]
+    fn the_files_lexed_ahead_are_those_that_waiting_nodes_read() {
+        let mut files = vec![
+            ("Cargo.toml".to_owned(), MANIFEST.to_owned()),
+            ("src/unread.rs".to_owned(), "pub fn f() {}\n".to_owned()),
+        ];
+        let mut root = "pub mod unread;\n".to_owned();
+        for at in 0..6 {
+            writeln!(root, "pub mod m{at};").expect("write to a string");
+            files.push((format!("src/m{at}.rs"), "pub fn f() {}\n".to_owned()));
+        }
+        files.push(("src/lib.rs".to_owned(), root));
+        let tree: MemoryTree = files.into_iter().collect();
+        let ws = Workspace::load(&tree, &["."]).expect("the fixture loads");
+        let nodes: Vec<Node> = (0..6)
+            .map(|at| {
+                Node::Item(
+                    ws.resolve(&format!("demo::m{at}::f"))
+                        .expect("function")
+                        .sites[0],
+                )
+            })
+            .collect();
+        let started = ws
+            .reach_walk()
+            .extend(&nodes[..1])
+            .expect("one file is read");
+        let mut walk = started.walk.expect("the walk has started");
+        assert_eq!(walk.files_runs.len(), 1);
+        let queue = nodes[2..]
+            .iter()
+            .map(|node| (*node, Edge::Root, None))
+            .collect();
+        walk.prepare(nodes[1], &queue, &BTreeMap::new());
+        let ahead: Vec<String> = walk
+            .ahead
+            .keys()
+            .map(|(file, _)| file.to_string())
+            .collect();
+        assert_eq!(ahead, ["src/m1.rs", "src/m2.rs", "src/m3.rs", "src/m4.rs"]);
+
+        let ended = ws.reach_walk().extend(&nodes).expect("six files are read");
+        let walk = ended.walk.expect("the walk has started");
+        assert!(walk.ahead.is_empty());
+        assert_eq!(walk.files_runs.len(), 6);
+    }
 
     #[cfg_attr(
         test,

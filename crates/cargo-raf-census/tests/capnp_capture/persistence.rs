@@ -9,9 +9,9 @@ use std::{
     process::{Command, Output},
 };
 
-use purrdf_testkit::TempDir;
 use raf_fixtures::git_repo;
 use raf_rdf::{Builder, Format, TermValue, vocab};
+use thin_rust_testkit::TempDir;
 
 use super::{assert_refused, put, row, text};
 

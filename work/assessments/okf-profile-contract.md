@@ -202,10 +202,10 @@ inputs:
     digest: a95d6a117b904aa4780c69a620325c5f2f63513dbf7628641dfb19d13ba9ddd6
   - kind: symbol
     name: raf_okf::dataset
-    digest: c0f9cd29aed16e1c88ad7af93ff4378f2fd482f502153d8b474f2c55ccc1641e
+    digest: a104f479fa79ec36a9eaba3b8aa20706f9b6c310e7f09e7630b304ca95987a81
   - kind: symbol
     name: raf_okf::dataset_node_prefix
-    digest: f34fc3904ff7d4390d368c816752f0d1e9cffc21c32b9c239f294e66c2cd6e7e
+    digest: 855daa52e1ab6b9309565a08d8b20f17aa10ba1cde650c8ab9d4b79b01be4358
   - kind: symbol
     name: raf_okf::is_capability_index
     digest: 21e3c6cc7da15bbf2ebdbf75c59fe8ac89e67262bf39009e019259bf18b692b0

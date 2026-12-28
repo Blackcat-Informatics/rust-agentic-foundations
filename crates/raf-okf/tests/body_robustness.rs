@@ -54,7 +54,7 @@ const TOKENS: [&str; 40] = [
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn next(state: &mut u64) -> usize {
-    let value = purrdf_hash::mix::lcg64_next(state, purrdf_hash::mix::LCG64_MMIX_INCREMENT);
+    let value = thin_rust_mix::lcg64_next(state, thin_rust_mix::LCG64_MMIX_INCREMENT);
     usize::try_from(value >> 33).expect("fits")
 }
 

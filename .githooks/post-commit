@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+set -euo pipefail
+
+if ! .githooks/dependencies commit; then
+    echo 'RAF dependency check failed on HEAD. The commit remains in history.' >&2
+    exit 1
+fi

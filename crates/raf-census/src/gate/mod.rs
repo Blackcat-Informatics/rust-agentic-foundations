@@ -6,6 +6,7 @@
 mod bounds;
 mod context;
 pub use bounds::{BoundClassification, BoundRole, NumericBound};
+pub(crate) mod deps;
 mod evaluate;
 mod lints;
 pub use lints::{PRODUCTION_CLIPPY_ARGS, ProductionInputs, ProductionLintRun};

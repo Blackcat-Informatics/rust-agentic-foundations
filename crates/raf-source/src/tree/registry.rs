@@ -164,8 +164,9 @@ impl<'a> RegistryArchiveTree<'a> {
 
 fn decode(archive: &[u8], options: &LoadOptions, meter: &Meter) -> Result<Vec<u8>, LoadError> {
     let path = RelPath::root();
-    let tar = purrdf_deflate::gzip::decompress_with_limit(archive, options.max_total_bytes as u64)
-        .map_err(native_error)?;
+    let tar =
+        thin_rust_deflate::gzip::decompress_with_limit(archive, options.max_total_bytes as u64)
+            .map_err(native_error)?;
     // The native importer detects transport even for its byte API. Refuse
     // another envelope: the strict inventory frames tar bytes only.
     if purrdf_gts::transport::detect_transport(&tar, None).is_some() {

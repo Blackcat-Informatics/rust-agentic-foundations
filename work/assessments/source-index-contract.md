@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: e5eec67d71e35d81f9e90d36473e50308ccfb35040b7adc4e83b5cfbebe06c2c
+    digest: 7b0d96db43d7476763e236c3d02b5f26579472f955bdb765214447ba9ba93fa1
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -282,6 +282,9 @@ inputs:
     name: raf_source::ReachWalk::into_found
     digest: f01191f5cfe614ec7b7c64983944aec0b9d2c16252b2c70ab6bf49b5088ecee1
   - kind: symbol
+    name: raf_source::ReachWalk::paths
+    digest: b0941fcb7628e22a9e12ec9a16b93c0d75139a3112959d50be174287e921445a
+  - kind: symbol
     name: raf_source::Reachability
     digest: 60d3a97ace22a55fdb22778c521b8983370fee3fe4cf4ea60319853ccffb362c
   - kind: symbol
@@ -441,6 +444,15 @@ inputs:
     name: raf_source::Workspace::unresolved_impls
     digest: b935908e0bf18a62f32f8ce6447950753e6452a8c1fd0aeb0cd92ea522b0f7ea
   - kind: symbol
+    name: raf_source::WrittenPath
+    digest: e17ddecc07d8670704a86ed4a137254889dc21275e6ca1c875de882f738bdaaf
+  - kind: symbol
+    name: raf_source::WrittenPath::is_of_type
+    digest: 7387ffa724dad2ca099164ebc35307bb4bb07c83c17ee0e911944dbd5aef2d79
+  - kind: symbol
+    name: raf_source::WrittenPath::last
+    digest: b469a17fbdcadf5220e99ea46f162dd5e95ca5246cd192c8258ae125676e8349
+  - kind: symbol
     name: raf_source::cargo_version
     digest: b8b5f637a14a46e6d191d1b38cfa7f9558663d1cb966c5ca1dae800c716201dd
   - kind: symbol
@@ -484,7 +496,7 @@ inputs:
     digest: a9f208ca5d3128541cfeb6e44036130de7596532225af3cc093dd92c4e30084b
   - kind: symbol
     name: raf_source::tree
-    digest: 0742c2990e5fff5ce2e6740f93b3c063e042a4aa7f456e95aa56bbc206f204af
+    digest: 6a22226c9fa19a25a89f810bc9b47ee98828b912766860402518d6bcf178169f
   - kind: symbol
     name: raf_source::visit_pattern_bindings
     digest: 27019e74a30a0147f477718f5c4d7d4fd9cd0c9ed93f86efddf4718b98e98fcf

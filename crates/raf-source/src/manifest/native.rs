@@ -174,6 +174,35 @@ impl<'a> CargoLintManifest<'a> {
             .try_fold(&self.0.nodes()[0], |at, key| field(&self.0, at, key))
     }
 
+    /// Whether Cargo reads configuration from another file.
+    #[must_use]
+    pub fn has_include(&self) -> bool {
+        self.lookup(&["include"]).is_some()
+    }
+
+    /// Read the replacement sources declared by `patch.crates-io`, including renamed packages.
+    ///
+    /// # Errors
+    /// Refuses an invalid table or dependency specification.
+    pub fn crates_io_patches(&self) -> Result<Vec<super::DependencySpec>, TomlError> {
+        let Some(node) = self.lookup(&["patch", "crates-io"]) else {
+            return Ok(Vec::new());
+        };
+        let text = std::str::from_utf8(self.0.source().bytes)
+            .map_err(|_utf8| syntax("", 0, "expected UTF-8 Cargo manifest"))?;
+        let patches = table(node)
+            .ok_or_else(|| syntax(text, node.span.start, "patch.crates-io must be a table"))?;
+        entries(&self.0, patches)
+            .into_iter()
+            .map(|(name, entry)| {
+                let mut patch = super::dependency_spec(&self.0, entry, name)
+                    .map_err(|_spec| syntax(text, entry.span.start, "invalid crates.io patch"))?;
+                patch.package.get_or_insert_with(|| name.to_owned());
+                Ok(patch)
+            })
+            .collect()
+    }
+
     /// Whether this package inherits the workspace's lint tables.
     #[must_use]
     pub fn inherits(&self) -> bool {

@@ -261,9 +261,8 @@ delimiter as its character. A fingerprint string that has another kind, an
 identifier of another width, uppercase hexadecimal digits, an unknown table name or
 an empty rule id is refused.
 
-The native Rust BLAKE3 implementation comes from `purrdf-hash`, which has no
-runtime dependencies and needs no external C or assembly build. Its portable
-hash implementation needs no platform-specific code.
+The native Rust BLAKE3 implementation comes from `thin-rust-blake3`. Its
+portable path needs no platform-specific code or external C or assembly build.
 The core accesses source only through its supplied `Tree`; normalization, hashing,
 grouping and report conversion use owned values and invoke no filesystem or
 process APIs. Host reference discovery owns `cargo metadata`.
@@ -533,8 +532,8 @@ index reports can be regenerated from source without changing fingerprints.
 
 A ratcheted site is a counted row of the debt record, keyed by its file, its rule
 and a site key. The site key is the lowercase hexadecimal BLAKE3-256 digest of the
-domain bytes `raf-census/debt-site/v1` (a `purrdf_hash::Domain`), the symbol of
-the enclosing source item as a `purrdf_hash::frame::frame_le_into` field (a
+domain bytes `raf-census/debt-site/v1` (a `thin_rust_frame::Domain`), the symbol of
+the enclosing source item as a `thin_rust_frame::frame_le_with` field (a
 little-endian u64 length and its bytes), one presence byte, and when it is 1 the
 same framing of the first ordinary or raw string literal that starts at or after
 the site inside that item. Line numbers and byte offsets are never hashed.

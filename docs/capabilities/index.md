@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [census-cli](./census-cli.md) | Native static Census reports, ledger inspection, migration and explicit debt publication. |  |
 | [census-debt-ratchet](./census-debt-ratchet.md) | An exact RDF record of duplication that can only shrink. |  |
+| [census-dependencies](./census-dependencies.md) | Check declarations and local implementations against provider definitions and recorded Cargo and Git observations. |  |
 | [census-detectors](./census-detectors.md) | Twenty-one built-in detectors for recurring helpers, enum match arms, and RDF representation and structure, each with positive and negative fixtures. |  |
 | [census-embedded-clones](./census-embedded-clones.md) | Bounded candidate discovery and lexical correspondence for checked source regions under an independent matching policy. |  |
 | [census-ledger](./census-ledger.md) | Closed RDF policy declarations, exact sanctions, source classification and staleness. |  |

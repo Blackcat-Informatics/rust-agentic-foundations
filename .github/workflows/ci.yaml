@@ -26,6 +26,20 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
+  deps:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      RAF_THIN_REPO: ${{ github.workspace }}/.stage/thin-rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-inputs
+      - name: Verify policy and snapshot age
+        run: make deps deps-age
+
   plan:
     runs-on: ubuntu-26.04
     timeout-minutes: 9
@@ -182,9 +196,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A change to documents alone builds nothing. It runs the two test programs that a
-      # run on main saved for the same sources, and compiles them when none is saved. The
-      # name leaves the compiler out, because these tests check documents and not code.
+      # For documents alone, reuse the test program saved on main for these sources.
+      # A cache miss builds the selected test. The independent deps job always checks
+      # dependency policy and snapshot age.
       - name: Restore the test program of these sources
         id: saved
         if: needs.plan.outputs.code == 'false'
@@ -213,8 +227,8 @@ jobs:
           key: ${{ matrix.label }}
           workspaces: ${{ matrix.package == 'cargo-raf-workplan' && '. -> ../../_temp/cargo-raf-workplan-target' || '. -> target' }}
           cache-bin: false
-          # A change to documents alone builds one test of the root package, and a
-          # saved key is not written again.
+          # Only code changes on main save the Rust build cache. Compiling a
+          # missing document check leaves the cache unchanged.
           save-if: ${{ github.event_name == 'push' && needs.plan.outputs.code == 'true' }}
       - name: Prepare exact registry archives for Census
         if: matrix.package == 'raf-census' || (matrix.package == 'rust-agentic-foundations' && contains(matrix.args, 'self_census'))
@@ -492,7 +506,7 @@ jobs:
   # A job that the change does not need counts as passed. Any other job that did not
   # succeed fails the run.
   ci:
-    needs: [plan, fmt, clippy, test_packages, test-release, cross-check, macos, fuzz_checks, doc, deny, msrv, reuse]
+    needs: [plan, deps, fmt, clippy, test_packages, test-release, cross-check, macos, fuzz_checks, doc, deny, msrv, reuse]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 9
@@ -506,7 +520,7 @@ jobs:
             .plan.outputs as $plan |
             to_entries[] |
             select(.value.result != "success") |
-            select((.value.result == "skipped" and (.key | IN("plan", "reuse", "test_packages") | not) and
+            select((.value.result == "skipped" and (.key | IN("plan", "deps", "reuse", "test_packages") | not) and
                     ($plan.code == "false" or
                      (.key == "macos" and ($push | not)))) | not) |
             "\(.key): \(.value.result)"' <<< "$NEEDS")

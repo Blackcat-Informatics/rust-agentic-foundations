@@ -31,7 +31,7 @@ fn serial() -> MutexGuard<'static, ()> {
 
 /// A scratch directory under the system temporary directory, named by process
 /// id and a counter, and removed when dropped.
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[expect(
@@ -39,7 +39,7 @@ impl Scratch {
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )]
     fn new() -> Self {
-        Self(purrdf_testkit::TempDir::new_in(std::env::temp_dir()).expect("a scratch directory"))
+        Self(thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).expect("a scratch directory"))
     }
 
     fn path(&self) -> &Path {

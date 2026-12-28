@@ -19,7 +19,7 @@ use std::fs;
     )
 )]
 fn a_replaced_output_binding_refuses_before_owned_payloads() {
-    let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let directory = scratch.path().join("output");
     fs::create_dir(&directory).unwrap();
     let root = Root::open(scratch.path()).unwrap();

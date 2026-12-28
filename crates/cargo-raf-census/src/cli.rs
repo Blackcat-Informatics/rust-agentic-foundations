@@ -32,6 +32,8 @@ pub(crate) struct Args {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Inspect dependency alternatives, debt and freshness.
+    Deps(Box<crate::deps::Args>),
     /// Create the starter ledger at the workspace root without adopting debt.
     Init,
     /// Compare committed Cap'n Proto schema descriptors under the strict history policy.

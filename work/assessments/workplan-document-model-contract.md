@@ -91,10 +91,10 @@ inputs:
     digest: 6c7d21b4cba7380d4dcffe0adcc0a59123376b9416b489895f3bbed78b3bba9c
   - kind: symbol
     name: raf_workplan::digest::Digest::record
-    digest: 197534208a3fe1b73066dd95c0f47868835a74f33dd6b3f07a0efb89e4280e72
+    digest: 87e5afad8d6403e717a23a70659e6bacc6b05976da2eefd0bc838e070ab88d7c
   - kind: symbol
     name: raf_workplan::digest::Digest::section
-    digest: c98fea2ab434c7ccb75cf381055a852c94838d4e45b52b2c4ca754a0eb8aba66
+    digest: 090b2fd25b544028ad1f76d1d072f5aa3ae64c3589f3fddef35632eb25f94059
   - kind: symbol
     name: raf_workplan::digest::Digest::symbol
     digest: 03836b1413fd2dff869e8f5fb030a5b3309023e6a5f8d441a577bcb56b3cb1a8
@@ -103,7 +103,7 @@ inputs:
     digest: ca174b83e9a7a962d3264d1ab6102abeddfd5da57d9a5f94fd11a035ac32fcaf
   - kind: symbol
     name: raf_workplan::record
-    digest: e90cdbfc382a84d1984bb93d42062754067ef93a27dbb987709d9a0d7de7d013
+    digest: accb26b494c5acf22238c3ba0fcd51729180f4b9d9a3e3b42ee7b4c4657157cd
   - kind: symbol
     name: raf_workplan::record::Record
     digest: 66651d1b990c023d6764b0f345ca2567d6e2859b1f7830e1cb2307fa6d83ac85
