@@ -208,6 +208,13 @@ fn a_reference_is_reported_once_for_a_stray_page_and_a_document_that_does_not_re
 
 #[test]
 fn the_matcher_pins_its_edge_cases() {
+    // The sole digit can fall on either side of a vector boundary. Keep
+    // issue precedence over a phrase and respect Unicode word boundaries.
+    for padding in [11, 12] {
+        let line = format!(concat!("{} GH", "-7 this", " branch"), " ".repeat(padding));
+        assert_eq!(banned_in_line(&line), Some(Banned::IssueNumber));
+    }
+    assert_eq!(banned_in_line(&hashed(concat!("éGH", "-9 @123é"))), None);
     // A second hash before the digits is not a reference.
     assert_eq!(banned_in_line(&hashed("@@123")), None);
     // A quoted three- or four-digit token is a colour; five digits is not.

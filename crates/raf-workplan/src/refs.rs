@@ -9,9 +9,8 @@
 //! gates and the `issue-reference` rule of [`Workplan::check`](crate::Workplan::check)
 //! both call it, so there is a single definition of what such a reference is.
 //!
-//! Phrases below are written with a `[ ]` character class in place of a
-//! space. That keeps every pattern from matching its own text, and `unclass`
-//! turns the class back into a space for matching.
+//! Split the phrases that match their own source across literals and join
+//! them at compile time.
 
 use std::fmt;
 
@@ -48,69 +47,11 @@ impl fmt::Display for Banned {
 }
 
 /// Phrases that mark development-process wording (matched case-insensitively).
-const PROCESS_PHRASES: [&str; 3] = ["this[ ]issue", "per[ ]the[ ]plan", "this[ ]branch"];
-
-/// A prefix that must be followed by digits to be an issue or change number.
-struct NumberedForm {
-    /// The literal text before the digits, with `[ ]` standing for a space.
-    prefix: &'static str,
-    /// Match without regard to letter case.
-    ignore_case: bool,
-    /// Require a non-word character (or the line start) before the prefix.
-    word_start: bool,
-    /// Report as process wording rather than as an issue number.
-    process: bool,
-}
-
-const NUMBERED_FORMS: [NumberedForm; 7] = [
-    NumberedForm {
-        prefix: "/issues/",
-        ignore_case: false,
-        word_start: false,
-        process: false,
-    },
-    NumberedForm {
-        prefix: "/pull/",
-        ignore_case: false,
-        word_start: false,
-        process: false,
-    },
-    NumberedForm {
-        prefix: "CHANGE[-]",
-        ignore_case: false,
-        word_start: false,
-        process: false,
-    },
-    NumberedForm {
-        prefix: "issue[ ]",
-        ignore_case: true,
-        word_start: true,
-        process: false,
-    },
-    NumberedForm {
-        prefix: "GH[-]",
-        ignore_case: true,
-        word_start: true,
-        process: false,
-    },
-    NumberedForm {
-        prefix: "pull[ ]request[ ]",
-        ignore_case: true,
-        word_start: true,
-        process: false,
-    },
-    NumberedForm {
-        prefix: "task[ ]",
-        ignore_case: true,
-        word_start: false,
-        process: true,
-    },
+const PROCESS_PHRASES: [&str; 3] = [
+    concat!("this", " issue"),
+    concat!("per the", " plan"),
+    concat!("this", " branch"),
 ];
-
-/// Replace each `[ ]` and `[-]` character class with its literal character.
-fn unclass(pattern: &str) -> String {
-    pattern.replace("[ ]", " ").replace("[-]", "-")
-}
 
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -121,33 +62,37 @@ fn char_before(line: &str, index: usize) -> Option<char> {
     line.get(..index).and_then(|s| s.chars().next_back())
 }
 
-/// Byte offsets where `needle` occurs in `line`, optionally ignoring case.
-fn find_all(line: &str, needle: &str, ignore_case: bool) -> Vec<usize> {
-    if ignore_case {
-        // Lowercasing can change byte lengths for non-ASCII text, so fold
-        // ASCII only; every needle here is ASCII.
-        line.to_ascii_lowercase()
-            .match_indices(&needle.to_ascii_lowercase())
-            .map(|(index, _)| index)
-            .collect()
-    } else {
-        line.match_indices(needle).map(|(index, _)| index).collect()
-    }
+/// The prefix and its following digit are ASCII. Case folding for issue
+/// numbers must preserve offsets into the original line.
+fn numbered_form_hit(line: &str, prefix: &str, word_start: bool) -> bool {
+    line.match_indices(prefix).any(|(index, _)| {
+        (!word_start || !char_before(line, index).is_some_and(is_word))
+            && line
+                .as_bytes()
+                .get(index + prefix.len())
+                .is_some_and(u8::is_ascii_digit)
+    })
 }
 
-/// True when a digit directly follows an occurrence of the form's prefix.
-fn numbered_form_hit(line: &str, form: &NumberedForm) -> bool {
-    let needle = unclass(form.prefix);
-    find_all(line, &needle, form.ignore_case)
-        .into_iter()
-        .any(|index| {
-            if form.word_start && char_before(line, index).is_some_and(is_word) {
-                return false;
-            }
-            line.get(index + needle.len()..)
-                .and_then(|rest| rest.chars().next())
-                .is_some_and(|c| c.is_ascii_digit())
-        })
+fn issue_number(line: &str, lower: &str) -> bool {
+    if hash_number(line)
+        || pull_request_label(line)
+        || ["/issues/", "/pull/", "CHANGE-"]
+            .iter()
+            .any(|prefix| numbered_form_hit(line, prefix, false))
+    {
+        return true;
+    }
+    let folded;
+    let ascii = if line.is_ascii() {
+        lower
+    } else {
+        folded = line.to_ascii_lowercase();
+        &folded
+    };
+    ["issue ", "gh-", "pull request "]
+        .iter()
+        .any(|prefix| numbered_form_hit(ascii, prefix, true))
 }
 
 /// A `PR` label followed by a number, with or without a space or hash, and
@@ -177,8 +122,8 @@ fn acceptance_label(lower: &str) -> bool {
 
 /// "the plan" followed by any one character and `s` (a possessive).
 fn plan_possessive(lower: &str) -> bool {
-    let needle = unclass("the[ ]plan");
-    lower.match_indices(&needle).any(|(index, _)| {
+    let needle = "the plan";
+    lower.match_indices(needle).any(|(index, _)| {
         let mut rest = lower
             .get(index + needle.len()..)
             .unwrap_or_default()
@@ -204,16 +149,28 @@ fn hash_number(line: &str) -> bool {
         if before.is_some_and(|c| c == '&' || c == '#') {
             return false;
         }
-        let run: String = line
-            .get(index + 1..)
-            .unwrap_or_default()
-            .chars()
-            .take_while(|c| is_word(*c))
-            .collect();
-        let numeric = (1..=5).contains(&run.len()) && run.chars().all(|c| c.is_ascii_digit());
+        let rest = line.get(index + 1..).unwrap_or_default();
+        let mut digits = 0;
+        for c in rest.chars().take_while(|c| is_word(*c)) {
+            if !c.is_ascii_digit() || digits == 5 {
+                return false;
+            }
+            digits += 1;
+        }
         let colour_context = matches!(before, Some('"' | '\''));
-        numeric && !((3..=4).contains(&run.len()) && colour_context)
+        digits > 0 && !((3..=4).contains(&digits) && colour_context)
     })
+}
+
+fn has_digit(bytes: &[u8]) -> bool {
+    // A fixed-width reduction lets the compiler compare a whole block
+    // with SIMD. The tail uses the same predicate on individual bytes.
+    let (blocks, tail) = bytes.as_chunks::<16>();
+    blocks.iter().any(|block| {
+        block
+            .iter()
+            .fold(false, |found, byte| found | byte.is_ascii_digit())
+    }) || tail.iter().any(u8::is_ascii_digit)
 }
 
 /// Why a line is banned, or `None` when it is clean.
@@ -225,25 +182,17 @@ fn hash_number(line: &str) -> bool {
 /// hexadecimal triple and numbers in prose are not references.
 #[must_use]
 pub fn banned_in_line(line: &str) -> Option<Banned> {
-    if hash_number(line)
-        || pull_request_label(line)
-        || NUMBERED_FORMS
-            .iter()
-            .filter(|form| !form.process)
-            .any(|form| numbered_form_hit(line, form))
-    {
-        return Some(Banned::IssueNumber);
+    let digits = has_digit(line.as_bytes());
+    if !digits && !line.contains(' ') {
+        return None;
     }
     let lower = line.to_lowercase();
-    let process = PROCESS_PHRASES
-        .iter()
-        .any(|phrase| lower.contains(&unclass(phrase)))
+    if digits && issue_number(line, &lower) {
+        return Some(Banned::IssueNumber);
+    }
+    let process = PROCESS_PHRASES.iter().any(|phrase| lower.contains(phrase))
         || plan_possessive(&lower)
-        || NUMBERED_FORMS
-            .iter()
-            .filter(|form| form.process)
-            .any(|form| numbered_form_hit(&lower, form))
-        || acceptance_label(&lower);
+        || (digits && (numbered_form_hit(&lower, "task ", false) || acceptance_label(&lower)));
     process.then_some(Banned::ProcessWording)
 }
 

@@ -177,10 +177,25 @@ pub(super) fn ends_operand(node: Option<&Node>) -> bool {
     }
 }
 
+impl Group {
+    /// Copy only the delimiter and its locations. Cloning the old children
+    /// here would copy every descendant once for each enclosing group.
+    fn with_children(&self, children: Vec<Node>) -> Node {
+        Node::Group(Self {
+            delim: self.delim,
+            open: self.open.clone(),
+            close: self.close.clone(),
+            children,
+        })
+    }
+}
+
 fn renamed(leaf: &Leaf, text: String) -> Node {
     Node::Leaf(Leaf {
         text,
-        ..leaf.clone()
+        kind: leaf.kind,
+        joint: leaf.joint,
+        place: leaf.place.clone(),
     })
 }
 
@@ -218,6 +233,9 @@ fn rewrite_placeholders(
 ) -> Option<String> {
     let raw = text.starts_with('r');
     if !(raw || text.starts_with('"')) {
+        return None;
+    }
+    if !text.contains('{') {
         return None;
     }
     let chars: Vec<char> = text.chars().collect();
@@ -287,6 +305,9 @@ fn rewrite_placeholders(
 /// A lifetime, a name after a `.`, a field name, the tail of a path and a macro
 /// name are not parameters.
 pub(crate) fn rename_params(form: &Form, params: &[String]) -> Form {
+    if params.is_empty() {
+        return form.clone();
+    }
     let map: BTreeMap<&str, usize> = params
         .iter()
         .enumerate()
@@ -315,10 +336,7 @@ fn params_level(nodes: &[Node], map: &BTreeMap<&str, usize>, fields: bool) -> Ve
             Node::Group(_) if is_attribute(nodes, index) => node.clone(),
             Node::Group(group) => {
                 let opens = braces_hold_fields(nodes, index, group, &blocks);
-                Node::Group(Group {
-                    children: params_level(&group.children, map, opens),
-                    ..group.clone()
-                })
+                group.with_children(params_level(&group.children, map, opens))
             }
             Node::Leaf(token) if token.kind == Kind::Ident => match map.get(token.text.as_str()) {
                 Some(position) if is_use(nodes, index, fields) => {
@@ -358,8 +376,12 @@ struct Namer {
 
 impl Namer {
     fn number(&mut self, key: &str) -> usize {
+        if let Some(&number) = self.names.get(key) {
+            return number;
+        }
         let next = self.names.len();
-        *self.names.entry(key.to_owned()).or_insert(next)
+        self.names.insert(key.to_owned(), next);
+        next
     }
 
     /// The `{name}` placeholder of a format string, when `name` is a bound name
@@ -384,10 +406,7 @@ impl Namer {
                         let call = is_punct(before(nodes, index, 1), '!')
                             && leaf(before(nodes, index, 2))
                                 .is_some_and(|name| name.kind == Kind::Ident);
-                        Node::Group(Group {
-                            children: self.level(&group.children, opens, ghost, call),
-                            ..group.clone()
-                        })
+                        group.with_children(self.level(&group.children, opens, ghost, call))
                     }
                     Node::Leaf(token) if token.kind == Kind::Ident => {
                         self.ident(nodes, index, token, fields, ghost)
@@ -415,17 +434,14 @@ impl Namer {
     ) -> Node {
         let text = token.text.as_str();
         let lifetime = is_joint(before(nodes, index, 1), '\'');
-        let key = if lifetime {
-            format!("'{text}")
-        } else {
-            text.to_owned()
-        };
+        let lifetime_key = lifetime.then(|| format!("'{text}"));
+        let key = lifetime_key.as_deref().unwrap_or(text);
         let rename = if text.starts_with('$') {
             true
         } else if text == "_" || is_keyword(text) {
             false
         } else if lifetime {
-            self.bound.contains(&key)
+            self.bound.contains(key)
         } else {
             self.bound.contains(text) && is_use(nodes, index, fields)
         };
@@ -434,7 +450,7 @@ impl Namer {
         } else if ghost {
             renamed(token, "$_".to_owned())
         } else {
-            let number = self.number(&key);
+            let number = self.number(key);
             renamed(token, format!("${number}"))
         }
     }
@@ -461,10 +477,7 @@ fn kinds_level(nodes: &[Node]) -> Vec<Node> {
         .iter()
         .enumerate()
         .map(|(index, node)| match node {
-            Node::Group(group) => Node::Group(Group {
-                children: kinds_level(&group.children),
-                ..group.clone()
-            }),
+            Node::Group(group) => group.with_children(kinds_level(&group.children)),
             Node::Leaf(token) if token.kind == Kind::Literal && !after_dot(nodes, index) => {
                 renamed(token, literal::kind(&token.text).to_owned())
             }
@@ -515,10 +528,7 @@ fn erase_level(nodes: &[Node]) -> Vec<Node> {
         .zip(erased)
         .filter(|(_, erased)| !erased)
         .map(|(node, _)| match node {
-            Node::Group(group) => Node::Group(Group {
-                children: erase_level(&group.children),
-                ..group.clone()
-            }),
+            Node::Group(group) => group.with_children(erase_level(&group.children)),
             Node::Leaf(_) => node.clone(),
         })
         .collect()

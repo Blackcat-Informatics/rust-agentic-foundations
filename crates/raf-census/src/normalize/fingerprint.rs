@@ -22,12 +22,15 @@ pub const ENCODING: &str = "tokens-len-u32le-utf8/blake3/hex64";
 )]
 pub(crate) fn digest(form: &Form) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
-    for token in form.tokens() {
-        let length = u32::try_from(token.text.len())
+    form.visit(|text, joint, _| {
+        let length = u32::try_from(text.len() + usize::from(joint))
             .expect("INVARIANT: the lexer refuses a token longer than u32::MAX bytes");
         hasher.update(&length.to_le_bytes());
-        hasher.update(token.text.as_bytes());
-    }
+        hasher.update(text.as_bytes());
+        if joint {
+            hasher.update(b"~");
+        }
+    });
     *hasher.finalize().as_bytes()
 }
 

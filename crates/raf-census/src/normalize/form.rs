@@ -144,8 +144,14 @@ impl Form {
     /// The tokens in order, delimiters included. Every threshold counts these.
     #[must_use]
     pub fn tokens(&self) -> Vec<Token> {
-        let mut out = Vec::new();
-        flatten(&self.nodes, &mut out);
+        let mut out = Vec::with_capacity(self.len());
+        self.visit(|text, joint, place| {
+            out.push(Token {
+                text: spelling(text, joint),
+                at: place.at.clone(),
+                line: place.line,
+            });
+        });
         out
     }
 
@@ -164,7 +170,23 @@ impl Form {
     /// The token texts in order.
     #[must_use]
     pub fn texts(&self) -> Vec<String> {
-        self.tokens().into_iter().map(|token| token.text).collect()
+        let mut out = Vec::with_capacity(self.len());
+        self.visit(|text, joint, _| out.push(spelling(text, joint)));
+        out
+    }
+
+    /// Visit the canonical token stream without materializing it. Joint
+    /// punctuation carries a trailing tilde after the borrowed text.
+    pub(super) fn visit(&self, mut emit: impl FnMut(&str, bool, &Place)) {
+        flatten(&self.nodes, &mut emit);
+    }
+}
+
+fn spelling(text: &str, joint: bool) -> String {
+    if joint {
+        format!("{text}~")
+    } else {
+        text.to_owned()
     }
 }
 
@@ -178,30 +200,18 @@ fn count(nodes: &[Node]) -> usize {
         .sum()
 }
 
-fn flatten(nodes: &[Node], out: &mut Vec<Token>) {
+fn flatten(nodes: &[Node], emit: &mut impl FnMut(&str, bool, &Place)) {
     for node in nodes {
         match node {
-            Node::Leaf(leaf) => out.push(Token {
-                text: if leaf.kind == Kind::Punct && leaf.joint {
-                    format!("{}~", leaf.text)
-                } else {
-                    leaf.text.clone()
-                },
-                at: leaf.place.at.clone(),
-                line: leaf.place.line,
-            }),
+            Node::Leaf(leaf) => emit(
+                &leaf.text,
+                leaf.kind == Kind::Punct && leaf.joint,
+                &leaf.place,
+            ),
             Node::Group(group) => {
-                out.push(Token {
-                    text: group.delim.open().to_owned(),
-                    at: group.open.at.clone(),
-                    line: group.open.line,
-                });
-                flatten(&group.children, out);
-                out.push(Token {
-                    text: group.delim.close().to_owned(),
-                    at: group.close.at.clone(),
-                    line: group.close.line,
-                });
+                emit(group.delim.open(), false, &group.open);
+                flatten(&group.children, emit);
+                emit(group.delim.close(), false, &group.close);
             }
         }
     }
