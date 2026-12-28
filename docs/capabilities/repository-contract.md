@@ -17,7 +17,7 @@ bindings:
     - rust_agentic_foundations::test_crate::gate_steps::the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out
     - rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_fuzz_target_compiles_in_starts_the_fuzz_run
     - rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate
-    - rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs
+    - rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs
     - rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped
     - rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate
     - rust_agentic_foundations::test_crate::pre_push::a_metadata_local_name_pushed_to_a_branch_is_checked
@@ -26,6 +26,9 @@ bindings:
     - rust_agentic_foundations::test_crate::pre_push::an_empty_push_checks_nothing
     - rust_agentic_foundations::test_crate::pre_push::a_tree_that_passed_the_merge_gate_is_not_checked_again
     - rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place
+    - rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version
+    - rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version
+    - rust_agentic_foundations::test_crate::release_files::only_the_attested_archive_gets_a_publish_token
     - rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_analysis_libraries_have_no_process_authority
     - rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_refuses_launches_aliases_and_hidden_macro_paths
     - rust_agentic_foundations::test_crate::repo_gates::runtime::no_shipped_crate_depends_on_the_fixture_crate_outside_its_dev_dependencies
@@ -150,6 +153,7 @@ bindings:
     - rust_agentic_foundations::example_crate::msrv_dependency_audit
     - rust_agentic_foundations::example_crate::prepare_census_archives
     - rust_agentic_foundations::example_crate::repository_gate
+    - rust_agentic_foundations::example_crate::release_files
 depends: [cap:workplan-document-model, cap:workplan-strict, cap:source-index, cap:census-debt-ratchet]
 ---
 
@@ -173,11 +177,14 @@ outside `[dev-dependencies]` unless it declares `publish = false`.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_analysis_libraries_have_no_process_authority,rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_refuses_launches_aliases_and_hidden_macro_paths,rust_agentic_foundations::test_crate::repo_gates::runtime::no_shipped_crate_depends_on_the_fixture_crate_outside_its_dev_dependencies,rust_agentic_foundations::test_crate::repo_gates::runtime::a_fixture_dependency_is_refused_outside_dev_dependencies_beside_the_accepted_forms -->
 
 **Bounded CI.** Every workflow job declares an integer `timeout-minutes` from
-one through fifteen; the hosted `test-release` job may declare thirty.
+one through fifteen. The jobs `test-release`, `packages` and `crates-io` may declare
+thirty.
 Missing, dynamic, zero and excessive values refuse the native
 YAML policy gate.
 
-One planning job runs `.githooks/ci-plan`, and every other job reads its result.
+One planning job runs `.githooks/ci-plan` to select the build and test jobs.
+The independent `deps` job builds `cargo-raf-census` and checks dependency policy
+and snapshot age on every run.
 A change to documents alone runs the licence check, the document contract and the
 repository gates, which hold the fingerprint of the translated licence page. The
 documents are the files below `docs/` and `work/`, and the Markdown files of
@@ -185,17 +192,35 @@ documents are the files below `docs/` and `work/`, and the Markdown files of
 a Markdown file inside a crate too. A base that is missing, or a change that holds
 nothing, stops the run.
 
+The plan also names the contents of every path that is not a document. A run on main
+that changes code saves the test programs of the document contract and of the repository
+gates under that name. For a change to documents alone, the package tests run
+the saved programs and compile them only when none is saved for the same sources.
+
 A change to code selects every package, from Cargo's complete workspace inventory.
 Format and all-target Clippy pass before the build and test jobs start. The
 document contract has its own job and builds without the Census dependency graph.
-The macOS jobs run on main. A pull request runs them when it changes the platform
-modules, or when a changed line of code holds a platform condition, a platform import
-or the name of macOS. Dependency policy checks both the root and the independent fuzz
+The macOS jobs run on main only, so a pull request does not show a macOS failure. The
+Apple compile of `raf-source` runs on both. Dependency policy checks both the root and the independent fuzz
 dependency graphs. Every job that compiles the workspace restores the Rust build cache,
 and only a run on main saves it. The dependency policy job restores its checker from a
 cache keyed by its version. The last job succeeds only when every job that the change needs
 succeeded.
-<!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget,rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs -->
+<!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget,rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs -->
+
+**Release.** The publish workflow starts from the tag `v<version>` on a commit of main
+whose push run of CI skipped no job. It packages the public crates together, and one
+attestation covers those files. `examples/release_files.rs` accepts exactly one file for
+each public package at the one workspace version. It compares each digest with the index
+of the registry, names the packages that the registry lacks, and stops at a version that
+is yanked or has other bytes. A repeated run therefore uploads only what is missing.
+Cargo packages the pending crates again. Before each upload, the credential provider
+checks the name, version and SHA-256 digest of Cargo's final archive against the
+attested release. Only a match gets a publish token, which Cargo may never cache.
+The run succeeds only when the registry states the attested digest for every package.
+A run from the tag without the input `publish` attests the files and uploads nothing. A run from
+main rehearses: it packages and compares, and it attests and uploads nothing.
+<!-- raf:tested-by rust_agentic_foundations::example_crate::release_files,rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version,rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version,rust_agentic_foundations::test_crate::release_files::only_the_attested_archive_gets_a_publish_token -->
 
 **Minimum Rust version.** The local merge gate and hosted MSRV job check
 all targets of both locked workspaces with Rust 1.101.0. The dependency audit
@@ -268,6 +293,8 @@ and invalid document placement, and checks Markdown links against that
 same inventory. The generated capability index is checked as plain
 Markdown. The full Workplan gate judges source bindings and assessment
 currency.
+Production Clippy reads no document, so it is left out of a commit that changes documents
+alone, by the same rule as the hosted jobs.
 <!-- raf:tested-by raf_docs_contract::test_crate::docs_contract::repository_static_documents,raf_docs_contract::example_crate::repository_static_documents -->
 
 **Push gate.** The pre-push hook checks the tip commit of each pushed branch
@@ -395,7 +422,7 @@ An empty `tools/check.py` or an extensionless script beginning with
 ## Constraints
 
 Workflow execution budgets must be literal integers from one through fifteen, and
-through thirty for the hosted `test-release` job; an absent, dynamic, zero or excessive
+through thirty for the hosted jobs `test-release`, `packages` and `crates-io`; an absent, dynamic, zero or excessive
 value refuses the repository gate.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget -->
 
@@ -507,11 +534,12 @@ no separate interpretation of the documents or source index.
 | `raf_workplan::test_crate::history::a_fixture_commit_obeys_an_installed_hook_and_the_successful_neighbor` | test | [Verification](#verification) |
 | `rust_agentic_foundations::example_crate::msrv_dependency_audit` | example target | [Contract](#contract) |
 | `rust_agentic_foundations::example_crate::prepare_census_archives` | example target | [Verification](#verification) |
+| `rust_agentic_foundations::example_crate::release_files` | example target | [Contract](#contract) |
 | `rust_agentic_foundations::example_crate::repository_gate` | example target | [Usage](#usage) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_base_that_is_missing_or_unrelated_stops_the_gate` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_file_that_a_fuzz_target_compiles_in_starts_the_fuzz_run` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_long_step_is_left_out_only_when_it_reads_none_of_the_changed_paths` | test | [Contract](#contract) |
-| `rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::the_fuzz_harness_builds_no_crate_that_the_rule_leaves_out` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::the_rule_names_what_each_step_does_not_read` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place` | test | [Contract](#contract) |
@@ -522,6 +550,9 @@ no separate interpretation of the documents or source index.
 | `rust_agentic_foundations::test_crate::pre_push::an_object_name_that_is_not_hexadecimal_is_refused_before_any_check` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::branch_tag_and_look_alike_destinations_reach_the_gate` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::release_files::only_the_attested_archive_gets_a_publish_token` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget` | test | [Contract](#contract), [Examples](#examples), [Constraints](#constraints) |
 | `rust_agentic_foundations::test_crate::repo_gates::citation_accepts_matching_versions` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::repo_gates::citation_rejects_a_manifest_bump_without_a_matching_citation` | test | [Contract](#contract) |

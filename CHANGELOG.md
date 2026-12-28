@@ -8,6 +8,11 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- The release workflow attests each package and checks its digest before upload.
+  The contribution guide explains how to verify an archive against the release commit.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added

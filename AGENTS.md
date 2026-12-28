@@ -37,8 +37,8 @@ not replace the rules below.
   features of the language where they pay.
 - **Primary target first.** RAF implements and qualifies its primary native Linux
   target. Other operating systems, architectures, WebAssembly and cross-compilation
-  require separate qualification. The hosted macOS build and test is a CI
-  check on main, and on a pull request that changes macOS code. Its failures are fixed
+  require separate qualification. The hosted macOS build and test runs on
+  main only when code changes. Its failures are fixed
   like those of any other hosted check, but they do not make macOS a qualified target. See [`docs/TARGETS.md`](docs/TARGETS.md).
 
 ---
@@ -182,7 +182,8 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
 - **The required gates are the hooks, local merge qualification and CI.**
   Both commit hooks run `make precommit` on the effective staged tree. It checks
   formatting, production Clippy, dependency bans and sources, licence headers,
-  tracked text and Markdown links. Keep warm-cache commits under 60 seconds.
+  tracked text and Markdown links. It leaves Clippy out of a commit that
+  changes documents alone; `.githooks/ci-plan` holds the rule. Keep warm-cache commits under 60 seconds.
   The `pre-push` hook runs the static Workplan gate and all-target Clippy with
   warnings denied on the tip of each pushed branch or tag. Pushes to
   `refs/notes/*`, `refs/ghprsq/*` and `refs/tags/ghprsq/artifacts/*` hold notes,
@@ -210,6 +211,7 @@ make docs-sync  # rewrite the generated documentation blocks; the repair for a s
   CI runs on every pull request, and every hosted check is green before a merge.
   `.githooks/ci-plan` decides which jobs a change needs. A change to documents alone
   runs the licence check, the document contract and the repository gates.
+  Every run also checks dependency policy and snapshot age.
 - **Never bypass a hook or a gate.** Do not pass a verification-bypass flag, edit a
   hook to pass, or weaken a gate or a lint to get green. Fix the cause. If a change
   cannot pass, it is not committed.
