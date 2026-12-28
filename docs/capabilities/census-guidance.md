@@ -19,6 +19,7 @@ bindings:
   tests:
     - cargo_raf_census::test_crate::guidance::locked_guidance_is_ranked_and_opened_on_demand
     - cargo_raf_census::test_crate::guidance::sync_binds_approvals_and_preserves_other_skills
+    - raf_census::publication::tests::retirement_preserves_a_racing_save
   examples:
     - raf_census::CrateGuidance::discover
 depends: [cap:census-dependencies, cap:source-index]
@@ -133,7 +134,7 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
   A repository must review its own policy and generated
   files before trusting them. A digest binds content and cannot authenticate
   the author.
-  <!-- raf:tested-by cargo_raf_census::test_crate::guidance::sync_binds_approvals_and_preserves_other_skills -->
+  <!-- raf:tested-by cargo_raf_census::test_crate::guidance::sync_binds_approvals_and_preserves_other_skills,raf_census::publication::tests::retirement_preserves_a_racing_save -->
 
 ## Explanation
 
@@ -155,6 +156,7 @@ unchanged.
 | `cargo_raf_census::test_crate::guidance::locked_guidance_is_ranked_and_opened_on_demand` | test | [Contract](#contract), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::guidance::sync_binds_approvals_and_preserves_other_skills` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::CrateGuidance::discover` | doctest | [Usage](#usage) |
+| `raf_census::publication::tests::retirement_preserves_a_racing_save` | test | [Constraints](#constraints) |
 <!-- raf:generated:end -->
 
 <!-- raf:generated:relationships -->
