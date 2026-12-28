@@ -69,15 +69,15 @@ purrdf-gts = { version = "=5" }
 purrdf-text = { version = "=5" }
 thin-rust-alloc-probe = { version = "0.1.2" }
 thin-rust-blake3 = "0.1.1"
-thin-rust-deflate = "0.1.2"
+thin-rust-deflate = "0.1.3"
 thin-rust-fixed-hash = "0.1.0"
 thin-rust-fnv = "0.1.1"
-thin-rust-frame = "0.1.1"
-thin-rust-hex = "0.1.1"
+thin-rust-frame = "0.1.2"
+thin-rust-hex = "0.1.2"
 thin-rust-mix = "0.1.1"
 thin-rust-sha1 = "0.1.1"
 thin-rust-sha2 = "0.1.2"
-thin-rust-testkit = "0.1.1"
+thin-rust-testkit = "0.1.2"
 
 [workspace.package]
 version = "0.11.0"
