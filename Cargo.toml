@@ -34,16 +34,16 @@ default-members = [".", "crates/raf-docs-contract"]
 exclude = ["fuzz"]
 
 [workspace.dependencies]
-rust-agentic-foundations = { path = ".", version = "0.11.0" }
+rust-agentic-foundations = { path = ".", version = "0.12.0" }
 cap = "0.1.2"
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 windows-sys = { version = "0.101.0", default-features = false, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 raf-fixtures = { path = "crates/raf-fixtures" }
-raf-census = { path = "crates/raf-census", version = "0.11.0" }
-raf-okf = { path = "crates/raf-okf", version = "0.11.0" }
-raf-rdf = { path = "crates/raf-rdf", version = "0.11.0" }
-raf-source = { path = "crates/raf-source", version = "0.11.0" }
-raf-workplan = { path = "crates/raf-workplan", version = "0.11.0" }
+raf-census = { path = "crates/raf-census", version = "0.12.0" }
+raf-okf = { path = "crates/raf-okf", version = "0.12.0" }
+raf-rdf = { path = "crates/raf-rdf", version = "0.12.0" }
+raf-source = { path = "crates/raf-source", version = "0.12.0" }
+raf-workplan = { path = "crates/raf-workplan", version = "0.12.0" }
 
 # Native parser resource audits depend on these exact implementations.
 # Keep feature selection at each caller; pins do not freeze unified features.
@@ -69,7 +69,7 @@ purrdf-gts = { version = "=5" }
 purrdf-text = { version = "=5" }
 thin-rust-alloc-probe = { version = "0.1.2" }
 thin-rust-blake3 = "0.1.1"
-thin-rust-deflate = "0.1.4"
+thin-rust-deflate = "0.1.5"
 thin-rust-fixed-hash = "0.1.0"
 thin-rust-fnv = "0.1.1"
 thin-rust-frame = "0.1.2"
@@ -77,10 +77,10 @@ thin-rust-hex = "0.1.2"
 thin-rust-mix = "0.1.1"
 thin-rust-sha1 = "0.1.1"
 thin-rust-sha2 = "0.1.2"
-thin-rust-testkit = "0.1.2"
+thin-rust-testkit = "0.1.3"
 
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.101.0"
 authors = ["Blackcat Informatics Inc."]

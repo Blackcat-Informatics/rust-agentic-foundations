@@ -8,10 +8,28 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
 ### Added
 
+- `cargo raf-census deps` checks dependency declarations and hand-written
+  implementations against replacement rules. Consumers can suggest a replacement,
+  require it immediately or allow existing uses to decrease over time. Providers
+  can publish `raf.ttl` with a crate or supply a local catalog.
+- The dependency gate checks Cargo updates and Git revisions against a separately
+  refreshed snapshot. RAF checks the snapshot age in CI and runs the gate after
+  each commit.
+- `cargo raf-census discovery-skills` finds bundled skills and optimization
+  guides in direct dependencies and ranks them by file and task. On Linux,
+  `--sync` installs the discovery skill and the crate skills a repository approves.
+  Census ships `raf-enable` to help authors prepare a crate for discovery.
 - The release workflow attests each package and checks its digest before upload.
   The contribution guide explains how to verify an archive against the release commit.
+
+### Changed
+
+- Census streams normal forms into fingerprints. Workplan batches reference
+  scans and avoids intermediate allocations when computing digests.
 
 ## [0.11.0] - 2026-12-28
 
