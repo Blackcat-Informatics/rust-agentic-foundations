@@ -433,7 +433,7 @@ fn a_listed_capability_without_a_document_is_an_error() {
 
 // --- the tree is not written ---------------------------------------------------
 
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[expect(
@@ -441,7 +441,7 @@ impl Scratch {
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )]
     fn new() -> Self {
-        Self(purrdf_testkit::TempDir::new_in(std::env::temp_dir()).expect("a scratch directory"))
+        Self(thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).expect("a scratch directory"))
     }
 }
 

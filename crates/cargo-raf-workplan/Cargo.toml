@@ -33,7 +33,7 @@ raf-workplan.workspace = true
 
 [dev-dependencies]
 raf-fixtures.workspace = true
-purrdf-testkit.workspace = true
+thin-rust-testkit.workspace = true
 purrdf-xsd.workspace = true
 
 

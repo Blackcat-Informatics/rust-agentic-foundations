@@ -20,7 +20,7 @@ raf-workplan.workspace = true
 purrdf-core.workspace = true
 purrdf-lex.workspace = true
 purrdf-rdf.workspace = true
-purrdf-testkit.workspace = true
+thin-rust-testkit.workspace = true
 
 [lints]
 workspace = true

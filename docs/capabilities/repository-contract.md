@@ -211,12 +211,12 @@ fail their compilation target.
 selected read root, through `Gate::check_locked`. The canonical `helpers-ledger.ttl`
 declares both the first-party workspace and `fuzz` roots, with the standard token
 threshold and source limits, and two enforced jobs with no exclusion and no debt:
-`purrdf.*` supplies the BLAKE3 digest, and `thin-rust-hex` supplies hexadecimal text. The
+`thin-rust-blake3` supplies the BLAKE3 digest, and `thin-rust-hex` supplies hexadecimal text. The
 locked evaluation takes the lock catalog from `Cargo.lock` (the fuzz harness
 row from `fuzz/Cargo.lock`), every first-party manifest with its discovered targets
-under a declared Linux configuration, and the direct `purrdf-*` and `thin-rust-hex` registry sources
+under a declared Linux configuration, and the registry sources for PurRDF, `thin-rust-blake3` and `thin-rust-hex`
 sealed from their original `.crate` archives through `LockedRegistry` of `raf-census`.
-`make registry-archives` reads both lock files and downloads the locked PurRDF and `thin-rust-hex`
+`make registry-archives` reads both lock files and downloads those locked
 archives from crates.io into a build-owned directory. It prints the absolute
 directory for `RAF_GATE_REGISTRY_CACHE`. The Census check, workspace test target
 and hosted jobs supply this directory. Preparation authenticates each archive before

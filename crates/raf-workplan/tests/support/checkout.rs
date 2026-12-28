@@ -34,9 +34,9 @@ pub(crate) fn serial() -> MutexGuard<'static, ()> {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn empty_home() -> &'static Path {
-    static HOME: OnceLock<purrdf_testkit::TempDir> = OnceLock::new();
+    static HOME: OnceLock<thin_rust_testkit::TempDir> = OnceLock::new();
     HOME.get_or_init(|| {
-        purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
+        thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("an empty home directory")
     })
     .path()
@@ -99,7 +99,7 @@ pub(crate) fn git_exact(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     fixture_signing::after_git(args, |args| git_exact(dir, args));
-    purrdf_testkit::text::stdout_utf8(&output)
+    thin_rust_testkit::text::stdout_utf8(&output)
 }
 
 /// As [`git_exact`], without the last line ending of standard output.

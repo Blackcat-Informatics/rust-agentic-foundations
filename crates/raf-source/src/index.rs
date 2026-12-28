@@ -39,8 +39,8 @@ use crate::path::RelPath;
 use crate::settle::{Entry, ImportReadState, Origin, Scope};
 use crate::target::{PackageId, Target, TargetKind};
 use crate::workspace::SourceFile;
-use purrdf_hash::fixed::FixedState;
 use purrdf_lex::walk::WorkList;
+use thin_rust_fixed_hash::FixedState;
 
 /// What an item allocates at most in the index beyond its strings: its record
 /// in the list of items, its place in the order and among the items of its

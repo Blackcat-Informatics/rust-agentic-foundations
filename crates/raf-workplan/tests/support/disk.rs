@@ -4,10 +4,10 @@
 //! A repository on a disk: a scratch directory, the files of a fixture written
 //! under it, a snapshot of every byte below it, and the loader.
 
-use purrdf_testkit::TempDir;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use thin_rust_testkit::TempDir;
 
 use raf_source::{DiskTree, Workspace};
 use raf_workplan::{LinkContext, Workplan};

@@ -366,7 +366,7 @@ fn an_unlexable_slice_is_a_source_error_with_a_valid_neighbour() {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn nesting_at_the_budget_lexes_and_one_deeper_is_refused() {
-    let nest = |depth: usize| purrdf_testkit::text::nested("(", "x", ")", depth);
+    let nest = |depth: usize| thin_rust_testkit::text::nested("(", "x", ")", depth);
     assert_eq!(MAX_NESTING, 128);
     let at = Tower::new(&Slice::new("f.rs", 1, &nest(128))).expect("128 lexes");
     assert_eq!(at.value_tokens(), 257);
@@ -453,7 +453,7 @@ fn the_digest_is_blake3_of_length_prefixed_tokens() {
         bytes.extend_from_slice(token.as_bytes());
     }
     assert_eq!(bytes.len(), 6 * 4 + 7);
-    let expected = purrdf_hash::blake3::hash(&bytes);
+    let expected = thin_rust_blake3::hash(&bytes);
     assert_eq!(
         thin_rust_hex::Lower(expected.as_bytes()).to_string(),
         "abac387fdaf62db5bee4e554a8fe7d4fc574f2e61594275430ddab702ef76288",

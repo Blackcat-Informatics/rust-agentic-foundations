@@ -17,11 +17,12 @@ targets = []
 
 [dependencies]
 gix.workspace = true
-purrdf-deflate.workspace = true
+thin-rust-deflate.workspace = true
 purrdf-gts.workspace = true
 purrdf-core.workspace = true
 purrdf-lex.workspace = true
-purrdf-hash.workspace = true
+thin-rust-fixed-hash.workspace = true
+thin-rust-sha1.workspace = true
 thin-rust-hex.workspace = true
 purrdf-iri.workspace = true
 syn = { workspace = true, features = ["full", "parsing", "printing", "visit", "visit-mut"] }
@@ -31,8 +32,10 @@ proc-macro2 = { workspace = true, features = ["span-locations"] }
 unicode-ident.workspace = true
 
 [dev-dependencies]
+thin-rust-fnv.workspace = true
+thin-rust-mix.workspace = true
 raf-fixtures.workspace = true
-purrdf-testkit.workspace = true
+thin-rust-testkit.workspace = true
 purrdf-xsd.workspace = true
 thin-rust-alloc-probe.workspace = true
 

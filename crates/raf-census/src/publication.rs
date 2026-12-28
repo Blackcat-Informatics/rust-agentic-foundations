@@ -322,9 +322,9 @@ mod tests {
             reason = "a failed fixture operation is a test failure at the point of use"
         )
     )]
-    fn scratch() -> purrdf_testkit::TempDir {
+    fn scratch() -> thin_rust_testkit::TempDir {
         let binary = std::env::current_exe().unwrap();
-        purrdf_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap()
+        thin_rust_testkit::TempDir::new_in(binary.parent().unwrap()).unwrap()
     }
 
     #[cfg_attr(

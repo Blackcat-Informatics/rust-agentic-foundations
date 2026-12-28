@@ -43,7 +43,7 @@ pub(crate) const OPEN_COVERAGE: &str =
     "---\ntype: Coverage\nid: coverage:default\nscope: []\nexclusions: []\n---\n";
 
 /// A unique directory under the system temporary directory, removed on drop.
-pub(crate) struct Scratch(purrdf_testkit::TempDir, purrdf_testkit::TempDir);
+pub(crate) struct Scratch(thin_rust_testkit::TempDir, thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[expect(
@@ -66,7 +66,7 @@ impl Scratch {
     )]
     fn in_dir(parent: &Path, tag: &str) -> Self {
         let directory = || {
-            purrdf_testkit::TempDir::new_in(parent)
+            thin_rust_testkit::TempDir::new_in(parent)
                 .unwrap_or_else(|error| panic!("create {tag} fixture directory: {error}"))
         };
         Self(directory(), directory())
@@ -517,8 +517,8 @@ pub(crate) fn finish(command: &mut Command) -> Run {
     let output = command.output().expect("the binary runs");
     Run {
         code: output.status.code().expect("an exit code, not a signal"),
-        stdout: purrdf_testkit::text::stdout_utf8(&output),
-        stderr: purrdf_testkit::text::stderr_utf8(&output),
+        stdout: thin_rust_testkit::text::stdout_utf8(&output),
+        stderr: thin_rust_testkit::text::stderr_utf8(&output),
     }
 }
 
@@ -741,7 +741,7 @@ pub(crate) fn git_with(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Strin
         String::from_utf8_lossy(&output.stderr)
     );
     fixture_signing::after_git(args, |args| git(dir, args));
-    let text = purrdf_testkit::text::stdout_utf8(&output);
+    let text = thin_rust_testkit::text::stdout_utf8(&output);
     text.strip_suffix('\n').unwrap_or(&text).to_string()
 }
 

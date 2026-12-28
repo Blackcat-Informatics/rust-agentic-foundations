@@ -174,8 +174,8 @@
 //! budget before allocation (`SUPPLY_NODE_BYTES`, `SUPPLY_EDGE_BYTES`). The
 //! cached spans remain charged while replacement recording uses them.
 
-use purrdf_hash::fixed::FixedState;
 use purrdf_lex::allocation::{OrderedTable, StorageError};
+use thin_rust_fixed_hash::FixedState;
 
 mod cut;
 mod ranked;

@@ -281,12 +281,12 @@ fn structural_reference_resolution_uses_actual_directories(
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn structural_reference_directories() -> (
-    purrdf_testkit::TempDir,
+    thin_rust_testkit::TempDir,
     raf_source::DiskTree,
     raf_source::DiskTree,
     raf_source::DiskTree,
 ) {
-    let owned = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let owned = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let root = owned.path();
     for dir in ["app/src", "helper/src", "other/src"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
@@ -323,7 +323,7 @@ fn structural_reference_directories() -> (
 fn parent_path_directory_context_neighbors(request: &ReferenceRequest<'_>) {
     use raf_source::Tree as _;
     let parent = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("reference-path-context");
-    let owned = purrdf_testkit::TempDir::new_in(parent).unwrap();
+    let owned = thin_rust_testkit::TempDir::new_in(parent).unwrap();
     let root = owned.path();
     for dir in ["app", "helper/src", "branch/leaf", "branch/helper/src"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();

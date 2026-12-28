@@ -9,8 +9,8 @@ use std::{
 };
 
 use purrdf_ed25519::SigningKey;
-use purrdf_testkit::TempDir;
 use raf_rdf::{Builder, TermValue, vocab};
+use thin_rust_testkit::TempDir;
 
 use super::{
     assert_refused, commit_statement, digest,

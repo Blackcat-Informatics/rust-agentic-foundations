@@ -18,9 +18,9 @@ use std::{
     path::Path,
 };
 
-use purrdf_testkit::TempDir;
 use raf_census::embedded::{Options, Run};
 use raf_source::{DiskTree, LoadOptions, Workspace};
+use thin_rust_testkit::TempDir;
 
 /// `larger` holds a verbatim copy of `helper`'s three `let` statements and tail.
 pub(crate) const COPY_SOURCE: &str = "\

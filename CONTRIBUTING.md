@@ -49,11 +49,9 @@ and pull requests are welcome.
 
 ## Development
 
-The [supported-target policy](docs/TARGETS.md) limits implementation and
-qualification through the 0.10 release to the primary native Linux target.
-Other operating systems and secondary compilation targets are subject to
-reassessment after that release. Native Cargo target kinds and the
-stable MSRV and nightly toolchains remain covered.
+The [supported-target policy](docs/TARGETS.md) qualifies the primary native Linux
+target. Native Cargo target kinds, the stable minimum Rust version and the
+development nightly all fall within that qualification.
 
 ```bash
 make hooks   # install the commit, merge-commit and pre-push hooks (core.hooksPath = .githooks)
@@ -227,7 +225,7 @@ graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
-| `syn` | `=3.0.11` | Source parsing in Census and Source |
+| `syn` | `=3.0.12` | Source parsing in Census and Source |
 | `proc-macro2` | `=1.0.113` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |

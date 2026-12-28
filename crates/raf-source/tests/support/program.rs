@@ -952,8 +952,8 @@ fn bare_probes(
     items: &BTreeMap<ModulePath, Items>,
     globs: &[(ModulePath, ModulePath)],
 ) -> Vec<Probe> {
-    let hash = lines.iter().fold(purrdf_hash::fnv::BASIS, |hash, line| {
-        purrdf_hash::fnv::fold(purrdf_hash::fnv::fold(hash, line.as_bytes()), b"\n")
+    let hash = lines.iter().fold(thin_rust_fnv::BASIS, |hash, line| {
+        thin_rust_fnv::fold(thin_rust_fnv::fold(hash, line.as_bytes()), b"\n")
     });
     let mut draw = Draw::seeded(hash);
     let children = |module: &ModulePath| -> Vec<ModulePath> {

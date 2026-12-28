@@ -883,7 +883,7 @@ fn issue_refs_skips_a_nul_containing_file_holding_a_token() {
 )]
 fn issue_refs_scans_text_files_and_skips_binary_ones() {
     let scratch =
-        purrdf_testkit::TempDir::new_in(std::env::temp_dir()).expect("create scratch directory");
+        thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).expect("create scratch directory");
     let dir = scratch.path();
     let bad = hashed("see @12\n");
     std::fs::write(dir.join("text.md"), bad).expect("write text fixture");

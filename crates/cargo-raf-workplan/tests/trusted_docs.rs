@@ -177,7 +177,7 @@ fn run(root: &Path, target: &Path, tools: &Path, args: &[&str]) -> std::process:
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn documentation_trust_is_explicit_and_configuration_cannot_select_a_test_driver() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let base = scratch.path().canonicalize().unwrap();
     let (root, target, tools, calls) = prepare(&base);
     let run = |args: &[&str]| run(&root, &target, &tools, args);
@@ -224,7 +224,7 @@ fn documentation_trust_is_explicit_and_configuration_cannot_select_a_test_driver
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
 fn trusted_rustdoc_publishes_the_named_view_beside_selected_library_entries() {
-    let scratch = purrdf_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let base = scratch.path().canonicalize().unwrap();
     let (root, target, tools, calls) = prepare(&base);
     let doc = support::capability(

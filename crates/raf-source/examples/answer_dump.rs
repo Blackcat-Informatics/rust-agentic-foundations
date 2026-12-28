@@ -231,7 +231,7 @@ fn answer_all(
                     };
                     let (mut text, counted) = answers::answers(program);
                     if digested {
-                        text = format!("{:016x}", purrdf_hash::fnv::fnv1a64(text.as_bytes()));
+                        text = format!("{:016x}", thin_rust_fnv::fnv1a64(text.as_bytes()));
                     }
                     results.lock().expect("the results are not poisoned")[at] =
                         Some((text, counted));

@@ -8,6 +8,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 
 - `cargo raf-workplan check --timings` prints the time of each part of the check.
@@ -51,8 +53,12 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Changed
 
+- RAF takes BLAKE3, Git SHA-1, Workplan SHA-256, fixed hashing, FNV, integer mixing, field
+  framing, gzip and test support from thin-rust. Existing BLAKE3 digests and
+  report encodings keep their bytes.
+
 - The minimum supported Rust version is 1.101.0.
-- The exact requirements are `syn` `=3.0.11`, `proc-macro2` `=1.0.113` and `gix` `=0.91.0`, and
+- The exact requirements are `syn` `=3.0.12`, `proc-macro2` `=1.0.113` and `gix` `=0.91.0`, and
   every other dependency is at the newest release that the crates which use it allow. A consumer
   must align its own requirements.
 - A `const` block is read as a generic argument, as in `call::<const { N + 1 }>()`, as an associated

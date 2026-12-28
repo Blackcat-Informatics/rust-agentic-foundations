@@ -230,7 +230,7 @@ pub(crate) fn imported_beside_a_table(value: u8) -> char {
 }
 
 pub(crate) fn decorative_call_beside_an_initial_state() -> u32 {
-    let _ = purrdf_hash::blake3::hash(b\"decoration\");
+    let _ = thin_rust_blake3::hash(b\"decoration\");
     0x6A09_E667
 }
 ";
@@ -261,7 +261,7 @@ pub(crate) fn decorative_call_beside_an_initial_state() -> u32 {
         );
     }
     let constant = format!(
-        "{DIGEST}:{}: job \"purrdf-digest\": raf_workplan::digest::decorative_call_beside_an_initial_state is a COPY",
+        "{DIGEST}:{}: job \"blake3-digest\": raf_workplan::digest::decorative_call_beside_an_initial_state is a COPY",
         line_of("pub(crate) fn decorative_call_beside_an_initial_state")
     );
     assert!(

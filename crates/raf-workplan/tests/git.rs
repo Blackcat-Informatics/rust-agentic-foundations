@@ -26,7 +26,7 @@ fn serial() -> MutexGuard<'static, ()> {
 }
 
 /// A scratch directory, removed when dropped.
-struct Scratch(purrdf_testkit::TempDir);
+struct Scratch(thin_rust_testkit::TempDir);
 
 impl Scratch {
     #[expect(
@@ -35,7 +35,7 @@ impl Scratch {
     )]
     fn new() -> Self {
         let parent = fs::canonicalize(std::env::temp_dir()).expect("a canonical temporary parent");
-        Self(purrdf_testkit::TempDir::new_in(parent).expect("a scratch directory"))
+        Self(thin_rust_testkit::TempDir::new_in(parent).expect("a scratch directory"))
     }
 
     fn path(&self) -> &Path {
@@ -84,7 +84,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
         "git {args:?}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let text = purrdf_testkit::text::stdout_utf8(&output);
+    let text = thin_rust_testkit::text::stdout_utf8(&output);
     text.strip_suffix('\n').unwrap_or(&text).to_string()
 }
 

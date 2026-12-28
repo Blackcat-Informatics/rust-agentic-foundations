@@ -346,7 +346,7 @@ fn imported_documentation(found: &mut BTreeSet<String>) {
         "build.rs",
         "fn main() { panic!(\"must never execute\"); }\n",
     );
-    let output = purrdf_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
+    let output = thin_rust_testkit::TempDir::new_in(std::env::temp_dir()).unwrap();
     let target = output.path().canonicalize().unwrap();
     std::fs::create_dir_all(target.join("doc/demo")).unwrap();
     let entry = target.join("doc/demo/index.html");

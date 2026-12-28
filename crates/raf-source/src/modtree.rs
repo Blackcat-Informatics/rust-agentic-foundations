@@ -29,11 +29,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use purrdf_hash::fixed::FixedState;
 use purrdf_lex::allocation::{Admission, Memory, OwnedAdmission, StorageError, growth_capacity};
 use std::alloc::Layout;
 use std::mem::size_of;
 use std::rc::Rc;
+use thin_rust_fixed_hash::FixedState;
 
 use crate::budget::Budget;
 use crate::cost::{btree_entry, hash_entry, shared_text, vec_first, vec_slot};

@@ -28,7 +28,7 @@ fn archive(entries: &[FileEntry]) -> Vec<u8> {
         .expect("native fixture tar")
 }
 fn gzip(bytes: &[u8]) -> Vec<u8> {
-    purrdf_deflate::gzip::compress(bytes, purrdf_deflate::Level::DEFAULT)
+    thin_rust_deflate::gzip::compress(bytes, thin_rust_deflate::Level::DEFAULT)
 }
 #[expect(
     clippy::expect_used,

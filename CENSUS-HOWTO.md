@@ -178,8 +178,8 @@ Resolve the new dependency, commit the updated lockfile and capture fresh produc
 
 A job that requires delegation names one preferred provider. Put the package and the APIs
 the consumer must delegate to in that row. Only the named supplier satisfies
-the proof. For example, a digest job can name `purrdf-hash` with
-`purrdf_hash::blake3::hash` as the home and the one API used by its
+the proof. For example, a digest job can name `thin-rust-blake3` with
+`thin_rust_blake3::hash` as the home and the one API used by its
 local adapter below. Set the consumer path to `demo::digest`.
 Every call in the adapter must go to an API of that package. An adapter that
 also renders the digest as text needs a second function and a second job,
@@ -187,17 +187,17 @@ because another package supplies the text.
 [Preferred provider contract](docs/capabilities/census-ledger.md)
 
 ```rust
-pub fn digest(bytes: &[u8]) -> purrdf_hash::blake3::Hash {
-    purrdf_hash::blake3::hash(bytes)
+pub fn digest(bytes: &[u8]) -> thin_rust_blake3::Hash {
+    thin_rust_blake3::hash(bytes)
 }
 ```
 
-For `purrdf-hash = "=5"` under `[dependencies]`, prepare a
+For `thin-rust-blake3 = "0.1.1"` under `[dependencies]`, prepare a
 [build-owned registry archive directory](docs/capabilities/census-reference-scan.md#registry-dependencies-sealed-by-the-lock-file).
 Set `CENSUS_ARCHIVES` to its `registry/cache` directory. In `tests/census.rs`,
 keep `checked_gate` and replace the structural test with this one.
 `seal` admits the package for provider proof. Declare its complete unified
-features, including defaults and what they imply. This package has none.
+features, including defaults and what they imply. This package enables `default` and `std`.
 
 ```rust
 #[test]
@@ -207,8 +207,8 @@ fn registry_provider_policy_holds() -> Result<(), Box<dyn std::error::Error>> {
     let archives = std::env::var_os("CENSUS_ARCHIVES")
         .ok_or("set CENSUS_ARCHIVES to the build-owned registry/cache")?;
     let registry = LockedRegistry::new(ArchiveCache::at(archives))
-        .seal("purrdf-hash")
-        .features("purrdf-hash", std::iter::empty::<&str>())
+        .seal("thin-rust-blake3")
+        .features("thin-rust-blake3", ["default", "std"])
         .require_declared_features();
     let report = checked_gate()?.check_registry(&registry)?;
     assert!(report.is_clean(), "{}", report.findings().join("\n"));
@@ -294,9 +294,9 @@ the consuming manifest edge and never fetches the commit.
 ## Share jobs across repositories
 
 A shared Rust dev-dependency or canonical Turtle file can supply one or more
-jobs and their patterns. For example, put the PurRDF digest job above in one
+jobs and their patterns. For example, put the BLAKE3 digest job above in one
 shared job set. Include its provider and any other owned nodes, and use
-distinct fragments such as `#purrdf/digest` and `#purrdf/digest-provider`.
+distinct fragments such as `#thin-rust/digest` and `#thin-rust/digest-provider`.
 Keep scan roots, reference selectors and scope in the consumer's base ledger.
 
 Use the native RDF builder to serialize these assertions as a canonical job
@@ -305,16 +305,16 @@ set. A shared Rust authoring function can take the consumer symbol as an input.
 ```turtle
 @prefix raf: <https://blackcatinformatics.ca/raf/report/1#> .
 <> a raf:Ledger ; raf:normalForm 1 ; raf:reportForm 6 ;
-   raf:job <#purrdf/digest> .
-<#purrdf/digest> a raf:LedgerJob ; raf:jobId "purrdf-digest" ;
-   raf:summary "The BLAKE3 digest comes from PurRDF" ;
-   raf:homeSymbol "purrdf_hash::blake3::hash" ; raf:enforced true ;
+   raf:job <#thin-rust/digest> .
+<#thin-rust/digest> a raf:LedgerJob ; raf:jobId "blake3-digest" ;
+   raf:summary "The BLAKE3 digest comes from thin-rust-blake3" ;
+   raf:homeSymbol "thin_rust_blake3::hash" ; raf:enforced true ;
    raf:forbiddenConstant 1779033703 ;
    raf:forbiddenFingerprint "rule:std-default-hasher" ;
-   raf:preferredProvider <#purrdf/digest-provider> .
-<#purrdf/digest-provider> a raf:PreferredProvider ;
-   raf:package "purrdf-hash" ; raf:consumer "demo::digest" ;
-   raf:entryPoint "purrdf_hash::blake3::hash" .
+   raf:preferredProvider <#thin-rust/digest-provider> .
+<#thin-rust/digest-provider> a raf:PreferredProvider ;
+   raf:package "thin-rust-blake3" ; raf:consumer "demo::digest" ;
+   raf:entryPoint "thin_rust_blake3::hash" .
 ```
 
 ```rust

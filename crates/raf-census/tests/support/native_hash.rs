@@ -3,8 +3,8 @@
 
 //! The compiled native consumer is also the exact source judged by the Gate.
 
-pub(crate) fn digest(input: &[u8]) -> purrdf_hash::blake3::Hash {
-    let mut state = purrdf_hash::blake3::Hasher::new();
-    purrdf_hash::blake3::Hasher::update(&mut state, input);
-    purrdf_hash::blake3::Hasher::finalize(&state)
+pub(crate) fn digest(input: &[u8]) -> thin_rust_blake3::Hash {
+    let mut state = thin_rust_blake3::Hasher::new();
+    thin_rust_blake3::Hasher::update(&mut state, input);
+    thin_rust_blake3::Hasher::finalize(&state)
 }

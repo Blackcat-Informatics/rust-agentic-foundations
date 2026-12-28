@@ -110,7 +110,7 @@ fn canonical_reports_keep_actual_spans_and_all_owners_under_source_and_collectio
                 assert_eq!(
                     digest(source, "sourceDigest").unwrap(),
                     thin_rust_hex::Lower(
-                        purrdf_hash::blake3::hash(original.text.as_bytes()).as_bytes()
+                        thin_rust_blake3::hash(original.text.as_bytes()).as_bytes()
                     )
                     .to_string()
                 );

@@ -947,7 +947,7 @@ fn lexical_edges(r: &mut Registry) {
         (&["x"], "match x { y => 0 }"),
         Distinct,
     );
-    let nest = |depth: usize, name: &str| purrdf_testkit::text::nested("(", name, ")", depth);
+    let nest = |depth: usize, name: &str| thin_rust_testkit::text::nested("(", name, ")", depth);
     r.pair(
         "lexical_nesting_128",
         (&["left"], &nest(128, "left")),

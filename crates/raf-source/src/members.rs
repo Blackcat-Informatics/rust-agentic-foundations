@@ -11,8 +11,8 @@
 
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
-use purrdf_hash::fixed::FixedState;
 use purrdf_lex::walk::WorkList;
+use thin_rust_fixed_hash::FixedState;
 
 use crate::budget::Budget;
 use crate::error::{LoadError, LoadErrorKind, Origin};

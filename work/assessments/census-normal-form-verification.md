@@ -400,7 +400,7 @@ inputs:
     digest: 024665fb57e1d0347781572f35b5b8c7bdc9d60cf9080a46f41d5551ec771327
   - kind: symbol
     name: raf_census::report
-    digest: bb0e50704727b57140de26a89a67e50fc417062ae3a0778854bdbfca0e216b37
+    digest: 6ae0022c438874c4ec9d984fd82a1807adb8cb4fbeaa8438acc1b0039a578e26
   - kind: symbol
     name: raf_census::report::vocab
     digest: 4a58804431030cef18f6838ddc10ed390655790341e1bd27620382d87dc705af

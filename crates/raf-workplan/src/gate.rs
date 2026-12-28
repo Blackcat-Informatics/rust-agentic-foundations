@@ -130,7 +130,7 @@ impl Error for GateError {
 /// use raf_source::RelPath;
 /// use raf_workplan::{Gate, SyncOptions, Workplan};
 ///
-/// let scratch = purrdf_testkit::TempDir::new_in(std::env::temp_dir())?;
+/// let scratch = thin_rust_testkit::TempDir::new_in(std::env::temp_dir())?;
 /// let dir = scratch.path();
 /// let sections: String = ["Purpose", "Contract", "Usage", "Examples", "Constraints", "Explanation", "Verification"]
 ///     .iter()

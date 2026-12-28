@@ -148,7 +148,7 @@ impl<A: Admission> AdmittedGraph<A> {
             while offset < common {
                 let end = offset.saturating_add(256).min(common);
                 scratch.admission_mut().checkpoint((end - offset) as u64)?;
-                let matched = purrdf_deflate::common_prefix_len(
+                let matched = thin_rust_deflate::common_prefix_len(
                     &canonical.as_bytes()[offset..end],
                     &text.as_bytes()[offset..end],
                 );

@@ -10,8 +10,8 @@
 )]
 
 use super::{ledger, run, source_fixture};
-use purrdf_testkit::TempDir;
 use std::{fs, path::Path};
+use thin_rust_testkit::TempDir;
 
 const APPROVED: &str = "The approved constant";
 const EDITED: &str = "The edited constant";

@@ -4,9 +4,10 @@
 //! Production-only Cargo policy and the inputs a trusted build must identify.
 
 use crate::{Error, ReportError};
-use purrdf_core::{ContentDigest, ContentHasher};
+use purrdf_core::ContentDigest;
 use raf_source::{CargoLintManifest, LoadOptions, RelPath, TargetKind, Tree, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
+use thin_rust_sha2::Sha256;
 mod includes;
 
 /// The compiler arguments required on the externally executed production pass.
@@ -59,7 +60,7 @@ pub struct ProductionInputs {
     findings: Vec<String>,
 }
 
-fn frame(hash: &mut ContentHasher, bytes: &[u8]) {
+fn frame(hash: &mut Sha256, bytes: &[u8]) {
     hash.update(&(bytes.len() as u64).to_be_bytes());
     hash.update(bytes);
 }
@@ -234,7 +235,7 @@ impl ProductionInputs {
         }
         includes::add(tree, &workspace, &options, &mut files)?;
         read_configuration(tree, &workspace, options.max_file_bytes, &mut files)?;
-        let mut hash = ContentHasher::default();
+        let mut hash = Sha256::new();
         frame(&mut hash, b"raf-census-production-clippy-v1");
         for arg in PRODUCTION_CLIPPY_ARGS {
             frame(&mut hash, arg.as_bytes());
@@ -282,7 +283,7 @@ impl ProductionInputs {
         findings.sort();
         findings.dedup();
         Ok(Self {
-            digest: hash.finish(),
+            digest: ContentDigest::from_raw(hash.finalize()),
             findings,
         })
     }
