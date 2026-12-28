@@ -43,6 +43,7 @@
 //! That internal identity path applies no record-input framing or line-ending
 //! normalization and does not change the SHA-256 record-input contract.
 
+use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
 use std::str::FromStr;
@@ -314,18 +315,18 @@ impl Digest {
 }
 
 /// Keep a container's own text while removing maximal indexed child spans.
-fn review_residual(
-    source: &Workspace,
+fn review_residual<'w>(
+    source: &'w Workspace,
     owner: &Item,
     file: &raf_source::RelPath,
     start: usize,
     end: usize,
-) -> Result<String, SymbolDigestError> {
+) -> Result<Cow<'w, str>, SymbolDigestError> {
     let missing = || SymbolDigestError::Source {
         path: owner.path.to_string(),
     };
     let text = source.source(file).ok_or_else(missing)?;
-    text.get(start..end).ok_or_else(missing)?;
+    let original = text.get(start..end).ok_or_else(missing)?;
     let is_root = |item: &Item| {
         source
             .target(item.target)
@@ -346,6 +347,9 @@ fn review_residual(
                 .then_some((span.start_byte, span.end_byte))
         })
         .collect();
+    if children.is_empty() {
+        return Ok(Cow::Borrowed(original));
+    }
     purrdf_lex::walk::try_sort_unstable_by(&mut children, |a, b| {
         Ok::<_, std::convert::Infallible>(a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)))
     })
@@ -360,7 +364,7 @@ fn review_residual(
         cursor = last;
     }
     kept.push_str(text.get(cursor..end).ok_or_else(missing)?);
-    Ok(kept)
+    Ok(Cow::Owned(kept))
 }
 
 impl fmt::Display for Digest {
@@ -610,7 +614,7 @@ pub(crate) fn symbol_texts(
     sites.dedup_by(|a, b| a.0 == b.0);
     Ok(sites
         .into_iter()
-        .map(|((file, _, _), text)| (file.to_string(), lf(text)))
+        .map(|((file, _, _), text)| (file.to_string(), lf(text).into_owned()))
         .collect())
 }
 
@@ -628,8 +632,12 @@ fn symbol_of(path: &str, mut sites: Vec<Site<'_>>) -> Digest {
 }
 
 /// `text` with each CRLF replaced by LF, in one pass.
-fn lf(text: &str) -> String {
-    text.replace("\r\n", "\n")
+fn lf(text: &str) -> Cow<'_, str> {
+    if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 /// Feed one field `kind NUL name NUL length NUL text` to `hasher`. The text

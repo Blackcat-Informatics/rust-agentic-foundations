@@ -115,7 +115,7 @@ inputs:
     digest: 947835100bdfac40aa534f70419d40eef0593c1bee37e6c98d3a405c06d2bf80
   - kind: symbol
     name: raf_workplan::refs
-    digest: 7fc853361683be08db1a98cb0bf2a69dfc3402e3fdccf2b191fd02d0d13100f3
+    digest: 3bfa475a0a18ed768a4311d65d73dd34c9cb87de395005eea78f1e1cd54fe721
 verdict: accepted
 by: agent
 ---
