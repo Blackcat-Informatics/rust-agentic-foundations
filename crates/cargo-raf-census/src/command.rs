@@ -76,6 +76,9 @@ fn run_gate(
     diagnostics: &mut dyn Write,
 ) -> Result<u8, crate::error::Error> {
     match &args.command {
+        Command::DiscoverySkills(options) => {
+            crate::guidance::run(&args.workspace, options, output).map_err(Into::into)
+        }
         Command::Deps(options) => {
             crate::deps::run(&args.workspace, options, output).map_err(Into::into)
         }

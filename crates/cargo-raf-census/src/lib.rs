@@ -8,6 +8,7 @@ mod command;
 mod deps;
 mod embedded;
 mod error;
+mod guidance;
 mod lints;
 
 use raf_census::Gate;

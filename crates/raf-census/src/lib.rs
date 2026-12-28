@@ -72,6 +72,7 @@ mod version;
 
 pub use census::{Census, FileCtx};
 pub use error::{Error, VisibilityError};
+pub use gate::deps::guidance::{CrateGuidance, GuidanceSources};
 pub use gate::deps::{DependencyGate, DependencyReport};
 pub use gate::{
     ArchiveCache, BoundClassification, BoundRole, DEBT_FILE, DebtWrite, ExternalReference,

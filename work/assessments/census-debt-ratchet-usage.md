@@ -55,7 +55,7 @@ inputs:
     digest: 36e6eb156f338e4e47f59110e2db42163b1310898dd8e06a56c9c9e3a850b697
   - kind: symbol
     name: raf_census::publication
-    digest: 2f11018617b3226381521ce758690a35e59115d32003b8102339c1576efae98c
+    digest: 605d8d909662e28f9f7703ce6ebbe4ee738a71cd820d065be821e26f7993f72d
   - kind: symbol
     name: raf_census::report::debt
     digest: 0521dc2295afca0eff411a01c70179b2a57731d41700a0d50977f3187a1d8985

@@ -43,7 +43,7 @@ FUZZ_MAX_LEN ?= 400000
 # The memory limits of every run, in MiB: the resident set, and one allocation.
 FUZZ_RSS_LIMIT_MB ?= 2048
 FUZZ_MALLOC_LIMIT_MB ?= 512
-.PHONY: deps-build deps deps-age deps-refresh help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-shared check merge-gate hooks
+.PHONY: skills deps-build deps deps-age deps-refresh help precommit cross-check fmt clippy clippy-all clippy-fuzz clippy-production registry-archives census workplan benches test test-release doc deny pins reuse msrv msrv-consumer fuzz fuzz-check fuzz-run licenses issue-refs docs-sync check-shared check merge-gate hooks
 
 help: ## List the targets.
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -218,5 +218,11 @@ deps-age: deps-build ## Require a snapshot within the last seven days.
 deps-refresh: deps-build ## Capture live Cargo resolution for both workspaces.
 	.githooks/dependencies refresh
 
-hooks: deps-build ## Use .githooks for this clone (local config only).
+skills: deps-build ## Sync the discovery skill and approved dependency skills.
+	"$(ABS_TARGET)/debug/cargo-raf-census" discovery-skills --sync
+
+ifeq ($(shell uname -s),Linux)
+hooks: skills
+endif
+hooks: deps-build ## Set .githooks for this clone and sync approved skills on Linux.
 	git config core.hooksPath .githooks

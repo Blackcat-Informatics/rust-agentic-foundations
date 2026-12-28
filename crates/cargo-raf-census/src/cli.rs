@@ -32,6 +32,8 @@ pub(crate) struct Args {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Discover crate skills and optimization guides, or install approved skills.
+    DiscoverySkills(Box<crate::guidance::Args>),
     /// Inspect dependency alternatives, debt and freshness.
     Deps(Box<crate::deps::Args>),
     /// Create the starter ledger at the workspace root without adopting debt.

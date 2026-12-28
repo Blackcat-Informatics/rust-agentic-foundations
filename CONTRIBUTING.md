@@ -263,16 +263,30 @@ trusted publisher. Use the guarded upload below while the run waits for approval
 
 A release has these steps:
 
-1. Merge the version change, and wait for the push run of CI on that commit of `main`.
+1. Update the workspace version and both lockfiles. On Linux, run
+   `make deps-refresh` and `make deps deps-age`. Include the reviewed
+   [dependency snapshot](raf-deps-snapshot.ttl) in the version change.
+   List the crate's guidance with the freshly built checker.
+
+   ```sh
+   "${CARGO_TARGET_DIR:-target}/debug/cargo-raf-census" discovery-skills --dependency raf-census
+   ```
+
+   The version is part of the approval digest. Review the new `raf-enable`
+   entry with the same command and `--open DIGEST`. Replace its digest in
+   [raf-skills.ttl](raf-skills.ttl), run `make skills` twice and confirm the
+   second run changes nothing. Include the policy and any changed copies in
+   the version change.
+2. Merge the version change, and wait for the push run of CI on that commit of `main`.
    It must succeed without a skipped job. A commit that changes documents alone skips
    the jobs that compile and test, so do not tag one.
-2. Rehearse with `gh workflow run publish.yml --ref main`. The run packages the public
+3. Rehearse with `gh workflow run publish.yml --ref main`. The run packages the public
    crates, compares them with the registry and checks `make pins`. It uploads nothing.
-3. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
+4. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
    alone starts nothing.
-4. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
+5. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
    approve the environment, verify the tag and the run independently as described below.
-5. When a job fails, correct the cause and run the failed jobs of the same run again. They
+6. When a job fails, correct the cause and run the failed jobs of the same run again. They
    use the same files and upload only the packages that the registry lacks. Do this soon:
    the workflow uses the current nightly, and a later Cargo can package other bytes, which
    the run refuses. Stop if the files cannot be reproduced, if the registry holds this
