@@ -14,7 +14,7 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use Change::{Delete, Move, Text, Write};
+use Change::{Delete, Move, Write};
 use Steps::{Both, Fuzz, Neither, Release};
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/gate-steps");
@@ -36,8 +36,6 @@ const BASE: &[Change] = &[
 /// which the import stream and the script's log share.
 enum Change {
     Write(&'static str),
-    /// A file with this one line.
-    Text(&'static str, &'static str),
     Delete(&'static str),
     Move(&'static str, &'static str),
 }
@@ -45,7 +43,7 @@ enum Change {
 impl Change {
     fn paths(&self) -> Vec<&'static str> {
         match self {
-            Write(path) | Text(path, _) | Delete(path) => vec![*path],
+            Write(path) | Delete(path) => vec![*path],
             Move(from, to) => vec![*from, *to],
         }
     }
@@ -212,7 +210,6 @@ impl Stream {
         for change in changes {
             let written = match change {
                 Write(path) => self.file(path, &format!("{mark} {path}\n")),
-                Text(path, line) => self.file(path, &format!("{line}\n")),
                 Delete(path) => writeln!(self.text, "D {path}"),
                 Move(from, to) => writeln!(self.text, "R {from} {to}"),
             };
@@ -513,14 +510,12 @@ fn a_base_that_is_missing_or_unrelated_stops_the_gate() {
     }
 }
 
-/// The changes of a pull request, and whether it needs the build jobs and the macOS
-/// jobs.
+/// The changes of a pull request, and whether it needs the build jobs.
 ///
 /// INVARIANT: only the documents that the rule names leave the build jobs out. A path
 /// of any other kind counts as code, a Markdown file inside a crate too.
-const PLANS: &[(bool, bool, &[Change])] = &[
+const PLANS: &[(bool, &[Change])] = &[
     (
-        false,
         false,
         &[
             Write("README.md"),
@@ -529,65 +524,39 @@ const PLANS: &[(bool, bool, &[Change])] = &[
             Write(".github/PULL_REQUEST_TEMPLATE.md"),
         ],
     ),
-    (
-        false,
-        false,
-        &[Text("docs/guide.md", "It builds on macOS.")],
-    ),
-    (true, false, &[Write("docs/guide.md"), Write("src/lib.rs")]),
-    (true, false, &[Write("crates/a/tests/fixtures/review.md")]),
-    (true, false, &[Write("Cargo.lock")]),
-    (true, false, &[Write("LICENSE-MULAN")]),
-    (true, false, &[Write("LICENSES/MulanPSL-2.0.txt")]),
-    (true, false, &[Write("unknown")]),
-    (true, false, &[Write(WORKFLOW)]),
-    (true, false, &[Delete("src/lib.rs")]),
-    (true, false, &[Move("src/lib.rs", "docs/lib.md")]),
-    (true, false, &[Write(r#""docs\n/a.md""#)]),
-    (
-        true,
-        true,
-        &[Text("src/lib.rs", r#"#[cfg(not(target_os = "linux"))]"#)],
-    ),
-    (
-        true,
-        true,
-        &[Text("src/lib.rs", r#"#[cfg(target_arch = "aarch64")]"#)],
-    ),
-    (true, true, &[Text("src/lib.rs", "#[cfg(unix)]")]),
-    (
-        true,
-        true,
-        &[Text("src/lib.rs", "use std::os::unix::fs::MetadataExt;")],
-    ),
-    (
-        true,
-        true,
-        &[Text("src/lib.rs", "use std::os::linux::fs::MetadataExt;")],
-    ),
-    (true, true, &[Text("src/lib.rs", "use std::os::unix;")]),
-    (true, true, &[Text("src/lib.rs", "use std::os::{")]),
-    (true, true, &[Text("src/lib.rs", "        fd::OwnedFd,")]),
-    (true, false, &[Text("src/lib.rs", "use std::path::Path;")]),
-    (true, true, &[Text(WORKFLOW, "runs-on: macos-26")]),
-    (true, true, &[Write("crates/raf-source/src/tree/disk.rs")]),
+    (true, &[Write("docs/guide.md"), Write("src/lib.rs")]),
+    (true, &[Write("crates/a/tests/fixtures/review.md")]),
+    (true, &[Write("Cargo.lock")]),
+    (true, &[Write("LICENSE-MULAN")]),
+    (true, &[Write("LICENSES/MulanPSL-2.0.txt")]),
+    (true, &[Write("unknown")]),
+    (true, &[Write(WORKFLOW)]),
+    (true, &[Delete("src/lib.rs")]),
+    (true, &[Move("src/lib.rs", "docs/lib.md")]),
+    (true, &[Write(r#""docs\n/a.md""#)]),
 ];
 
 #[test]
-fn only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs() {
-    let candidates: Vec<_> = PLANS.iter().map(|(_, _, changes)| vec![*changes]).collect();
+fn only_the_named_documents_leave_out_the_code_jobs() {
+    let candidates: Vec<_> = PLANS.iter().map(|(_, changes)| vec![*changes]).collect();
     let fixture = Fixture::new("plan", &candidates);
 
-    for ((code, macos, changes), tip) in PLANS.iter().zip(&fixture.tips) {
+    for ((code, changes), tip) in PLANS.iter().zip(&fixture.tips) {
         let output = fixture.run(PLAN, &[ORIGIN_MAIN], *tip);
         let paths: Vec<_> = changes.iter().flat_map(Change::paths).collect();
         let log = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{paths:?}: {log}");
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
-            format!("code={code}\nmacos={macos}\n"),
-            "{paths:?}"
-        );
+        let plan = String::from_utf8_lossy(&output.stdout).into_owned();
+        let sources = plan.strip_prefix(&format!("code={code}\nsources="));
+        assert!(sources.is_some(), "{paths:?}: {plan}");
+
+        // The way back names the sources of the base. They have the same name exactly when
+        // documents alone differ, so a saved test program is used for no other sources.
+        let back = fixture.run(PLAN, &["HEAD", ORIGIN_MAIN], *tip);
+        let back = String::from_utf8_lossy(&back.stdout).into_owned();
+        let base = back.strip_prefix(&format!("code={code}\nsources="));
+        assert!(base.is_some(), "{paths:?}: {back}");
+        assert_eq!(sources == base, !code, "{paths:?}");
     }
 
     // INVARIANT: a decision that cannot be made fails, so no job is left out by mistake.
@@ -598,6 +567,11 @@ fn only_the_named_documents_leave_out_the_code_jobs_and_macos_code_adds_its_jobs
             vec!["missing"],
             fixture.tips[0],
             "missing does not name a commit",
+        ),
+        (
+            vec![ORIGIN_MAIN, "missing"],
+            fixture.tips[0],
+            "missing does not name a tree",
         ),
         (vec![ORIGIN_MAIN], 1, "nothing changes from"),
     ] {

@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! Workflow execution budgets reserve headroom below the fifteen-minute ceiling.
-//! The release-profile job `test-release` has its own thirty-minute ceiling.
+//! The release-profile job `test-release` and the two release jobs that build have a
+//! thirty-minute ceiling.
 
 use purrdf_lex::{json::Value, yaml};
 
 /// The largest `timeout-minutes` a job named `name` may declare.
 fn ceiling(name: &str) -> u64 {
-    if name == "test-release" { 30 } else { 15 }
+    if matches!(name, "test-release" | "packages" | "crates-io") {
+        30
+    } else {
+        15
+    }
 }
 
 fn excessive_jobs(text: &str) -> Result<Vec<String>, String> {
@@ -50,7 +55,7 @@ fn every_workflow_job_has_an_explicit_execution_budget() {
         excessive_jobs("jobs: {fast: {timeout-minutes: 15}}"),
         Ok(vec![])
     );
-    // `test-release` runs the release-profile suite and may declare thirty minutes.
+    // A job that builds for a release may declare thirty minutes.
     assert_eq!(
         excessive_jobs("jobs: {test-release: {timeout-minutes: 30}}"),
         Ok(vec![])
