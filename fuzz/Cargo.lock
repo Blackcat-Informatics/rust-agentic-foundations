@@ -1630,7 +1630,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "raf-census"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "capnp",
  "proc-macro2",
@@ -1653,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "raf-fixtures"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "purrdf-core",
  "purrdf-gts",
@@ -1667,7 +1667,7 @@ dependencies = [
 
 [[package]]
 name = "raf-okf"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "purrdf-core",
  "purrdf-lex",
@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "raf-rdf"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "purrdf-core",
  "purrdf-iri",
@@ -1694,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "raf-source"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gix",
  "libc",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "raf-workplan"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "imara-diff",
  "proc-macro2",
@@ -1912,9 +1912,9 @@ checksum = "033c31c5f0991c62b30a8a3766f53e548f772fd522e51e764ef48dd965b3108d"
 
 [[package]]
 name = "thin-rust-deflate"
-version = "0.1.4"
+version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6e99a8ad65d40f17adfd098f87920d818d94af490875ae883a14ee856fc6cb1"
+checksum = "bba83afc046a23f1b78f8f5eeb7ed6ea7cbb05bcf0a22c8ff86e80c90996e882"
 dependencies = [
  "thin-rust-crc32",
  "thin-rust-error",
