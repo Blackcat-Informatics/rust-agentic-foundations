@@ -7,7 +7,7 @@ subject: cap:census-guidance#constraints
 inputs:
   - kind: section
     name: cap:census-guidance#constraints
-    digest: f3f34f74a089169ed4289e60f7ad55cd50b70fad68110e3410b4f37378b32f51
+    digest: f5093d518f94c075fe75331e69d1ceed7bd3fc32f648632b27525f4c0b288124
   - kind: symbol
     name: cargo_raf_census::guidance::run
     digest: 7797233f8872f48ab9dd0d068fe4fc0a7a002db06f7ffca27335d667853af5b3

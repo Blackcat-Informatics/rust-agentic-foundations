@@ -168,6 +168,13 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
     assert_eq!(fs::read_to_string(&skill)?, "personal");
     fs::write(&skill, &body)?;
     fs::remove_file(&policy)?;
+    // An interrupted retirement must never overwrite a recovery copy.
+    let detached = skill.with_file_name(".raf-skill.retiring");
+    fs::write(&detached, "personal")?;
+    assert!(run(root, &setup, false)?.contains(".raf-skill.retiring"));
+    assert_eq!(fs::read_to_string(&skill)?, body);
+    assert_eq!(fs::read_to_string(&detached)?, "personal");
+    fs::remove_file(detached)?;
     run(root, &setup, true)?;
     assert!(!skill.exists() && !other.exists());
     std::os::unix::fs::symlink(root.join("draft.rs"), &skill)?;

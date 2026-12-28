@@ -7,7 +7,7 @@ description: Make a Rust crate discoverable to RAF consumers. Use for raf-enable
 
 # Enable a Rust crate for RAF
 
-Invoke as `$raf-enable [crate-name]` or ask to enable a crate by Cargo package name.
+Ask to enable the current crate for RAF or supply its Cargo package name.
 Complete the provider changes and verify the consumer experience.
 
 ## Select the package

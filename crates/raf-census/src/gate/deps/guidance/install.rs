@@ -13,7 +13,7 @@ use super::{
     invalid, path, tree_error,
 };
 #[cfg(target_os = "linux")]
-use crate::publication::{Publication, PublicationMode};
+use crate::publication::{Publication, PublicationMode, RETIRING_SKILL};
 #[cfg(target_os = "linux")]
 use raf_source::{EntryKind, Tree};
 #[cfg(target_os = "linux")]
@@ -114,6 +114,16 @@ impl CrateGuidance {
                     continue;
                 }
                 let dir = format!("{root}/{}", entry.name);
+                let detached = path(&format!("{dir}/{RETIRING_SKILL}"))?;
+                if tree
+                    .entry(&detached)
+                    .map_err(|e| tree_error(&detached, e))?
+                    .is_some()
+                {
+                    return Err(invalid(format!(
+                        "inspect {detached} and recover any local edits before retrying sync"
+                    )));
+                }
                 let file = path(&format!("{dir}/SKILL.md"))?;
                 if tree.entry(&file).map_err(|e| tree_error(&file, e))? != Some(EntryKind::File) {
                     continue;

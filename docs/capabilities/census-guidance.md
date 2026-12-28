@@ -78,10 +78,11 @@ instructions they load.
 
 > Before changing Rust code, run `cargo raf-census discovery-skills --file PATH --task "goal"` and open the relevant guidance with the printed command.
 
-In RAF, `make hooks` runs `make skills` with the local executable.
+In RAF, `make hooks` installs Git hooks on every host. On Linux it first
+runs `make skills` with the local executable.
 [RAF's policy](../../raf-skills.ttl) installs
 [raf-enable](../../crates/raf-census/skills/raf-enable/SKILL.md) from
-`raf-census`. Invoke `$raf-enable` in a package or supply its Cargo name.
+`raf-census`. Ask to enable the current crate or supply its Cargo name.
 
 ## Examples
 
@@ -121,7 +122,15 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
   a read command. It never installs scripts.
   <!-- raf:tested-by cargo_raf_census::test_crate::guidance::locked_guidance_is_ranked_and_opened_on_demand -->
 - Run sync on Linux. Publication is atomic per file. Repeat after repairing
-  an interrupted sync. A repository must review its own policy and generated
+  an interrupted sync. Retirement moves the file to `.raf-skill.retiring`
+  in the same directory and checks its identity and contents before deletion.
+  On a mismatch, RAF restores the moved entry without replacing a newer
+  save. Close in-place writers before sync. Directory locking coordinates
+  RAF writers only. A process holding an open descriptor can still write
+  to the detached file after the last check.
+  If the recovery file remains, inspect both files, preserve
+  any edits and move the recovery file aside before retrying.
+  A repository must review its own policy and generated
   files before trusting them. A digest binds content and cannot authenticate
   the author.
   <!-- raf:tested-by cargo_raf_census::test_crate::guidance::sync_binds_approvals_and_preserves_other_skills -->

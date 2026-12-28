@@ -57,7 +57,8 @@ A test whose subject is such a write is marked `ignore` with that reason on
 macOS, and so is each doctest that performs one; the Linux run executes them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Run `make check` before sending a change
-and `make hooks` once to build the checker and install the hooks. Set
+and `make hooks` once to build the checker and install the hooks. On Linux,
+`make hooks` also syncs reviewed skills. Set
 `RAF_THIN_REPO` to the thin-rust checkout if it is not beside RAF. Run
 `make deps` for the dependency gate and `make deps-refresh` to capture
 the next snapshot. Agents should also read

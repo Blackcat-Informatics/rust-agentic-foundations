@@ -221,5 +221,8 @@ deps-refresh: deps-build ## Capture live Cargo resolution for both workspaces.
 skills: deps-build ## Sync the discovery skill and approved dependency skills.
 	"$(ABS_TARGET)/debug/cargo-raf-census" discovery-skills --sync
 
-hooks: skills ## Sync approved skills and set .githooks for this clone.
+ifeq ($(shell uname -s),Linux)
+hooks: skills
+endif
+hooks: deps-build ## Set .githooks for this clone and sync approved skills on Linux.
 	git config core.hooksPath .githooks

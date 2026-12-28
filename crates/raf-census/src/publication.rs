@@ -5,12 +5,18 @@
 
 use crate::Error;
 use raf_source::{DiskTree, RelPath};
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, linkat, openat, renameat, statat, unlinkat};
+use rustix::fs::{
+    AtFlags, CWD, Mode, OFlags, RenameFlags, linkat, openat, renameat, renameat_with, statat,
+    unlinkat,
+};
 use std::fs::File;
 use std::io::{Read as _, Write as _};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
+
+/// A detached skill awaiting verification or recovery after an interrupted sync.
+pub(crate) const RETIRING_SKILL: &str = ".raf-skill.retiring";
 
 #[derive(Clone, Copy)]
 pub(crate) enum Kind {
@@ -158,7 +164,11 @@ impl<'tree> Publication<'tree> {
         let Some(reference) = regular_reference(&self.directory, name)? else {
             return Ok(None);
         };
-        let file = reopen(&reference, name)?;
+        self.read_pinned(name, &reference).map(Some)
+    }
+
+    fn read_pinned(&self, name: &str, reference: &File) -> Result<String, Error> {
+        let file = reopen(reference, name)?;
         let mut text = String::new();
         file.take(crate::MAX_DEBT_BYTES as u64 + 1)
             .read_to_string(&mut text)
@@ -168,8 +178,8 @@ impl<'tree> Publication<'tree> {
                 "{name}: debt exceeds its input byte limit"
             )));
         }
-        self.check_named(name, &reference)?;
-        Ok(Some(text))
+        self.check_named(name, reference)?;
+        Ok(text)
     }
 
     pub(crate) fn publish(&self, text: &str, mode: PublicationMode) -> Result<(), Error> {
@@ -239,11 +249,47 @@ impl<'tree> Publication<'tree> {
 
     pub(crate) fn retire_skill(&self, expected: &str) -> Result<(), Error> {
         let name = self.kind.target();
-        if !matches!(self.kind, Kind::Skill) || self.read_existing()?.as_deref() != Some(expected) {
+        let reference = regular_reference(&self.directory, name)?.ok_or_else(|| changed(name))?;
+        if !matches!(self.kind, Kind::Skill) || self.read_pinned(name, &reference)? != expected {
             return Err(changed(name));
         }
+        self.retire_pinned(&reference, expected)
+    }
+
+    // Detach the entry before the final comparison. An editor can replace
+    // SKILL.md despite the directory lock. Never unlink that live name.
+    fn retire_pinned(&self, reference: &File, expected: &str) -> Result<(), Error> {
+        let name = self.kind.target();
+        let move_entry = |from: &str, to: &str| {
+            renameat_with(
+                &self.directory,
+                from,
+                &self.directory,
+                to,
+                RenameFlags::NOREPLACE,
+            )
+        };
         self.validate()?;
-        unlinkat(&self.directory, name, AtFlags::empty()).map_err(|e| io(name, e.into()))?;
+        move_entry(name, RETIRING_SKILL).map_err(|e| io(RETIRING_SKILL, e.into()))?;
+        let discard = (|| {
+            self.validate()?;
+            self.check_named(RETIRING_SKILL, reference)?;
+            if self.read_pinned(RETIRING_SKILL, reference)? != expected {
+                return Err(changed(name));
+            }
+            self.discard_owned(RETIRING_SKILL, reference)
+        })();
+        if let Err(error) = discard {
+            // A second save takes precedence. Leave both copies intact and
+            // name the recovery file if the live name is occupied again.
+            let restore = move_entry(RETIRING_SKILL, name)
+                .map_err(|e| io(&format!("restore {name} from {RETIRING_SKILL}"), e.into()))
+                .and_then(|()| self.synchronize());
+            return Err(match restore {
+                Ok(()) => error,
+                Err(restore) => compound(error, restore),
+            });
+        }
         self.synchronize()
     }
 
@@ -412,6 +458,36 @@ mod tests {
             .unwrap(),
         );
         (&replacement).write_all(b"unowned replacement").unwrap();
+    }
+
+    /// A save after comparison must survive retirement, even if an editor
+    /// swaps the inode for a different one with identical bytes.
+    #[test]
+    fn retirement_preserves_a_racing_save() -> Result<(), Box<dyn std::error::Error>> {
+        for replace in [false, true] {
+            let scratch = scratch();
+            let tree = DiskTree::new(scratch.path())?;
+            let dir = raf_source::RelPath::new(".agents/skills/demo")?;
+            let publication = Publication::skill(&tree, &dir)?;
+            let target = scratch.path().join(dir.as_str()).join("SKILL.md");
+            fs::write(&target, "managed")?;
+            let pinned = File::open(&target)?;
+            let saved = if replace {
+                let new = target.with_file_name("editor");
+                fs::write(&new, "managed")?;
+                fs::rename(new, &target)?;
+                "managed"
+            } else {
+                fs::write(&target, "personal")?;
+                "personal"
+            };
+            let current = File::open(&target)?;
+            assert!(publication.retire_pinned(&pinned, "managed").is_err());
+            publication.check_named("SKILL.md", &current)?;
+            assert_eq!(fs::read_to_string(&target)?, saved);
+            assert!(!target.with_file_name(super::RETIRING_SKILL).exists());
+        }
+        Ok(())
     }
 
     /// A second publication in one process must not be refused because a child
