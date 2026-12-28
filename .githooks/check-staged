@@ -45,6 +45,16 @@ GIT_INDEX_FILE="$scratch/tree-index" git read-tree "$tree"
 GIT_INDEX_FILE="$scratch/tree-index" git checkout-index --all --ignore-skip-worktree-bits --prefix="$snapshot/"
 git ls-tree --full-tree -rz "$tree" > "$scratch/tracked"
 
+# Clippy reads no document. Without a commit before this one, or without a change against
+# it, as for a new message of the last commit, the rule has nothing to judge and Clippy runs.
+code=true
+if last=$(git rev-parse --verify --quiet 'HEAD^{tree}') && [[ $tree != "$last" ]]; then
+    plan=$(.githooks/ci-plan HEAD "$tree")
+    if [[ $plan == code=false* ]]; then
+        code=false
+    fi
+fi
+
 # The snapshot and inventory carry the staged inputs. Clear the committing
 # worktree's Git context so tools can resolve the snapshot's directory.
 git_context=$(git rev-parse --local-env-vars)
@@ -63,7 +73,11 @@ fi
 
 make --no-print-directory fmt ROOT="$snapshot"
 make --no-print-directory reuse ROOT="$snapshot"
-CARGO_TARGET_DIR="$target" make --no-print-directory clippy ROOT="$snapshot"
+if [[ $code == true ]]; then
+    CARGO_TARGET_DIR="$target" make --no-print-directory clippy ROOT="$snapshot"
+else
+    echo 'make precommit: the commit changes documents alone, so Clippy has nothing to check'
+fi
 (
     cd "$snapshot"
     export CARGO_TARGET_DIR="$target"

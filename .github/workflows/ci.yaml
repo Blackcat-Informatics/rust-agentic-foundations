@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 # Policy: ci 2
 
-# A pull request run stays within thirty minutes, and within 150 job minutes without
-# the macOS jobs. With them it takes more, so they run on main, and on a pull request
-# only when it changes macOS code. `.githooks/ci-plan` decides what a change needs.
+# A pull request run stays within thirty minutes and 150 job minutes. The macOS jobs
+# would pass the second limit, so they run on main only. `.githooks/ci-plan`
+# decides what a change needs.
 name: CI
 
 on:
@@ -46,7 +46,7 @@ jobs:
     outputs:
       matrix: ${{ steps.packages.outputs.matrix }}
       code: ${{ steps.changes.outputs.code }}
-      macos: ${{ steps.changes.outputs.macos }}
+      sources: ${{ steps.changes.outputs.sources }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -186,6 +186,9 @@ jobs:
       RAF_CI_PACKAGE: ${{ matrix.package }}
       RAF_CI_ARGS: ${{ toJSON(matrix.args) }}
       RAF_CI_DOCS: ${{ matrix.docs }}
+      RAF_CI_SAVE: >-
+        ${{ github.event_name == 'push' && needs.plan.outputs.code == 'true' &&
+        contains(fromJSON('["raf-docs-contract", "rust-agentic-foundations"]'), matrix.package) }}
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -193,19 +196,39 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # For documents alone, reuse the test program saved on main for these sources.
+      # A cache miss builds the selected test. The independent deps job always checks
+      # dependency policy and snapshot age.
+      - name: Restore the test program of these sources
+        id: saved
+        if: needs.plan.outputs.code == 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/checks
+          key: checks-${{ matrix.package }}-${{ needs.plan.outputs.sources }}
+      - name: Run the saved test program
+        if: steps.saved.outputs.cache-hit == 'true'
+        run: |
+          mkdir -p target/tmp
+          if [[ "$RAF_CI_PACKAGE" == raf-docs-contract ]]; then
+            cd crates/raf-docs-contract
+          fi
+          "$RUNNER_TEMP/checks/program"
       - name: Install Rust
+        if: steps.saved.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: nightly # keep in sync with rust-toolchain.toml
           components: ${{ contains(matrix.args, 'self_census') && 'clippy' || '' }}
       - name: Restore the Rust build cache
+        if: steps.saved.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.label }}
           workspaces: ${{ matrix.package == 'cargo-raf-workplan' && '. -> ../../_temp/cargo-raf-workplan-target' || '. -> target' }}
           cache-bin: false
-          # A change to documents alone builds one test of the root package, and a
-          # saved key is not written again.
+          # Only code changes on main save the Rust build cache. Compiling a
+          # missing document check leaves the cache unchanged.
           save-if: ${{ github.event_name == 'push' && needs.plan.outputs.code == 'true' }}
       - name: Prepare exact registry archives for Census
         if: matrix.package == 'raf-census' || (matrix.package == 'rust-agentic-foundations' && contains(matrix.args, 'self_census'))
@@ -219,6 +242,7 @@ jobs:
           make clippy-production
           echo "RAF_CENSUS_LINT_EVIDENCE=$RAF_CENSUS_LINT_EVIDENCE" >> "$GITHUB_ENV"
       - name: Unit, integration and documentation tests
+        if: steps.saved.outputs.cache-hit != 'true'
         run: |
           jq -j '.[] | . + "\u0000"' <<< "$RAF_CI_ARGS" > "$RUNNER_TEMP/test-args"
           mapfile -d '' -t args < "$RUNNER_TEMP/test-args"
@@ -241,6 +265,23 @@ jobs:
           if test "$RAF_CI_DOCS" = true; then
             cargo test --locked --package "$RAF_CI_PACKAGE" --doc
           fi
+          # The programs that a later change to documents alone runs.
+          if [[ "$RAF_CI_SAVE" == true ]]; then
+            mkdir "$RUNNER_TEMP/checks"
+            cargo test --locked --package "$RAF_CI_PACKAGE" "${args[@]}" --no-run \
+              --message-format=json > "$RUNNER_TEMP/messages.json"
+            program=$(jq -ers '[.[] | select(.executable != null and
+              (.target.name | IN("docs_contract", "repo_gates"))) | .executable] |
+              if length == 1 then .[0] else error("one test program expected") end' \
+              "$RUNNER_TEMP/messages.json")
+            cp "$program" "$RUNNER_TEMP/checks/program"
+          fi
+      - name: Save the test program of these sources
+        if: env.RAF_CI_SAVE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/checks
+          key: checks-${{ matrix.package }}-${{ needs.plan.outputs.sources }}
       - name: Compile normal example targets
         if: matrix.build_examples
         run: cargo build --locked --package "$RAF_CI_PACKAGE" --examples
@@ -293,9 +334,7 @@ jobs:
   macos:
     name: macos (${{ matrix.label }})
     needs: [plan, fmt, clippy]
-    if: >-
-      needs.plan.outputs.code == 'true' &&
-      (github.event_name == 'push' || needs.plan.outputs.macos == 'true')
+    if: github.event_name == 'push' && needs.plan.outputs.code == 'true'
     runs-on: macos-26
     timeout-minutes: 15
     strategy:
@@ -483,7 +522,7 @@ jobs:
             select(.value.result != "success") |
             select((.value.result == "skipped" and (.key | IN("plan", "deps", "reuse", "test_packages") | not) and
                     ($plan.code == "false" or
-                     (.key == "macos" and $plan.macos == "false" and ($push | not)))) | not) |
+                     (.key == "macos" and ($push | not)))) | not) |
             "\(.key): \(.value.result)"' <<< "$NEEDS")
           if test -n "$failed"; then
             printf 'These jobs did not succeed:\n%s\n' "$failed" >&2

@@ -74,7 +74,8 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
 - **Staged static gate.** Run `make precommit` to check the effective staged
   tree. It requires the installed hooks and checks formatting,
   shipping lints, dependency bans and sources, licence headers (`make reuse`),
-  tracked text, and Markdown links.
+  tracked text, and Markdown links. A commit that changes documents alone runs no
+  shipping lint.
   Both commit hooks run this target. Repository policy, Workplan and Census
   tests run in the merge gate, and in CI for a change to code. CI runs the repository
   policy tests and the document contract for every change.
@@ -123,13 +124,13 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
   --trust-docs on each invocation, accepting arbitrary build-script and
   procedural-macro effects without a sandbox guarantee.
 - **CI budget.** Every hosted job states a budget of at most fifteen minutes, and
-  the `test-release` job may state thirty. The native YAML gate rejects an absent
+  the jobs `test-release`, `packages` and `crates-io` may state thirty. The native YAML gate rejects an absent
   or excessive budget, including expression-based values whose bound cannot be
   established. [Job selection](.githooks/ci-plan) decides which jobs a change needs. A
   change to documents alone runs the licence check, the document contract and the
-  repository gates. A change to code selects every workspace package, after format
-  and lint pass. The macOS jobs run on main, and on a pull request that changes macOS
-  code. Only a run on main saves the Rust build cache.
+  repository gates. Every run checks dependency policy and snapshot age.
+  A change to code selects every workspace package, after format
+  and lint pass. The macOS jobs run on main only. Only a run on main saves the Rust build cache.
 - **MSRV.** `make msrv` binds Cargo to Rust 1.101.0 and checks all targets in
   both locked workspaces. Dead code and other compiler warnings fail their
   compilation target. The audit finds direct dependencies that none of the
@@ -255,24 +256,89 @@ static documentation from the package contents.
 
 Configure a GitHub trusted publisher for each public crate with owner
 `Blackcat-Informatics`, repository `rust-agentic-foundations`, workflow
-`publish.yml` and environment `release`. Restrict the GitHub `release`
-environment to the `main` branch and give it a required reviewer; each run waits for
-that approval before it publishes. A new crate needs an initial upload with a
-crates.io API token before its trusted publisher can be configured.
+`publish.yml` and environment `release`. The GitHub environment `release` admits
+only tags that match `v*` and has a required reviewer; each run waits for that approval
+before it publishes. A new crate needs an initial upload before you can configure its
+trusted publisher. Use the guarded upload below while the run waits for approval.
 
-After maintainer approval, dispatch **Publish to crates.io** from `main` with
-the full release commit SHA, the workspace version and `workspace` as the
-package. The workflow checks that the selected commit passed push CI and Cargo
-publishes the public packages in dependency order. If publication stops
-partway, check each exact version in the registry. For versions already
-published, confirm the archive's `.cargo_vcs_info.json` identifies the release
-commit. Dispatch each missing package from that commit. Publish `raf-okf`,
-`raf-rdf` and `raf-source` before `raf-census` and `raf-workplan`, then publish
-`cargo-raf-census` and `cargo-raf-workplan`. Keep `main` at the release commit
-until the registry has all seven packages. Verify fresh registry installs,
-the static docs.rs builds and a new consumer of the published libraries on the declared
-Rust floor before publishing the signed version tag and release notes. This command builds
-the consumer:
+A release has these steps:
+
+1. Merge the version change, and wait for the push run of CI on that commit of `main`.
+   It must succeed without a skipped job. A commit that changes documents alone skips
+   the jobs that compile and test, so do not tag one.
+2. Rehearse with `gh workflow run publish.yml --ref main`. The run packages the public
+   crates, compares them with the registry and checks `make pins`. It uploads nothing.
+3. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
+   alone starts nothing.
+4. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
+   approve the environment, verify the tag and the run independently as described below.
+5. When a job fails, correct the cause and run the failed jobs of the same run again. They
+   use the same files and upload only the packages that the registry lacks. Do this soon:
+   the workflow uses the current nightly, and a later Cargo can package other bytes, which
+   the run refuses. Stop if the files cannot be reproduced, if the registry holds this
+   version with other bytes or if it has yanked the version. For an incomplete release,
+   identify the published packages and warn consumers. Keep the tag and attestations
+   intact. Obtain approval before yanking any package. Release a new workspace version.
+
+The run ends when the registry states the attested digest for every package.
+
+### Verify a release
+
+The tag selects the workflow that checks the tag. Set `commit` to the full commit ID
+from the reviewed merge on `main`, and `tag` to the signed release tag. Fetch the
+repository history and require each check to succeed with a trusted signing key.
+
+```sh
+git fetch origin main --tags
+git verify-tag "$tag"
+test "$(git rev-parse "$tag^{commit}")" = "$commit"
+git merge-base --is-ancestor "$commit" origin/main
+```
+
+Check that the push run of `ci.yaml` on `main` for this commit succeeded without a
+skipped job. Confirm that the publish run uses this tag and commit and that its jobs
+`packages` and `attest` passed. For each downloaded archive, set `file` to its path
+and verify its provenance against that same commit.
+
+```sh
+gh attestation verify "$file" --repo Blackcat-Informatics/rust-agentic-foundations \
+  --signer-workflow Blackcat-Informatics/rust-agentic-foundations/.github/workflows/publish.yml \
+  --source-ref "refs/tags/$tag" --source-digest "$commit"
+```
+
+### Publish a crate for the first time
+
+From the verified release commit, download the waiting run's `release` artifact to
+an empty `.stage/release` directory. Verify each archive as above and compare every
+digest with `SHA256SUMS`. Confirm that the registry already holds each required RAF
+dependency at the release version. Use the same nightly as the run. Set `name` to
+the new crate and `entry` to the vault entry for its scoped crates.io token.
+Run the commands in a subshell with tracing off. Stop on any error.
+
+```sh
+(
+  set -eu
+  (cd .stage/release && sha256sum --check --strict SHA256SUMS)
+  export RAF_RELEASE_METADATA="$PWD/.stage/release-metadata.json"
+  export RAF_RELEASE_SUMS="$PWD/.stage/release/SHA256SUMS"
+  cargo metadata --locked --no-deps --format-version 1 > "$RAF_RELEASE_METADATA"
+  cargo build --locked --example release_files --target-dir target
+  export CARGO_REGISTRY_CREDENTIAL_PROVIDER="$PWD/target/debug/examples/release_files"
+  RAF_PUBLISH_TOKEN=$(rbw get "$entry")
+  export RAF_PUBLISH_TOKEN
+  cargo publish --locked --registry crates-io --package "$name"
+)
+```
+
+Cargo requests a credential for the final archive. The provider refuses a different
+name, version or digest. Configure the trusted publisher after the first upload and
+let the waiting run check the registry and publish the remaining packages.
+
+### Check the published release
+
+Verify fresh registry installs, the static docs.rs builds and a new consumer of the
+published libraries on the declared Rust floor before publishing the release notes. This
+command builds the consumer:
 
 ```sh
 make msrv-consumer RAF_VERSION=<version>
