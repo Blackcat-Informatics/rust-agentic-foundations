@@ -28,6 +28,7 @@ bindings:
     - rust_agentic_foundations::test_crate::pre_push::a_gate_record_that_does_not_show_this_pass_leaves_the_check_in_place
     - rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version
     - rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version
+    - rust_agentic_foundations::test_crate::release_files::only_the_attested_archive_gets_a_publish_token
     - rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_analysis_libraries_have_no_process_authority
     - rust_agentic_foundations::test_crate::repo_gates::runtime::runtime_refuses_launches_aliases_and_hidden_macro_paths
     - rust_agentic_foundations::test_crate::repo_gates::runtime::no_shipped_crate_depends_on_the_fixture_crate_outside_its_dev_dependencies
@@ -206,15 +207,18 @@ succeeded.
 <!-- raf:tested-by rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget,rust_agentic_foundations::test_crate::gate_steps::only_the_named_documents_leave_out_the_code_jobs -->
 
 **Release.** The publish workflow starts from the tag `v<version>` on a commit of main
-whose push run of CI skipped no job. It packages the public crates once, and one
+whose push run of CI skipped no job. It packages the public crates together, and one
 attestation covers those files. `examples/release_files.rs` accepts exactly one file for
 each public package at the one workspace version. It compares each digest with the index
 of the registry, names the packages that the registry lacks, and stops at a version that
-is yanked or has other bytes. A repeated run therefore uploads only what is missing. A
-run that publishes succeeds only when the registry states the attested digest for every package.
+is yanked or has other bytes. A repeated run therefore uploads only what is missing.
+Cargo packages the pending crates again. Before each upload, the credential provider
+checks the name, version and SHA-256 digest of Cargo's final archive against the
+attested release. Only a match gets a publish token, which Cargo may never cache.
+The run succeeds only when the registry states the attested digest for every package.
 A run from the tag without the input `publish` attests the files and uploads nothing. A run from
 main rehearses: it packages and compares, and it attests and uploads nothing.
-<!-- raf:tested-by rust_agentic_foundations::example_crate::release_files,rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version,rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version -->
+<!-- raf:tested-by rust_agentic_foundations::example_crate::release_files,rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version,rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version,rust_agentic_foundations::test_crate::release_files::only_the_attested_archive_gets_a_publish_token -->
 
 **Minimum Rust version.** The local merge gate and hosted MSRV job check
 all targets of both locked workspaces with Rust 1.101.0. The dependency audit
@@ -546,6 +550,7 @@ no separate interpretation of the documents or source index.
 | `rust_agentic_foundations::test_crate::pre_push::metadata_and_deletion_destinations_are_skipped` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::release_files::a_release_is_exactly_one_file_for_each_public_package_at_one_version` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::release_files::an_upload_continues_with_the_missing_packages_and_stops_at_other_bytes_or_a_yanked_version` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::release_files::only_the_attested_archive_gets_a_publish_token` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::repo_gates::ci::every_workflow_job_has_an_explicit_execution_budget` | test | [Contract](#contract), [Examples](#examples), [Constraints](#constraints) |
 | `rust_agentic_foundations::test_crate::repo_gates::citation_accepts_matching_versions` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::repo_gates::citation_rejects_a_manifest_bump_without_a_matching_citation` | test | [Contract](#contract) |

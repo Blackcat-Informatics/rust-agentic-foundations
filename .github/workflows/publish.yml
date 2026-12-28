@@ -157,10 +157,14 @@ jobs:
       - name: Authenticate to crates.io
         id: registry
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-      # Cargo orders the packages by their dependencies.
+      # Cargo asks for a credential for each final archive, after packaging and
+      # before upload. Only this provider can supply the publish token.
       - name: Publish the packages that the registry lacks
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.registry.outputs.token }}
+          RAF_PUBLISH_TOKEN: ${{ steps.registry.outputs.token }}
+          RAF_RELEASE_METADATA: ${{ runner.temp }}/metadata.json
+          RAF_RELEASE_SUMS: ${{ github.workspace }}/release/SHA256SUMS
+          CARGO_REGISTRY_CREDENTIAL_PROVIDER: ${{ github.workspace }}/target/debug/examples/release_files
         run: |
           mapfile -t packages < "$RUNNER_TEMP/pending"
           if (( ${#packages[@]} > 0 )); then

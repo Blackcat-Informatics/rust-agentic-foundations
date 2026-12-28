@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use purrdf_lex::json::{self, Value};
+use purrdf_lex::json::{self, Object, Value};
 use thin_rust_hex::Digest32;
 
 type Outcome<T> = Result<T, Box<dyn Error>>;
@@ -73,6 +73,75 @@ impl Release {
     /// The names of the public packages, in order.
     pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
         self.files.keys().map(String::as_str)
+    }
+
+    /// Answer Cargo's credential request for the archive it is about to transmit.
+    /// Cargo first probes for read access to the public index. That probe needs no
+    /// secret. Neither response may be reused for another operation or package.
+    pub(crate) fn credential(
+        &self,
+        request: &str,
+        publish_token: impl FnOnce() -> Outcome<String>,
+    ) -> String {
+        let answer = match self.authorized_token(request, publish_token) {
+            Ok(token) => Object::new().with(
+                "Ok",
+                Object::new()
+                    .with("kind", "get")
+                    .with("token", token)
+                    .with("cache", "never")
+                    .with("operation_independent", false),
+            ),
+            Err(error) => Object::new().with(
+                "Err",
+                Object::new()
+                    .with("kind", "other")
+                    .with("message", error.to_string()),
+            ),
+        };
+        json::write_compact(&Value::from(answer))
+    }
+
+    fn authorized_token(
+        &self,
+        request: &str,
+        publish_token: impl FnOnce() -> Outcome<String>,
+    ) -> Outcome<String> {
+        let request = json::read(request)?;
+        if request.get("v").and_then(Value::as_u64) != Some(1) || text(&request, "kind")? != "get" {
+            return Err("expected a Cargo credential get request at protocol version 1".into());
+        }
+        let registry = request.get("registry").ok_or("missing Cargo registry")?;
+        if !matches!(
+            text(registry, "index-url")?,
+            "https://github.com/rust-lang/crates.io-index" | "sparse+https://index.crates.io/"
+        ) {
+            return Err("the release requires the crates.io index".into());
+        }
+        match text(&request, "operation")? {
+            "read" => Ok(String::from("anonymous")),
+            "publish" => {
+                let name = text(&request, "name")?;
+                let version = text(&request, "vers")?;
+                let expected = self
+                    .files
+                    .get(name)
+                    .ok_or("package absent from the release")?;
+                if version != self.version
+                    || Digest32::from_hex(text(&request, "cksum")?) != Some(*expected)
+                {
+                    return Err(format!(
+                        "refusing upload of {name} {version}: check the final archive against the attested SHA256SUMS"
+                    ).into());
+                }
+                let token = publish_token()?;
+                if token.trim().is_empty() {
+                    return Err("supply a nonempty publish token".into());
+                }
+                Ok(token)
+            }
+            _ => Err("the release permits only read and publish requests".into()),
+        }
     }
 
     /// The packages that the registry lacks. `index` gives the registry's index file of a package,

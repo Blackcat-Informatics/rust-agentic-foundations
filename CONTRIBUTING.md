@@ -259,11 +259,8 @@ Configure a GitHub trusted publisher for each public crate with owner
 `Blackcat-Informatics`, repository `rust-agentic-foundations`, workflow
 `publish.yml` and environment `release`. The GitHub environment `release` admits
 only tags that match `v*` and has a required reviewer; each run waits for that approval
-before it publishes. A new crate needs an initial upload with a crates.io API token before
-its trusted publisher can be configured. Upload it with `cargo publish --locked --package <name>`
-from the release commit, after a rehearsal and with the same nightly. The workflow then accepts
-the package only if its bytes are the ones that it packages itself. When the crate depends on
-another RAF crate at the new version, that crate must be on the registry first.
+before it publishes. A new crate needs an initial upload before you can configure its
+trusted publisher. Use the guarded upload below while the run waits for approval.
 
 A release has these steps:
 
@@ -275,24 +272,70 @@ A release has these steps:
 3. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
    alone starts nothing.
 4. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
-   approve the environment, read that the run belongs to the tag and that its jobs
-   `packages` and `attest` passed. The tag selects the workflow that checks the tag, so
-   check its commit yourself: `git fetch origin main --tags`, then
-   `git merge-base --is-ancestor v<version> origin/main` exits 0.
+   approve the environment, verify the tag and the run independently as described below.
 5. When a job fails, correct the cause and run the failed jobs of the same run again. They
    use the same files and upload only the packages that the registry lacks. Do this soon:
    the workflow uses the current nightly, and a later Cargo can package other bytes, which
-   the run refuses. The run also stops when the registry holds this version
-   with other bytes or has yanked it; release a new version then.
+   the run refuses. Stop if the files cannot be reproduced, if the registry holds this
+   version with other bytes or if it has yanked the version. For an incomplete release,
+   identify the published packages and warn consumers. Keep the tag and attestations
+   intact. Obtain approval before yanking any package. Release a new workspace version.
 
-The run ends when the registry states the attested digest for every package. A person who
-downloads a file checks where it was built with this command:
+The run ends when the registry states the attested digest for every package.
+
+### Verify a release
+
+The tag selects the workflow that checks the tag. Set `commit` to the full commit ID
+from the reviewed merge on `main`, and `tag` to the signed release tag. Fetch the
+repository history and require each check to succeed with a trusted signing key.
 
 ```sh
-gh attestation verify <file> --repo Blackcat-Informatics/rust-agentic-foundations \
-  --signer-workflow Blackcat-Informatics/rust-agentic-foundations/.github/workflows/publish.yml \
-  --source-ref refs/tags/v<version>
+git fetch origin main --tags
+git verify-tag "$tag"
+test "$(git rev-parse "$tag^{commit}")" = "$commit"
+git merge-base --is-ancestor "$commit" origin/main
 ```
+
+Check that the push run of `ci.yaml` on `main` for this commit succeeded without a
+skipped job. Confirm that the publish run uses this tag and commit and that its jobs
+`packages` and `attest` passed. For each downloaded archive, set `file` to its path
+and verify its provenance against that same commit.
+
+```sh
+gh attestation verify "$file" --repo Blackcat-Informatics/rust-agentic-foundations \
+  --signer-workflow Blackcat-Informatics/rust-agentic-foundations/.github/workflows/publish.yml \
+  --source-ref "refs/tags/$tag" --source-digest "$commit"
+```
+
+### Publish a crate for the first time
+
+From the verified release commit, download the waiting run's `release` artifact to
+an empty `.stage/release` directory. Verify each archive as above and compare every
+digest with `SHA256SUMS`. Confirm that the registry already holds each required RAF
+dependency at the release version. Use the same nightly as the run. Set `name` to
+the new crate and `entry` to the vault entry for its scoped crates.io token.
+Run the commands in a subshell with tracing off. Stop on any error.
+
+```sh
+(
+  set -eu
+  (cd .stage/release && sha256sum --check --strict SHA256SUMS)
+  export RAF_RELEASE_METADATA="$PWD/.stage/release-metadata.json"
+  export RAF_RELEASE_SUMS="$PWD/.stage/release/SHA256SUMS"
+  cargo metadata --locked --no-deps --format-version 1 > "$RAF_RELEASE_METADATA"
+  cargo build --locked --example release_files --target-dir target
+  export CARGO_REGISTRY_CREDENTIAL_PROVIDER="$PWD/target/debug/examples/release_files"
+  RAF_PUBLISH_TOKEN=$(rbw get "$entry")
+  export RAF_PUBLISH_TOKEN
+  cargo publish --locked --registry crates-io --package "$name"
+)
+```
+
+Cargo requests a credential for the final archive. The provider refuses a different
+name, version or digest. Configure the trusted publisher after the first upload and
+let the waiting run check the registry and publish the remaining packages.
+
+### Check the published release
 
 Verify fresh registry installs, the static docs.rs builds and a new consumer of the
 published libraries on the declared Rust floor before publishing the release notes. This
