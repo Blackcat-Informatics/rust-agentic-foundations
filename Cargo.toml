@@ -67,7 +67,7 @@ purrdf-core = { version = "=5" }
 purrdf-iri = { version = "=5" }
 purrdf-gts = { version = "=5" }
 purrdf-text = { version = "=5" }
-thin-rust-alloc-probe = { version = "0.1.1" }
+thin-rust-alloc-probe = { version = "0.1.2" }
 thin-rust-blake3 = "0.1.1"
 thin-rust-deflate = "0.1.2"
 thin-rust-fixed-hash = "0.1.0"
