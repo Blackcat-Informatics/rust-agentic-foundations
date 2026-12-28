@@ -11,6 +11,7 @@
 | [census-dependencies](./census-dependencies.md) | Check declarations and local implementations against provider definitions and recorded Cargo and Git observations. |  |
 | [census-detectors](./census-detectors.md) | Twenty-one built-in detectors for recurring helpers, enum match arms, and RDF representation and structure, each with positive and negative fixtures. |  |
 | [census-embedded-clones](./census-embedded-clones.md) | Bounded candidate discovery and lexical correspondence for checked source regions under an independent matching policy. |  |
+| [census-guidance](./census-guidance.md) | Find relevant skills and performance guides in direct dependencies and install approved skills in a consumer repository. |  |
 | [census-ledger](./census-ledger.md) | Closed RDF policy declarations, exact sanctions, source classification and staleness. |  |
 | [census-migration](./census-migration.md) | Read-only fingerprint migration and foreign dialect import to one native RDF ledger. |  |
 | [census-normal-form](./census-normal-form.md) | How the RAF census normalises function bodies, fingerprints them with BLAKE3 and groups the duplicates. |  |

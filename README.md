@@ -18,6 +18,13 @@ RAF provides two tools for Rust repositories. **Workplan** checks that the code,
 | Workplan | Bind a guarantee to its implementation and test, generate the catalogue, run the gate in CI, and reconcile a change. [Workplan how-to](WORKPLAN-HOWTO.md) |
 | Census | Inspect a baseline, install a canonical ledger, adopt existing duplication, and catch a new copy. [Census how-to](CENSUS-HOWTO.md) |
 
+Run `cargo raf-census discovery-skills` to list dependency skills and
+optimization guides. Add `cargo raf-census discovery-skills --sync` to a
+trusted setup command to install discovery and reviewed skills. See
+[crate guidance](docs/capabilities/census-guidance.md) for installation
+policy, a repository instruction and the
+[raf-enable skill](crates/raf-census/skills/raf-enable/SKILL.md).
+
 The guides pin the CLI and dev-dependency to the same Git revision. The consumer build needs Rust 1.101.0 or newer. RAF uses PurRDF 5 and exact parser requirements for `syn`, `proc-macro2` and `quote`. Check those requirements when adding RAF to an existing dependency graph. [Workspace manifest](Cargo.toml)
 
 ## Crates
@@ -50,7 +57,8 @@ A test whose subject is such a write is marked `ignore` with that reason on
 macOS, and so is each doctest that performs one; the Linux run executes them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Run `make check` before sending a change
-and `make hooks` once to build the checker and install the hooks. Set
+and `make hooks` once to build the checker and install the hooks. On Linux,
+`make hooks` also syncs reviewed skills. Set
 `RAF_THIN_REPO` to the thin-rust checkout if it is not beside RAF. Run
 `make deps` for the dependency gate and `make deps-refresh` to capture
 the next snapshot. Agents should also read

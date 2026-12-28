@@ -5,6 +5,7 @@
 
 mod document;
 mod freshness;
+pub(crate) mod guidance;
 mod matching;
 mod providers;
 
@@ -27,6 +28,9 @@ fn invalid(message: impl std::fmt::Display) -> Error {
 }
 fn path(input: &str) -> Result<RelPath> {
     RelPath::new(input).map_err(|e| invalid(e.to_string()))
+}
+fn join(root: &RelPath, file: &str) -> Result<RelPath> {
+    root.join(file).map_err(|e| invalid(e.to_string()))
 }
 fn read(tree: &dyn Tree, file: &RelPath) -> Result<String> {
     tree.read(file, 8 * 1024 * 1024)

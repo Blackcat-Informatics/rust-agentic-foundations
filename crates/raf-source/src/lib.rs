@@ -245,8 +245,8 @@ pub use tree::{
 pub use verbatim::visit_grouped_import;
 pub use workspace::{
     ForeignModulePath, LockedBinding, LockedEdge, LockedManifest, LockedPackageRoots, LockedTree,
-    ReferenceBinding, ReferenceObservation, ReferencePackageRoots, ReferenceRequest, ReferenceTree,
-    SourceFile, TestFn, Workspace,
+    MemberDependencies, ReferenceBinding, ReferenceObservation, ReferencePackageRoots,
+    ReferenceRequest, ReferenceTree, SourceFile, TestFn, Workspace,
 };
 /// Native read-only repository and object access, without executable helpers.
 pub mod git;

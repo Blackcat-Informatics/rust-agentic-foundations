@@ -79,7 +79,7 @@ enum Action {
     },
 }
 
-fn pairs<T>(
+pub(crate) fn pairs<T>(
     args: &[String],
     mut convert: impl FnMut(&str) -> Result<T, Error>,
 ) -> Result<BTreeMap<String, T>, Error> {
