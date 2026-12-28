@@ -5,6 +5,7 @@
 
 mod cli;
 mod command;
+mod deps;
 mod embedded;
 mod error;
 mod lints;

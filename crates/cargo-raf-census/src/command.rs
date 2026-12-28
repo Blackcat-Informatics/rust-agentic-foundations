@@ -52,6 +52,11 @@ pub(crate) fn run(
         Some(configure) => (configure(gate), true),
         None => (gate, false),
     };
+    let gate = if matches!(args.command, Command::Check { .. }) {
+        gate
+    } else {
+        gate.without_production_lints()
+    };
     run_gate(
         args,
         gate,
@@ -70,12 +75,10 @@ fn run_gate(
     output: &mut dyn Write,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, crate::error::Error> {
-    let gate = if matches!(args.command, Command::Check { .. }) {
-        gate
-    } else {
-        gate.without_production_lints()
-    };
     match &args.command {
+        Command::Deps(options) => {
+            crate::deps::run(&args.workspace, options, output).map_err(Into::into)
+        }
         Command::Init => init(&gate, output),
         Command::CapnpReaderEvidence(_)
         | Command::CapnpReaderAdmission(_)
@@ -1126,7 +1129,7 @@ pub(crate) fn read(path: &Path, limit: usize) -> Result<String, Error> {
     })
 }
 
-fn stdout(source: std::io::Error) -> Error {
+pub(crate) fn stdout(source: std::io::Error) -> Error {
     Error::Io {
         file: "<stdout>".into(),
         source,

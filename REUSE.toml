@@ -52,7 +52,7 @@ SPDX-FileCopyrightText = "2026 Blackcat Informatics® Inc. <paudley@blackcatinfo
 SPDX-License-Identifier = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 
 [[annotations]]
-path = ["helpers-ledger.ttl", "census-debt.ttl"]
+path = ["helpers-ledger.ttl", "census-debt.ttl", "raf-deps-snapshot.ttl"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>"
 SPDX-License-Identifier = "MIT OR Apache-2.0 OR MulanPSL-2.0"

@@ -169,7 +169,7 @@ pub(super) fn patterns(
     Ok(result)
 }
 
-fn matcher(node: &Node<'_>) -> Result<PatternMatcher, E> {
+pub(crate) fn matcher(node: &Node<'_>) -> Result<PatternMatcher, E> {
     let mut selected = None;
     for key in [
         "call",

@@ -340,11 +340,39 @@ struct Matched<'a> {
 
 /// The declaration's effective specification: the workspace entry that an
 /// inherited declaration names, otherwise its own.
-fn effective(dependency: &DependencyDeclaration) -> &DependencySpec {
+pub(super) fn effective(dependency: &DependencyDeclaration) -> &DependencySpec {
     match &dependency.inherited {
         Some(inherited) if dependency.specification.workspace => &inherited.specification,
         _ => &dependency.specification,
     }
+}
+
+/// Check that every manifest edge selects a locked outgoing dependency.
+pub(super) fn check_edges(
+    catalog: &LockedCatalog,
+    workspace: &Workspace,
+    options: &LoadOptions,
+) -> Result<(), Error> {
+    for (id, owner) in workspace.package_ids().zip(owner_rows(catalog, workspace)?) {
+        let declarations = workspace
+            .dependency_declarations(id)
+            .ok_or_else(|| refusal("missing declarations"))?;
+        let mut names = Vec::new();
+        for dep in declarations {
+            let spec = effective(dep);
+            if spec.git.is_some() || spec.path.is_some() {
+                catalog.select_dependency(owner, dep, None, options)?;
+            } else {
+                names.push(spec.package.as_deref().unwrap_or(&dep.name));
+            }
+        }
+        if matches_of(catalog, workspace, id, owner, &names, options)?.len() != names.len() {
+            return Err(refusal(format!(
+                "missing registry dependency in Cargo.lock for {names:?}, regenerate the lockfile"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Match each registry declaration of one package, whose effective package name

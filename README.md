@@ -9,7 +9,7 @@
 
 [![REUSE status](https://api.reuse.software/badge/github.com/Blackcat-Informatics/rust-agentic-foundations)](https://api.reuse.software/info/github.com/Blackcat-Informatics/rust-agentic-foundations)
 
-RAF provides two tools for Rust repositories. **Workplan** checks that the code, tests and examples named in a capability document resolve, and tracks which sections need review when they change. **Census** finds structurally duplicated helpers and enforces the duplication policy a repository adopts. Both offer a Cargo subcommand and a Rust library for use in integration tests.
+RAF provides two tools for Rust repositories. **Workplan** checks that the code, tests and examples named in a capability document resolve, and tracks which sections need review when they change. **Census** finds structurally duplicated helpers and enforces the duplication policy a repository adopts. [Dependency checks](docs/capabilities/census-dependencies.md) apply provider and freshness policy to both workspaces. Both tools offer a Cargo subcommand and a Rust library for use in integration tests.
 
 ## Using the commands in another repository
 
@@ -50,7 +50,10 @@ A test whose subject is such a write is marked `ignore` with that reason on
 macOS, and so is each doctest that performs one; the Linux run executes them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Run `make check` before sending a change
-and `make hooks` once to install the pre-commit hook. Agents should also read
+and `make hooks` once to build the checker and install the hooks. Set
+`RAF_THIN_REPO` to the thin-rust checkout if it is not beside RAF. Run
+`make deps` for the dependency gate and `make deps-refresh` to capture
+the next snapshot. Agents should also read
 [AGENTS.md](AGENTS.md).
 
 ## Licensing

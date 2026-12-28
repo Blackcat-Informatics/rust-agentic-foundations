@@ -112,7 +112,7 @@ inputs:
     digest: 9686185c035de79143f73c2b5bcd28958de05d24eb8d8fbe763f942c3f18eba6
   - kind: symbol
     name: raf_census::report::ledger
-    digest: dd49564501c40c53c4155167038a026f18e32017dd063528de161cdb833c5c0e
+    digest: 520ce712cd8fdfffe4a8daaafc87ce4333f71705d5860faf76e140bc18016599
 verdict: accepted
 by: agent
 ---

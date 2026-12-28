@@ -5,6 +5,7 @@
 
 pub(crate) mod bounds;
 mod declarations;
+pub(crate) use declarations::matcher;
 mod enum_usage;
 mod extensions;
 mod flag;
