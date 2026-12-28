@@ -72,7 +72,7 @@ pub(super) fn file_error(path: &RelPath, source: raf_source::TreeError) -> Error
     }
 }
 
-fn manifest<'a>(path: &RelPath, text: &'a str) -> Result<CargoLintManifest<'a>, Error> {
+pub(super) fn manifest<'a>(path: &RelPath, text: &'a str) -> Result<CargoLintManifest<'a>, Error> {
     CargoLintManifest::parse(text).map_err(|source| Error::LintManifest {
         file: path.to_string(),
         source,

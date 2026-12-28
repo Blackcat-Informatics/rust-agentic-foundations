@@ -99,25 +99,24 @@ fn accepts(fields: &Row, site: &Row) -> bool {
             .all(|feature| site.many("feature").any(|f| f == feature))
 }
 
-fn file_owners<'a>(ws: &'a Workspace, file: &str) -> Result<BTreeSet<&'a str>> {
-    let source = ws
-        .file(&super::path(file)?)
-        .ok_or_else(|| invalid(format!("missing source for {file}")))?;
-    source
-        .reached
-        .iter()
-        .map(|reach| {
-            ws.target(reach.target)
-                .map(|t| t.package.as_str())
-                .ok_or_else(|| invalid("missing source owner"))
-        })
-        .collect()
-}
-
 fn resolved_sites<'a>(
     ws: &'a Workspace,
-    ids: &[raf_source::ItemId],
+    file: &str,
+    byte: usize,
+    resolved: Option<&[raf_source::ItemId]>,
 ) -> Result<BTreeSet<(&'a str, &'a str)>> {
+    let inferred;
+    let ids = if let Some(ids) = resolved {
+        ids
+    } else {
+        let path = super::path(file)?;
+        let mut items = ws.item_at(&path, byte);
+        if items.is_empty() {
+            items = ws.declaring_modules(&path);
+        }
+        inferred = items.iter().map(|item| item.id).collect::<Vec<_>>();
+        &inferred
+    };
     ids.iter()
         .map(|id| {
             let item = ws
@@ -277,18 +276,14 @@ impl DependencyGate {
         let mut emit = |id: &str,
                         file: &str,
                         line: usize,
-                        symbol: &str,
+                        byte: usize,
                         evidence: &str,
                         resolved: Option<&[raf_source::ItemId]>|
          -> Result<()> {
-            let sites = if let Some(ids) = resolved {
-                resolved_sites(ws, ids)?
-            } else {
-                file_owners(ws, file)?
-                    .into_iter()
-                    .map(|owner| (owner, symbol))
-                    .collect()
-            };
+            let sites = resolved_sites(ws, file, byte, resolved)?;
+            if sites.is_empty() {
+                return Err(invalid(format!("no source owner at {file}:{line}")));
+            }
             for (owner, symbol) in sites {
                 let mut row = Row::default();
                 row.put("owner", owner);
@@ -315,11 +310,15 @@ impl DependencyGate {
         )?;
         for (id, offer) in offers {
             for detector in offer.fields.many("detector") {
-                for ((symbol, file, _), hits) in
+                for (key @ (_, file, byte), hits) in
                     found.hits.get(detector).ok_or_else(|| invalid(detector))?
                 {
+                    let sites = found
+                        .subjects
+                        .get(key)
+                        .map(|s| s.sites.iter().copied().collect::<Vec<_>>());
                     for hit in hits {
-                        emit(id, file, hit.line, symbol, detector, None)?;
+                        emit(id, file, hit.line, *byte, detector, sites.as_deref())?;
                     }
                 }
             }
@@ -330,7 +329,7 @@ impl DependencyGate {
                         p.body.as_ref() == Some(&fingerprint)
                             || p.shim.as_ref() == Some(&fingerprint)
                     }) {
-                        emit(id, &unit.file, unit.line, &unit.symbol, print, None)?;
+                        emit(id, &unit.file, unit.line, unit.start_byte, print, None)?;
                     }
                 }
             }
@@ -345,15 +344,11 @@ impl DependencyGate {
             (&mut limits, MatchLimits::default()),
         )? {
             let id = &hit.pattern.id;
-            let items = ws.item_at(hit.file, hit.byte);
-            let symbol = items
-                .first()
-                .map_or(hit.file.as_str(), |item| item.path.as_str());
             emit(
                 id,
                 hit.file.as_str(),
                 hit.line,
-                symbol,
+                hit.byte,
                 "pattern",
                 hit.owners.as_deref(),
             )?;

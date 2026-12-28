@@ -16,13 +16,15 @@ case "$1" in
     commit) deps check --commit HEAD ;;
     check)
         inputs=$(deps inputs)
-        tracked=$(git ls-files -- '*Cargo.toml' '*Cargo.lock')
-        while IFS= read -r file; do
-            if ! grep -Fxq "file"$'\t'"$file" <<< "$inputs"; then
-                echo "Add the workspace containing $file to raf-deps.ttl" >&2
-                exit 1
-            fi
-        done <<< "$tracked"
+        compare_tracked() {
+            while IFS= read -r -d '' file; do
+                if ! grep -Fxq "file"$'\t'"$file" <<< "$inputs"; then
+                    echo "Add the workspace containing $file to raf-deps.ttl" >&2
+                    exit 1
+                fi
+            done
+        }
+        git ls-files -z -- '*Cargo.toml' '*Cargo.lock' | compare_tracked
         deps check ;;
     age)
         timestamp=$(deps captured)

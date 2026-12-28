@@ -7,19 +7,19 @@ subject: cap:census-dependencies#contract
 inputs:
   - kind: section
     name: cap:census-dependencies#contract
-    digest: 51d175af9f7b2d9f0b6371a0838aa6e0d711df1ecc62d19c9a0822d6208e2c59
+    digest: 7075f9934944ed98efa256e34de8027da20342590c60c9a2ed15fa6bd02c0b72
   - kind: symbol
     name: cargo_raf_census::deps::run
     digest: bb006ab7945497687a050fa96d55a91a1ba8acf3499c05931c4dfb27a0cdc283
   - kind: symbol
     name: raf_census::DependencyGate
-    digest: a89c105d9e5c7d0f46ab1f73416a55361cec0f02de315119524681d04ac5452f
+    digest: fe8ac1dc5f69c7178ca1b6d7c8eacabc1bcc009400724463caa3dfb7c0b888b1
   - kind: symbol
     name: raf_census::DependencyGate::check
-    digest: f1e9ff54d5fc376a97d930f51807d522d9ebc7a2e5d22189e4cd4e51f3d9f0bc
+    digest: 2ac7864ed1d3fded610b5e3b93065a03d0488097d896555676e1be58912b0125
   - kind: symbol
     name: raf_census::DependencyGate::load
-    digest: 0554fd1e53f74950b375caee6df5aec01660213d7327475fdb908515f27ce1ed
+    digest: 2178ae12d43448a383d222ede5c555ade373189e85eb6b6db22ae59e457f966f
   - kind: symbol
     name: raf_census::DependencyGate::providers
     digest: eadf0c5122481521ad7d8ac2f69e1eff755384d468b8076baeb4e148c480b750

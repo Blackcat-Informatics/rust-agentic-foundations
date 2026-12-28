@@ -170,6 +170,119 @@ fn resolution_evidence_is_complete_and_bound_to_inputs() -> Test {
     Ok(())
 }
 
+// One shared body keeps each remaining owner's path when another reach disappears.
+#[test]
+fn removing_a_sibling_preserves_the_surviving_site() -> Test {
+    let mut tree = [
+        (
+            "raf-deps.ttl",
+            policy("", r#"<#codec> raf:level "ratchet" ."#),
+        ),
+        ("local.ttl", format!(r#"{PREFIX}{OFFER}
+<#docs> raf:provider "small" ; raf:summary "Inspect docs" ; raf:guide "guide" ; raf:caveat "Review" ; raf:literalRegex "marker" ."#)),
+        ("Cargo.toml", "[workspace]\nmembers=['a','b']".into()),
+        (
+            "Cargo.lock",
+            format!(
+                "version=4\n{}",
+                ["a", "b"]
+                    .map(|name| format!("[[package]]\nname='{name}'\nversion='1.0.0'\n"))
+                    .concat()
+            ),
+        ),
+        (
+            "a/Cargo.toml",
+            "[package]\nname='a'\nversion='1.0.0'".into(),
+        ),
+        (
+            "b/Cargo.toml",
+            "[package]\nname='b'\nversion='1.0.0'".into(),
+        ),
+        (
+            "a/src/lib.rs",
+            "#[path=\"../../shared.rs\"] mod common;".into(),
+        ),
+        (
+            "b/src/lib.rs",
+            "#[path=\"../../shared.rs\"] mod common;".into(),
+        ),
+        ("shared.rs", format!("#![doc = \"marker\"]\n{COPY}")),
+    ]
+    .into_iter()
+    .collect::<MemoryTree>();
+    let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+    tree.create_new(
+        &RelPath::new("raf-deps-snapshot.ttl")?,
+        snapshot(&gate, &tree, CLEAN, &BTreeMap::new())?,
+    )?;
+    let surviving = |report: String| {
+        report
+            .lines()
+            .find(|line| line.contains("owner=b") && line.contains("evidence=hex-digit-radix"))
+            .map(str::to_owned)
+    };
+    let report = gate.check(&tree)?.to_string();
+    assert!(
+        report
+            .lines()
+            .any(|line| line.contains("Inspect docs") && line.contains("symbol=b::common")),
+        "{report}"
+    );
+    let before = surviving(report).ok_or("missing owner b")?;
+    assert!(before.contains("b::common::copy"), "{before}");
+    tree.replace(&RelPath::new("a/src/lib.rs")?, String::new())?;
+    assert_eq!(surviving(gate.check(&tree)?.to_string()), Some(before));
+    Ok(())
+}
+
+// A patch must agree with the outgoing lock row and the original version constraint.
+#[test]
+fn patches_are_explicit_and_cargo_includes_are_refused() -> Test {
+    let lock = format!("{LOCK}dependencies=['hex']\n[[package]]\nname='hex'\nversion='1.0.1'");
+    for (patch, valid) in [
+        ("", false),
+        (
+            "[patch.crates-io]\nhex={path='vendor/hex',version='2'}",
+            false,
+        ),
+        ("[patch.crates-io]\nhex={path='vendor/hex'}", true),
+        (
+            "[patch.crates-io]\nhex={path='one',version='1'}\nother={package='hex',path='two',version='2'}",
+            true,
+        ),
+    ] {
+        let manifest = format!("{MANIFEST}[dependencies]\nhex='1'\n{patch}");
+        let mut tree = MemoryTree::from(files(
+            &policy("", ""),
+            &manifest,
+            &lock,
+            "",
+            &format!("{PREFIX}{OFFER}"),
+        ));
+        let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+        let capture = CLEAN.replace(
+            "warning:",
+            "Unchanged hex v1.0.1 (requires Rust 1.68)\nwarning:",
+        );
+        tree.create_new(
+            &RelPath::new("raf-deps-snapshot.ttl")?,
+            snapshot(&gate, &tree, &capture, &BTreeMap::new())?,
+        )?;
+        let report = gate.check(&tree);
+        assert_eq!(report.is_ok(), valid, "{report:?}");
+        if valid {
+            let report = report?;
+            assert!(report.is_clean() && report.to_string().contains("requires Rust"));
+            tree.create_new(
+                &RelPath::new(".cargo/config.toml")?,
+                "include=['extra.toml']".into(),
+            )?;
+            assert!(gate.input_id(&tree).is_err());
+        }
+    }
+    Ok(())
+}
+
 // A reviewed revision needs no network observation. A moving head needs the right branch.
 #[test]
 fn pins_use_observed_heads_or_reviewed_revisions() -> Test {
@@ -257,11 +370,13 @@ fn adopted_sites_only_shrink() -> Test {
         root.join("src/lib.rs"),
         format!("{COPY}\nuse std::mem::drop as discard; fn f(){{discard(0);}}"),
     )?;
+    let stale = gate;
     let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
     std::fs::write(
         root.join("raf-deps-snapshot.ttl"),
         snapshot(&gate, &tree, CLEAN, &BTreeMap::new())?,
     )?;
+    assert!(stale.write_debt(&tree).is_err());
     let report = gate.check(&tree)?;
     assert!(report.to_string().contains("evidence=pattern"), "{report}");
     assert!(!report.is_clean());
@@ -271,6 +386,18 @@ fn adopted_sites_only_shrink() -> Test {
     assert!(!gate.check(&tree)?.is_clean());
     gate.write_debt(&tree)?;
     assert!(gate.check(&tree)?.is_clean());
+    let active = std::fs::read(root.join("raf-deps.ttl"))?;
+    let evidence = std::fs::read(root.join("raf-deps-snapshot.ttl"))?;
+    std::fs::write(root.join("raf-deps.ttl"), policy("", ""))?;
+    let retired = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+    std::fs::write(
+        root.join("raf-deps-snapshot.ttl"),
+        snapshot(&retired, &tree, CLEAN, &BTreeMap::new())?,
+    )?;
+    retired.write_debt(&tree)?;
+    assert!(retired.check(&tree)?.is_clean());
+    std::fs::write(root.join("raf-deps.ttl"), active)?;
+    std::fs::write(root.join("raf-deps-snapshot.ttl"), evidence)?;
     std::fs::write(root.join("src/lib.rs"), COPY)?;
     assert!(gate.write_debt(&tree).is_err());
     assert!(!gate.check(&tree)?.is_clean());

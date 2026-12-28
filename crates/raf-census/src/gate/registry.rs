@@ -352,21 +352,54 @@ pub(super) fn check_edges(
     catalog: &LockedCatalog,
     workspace: &Workspace,
     options: &LoadOptions,
+    patches: &[DependencySpec],
 ) -> Result<(), Error> {
     for (id, owner) in workspace.package_ids().zip(owner_rows(catalog, workspace)?) {
         let declarations = workspace
             .dependency_declarations(id)
             .ok_or_else(|| refusal("missing declarations"))?;
-        let mut names = Vec::new();
+        let mut registry = Vec::new();
         for dep in declarations {
             let spec = effective(dep);
             if spec.git.is_some() || spec.path.is_some() {
                 catalog.select_dependency(owner, dep, None, options)?;
             } else {
-                names.push(spec.package.as_deref().unwrap_or(&dep.name));
+                let name = spec.package.as_deref().unwrap_or(&dep.name);
+                let mut selected = false;
+                for patch in patches.iter().filter(|patch| {
+                    spec.registry.is_none()
+                        && spec.registry_index.is_none()
+                        && patch.package.as_deref() == Some(name)
+                        && (patch.path.is_some() || patch.git.is_some())
+                }) {
+                    let mut replacement = dep.clone();
+                    replacement.inherited = None;
+                    replacement.specification.clone_from(patch);
+                    replacement.specification.version.clone_from(&spec.version);
+                    if let Ok(row) = catalog.select_dependency(owner, &replacement, None, options) {
+                        if patch.version.is_some() {
+                            replacement.specification.version.clone_from(&patch.version);
+                            if !matches!(catalog.select_dependency(owner, &replacement, None, options), Ok(id) if id == row)
+                            {
+                                continue;
+                            }
+                        }
+                        if selected {
+                            return Err(refusal(format!("ambiguous patch for {name}")));
+                        }
+                        selected = true;
+                    }
+                }
+                if !selected {
+                    registry.push(dep);
+                }
             }
         }
-        if matches_of(catalog, workspace, id, owner, &names, options)?.len() != names.len() {
+        let names: Vec<_> = registry
+            .iter()
+            .map(|dep| effective(dep).package.as_deref().unwrap_or(&dep.name))
+            .collect();
+        if matches_of(catalog, registry, owner, &names, options)?.len() != names.len() {
             return Err(refusal(format!(
                 "missing registry dependency in Cargo.lock for {names:?}, regenerate the lockfile"
             )));
@@ -383,8 +416,7 @@ pub(super) fn check_edges(
 /// disagreement between manifest and lock, which refuses.
 fn matches_of<'a>(
     catalog: &LockedCatalog,
-    workspace: &'a Workspace,
-    package: PackageId,
+    declarations: impl IntoIterator<Item = &'a DependencyDeclaration>,
     owner: LockedPackageId,
     selectors: &[&str],
     options: &LoadOptions,
@@ -393,10 +425,7 @@ fn matches_of<'a>(
         return Ok(Vec::new());
     };
     let mut matched = Vec::new();
-    for dependency in workspace
-        .dependency_declarations(package)
-        .unwrap_or_default()
-    {
+    for dependency in declarations {
         let spec = effective(dependency);
         let name = spec.package.as_deref().unwrap_or(&dependency.name);
         if spec.path.is_some()
@@ -486,6 +515,28 @@ fn matches_of<'a>(
         }
     }
     Ok(matched)
+}
+
+fn registry_matches<'a>(
+    catalog: &LockedCatalog,
+    workspace: &'a Workspace,
+    owners: &[LockedPackageId],
+    selectors: &[&str],
+    options: &LoadOptions,
+) -> Result<Vec<Vec<Matched<'a>>>, Error> {
+    workspace
+        .package_ids()
+        .zip(owners)
+        .map(|(id, owner)| {
+            matches_of(
+                catalog,
+                workspace.dependency_declarations(id).unwrap_or_default(),
+                *owner,
+                selectors,
+                options,
+            )
+        })
+        .collect()
 }
 
 /// The outgoing edges whose rows have a checked source: contained path packages
@@ -587,11 +638,7 @@ fn with_registry<T>(
     let workspace = Workspace::load(tree, &roots)?;
 
     let owners = owner_rows(&catalog, &workspace)?;
-    let matched: Vec<_> = workspace
-        .package_ids()
-        .zip(&owners)
-        .map(|(id, owner)| matches_of(&catalog, &workspace, id, *owner, &selectors, &options))
-        .collect::<Result<_, _>>()?;
+    let matched = registry_matches(&catalog, &workspace, &owners, &selectors, &options)?;
     let sealed: BTreeSet<LockedPackageId> =
         matched.iter().flatten().map(|entry| entry.row).collect();
     let natives: Vec<_> = sealed

@@ -214,7 +214,11 @@ impl DependencyGate {
         fields.closed(&["location", "providerLock", "package", "version"])?;
         let name = fields.one("package")?;
         let version = fields.one("version")?;
-        let lock = LockedCatalog::load(consumer, &path(fields.one("providerLock")?)?, &options)?;
+        let file = path(fields.one("providerLock")?)?;
+        let input = read(consumer, &file)?;
+        let data = raf_source::MemoryTree::from([(file.as_str(), input.as_str())]);
+        let lock = LockedCatalog::load(&data, &file, &options)?;
+        self.inputs.insert(file, input);
         let mut rows = lock
             .packages()
             .filter(|row| row.name() == name && row.version() == version);

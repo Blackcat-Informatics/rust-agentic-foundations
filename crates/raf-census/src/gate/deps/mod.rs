@@ -66,6 +66,7 @@ impl Level {
 /// Consumer-selected dependency rules and pinned supplier definitions.
 #[derive(Debug, Default)]
 pub struct DependencyGate {
+    inputs: BTreeMap<RelPath, String>,
     offers: BTreeMap<String, Offer>,
     policy: BTreeMap<String, Row>,
     settings: Row,
@@ -199,6 +200,7 @@ impl DependencyGate {
             ));
         }
         let mut gate = Self {
+            inputs: BTreeMap::from([(path("raf-deps.ttl")?, input)]),
             internal: settings.optional("internal")?.is_some(),
             settings,
             ..Self::default()
@@ -220,7 +222,9 @@ impl DependencyGate {
             .map(path)
             .collect::<Result<Vec<_>>>()?
         {
-            gate.catalog(&read(tree, &file)?)?;
+            let text = read(tree, &file)?;
+            gate.catalog(&text)?;
+            gate.inputs.insert(file, text);
         }
         for (id, fields) in rows {
             if fields.optional("location")?.is_some() {
@@ -343,7 +347,20 @@ impl DependencyGate {
         Ok(report)
     }
 
+    fn current_policy(&self, tree: &dyn Tree) -> Result<()> {
+        if self.inputs.is_empty() {
+            return Err(invalid("load the repository policy before evaluation"));
+        }
+        for (file, text) in &self.inputs {
+            if read(tree, file)? != *text {
+                return Err(invalid(format!("{file} changed, reload the policy")));
+            }
+        }
+        Ok(())
+    }
+
     fn evaluate(&self, tree: &dyn Tree) -> Result<DependencyReport> {
+        self.current_policy(tree)?;
         let mut report = DependencyReport::default();
         self.verify_snapshot(tree, &mut report)?;
         for root in &self.roots {
@@ -362,7 +379,7 @@ impl DependencyGate {
         let mut report = self.evaluate(tree)?;
         let previous = optional(tree, &path(DEBT)?)?;
         let (adopted, old) = debt(previous.as_deref())?;
-        if self.ratchets() != adopted {
+        if !self.ratchets().is_subset(&adopted) {
             report.failure("ratcheted rules changed, run deps debt --write".into())?;
         }
         for (key, count) in &old {
@@ -412,10 +429,11 @@ impl DependencyGate {
             rows.insert(format!("#site-{}", rows.len()), row);
         }
         let mut header = document::root("raf-dependency-debt-1");
-        for rule in self.ratchets() {
+        for rule in adopted.union(&self.ratchets()) {
             header.put("adopted", rule);
         }
         let text = document::render(&header, &rows)?;
+        self.current_policy(tree)?;
         if previous.as_ref() != Some(&text) {
             publication.publish(
                 &text,

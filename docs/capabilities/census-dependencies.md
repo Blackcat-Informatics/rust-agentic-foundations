@@ -21,6 +21,8 @@ bindings:
     - raf_census::test_crate::dependency_gate::provider_authority_is_bounded_by_the_package
     - raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs
     - raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions
+    - raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused
+    - raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site
     - raf_census::test_crate::dependency_gate::adopted_sites_only_shrink
   examples:
     - raf_census::DependencyGate::scan
@@ -45,7 +47,14 @@ delegates to the provider, also run a [Census job](census-ledger.md).
 a larger count fails. After a decrease, run `cargo raf-census deps debt --write`
 and commit the smaller `raf-deps-debt.ttl`. The writer admits existing counts
 only when a rule first enters the ratchet. It remembers rules with zero sites.
+Retiring a rule removes its allowances on the next write. Reusing its
+identifier cannot reopen adoption. Publication refuses changes to policy
+inputs since loading.
 <!-- raf:tested-by raf_census::test_crate::dependency_gate::adopted_sites_only_shrink -->
+
+**Shared sources.** Shared source sites use the item path for each owner.
+Removing another owner leaves the surviving site unchanged.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site -->
 
 **Provider authority.** Census reads configured sources on every check. Packages can ship a
 `raf.ttl` beside their manifest. A packaged definition identifies its crate
@@ -62,6 +71,12 @@ held releases block by default, including an update with a newer release
 still held back. The consumer can set `raf:updates`, `raf:held` or `raf:pins`
 to `"suggested"` independently.
 <!-- raf:tested-by raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs -->
+
+**Cargo sources.** Match direct declarations against outgoing lock rows.
+Use root manifest `[patch.crates-io]` path and Git overrides with the
+original version constraint. Inline Cargo configuration includes before
+capture. A Rust version note alone is advisory.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused -->
 
 **Git pins.** Every locked Git source must agree with the recorded default branch tip,
 a configured branch tip or a reviewed exact revision. Compare full hashes
@@ -165,8 +180,10 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 | `raf_census::DependencyGate::scan` | doctest | [Usage](#usage) |
 | `raf_census::test_crate::dependency_gate::adopted_sites_only_shrink` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::declarations_and_independent_source_hits_obey_consumer_levels` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::provider_authority_is_bounded_by_the_package` | test | [Contract](#contract) |
+| `raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs` | test | [Contract](#contract) |
 <!-- raf:generated:end -->
 

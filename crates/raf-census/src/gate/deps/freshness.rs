@@ -103,7 +103,14 @@ fn actions(output: &str) -> Result<Vec<&str>> {
 pub(super) fn check_edges(tree: &dyn Tree, ws: &Workspace, root: &RelPath) -> Result<()> {
     let options = LoadOptions::default();
     let lock = LockedCatalog::load(tree, &join(root, "Cargo.lock")?, &options)?;
-    super::super::registry::check_edges(&lock, ws, &options)
+    let file = join(root, "Cargo.toml")?;
+    let patches = super::super::lints::manifest(&file, &read(tree, &file)?)?
+        .crates_io_patches()
+        .map_err(|source| crate::Error::LintManifest {
+            file: file.to_string(),
+            source,
+        })?;
+    super::super::registry::check_edges(&lock, ws, &options, &patches)
 }
 
 impl DependencyGate {
@@ -146,8 +153,14 @@ impl DependencyGate {
                 "rust-toolchain.toml",
                 "rust-toolchain",
             ] {
+                let config = file.starts_with(".cargo/");
                 let file = join(root, file)?;
-                if optional(tree, &file)?.is_some() {
+                if let Some(text) = optional(tree, &file)? {
+                    if config && super::super::lints::manifest(&file, &text)?.has_include() {
+                        return Err(invalid(format!(
+                            "inline included Cargo settings in {file} before capture"
+                        )));
+                    }
                     files.insert(file);
                 }
             }
@@ -402,9 +415,13 @@ impl DependencyGate {
         };
         if action == "Unchanged" {
             if held.is_none() {
-                return Err(invalid(change));
+                if !change.contains("(requires Rust ") {
+                    return Err(invalid(change));
+                }
+                level = Level::Suggested;
+            } else {
+                level = self.freshness_level("held")?;
             }
-            level = self.freshness_level("held")?;
         } else if !matches!(action, "Updating" | "Adding" | "Removing" | "Downgrading") {
             return Err(invalid(change));
         }
