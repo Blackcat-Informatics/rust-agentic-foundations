@@ -348,19 +348,16 @@ fn configured_target_parses_siblings_concurrently_and_extracts_in_canonical_orde
     test,
     expect(
         clippy::expect_used,
-        clippy::unwrap_in_result,
         reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
     )
 )]
 fn run_worker(file: &RelPath) -> Result<bool, crate::LoadError> {
     let text = "pub fn f() {}\n".to_owned();
-    let scan = crate::prescan::prescan_file(file, &text, usize::MAX).expect("prescan");
     let control = super::Control::default();
     control.set(super::Grant::Cancel);
     let input = super::WorkerInput {
         file: file.clone(),
         text,
-        scan,
         control: &control,
         configurations: None,
         probe: None,
@@ -564,6 +561,106 @@ fn every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroye
         assert_eq!(state.disposed, 1);
         assert_eq!(state.disposed_after_join, 1);
     }
+}
+
+/// Records the files that the coordinator opens, in order.
+struct OpeningTree {
+    tree: MemoryTree,
+    opened: Mutex<Vec<String>>,
+}
+
+impl Tree for OpeningTree {
+    fn read(&self, file: &RelPath, maximum: u64) -> Result<String, TreeError> {
+        self.tree.read(file, maximum)
+    }
+
+    #[expect(
+        clippy::expect_used,
+        clippy::unwrap_in_result,
+        reason = "fixture prerequisites and required observations carry their assertion messages"
+    )]
+    fn read_unseen(
+        &self,
+        file: &RelPath,
+        maximum: u64,
+        seen: &dyn Fn(&FileId) -> bool,
+    ) -> Result<Opened, TreeError> {
+        self.opened
+            .lock()
+            .expect("opened files lock")
+            .push(file.to_string());
+        self.tree.read_unseen(file, maximum, seen)
+    }
+
+    fn list(&self, file: &RelPath) -> Result<Vec<Entry>, TreeError> {
+        self.tree.list(file)
+    }
+
+    fn entry(&self, file: &RelPath) -> Result<Option<EntryKind>, TreeError> {
+        self.tree.entry(file)
+    }
+}
+
+impl ParallelTree for OpeningTree {}
+
+/// The files that a load with one slot for read-ahead opens, in order. Its index
+/// equals the index of a serial load.
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn opened_with_one_slot_ahead<const N: usize>(files: [(&str, &str); N]) -> Vec<String> {
+    let tree = OpeningTree {
+        tree: MemoryTree::from(files),
+        opened: Mutex::default(),
+    };
+    let parallel = Workspace::par_load(
+        &tree,
+        &["."],
+        &LoadOptions::default(),
+        &ParallelOptions::default(),
+    )
+    .expect("parallel loads");
+    let serial = Workspace::load(&MemoryTree::from(files), &["."]).expect("serial loads");
+    assert_eq!(serial, parallel);
+    tree.opened.into_inner().expect("opened files lock")
+}
+
+/// The first spelling of `nested` names no file. With one slot for read-ahead,
+/// an absent file that kept the slot would end read-ahead for the whole load,
+/// and `b` would open only after `a`.
+#[test]
+fn an_absent_spelling_of_a_module_leaves_its_slot_to_the_files_that_exist() {
+    let opened = opened_with_one_slot_ahead([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", "mod first; mod nested; mod a; mod b;"),
+        ("src/first.rs", "pub fn first() {}"),
+        ("src/nested/mod.rs", "pub fn nested() {}"),
+        ("src/a.rs", "pub fn a() {}"),
+        ("src/b.rs", "pub fn b() {}"),
+    ]);
+    let first = |file: &str| opened.iter().position(|path| path == file);
+    assert!(first("src/b.rs") < first("src/a.rs"), "{opened:?}");
+}
+
+/// A root holds its slot until the walk reaches it. The root of a test target that
+/// took the only slot during the walk of the library would leave none for `b`.
+/// Roots without modules are still read ahead of each other.
+#[test]
+fn the_modules_of_a_target_are_read_ahead_before_the_roots_of_later_targets() {
+    let opened = opened_with_one_slot_ahead([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", "mod a; mod b;"),
+        ("src/a.rs", "pub fn a() {}"),
+        ("src/b.rs", "pub fn b() {}"),
+        ("tests/one.rs", "fn one() {}"),
+        ("tests/two.rs", "fn two() {}"),
+    ]);
+    let first = |file: &str| opened.iter().position(|path| path == file);
+    let last = |file: &str| opened.iter().rposition(|path| path == file);
+    assert!(first("src/b.rs") < first("src/a.rs"), "{opened:?}");
+    assert!(last("src/b.rs") < first("tests/one.rs"), "{opened:?}");
+    assert!(first("tests/two.rs") < last("tests/one.rs"), "{opened:?}");
 }
 
 struct PreparationTree<'a> {

@@ -143,6 +143,7 @@ bindings:
     - raf_workplan::test_crate::lines::an_excepted_unit_preserves_ranges_reason_and_the_excepted_table
     - raf_workplan::test_crate::lines::a_directory_that_is_a_workspace_of_its_own_has_a_row_when_the_source_roots_reach_it_and_none_when_they_do_not
     - raf_workplan::test_crate::lines::shared_source_coverage_uses_each_packages_edition_beside_raw_names
+    - raf_workplan::test_crate::lines::a_shared_source_names_a_generated_item_only_from_the_copy_that_is_reached
     - raf_workplan::test_crate::lines::real_format_captures_cover_constants_while_named_bindings_and_custom_tokens_do_not
     - raf_workplan::test_crate::lines::an_impl_for_a_type_that_nothing_names_is_orphan_and_one_for_a_type_that_a_covered_unit_names_is_not
     - raf_workplan::test_crate::lines::indirect_field_dispatch_does_not_infer_a_callee_but_an_explicit_path_reaches_it
@@ -154,6 +155,7 @@ bindings:
     - raf_workplan::coverage::lines::tests::the_default_check_sweeps_each_counted_line_unit
     - raf_workplan::coverage::lines::tests::a_percent_is_compared_as_whole_numbers_without_division_or_overflow
     - raf_workplan::coverage::lines::tests::a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not
+    - raf_workplan::coverage::lines::tests::a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path
     - raf_workplan::coverage::lines::tests::a_walk_that_fails_is_the_one_error_of_the_report_and_one_finding_under_strict
     - raf_workplan::coverage::lines::tests::a_walk_that_fails_retains_a_single_typed_error_and_the_error_table
     - raf_workplan::test_crate::debt::without_a_record_every_strict_finding_stands_and_the_write_creates_it
@@ -489,11 +491,20 @@ covered when any item or impl block of its source is in the closure that
    bound module or below one, or its target is an example target that an
    `examples` binding names; a module-level invocation is also covered when a covered unit names
    a path that resolves to nothing from that unit's module and whose last segment
-   is an identifier inside the invocation. The `macro_rules!` that a covered
+   is an identifier inside the invocation. Each reached copy of a shared source is read
+   in its own module and edition, so one copy can cover an invocation that another does not. That path is one that the
+   [source index](./source-index.md) gives as written by the unit, with the name after
+   a type in angle brackets or after `Self` (`<T>::made`, `Self::made`), whose type is
+   not looked up. A doc comment, a lifetime, a metavariable (`$made`) and what goes on
+   from one (`$t::made`), a method, a field, a declared name, a name that a format
+   string captures (`"{made}"`) and a name that is the whole pattern
+   of a `let` or stands before its `@` are no path. A name inside a larger pattern
+   (`let (made, x)`) and the name of a format argument (`made = 1`) are one, so
+   each covers an invocation that holds the name. The `macro_rules!` that a covered
    invocation invokes, read from its module and, for a name of one segment, from
    each module above it, is then a root, and the closure is taken again until no
    invocation is newly covered.
-<!-- raf:tested-by raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::a_macro_invocation_is_orphan_with_its_range_and_covered_once_a_bound_function_calls_what_it_generates -->
+<!-- raf:tested-by raf_workplan::coverage::lines::tests::a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path,raf_workplan::test_crate::lines::a_shared_source_names_a_generated_item_only_from_the_copy_that_is_reached,raf_workplan::test_crate::lines::every_target_is_counted_and_shared_module_units_are_unioned_once,raf_workplan::test_crate::lines::a_crate_whose_public_surface_is_bound_and_whose_helpers_are_reached_has_no_orphan_line,raf_workplan::test_crate::lines::binding_a_type_covers_its_impl_blocks_and_their_methods_and_binding_a_method_covers_nothing_beside_it,raf_workplan::test_crate::lines::a_macro_invocation_is_orphan_with_its_range_and_covered_once_a_bound_function_calls_what_it_generates -->
 
 Trait and impl invocation lines are also covered when their exact enclosing
 indexed owner is reached, matched by physical containment and actual target/module
@@ -942,6 +953,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_okf::test_crate::tested_by::a_tested_by_marker_with_no_statement_directly_above_is_refused` | test | [Contract](#contract) |
 | `raf_okf::test_crate::tested_by::tested_by_markers_in_fences_code_spans_and_proposed_blocks_are_not_read` | test | [Verification](#verification) |
 | `raf_workplan::Workplan::check` | doctest | [Usage](#usage) |
+| `raf_workplan::coverage::lines::tests::a_let_binds_a_whole_pattern_of_one_name_and_a_larger_pattern_names_a_path` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_path_that_may_name_what_a_macro_generates_is_a_run_and_a_method_a_field_or_a_declared_name_is_not` | test | [Constraints](#constraints) |
 | `raf_workplan::coverage::lines::tests::a_percent_is_compared_as_whole_numbers_without_division_or_overflow` | test | [Contract](#contract) |
 | `raf_workplan::coverage::lines::tests::a_text_is_parsed_whenever_it_can_hold_a_module_level_unit` | test | [Contract](#contract) |
@@ -1022,6 +1034,7 @@ the closed record profile and command parser beside valid ordinary invocations.
 | `raf_workplan::test_crate::lines::a_package_that_no_capability_binds_is_reported_with_its_orphan_helper` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_workplan::test_crate::lines::a_percent_ceiling_compares_whole_numbers_at_its_boundary_and_an_empty_package_passes_it` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::lines::a_registered_allocator_is_not_a_root_of_an_unbound_target` | test | [Contract](#contract) |
+| `raf_workplan::test_crate::lines::a_shared_source_names_a_generated_item_only_from_the_copy_that_is_reached` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::lines::a_shipping_row_alone_judges_the_shipping_lines_against_itself_and_holds_the_test_lines_to_zero` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_workplan::test_crate::lines::a_test_only_allocator_requires_a_bound_test_context_not_a_shipping_binding` | test | [Contract](#contract) |
 | `raf_workplan::test_crate::lines::an_allocator_without_an_exact_indexed_static_refuses_beside_a_module_static` | test | [Constraints](#constraints) |

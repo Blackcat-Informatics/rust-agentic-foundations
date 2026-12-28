@@ -14,6 +14,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `raf_workplan::Gate::try_check_observed` tells a caller of each `CheckPart` as it ends.
 - `raf_source::Workspace::reach_walk` gives a `ReachWalk`, which takes the roots of one
   reachability walk in several steps.
+- `raf_source::ReachWalk::paths` gives each path that the own tokens of a reached node write, as
+  a `raf_source::WrittenPath`.
 - `cargo raf-census embedded` accepts an option for each analysis limit, for `report`, `check`
   and `debt`: `--max-work`, `--max-memory` and one for each count limit. A refusal names the
   option that raises its limit.
@@ -50,9 +52,11 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Changed
 
 - The minimum supported Rust version is 1.101.0.
-- The exact requirements are `syn` `=3.0.10`, `proc-macro2` `=1.0.112` and `gix` `=0.91.0`, and
+- The exact requirements are `syn` `=3.0.11`, `proc-macro2` `=1.0.113` and `gix` `=0.91.0`, and
   every other dependency is at the newest release that the crates which use it allow. A consumer
   must align its own requirements.
+- A `const` block is read as a generic argument, as in `call::<const { N + 1 }>()`, as an associated
+  argument and as the default of a const parameter. A source with one of these was refused before.
 - `raf-census` and `cargo-raf-census` require `capnp` 0.28.8 or a newer 0.28 release in place of
   exactly 0.28.1. A workspace can take a correction of `capnp` without a RAF release.
 - A name or a keyword directly before a `#`, a `"` or a `'`, as in `name"text"` and `extern"C"`, is
@@ -60,6 +64,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `'a"text"`. Rust reserves the first form from edition 2021 only and reads the second. A space
   separates the tokens. Literals with a prefix, such as `b"text"`, and raw identifiers are read as
   before.
+- `k#name` is read as one identifier with that text, and a lifetime that starts with `k#` is refused.
 - `thin-rust-hex` writes and reads all hexadecimal text in place of `purrdf-hash`. The text and the
   accepted and refused inputs are the same.
 - The locked Census check accepts a `no_std` crate as a preferred provider.
@@ -112,12 +117,37 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The embedded analysis reserves the storage of the native lexer and of the parser input
   from the scanned nodes and groups of a file, not from its length. The largest file of
   this repository needs 357 MB in place of 753 MB.
-- `cargo raf-workplan check` does about half of its former work. The line coverage continues
-  one walk of the bound items and parses only a file that can hold a module-level unit, and
-  the sections that a binding substantiates are read once for each document.
+- `cargo raf-workplan check` does less than half of its former work. The line coverage continues
+  one walk of the bound items and takes the paths that an item writes from that walk. It parses
+  only a file that can hold a module-level unit, and the sections that a binding substantiates are
+  read once for each document. On Linux the gate parses source files on four workers, and the
+  walk reads up to four files at once.
 
 ### Fixed
 
+- The parser bounds read `r#match` as a name. The block in `if r#match(x) { a | b }` was counted as the
+  arms of a `match`, so a long chain of `|` in it reached the native parser without a refusal.
+- `raf_source::Workspace::par_load` reads files ahead for the whole load. A module path that
+  names no file and the roots of later targets no longer hold every worker slot.
+- The reachability walk and the line coverage read a path that starts with `::` after a keyword, a
+  lifetime, an arrow or a generic parameter list, as `return ::demo::made()`, `-> ::demo::T` and
+  `impl<T> ::demo::Tr for S`. An item that only such a path names is no longer orphan.
+- The line coverage takes the names of generated items from the paths that the source index reads.
+  `*const Made`, `&raw const MADE`, `&'static Made`, `where Made: Tr` and `super::super::made` now
+  cover the invocation that generates the item. The name that a `macro_rules!` inside a function
+  declares, a doc comment, a lifetime, a metavariable such as `$name`, a
+  path that goes on from one, such as `$t::made`, and a name before a `:` with no space after it,
+  such as `made:&u8`, no longer do, so an invocation that only one of these covered is reported as
+  orphan. A path is looked up whole, also after `&'static`, `*const` and `let`, so
+  `*const limits::Made` covers no invocation when that item exists. The keywords are those of the
+  edition of the target. In edition 2015, `Self::made` and `<T>::made` also count where the crate
+  root has an item `made`.
+- The line coverage reads a source that several targets share once for each reached copy, in the
+  module of that copy. A path that names an item in one target and a generated item in another
+  covers the invocation only from the target that generates the item.
+- The line coverage reads the pattern of a `let` as a whole. `Made` in `let Made(x)`,
+  `let Made { x }` and `if let Made | Other` now covers the invocation that generates it. The name
+  that `let mut made` or `let ref made` binds no longer does.
 - The source index gives a target the edition of its own `edition` key, and takes an inherited
   value from the workspace that `package.workspace` names. `raf_source::Target::edition` holds
   the key.

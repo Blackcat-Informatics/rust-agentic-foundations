@@ -43,7 +43,7 @@ use crate::intern::Interner;
 use crate::item::{ItemId, SharedStr};
 use crate::meter::{Meter, over_budget};
 #[cfg(target_os = "linux")]
-use crate::parse::{Candidate, ConfigurationKey, ExtractionGrant};
+use crate::parse::{Candidate, ConfigurationKey, ExtractionGrant, Inspected};
 use crate::parse::{Extracted, ExtractionError, Parser, extract_head, parse_counted_mut, storage};
 use crate::path::RelPath;
 use crate::tree::{EntryKind, FileId, Opened, Tree};
@@ -602,13 +602,8 @@ impl<'a> Walker<'a> {
 
     /// Advance a target frontier once; committed physical files are not reread.
     #[cfg(target_os = "linux")]
-    pub(crate) fn speculate(&self, path: &RelPath) -> bool {
-        self.speculate_candidate(Candidate::Existing(path))
-    }
-
-    #[cfg(target_os = "linux")]
-    fn speculate_candidate(&self, candidate: Candidate<'_>) -> bool {
-        self.parser.is_none_or(|parser| {
+    pub(crate) fn speculate(&self, candidate: Candidate<'_>) -> Inspected {
+        self.parser.map_or(Inspected::Done, |parser| {
             parser.speculate(self.tree, candidate, self.meter.options(), &|id| {
                 self.by_id.contains_key(id)
             })
@@ -702,7 +697,7 @@ impl<'a> Walker<'a> {
                     })
             };
             if let Some(candidate) = candidate
-                && !self.speculate_candidate(candidate)
+                && self.speculate(candidate) == Inspected::Waits
             {
                 break;
             }
@@ -743,12 +738,13 @@ impl<'a> Walker<'a> {
         while self.speculative_capacity() && frontier < module.paths.conditional.len() {
             #[cfg(all(test, target_os = "linux"))]
             let _preparation = crate::parse::parallel::tests::preparing();
-            if !self.speculate_candidate(Candidate::Joined {
+            if self.speculate(Candidate::Joined {
                 base: &declared.ctx.dir,
                 stem: None,
                 input: &module.paths.conditional[frontier].path,
                 suffix: "",
-            }) {
+            }) == Inspected::Waits
+            {
                 break;
             }
             frontier += 1;

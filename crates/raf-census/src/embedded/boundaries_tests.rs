@@ -207,7 +207,7 @@ fn try_scopes_intercept_question_marks_without_intercepting_return_or_loop_label
     )
 )]
 fn const_scopes_keep_generic_items_inner_bindings_and_const_function_returns() {
-    let source = "#![no_implicit_prelude]\nconst fn helper<const N:usize>(input:usize) { let outer = input; let result = const { let outer = N + 1; let read_local = || outer; let noncapturing = || { return 1; }; outer }; let repeated = [input; N]; let typed: [u8; N + 1] = [0; N + 1]; call::<{ N + 2 }>(); return outer + result; }";
+    let source = "#![no_implicit_prelude]\nconst fn helper<const N:usize>(input:usize) { let outer = input; let result = const { let outer = N + 1; let read_local = || outer; let noncapturing = || { return 1; }; outer }; let repeated = [input; N]; let typed: [u8; N + 1] = [0; N + 1]; call::<{ N + 2 }>(); call::<const { N + 3 }>(); return outer + result; }";
     let workspace = load(source, 2024);
     let analysis = collect(&workspace).unwrap();
     let facts = &analysis.functions()[0].facts;
@@ -251,16 +251,20 @@ fn const_scopes_keep_generic_items_inner_bindings_and_const_function_returns() {
             .iter()
             .any(|annotation| annotation.occurrence.fixed == Some("repeat-length"))
     );
-    assert!(
+    // A braced argument and a `const` block are one const argument each.
+    assert_eq!(
         facts
             .annotations
             .iter()
-            .any(|annotation| annotation.occurrence.fixed == Some("const-argument"))
+            .filter(|annotation| annotation.occurrence.fixed == Some("const-argument"))
+            .count(),
+        2
     );
     // Signature patterns still supply parameter declarations, but their fixed
     // const/type syntax must never create body-owned control annotations.
     for signature in [
         "fn helper<const N:usize>(S::<{ N }>(input): S<N>) { sink(input); }",
+        "fn helper<const N:usize>(S::<const { N }>(input): S<N>) { sink(input); }",
         "fn helper<const N:usize>(S::<{ N }> { value: input }: S<N>) { sink(input); }",
         "fn helper(0..=9: i32) {}",
         "fn helper(const { 1 }: i32) {}",

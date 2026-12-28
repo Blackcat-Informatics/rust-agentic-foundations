@@ -227,8 +227,8 @@ graph when the respective RAF packages are selected.
 
 | Dependency | Requirement | Where it enters the graph |
 | --- | --- | --- |
-| `syn` | `=3.0.10` | Source parsing in Census and Source |
-| `proc-macro2` | `=1.0.112` | Parser spans and tokens in Census, Source and Workplan |
+| `syn` | `=3.0.11` | Source parsing in Census and Source |
+| `proc-macro2` | `=1.0.113` | Parser spans and tokens in Census, Source and Workplan |
 | `quote` | `=1.0.47` | Native parser token construction in Source |
 | `unicode-ident` | `=1.0.27` | Identifier admission in Source |
 | `capnp` | `0.28.8`, a lower bound within 0.28 | Cap'n Proto history and reader evidence in Census |
@@ -329,6 +329,8 @@ https://gist.github.com/paudley/9dc0e45e79ad668b4c74b6c55a93e710
 
 CLA Assistant asks for your signature on your first pull request. One
 signature covers every Blackcat Informatics® repository that refers to it.
+
+Contributors are responsible for the provenance and licensing of everything they submit, regardless of the tools, methods or assistance used in its creation.
 
 ## Conduct
 
