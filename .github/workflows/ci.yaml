@@ -27,7 +27,18 @@ env:
 
 jobs:
   deps:
-    uses: ./.github/workflows/dependencies.yaml
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      RAF_THIN_REPO: ${{ github.workspace }}/.stage/thin-rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-inputs
+      - name: Verify policy and snapshot age
+        run: make deps deps-age
 
   plan:
     runs-on: ubuntu-26.04
