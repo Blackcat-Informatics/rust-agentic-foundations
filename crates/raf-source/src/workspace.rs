@@ -160,6 +160,18 @@ impl PartialEq for Workspace {
 
 impl Eq for Workspace {}
 
+/// One workspace member with Cargo inheritance applied, before target selection.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct MemberDependencies {
+    /// Member name and manifest location.
+    pub package: Package,
+    /// Effective package version.
+    pub version: String,
+    /// Direct dependencies including target, development and build declarations.
+    pub dependencies: Vec<DependencyDeclaration>,
+}
+
 impl Workspace {
     /// The separately retained declaration of an exact-target load.
     pub(crate) fn selected_configuration(&self) -> Option<&crate::ActiveConfiguration> {
@@ -311,6 +323,65 @@ impl Workspace {
         options: &LoadOptions,
     ) -> Result<Self, LoadError> {
         Self::members_with_syntax(tree, root, options, SyntaxLoad::Ordinary(None))
+    }
+
+    /// Read each member's package, effective version and dependency declarations
+    /// without parsing target source. Omitted versions use Cargo's `0.0.0`.
+    ///
+    /// # Errors
+    /// Refuses ambiguous membership, broken inheritance and exhausted input budgets.
+    pub fn member_dependencies(
+        tree: &dyn Tree,
+        root: &RelPath,
+        options: &LoadOptions,
+    ) -> Result<Vec<MemberDependencies>, LoadError> {
+        let meter = Meter::new(options);
+        let selected = crate::discovery::workspace_members(tree, root, &meter)?;
+        let found = &selected.packages;
+        let dirs = package_directory_index(found, &meter)?;
+        let reader = Reader {
+            tree,
+            meter: &meter,
+            dirs: &dirs,
+            found,
+        };
+        let mut caches = Caches::default();
+        let versions = declared_versions(&reader, found, &mut caches)?;
+        found
+            .iter()
+            .zip(versions)
+            .map(|(entry, version)| {
+                let package = &entry.package;
+                package_info(
+                    &reader,
+                    package,
+                    &entry.declared,
+                    &entry.manifest,
+                    &mut caches,
+                )?;
+                let version = match version {
+                    DeclaredVersion::Value(version) => version,
+                    DeclaredVersion::Unset => "0.0.0".to_owned(),
+                    DeclaredVersion::Unresolved => {
+                        return Err(manifest_error(
+                            &package.manifest,
+                            "package.version",
+                            "missing inherited package version".to_owned(),
+                        ));
+                    }
+                };
+                Ok(MemberDependencies {
+                    package: package.clone(),
+                    version,
+                    dependencies: dependency_declarations(
+                        &reader,
+                        package,
+                        &entry.manifest,
+                        &mut caches,
+                    )?,
+                })
+            })
+            .collect()
     }
 
     /// List the Cargo member manifests without loading target source.

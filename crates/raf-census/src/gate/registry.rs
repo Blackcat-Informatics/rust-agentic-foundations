@@ -77,7 +77,7 @@ impl ArchiveCache {
     /// memory. Every index directory is searched in sorted order and the first
     /// candidate that matches the lock checksum wins; when none matches, the
     /// refusal names every candidate and why it was rejected.
-    fn read(
+    pub(super) fn read(
         &self,
         name: &str,
         version: &str,
@@ -331,7 +331,7 @@ impl Gate {
 
 /// A registry declaration matched to its own outgoing lock row.
 struct Matched<'a> {
-    key: &'a str,
+    declaration: &'a DependencyDeclaration,
     row: LockedPackageId,
     /// The registry-name configuration and index of the row's source, or
     /// `None` when the declaration writes its own registry index.
@@ -358,54 +358,69 @@ pub(super) fn check_edges(
         let declarations = workspace
             .dependency_declarations(id)
             .ok_or_else(|| refusal("missing declarations"))?;
-        let mut registry = Vec::new();
-        for dep in declarations {
-            let spec = effective(dep);
-            if spec.git.is_some() || spec.path.is_some() {
-                catalog.select_dependency(owner, dep, None, options)?;
-            } else {
-                let name = spec.package.as_deref().unwrap_or(&dep.name);
-                let mut selected = false;
-                for patch in patches.iter().filter(|patch| {
-                    spec.registry.is_none()
-                        && spec.registry_index.is_none()
-                        && patch.package.as_deref() == Some(name)
-                        && (patch.path.is_some() || patch.git.is_some())
-                }) {
-                    let mut replacement = dep.clone();
-                    replacement.inherited = None;
-                    replacement.specification.clone_from(patch);
-                    replacement.specification.version.clone_from(&spec.version);
-                    if let Ok(row) = catalog.select_dependency(owner, &replacement, None, options) {
-                        if patch.version.is_some() {
-                            replacement.specification.version.clone_from(&patch.version);
-                            if !matches!(catalog.select_dependency(owner, &replacement, None, options), Ok(id) if id == row)
-                            {
-                                continue;
-                            }
-                        }
-                        if selected {
-                            return Err(refusal(format!("ambiguous patch for {name}")));
-                        }
-                        selected = true;
-                    }
-                }
-                if !selected {
-                    registry.push(dep);
-                }
-            }
-        }
-        let names: Vec<_> = registry
-            .iter()
-            .map(|dep| effective(dep).package.as_deref().unwrap_or(&dep.name))
-            .collect();
-        if matches_of(catalog, registry, owner, &names, options)?.len() != names.len() {
-            return Err(refusal(format!(
-                "missing registry dependency in Cargo.lock for {names:?}, regenerate the lockfile"
-            )));
-        }
+        selected_edges(catalog, owner, declarations, options, patches)?;
     }
     Ok(())
+}
+
+pub(super) fn selected_edges<'a>(
+    catalog: &LockedCatalog,
+    owner: LockedPackageId,
+    declarations: impl IntoIterator<Item = &'a DependencyDeclaration>,
+    options: &LoadOptions,
+    patches: &[DependencySpec],
+) -> Result<Vec<(&'a DependencyDeclaration, LockedPackageId)>, Error> {
+    let mut selected_rows = Vec::new();
+    let mut registry = Vec::new();
+    for dep in declarations {
+        let spec = effective(dep);
+        if spec.git.is_some() || spec.path.is_some() {
+            selected_rows.push((dep, catalog.select_dependency(owner, dep, None, options)?));
+        } else {
+            let name = spec.package.as_deref().unwrap_or(&dep.name);
+            let mut selected = false;
+            for patch in patches.iter().filter(|patch| {
+                spec.registry.is_none()
+                    && spec.registry_index.is_none()
+                    && patch.package.as_deref() == Some(name)
+                    && (patch.path.is_some() || patch.git.is_some())
+            }) {
+                let mut replacement = dep.clone();
+                replacement.inherited = None;
+                replacement.specification.clone_from(patch);
+                replacement.specification.version.clone_from(&spec.version);
+                if let Ok(row) = catalog.select_dependency(owner, &replacement, None, options) {
+                    if patch.version.is_some() {
+                        replacement.specification.version.clone_from(&patch.version);
+                        if !matches!(catalog.select_dependency(owner, &replacement, None, options), Ok(id) if id == row)
+                        {
+                            continue;
+                        }
+                    }
+                    if selected {
+                        return Err(refusal(format!("ambiguous patch for {name}")));
+                    }
+                    selected_rows.push((dep, row));
+                    selected = true;
+                }
+            }
+            if !selected {
+                registry.push(dep);
+            }
+        }
+    }
+    let names: Vec<_> = registry
+        .iter()
+        .map(|dep| effective(dep).package.as_deref().unwrap_or(&dep.name))
+        .collect();
+    let rows = matches_of(catalog, registry, owner, &names, options)?;
+    if rows.len() != names.len() {
+        return Err(refusal(format!(
+            "missing registry dependency in Cargo.lock for {names:?}, regenerate the lockfile"
+        )));
+    }
+    selected_rows.extend(rows.into_iter().map(|m| (m.declaration, m.row)));
+    Ok(selected_rows)
 }
 
 /// Match each registry declaration of one package, whose effective package name
@@ -479,7 +494,7 @@ fn matches_of<'a>(
             match chosen {
                 Ok(chosen) if chosen == *id => {
                     matched.push(Matched {
-                        key: &dependency.key,
+                        declaration: dependency,
                         row: *id,
                         index,
                     });
@@ -556,7 +571,9 @@ fn edges_of<'a>(
             if spec.path.is_some() {
                 return Some(LockedEdge::new(&dependency.key, None));
             }
-            let found = matched.iter().find(|entry| entry.key == dependency.key)?;
+            let found = matched
+                .iter()
+                .find(|entry| entry.declaration.key == dependency.key)?;
             Some(LockedEdge::new(
                 &dependency.key,
                 found

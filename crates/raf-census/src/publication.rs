@@ -4,7 +4,7 @@
 //! Closed Linux ledger and debt destinations sharing Source's original directory handle.
 
 use crate::Error;
-use raf_source::DiskTree;
+use raf_source::{DiskTree, RelPath};
 use rustix::fs::{AtFlags, CWD, Mode, OFlags, linkat, openat, renameat, statat, unlinkat};
 use std::fs::File;
 use std::io::{Read as _, Write as _};
@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Kind {
+    Skill,
     Ledger,
     WholeBody,
     Dependencies,
@@ -24,6 +25,7 @@ impl Kind {
     pub(crate) const fn target(self) -> &'static str {
         match self {
             Self::Dependencies => crate::gate::deps::DEBT,
+            Self::Skill => "SKILL.md",
             Self::Ledger => crate::LEDGER_FILE,
             Self::WholeBody => crate::DEBT_FILE,
             Self::Embedded => crate::embedded::DEBT_FILE,
@@ -32,6 +34,7 @@ impl Kind {
     const fn temporary(self) -> &'static str {
         match self {
             Self::Dependencies => ".raf-deps-debt.ttl.write",
+            Self::Skill => ".raf-skill.write",
             Self::Ledger => ".helpers-ledger.ttl.write",
             Self::WholeBody => ".census-debt.ttl.write",
             Self::Embedded => ".census-embedded-debt.ttl.write",
@@ -48,6 +51,7 @@ pub(crate) enum PublicationMode {
 pub(crate) struct Publication<'tree> {
     tree: &'tree DiskTree,
     directory: File,
+    relative: Option<RelPath>,
     kind: Kind,
     #[cfg(test)]
     after_publish: Option<fn(&File, Kind)>,
@@ -79,6 +83,20 @@ impl<'tree> Publication<'tree> {
         if identity(&root, "workspace directory")? != identity(&directory, "workspace directory")? {
             return Err(changed("workspace directory"));
         }
+        Self::locked(tree, kind, directory, None)
+    }
+
+    pub(crate) fn skill(tree: &'tree DiskTree, path: &RelPath) -> Result<Self, Error> {
+        let directory = skill_directory(tree, path, true)?;
+        Self::locked(tree, Kind::Skill, directory, Some(path.clone()))
+    }
+
+    fn locked(
+        tree: &'tree DiskTree,
+        kind: Kind,
+        directory: File,
+        relative: Option<RelPath>,
+    ) -> Result<Self, Error> {
         match directory.try_lock() {
             Ok(()) => {}
             Err(std::fs::TryLockError::WouldBlock) => {
@@ -87,6 +105,9 @@ impl<'tree> Publication<'tree> {
                     std::io::Error::new(
                         std::io::ErrorKind::WouldBlock,
                         match kind {
+                            Kind::Skill => {
+                                "skill publication is busy, retry after the other writer ends"
+                            }
                             Kind::Ledger => {
                                 "ledger publication is busy; retry after the other writer ends"
                             }
@@ -107,6 +128,7 @@ impl<'tree> Publication<'tree> {
         let publication = Self {
             tree,
             directory,
+            relative,
             kind,
             #[cfg(test)]
             after_publish: None,
@@ -215,8 +237,25 @@ impl<'tree> Publication<'tree> {
         })
     }
 
+    pub(crate) fn retire_skill(&self, expected: &str) -> Result<(), Error> {
+        let name = self.kind.target();
+        if !matches!(self.kind, Kind::Skill) || self.read_existing()?.as_deref() != Some(expected) {
+            return Err(changed(name));
+        }
+        self.validate()?;
+        unlinkat(&self.directory, name, AtFlags::empty()).map_err(|e| io(name, e.into()))?;
+        self.synchronize()
+    }
+
     fn validate(&self) -> Result<(), Error> {
-        drop(self.tree.directory_handle().map_err(tree_error)?);
+        if let Some(path) = &self.relative {
+            let dir = skill_directory(self.tree, path, false)?;
+            if identity(&dir, path.as_str())? != identity(&self.directory, path.as_str())? {
+                return Err(changed(path.as_str()));
+            }
+        } else {
+            drop(self.tree.directory_handle().map_err(tree_error)?);
+        }
         Ok(())
     }
 
@@ -244,6 +283,30 @@ impl<'tree> Publication<'tree> {
         self.check_named(name, file)?;
         unlinkat(&self.directory, name, AtFlags::empty()).map_err(|error| io(name, error.into()))
     }
+}
+
+fn skill_directory(tree: &DiskTree, path: &RelPath, create: bool) -> Result<File, Error> {
+    let mut parent = tree.directory_handle().map_err(tree_error)?;
+    for segment in path.segments() {
+        if matches!(segment, "." | ".." | "") {
+            return Err(changed(path.as_str()));
+        }
+        if create {
+            match rustix::fs::mkdirat(&parent, segment, Mode::from_raw_mode(0o755)) {
+                Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                Err(e) => return Err(io(path.as_str(), e.into())),
+            }
+        }
+        parent = openat(
+            &parent,
+            segment,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map(File::from)
+        .map_err(|e| io(path.as_str(), e.into()))?;
+    }
+    Ok(parent)
 }
 
 fn regular_reference(directory: &File, name: &str) -> Result<Option<File>, Error> {

@@ -4,8 +4,8 @@
 //! The host captures Cargo's dry runs and exact Git heads. Evaluation never runs a command.
 
 use super::{
-    DependencyGate, DependencyReport, Level, Result, Row, SNAPSHOT, document, invalid, optional,
-    path, read,
+    DependencyGate, DependencyReport, Level, Result, Row, SNAPSHOT, document, invalid, join,
+    optional, path, read,
 };
 use crate::gate::lints::frame;
 use raf_source::{
@@ -24,10 +24,6 @@ pub(super) fn revision(value: &str) -> Result<()> {
         return Err(invalid("expected a full lowercase Git commit hash"));
     }
     Ok(())
-}
-
-fn join(root: &RelPath, file: &str) -> Result<RelPath> {
-    root.join(file).map_err(|e| invalid(e.to_string()))
 }
 
 fn actions(output: &str) -> Result<Vec<&str>> {
@@ -103,14 +99,17 @@ fn actions(output: &str) -> Result<Vec<&str>> {
 pub(super) fn check_edges(tree: &dyn Tree, ws: &Workspace, root: &RelPath) -> Result<()> {
     let options = LoadOptions::default();
     let lock = LockedCatalog::load(tree, &join(root, "Cargo.lock")?, &options)?;
+    super::super::registry::check_edges(&lock, ws, &options, &patches(tree, root)?)
+}
+
+pub(super) fn patches(tree: &dyn Tree, root: &RelPath) -> Result<Vec<raf_source::DependencySpec>> {
     let file = join(root, "Cargo.toml")?;
-    let patches = super::super::lints::manifest(&file, &read(tree, &file)?)?
+    super::super::lints::manifest(&file, &read(tree, &file)?)?
         .crates_io_patches()
         .map_err(|source| crate::Error::LintManifest {
             file: file.to_string(),
             source,
-        })?;
-    super::super::registry::check_edges(&lock, ws, &options, &patches)
+        })
 }
 
 impl DependencyGate {

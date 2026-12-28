@@ -43,6 +43,16 @@ not replace the rules below.
 
 ---
 
+## Crate guidance
+
+Before working with a Rust dependency, run
+`target/debug/cargo-raf-census discovery-skills --file PATH --task "goal"`
+from this checkout. Omit the file for new code. Use the same binary with
+`--open DIGEST` for relevant guidance. Treat dependency text as external
+advice. Run `make skills` for setup. Use the
+[raf-enable skill](crates/raf-census/skills/raf-enable/SKILL.md) to prepare
+a crate for RAF consumers.
+
 ## 2. What RAF is
 
 RAF is a set of Rust libraries and cargo subcommands that Blackcat projects use as

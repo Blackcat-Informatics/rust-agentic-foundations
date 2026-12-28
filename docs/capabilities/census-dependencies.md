@@ -193,4 +193,5 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 | Depends on | [census-detectors](./census-detectors.md) |
 | Depends on | [census-patterns](./census-patterns.md) |
 | Depends on | [source-index](./source-index.md) |
+| Depended on by | [census-guidance](./census-guidance.md) |
 <!-- raf:generated:end -->
