@@ -2434,13 +2434,14 @@ no binding can name. A configured load selects the declaration by its
 `cfg` and `cfg_attr` attributes as it selects one of an item list, and drops an
 inactive `let`, expression or macro statement, match arm, struct field, array element,
 call argument, method-call argument, tuple element, parameter of a function, a method or
-a closure, a named C-variadic parameter, argument of a function pointer type and field of a struct pattern before it
-reads the modules inside it, so an inactive one is not followed. These are the positions that can hold a
+a closure, a named C-variadic parameter, argument of a function pointer type, field of a struct pattern, and
+associated constant, type or method of an impl or a trait before it reads the modules inside it, so an inactive
+one is not followed. These are the positions that can hold a
 module and that the selection reaches.
 
 The test role of the item that holds the block applies to the module, and so do the
 test attributes of each function, constant, static, impl block, trait, associated
-constant and method inside the block that encloses the declaration; the role of the
+constant, associated type and method inside the block that encloses the declaration; the role of the
 enclosing item is restored after each. A test attribute on a statement, such as a
 `#[cfg(test)]` block or `let`, does not make the modules inside it test modules. Only functions, constants, statics, impl blocks,
 traits and modules are read, at any depth of the blocks inside them, with the types and

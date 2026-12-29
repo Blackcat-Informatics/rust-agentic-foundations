@@ -815,23 +815,27 @@ fn a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_pr
 #[test]
 #[expect(clippy::unwrap_used, reason = "fixture loading must succeed")]
 fn an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report() {
-    for (attribute, refused) in [
-        ("#[cfg(version(\"1.90\"))]", true),
-        ("#[cfg(all())]", false),
+    // The impl member and the trait member are read by different visitors.
+    for template in [
+        "fn f() { trait U {} struct S; impl U for S { @ type C = [u8; { mod child; 1 }]; } }",
+        "fn f() { trait U { @ type C = [u8; { mod child; 1 }]; } }",
     ] {
-        let root = format!(
-            "fn f() {{ trait U {{}} struct S; impl U for S {{ {attribute} type C = [u8; {{ mod child; 1 }}]; }} }}"
-        );
-        let tree = MemoryTree::from([
-            ("Cargo.toml", MANIFEST),
-            ("src/lib.rs", root.as_str()),
-            ("src/child.rs", "fn helper() {}"),
-        ]);
-        let refusal = match Workspace::load(&tree, &["."]) {
-            Ok(workspace) => collected(&workspace).is_err(),
-            Err(_) => true,
-        };
-        assert_eq!(refusal, refused, "{root}");
+        for (attribute, refused) in [
+            ("#[cfg(version(\"1.90\"))]", true),
+            ("#[cfg(all())]", false),
+        ] {
+            let root = template.replace('@', attribute);
+            let tree = MemoryTree::from([
+                ("Cargo.toml", MANIFEST),
+                ("src/lib.rs", root.as_str()),
+                ("src/child.rs", "fn helper() {}"),
+            ]);
+            let refusal = match Workspace::load(&tree, &["."]) {
+                Ok(workspace) => collected(&workspace).is_err(),
+                Err(_) => true,
+            };
+            assert_eq!(refusal, refused, "{root}");
+        }
     }
 }
 
