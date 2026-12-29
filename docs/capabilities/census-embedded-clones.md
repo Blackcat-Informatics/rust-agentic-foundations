@@ -150,6 +150,7 @@ bindings:
     - raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare
     - raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it
     - raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present
+    - raf_census::embedded::context::tests::an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report
     - raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it
     - raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path
     - raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected
@@ -267,8 +268,8 @@ in an inline module inside the value of a constant, a static or an associated
 constant. It also lists one inside an array length or a const argument in the type of such a
 value, in the parameters or the result of a function, in the header of an impl or a trait, or in
 an associated type of an impl or a trait. Its whole
-body is then unproved, also when a condition inside the expression, on a parameter or on an
-associated constant removes it, and it has the prelude flags of the module that holds the
+body is then unproved, also when a condition inside the expression, on a parameter, on an
+associated constant or type, or on a trait method without a body removes it, and it has the prelude flags of the module that holds the
 expression. A predicate there that the source index cannot read refuses the load. A function in
 any other place outside every function body is not counted, for example one written directly in
 a value or in an array length, or one in a generic parameter list, in a `where` clause or in the
@@ -2256,6 +2257,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own` | test | [Contract](#contract) |

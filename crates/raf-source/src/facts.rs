@@ -2216,6 +2216,18 @@ impl<'ast> Visit<'ast> for BlockMods<'_, '_, '_> {
         });
     }
 
+    fn visit_impl_item_type(&mut self, item: &'ast syn::ImplItemType) {
+        self.within(&item.attrs, |this| {
+            syn::visit::visit_impl_item_type(this, item);
+        });
+    }
+
+    fn visit_trait_item_type(&mut self, item: &'ast syn::TraitItemType) {
+        self.within(&item.attrs, |this| {
+            syn::visit::visit_trait_item_type(this, item);
+        });
+    }
+
     fn visit_impl_item_fn(&mut self, function: &'ast syn::ImplItemFn) {
         self.within(&function.attrs, |this| {
             syn::visit::visit_impl_item_fn(this, function);
