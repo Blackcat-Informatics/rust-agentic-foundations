@@ -11,11 +11,11 @@ use purrdf_lex::json::{
     record::{DecodeError, FromJson, Record},
 };
 use raf_source::{
-    DiskTree, LoadOptions, PackageId, RelPath, SourceFile, TargetKind, Tree, Workspace,
+    DiskTree, LoadOptions, PackageId, RelPath, SourceFile, Target, TargetKind, Tree, Workspace,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use thin_rust_sha2::Sha256;
 
@@ -24,6 +24,7 @@ const DECLARATION: &str = "raf-lint-bindings.json";
 #[derive(Debug, Default)]
 pub(super) struct Bindings {
     packages: BTreeMap<PackageId, Binding>,
+    sources: BTreeSet<RelPath>,
     verified: Option<ContentDigest>,
 }
 
@@ -34,7 +35,7 @@ struct Binding {
     kind: String,
     name: String,
     output: String,
-    sha256: String,
+    sha256: ContentDigest,
     inputs: BTreeSet<String>,
     used: bool,
 }
@@ -61,28 +62,44 @@ fn json_value(text: &str) -> Result<Value, Error> {
 }
 
 impl Binding {
-    fn decode(manifest: RelPath, value: &Value) -> Result<Self, DecodeError> {
+    /// `None` for a declaration whose fields decode and whose values are not admissible.
+    fn decode(manifest: RelPath, value: &Value) -> Result<Option<Self>, DecodeError> {
         let mut row = Record::new(value, DECLARATION)?;
-        let binding = Self {
+        let kind = row.required("kind")?;
+        let name = row.required("target")?;
+        let output: String = row.required("output")?;
+        let sha256 = ContentDigest::from_hex(&row.required::<String>("sha256")?);
+        let listed: Vec<String> = row.required("inputs")?;
+        row.deny_unknown()?;
+        let count = listed.len();
+        let inputs: BTreeSet<_> = listed.into_iter().collect();
+        let admissible = !inputs.is_empty()
+            && inputs.len() == count
+            && inputs.iter().all(|input| relative(input))
+            && relative(&output)
+            && Path::new(&output)
+                .extension()
+                .is_some_and(|extension| extension == "rs");
+        Ok(sha256.filter(|_| admissible).map(|sha256| Self {
             manifest,
             root: RelPath::root(),
-            kind: row.required("kind")?,
-            name: row.required("target")?,
-            output: row.required("output")?,
-            sha256: row.required("sha256")?,
-            inputs: row.required::<Vec<String>>("inputs")?.into_iter().collect(),
+            kind,
+            name,
+            output,
+            sha256,
+            inputs,
             used: false,
-        };
-        row.deny_unknown()?;
-        Ok(binding)
+        }))
     }
 
-    fn matches(&self, name: &str, kind: TargetKind) -> bool {
-        self.name == name
-            && matches!(
-                (self.kind.as_str(), kind),
-                ("lib", TargetKind::Lib) | ("bin", TargetKind::Bin)
-            )
+    /// Cargo reports a library under its crate name, where `-` is `_`, and a
+    /// binary under its written name.
+    fn matches(&self, target: &Target) -> bool {
+        match target.kind {
+            TargetKind::Lib => self.kind == "lib" && self.name == target.crate_path,
+            TargetKind::Bin => self.kind == "bin" && self.name == target.name,
+            _ => false,
+        }
     }
 }
 
@@ -110,20 +127,12 @@ impl Bindings {
             remaining -= text.len();
             files.insert(path.clone(), ContentDigest::of(text.as_bytes()));
             let mut binding = Binding::decode(package.manifest.clone(), &json_value(&text)?)
-                .map_err(|e| Error::Options(format!("{path}: {e}")))?;
-            if binding.inputs.is_empty()
-                || !binding.inputs.iter().all(|input| relative(input))
-                || !relative(&binding.output)
-                || Path::new(&binding.output)
-                    .extension()
-                    .and_then(std::ffi::OsStr::to_str)
-                    != Some("rs")
-                || ContentDigest::from_hex(&binding.sha256).is_none()
-            {
-                return Err(Error::Options(format!(
-                    "{path}: declare canonical package inputs, an OUT_DIR .rs output and its SHA-256"
-                )));
-            }
+                .map_err(|e| Error::Options(format!("{path}: {e}")))?
+                .ok_or_else(|| {
+                    Error::Options(format!(
+                        "{path}: declare distinct canonical package inputs, an OUT_DIR .rs output and its SHA-256"
+                    ))
+                })?;
             let script = workspace
                 .targets()
                 .find(|target| {
@@ -145,11 +154,12 @@ impl Bindings {
                 .targets()
                 .find(|target| {
                     target.package_id == script.package_id
-                        && binding.matches(&target.name, target.kind)
+                        && binding.matches(target)
                 })
                 .ok_or_else(|| {
                     Error::Options(format!(
-                        "{path}: expected a matching library or binary target"
+                        "{path}: no {} target is named {}; give the name that Cargo reports, with _ for - in a library",
+                        binding.kind, binding.name
                     ))
                 })?
                 .root
@@ -167,7 +177,7 @@ impl Bindings {
     ) -> Result<(), Error> {
         let refuse = || {
             Error::Options(format!(
-                "{}: undeclared generated input {output}; declare it for this target in {DECLARATION}",
+                "{}: undeclared generated input {output}; {DECLARATION} binds one output to one target of its package",
                 file.path
             ))
         };
@@ -176,13 +186,18 @@ impl Bindings {
             let binding = self
                 .packages
                 .get_mut(&target.package_id)
-                .filter(|binding| {
-                    binding.output == output && binding.matches(&target.name, target.kind)
-                })
+                .filter(|binding| binding.output == output && binding.matches(target))
                 .ok_or_else(refuse)?;
             binding.used = true;
         }
         Ok(())
+    }
+
+    /// Keep the paths that the input digest records, to judge what the compiler read.
+    pub(super) fn record(&mut self, files: &BTreeMap<RelPath, ContentDigest>) {
+        if !self.is_empty() {
+            self.sources = files.keys().cloned().collect();
+        }
     }
 
     pub(super) fn check_used(&self) -> Result<(), Error> {
@@ -206,10 +221,28 @@ impl Bindings {
     }
 }
 
+struct Artifact {
+    package: String,
+    file: String,
+}
+
+/// The compiler writes its dependency record beside the metadata of the artifact.
+fn artifact_file(files: &Value) -> Result<String, Error> {
+    let files = Vec::<String>::from_json(files)
+        .map_err(|e| Error::Options(format!("Cargo artifact files: {e}")))?;
+    let metadata = |file: &&String| Path::new(file).extension().is_some_and(|e| e == "rmeta");
+    files
+        .iter()
+        .find(metadata)
+        .or(files.first())
+        .cloned()
+        .ok_or_else(|| Error::Options("Cargo reported an artifact without a file".into()))
+}
+
 #[derive(Default)]
 struct Messages {
     scripts: BTreeMap<String, Vec<(String, Value)>>,
-    artifacts: BTreeMap<(String, String, String, String), Vec<String>>,
+    artifacts: BTreeMap<(String, String, String, String), Vec<Artifact>>,
 }
 
 fn field<'a>(value: &'a Value, key: &str) -> Result<&'a Value, Error> {
@@ -274,7 +307,10 @@ impl Messages {
                                 string(target, "src_path")?,
                             ))
                             .or_default()
-                            .push(string(&value, "package_id")?);
+                            .push(Artifact {
+                                package: string(&value, "package_id")?,
+                                file: artifact_file(field(&value, "filenames")?)?,
+                            });
                     }
                 }
                 _ => {}
@@ -283,27 +319,160 @@ impl Messages {
         Ok(result)
     }
 
-    fn out_dir(&self, binding: &Binding, root: &Path, build: &Path) -> Result<RelPath, Error> {
-        let manifest = root.join(binding.manifest.as_str()).display().to_string();
+    /// Cargo can build a target for the host as well as for the selected target,
+    /// each from its own run of the build script. Every one of them must hold.
+    fn verify(&self, binding: &Binding, build: &mut Build<'_>) -> Result<(), Error> {
         let target = (
-            manifest,
+            build.absolute(&binding.manifest),
             binding.kind.clone(),
             binding.name.clone(),
-            root.join(binding.root.as_str()).display().to_string(),
+            build.absolute(&binding.root),
         );
-        let refuse = || {
+        let missing = || {
             Error::Options(format!(
-                "{}: expected one matching Cargo target and build script with OUT_DIR under {}",
-                binding.manifest,
-                build.display()
+                "{}: Cargo reported no matching Cargo target and build script for {}",
+                binding.manifest, binding.name
             ))
         };
-        let Some([package]) = self.artifacts.get(&target).map(Vec::as_slice) else {
-            return Err(refuse());
-        };
-        let Some([(out, env)]) = self.scripts.get(package).map(Vec::as_slice) else {
-            return Err(refuse());
-        };
+        let artifacts = self.artifacts.get(&target).ok_or_else(missing)?;
+        for artifact in artifacts {
+            let scripts = self.scripts.get(&artifact.package).ok_or_else(missing)?;
+            let mut outputs = BTreeSet::new();
+            for (out, env) in scripts {
+                binding.check_script(env)?;
+                outputs.insert(build.output(binding, out)?);
+            }
+            build.check_reads(binding, artifact, &outputs)?;
+        }
+        Ok(())
+    }
+}
+
+/// The caller's build directory, read within one byte allowance.
+struct Build<'a> {
+    root: &'a Path,
+    dir: &'a Path,
+    tree: DiskTree,
+    sources: &'a BTreeSet<RelPath>,
+    remaining: usize,
+}
+
+impl Build<'_> {
+    fn absolute(&self, path: &RelPath) -> String {
+        self.root.join(path.as_str()).display().to_string()
+    }
+
+    fn read(&mut self, path: &Path) -> Result<(RelPath, String), Error> {
+        let path = path
+            .strip_prefix(self.dir)
+            .ok()
+            .and_then(Path::to_str)
+            .filter(|path| relative(path))
+            .ok_or_else(|| {
+                Error::Options(format!(
+                    "{}: Cargo wrote build evidence outside {}",
+                    path.display(),
+                    self.dir.display()
+                ))
+            })?;
+        let path = join(&RelPath::root(), path)?;
+        let limit = LoadOptions::default()
+            .max_file_bytes
+            .min(self.remaining as u64);
+        let text = self
+            .tree
+            .read(&path, limit)
+            .map_err(|e| file_error(&path, e))?;
+        self.remaining -= text.len();
+        Ok((path, text))
+    }
+
+    /// The absolute path of a generated file that has the declared contents.
+    fn output(&mut self, binding: &Binding, out: &str) -> Result<PathBuf, Error> {
+        let output = Path::new(out).join(&binding.output);
+        let (path, text) = self.read(&output)?;
+        let mut hash = Sha256::new();
+        hash.update(text.as_bytes());
+        let digest = ContentDigest::from_raw(hash.finalize());
+        if digest != binding.sha256 {
+            return Err(Error::Options(format!(
+                "{path}: generated SHA-256 {} differs from {DECLARATION}",
+                digest.to_hex()
+            )));
+        }
+        includes::check_binding(&path, &text)?;
+        Ok(output)
+    }
+
+    /// The spelling of an inclusion does not prove the file that it opens: a macro
+    /// in scope can replace `env!` or `concat!`. The compiler's own record does.
+    fn check_reads(
+        &mut self,
+        binding: &Binding,
+        artifact: &Artifact,
+        outputs: &BTreeSet<PathBuf>,
+    ) -> Result<(), Error> {
+        let file = Path::new(&artifact.file);
+        let stem = file
+            .file_stem()
+            .and_then(std::ffi::OsStr::to_str)
+            .unwrap_or_default();
+        let record = file.with_file_name(format!("{}.d", stem.strip_prefix("lib").unwrap_or(stem)));
+        let (path, text) = self.read(&record)?;
+        let mut included = false;
+        for read in dependencies(&text) {
+            let read = Path::new(&read);
+            if outputs.contains(read) {
+                included = true;
+            } else if !self.recorded(binding, read) {
+                return Err(Error::Options(format!(
+                    "{}: the compiler read {}, which the production inputs do not record; include {} with the standard include!, concat! and env! macros",
+                    binding.manifest,
+                    read.display(),
+                    binding.output
+                )));
+            }
+        }
+        if !included {
+            return Err(Error::Options(format!(
+                "{path}: the compiler did not read the generated {} for {}",
+                binding.output, binding.name
+            )));
+        }
+        Ok(())
+    }
+
+    /// Cargo runs the compiler in the workspace root. Clippy also names the
+    /// configuration that it finds in a directory above the package.
+    fn recorded(&self, binding: &Binding, read: &Path) -> bool {
+        let absolute = self.root.join(read);
+        let source = absolute
+            .strip_prefix(self.root)
+            .ok()
+            .and_then(Path::to_str)
+            .and_then(|path| RelPath::root().join(path).ok())
+            .is_some_and(|path| self.sources.contains(&path));
+        source
+            || (["clippy.toml", ".clippy.toml"]
+                .iter()
+                .any(|name| absolute.ends_with(name))
+                && absolute
+                    .parent()
+                    .is_some_and(|dir| self.root.join(binding.manifest.as_str()).starts_with(dir)))
+    }
+}
+
+/// The files of a compiler dependency record. It repeats each one as a rule
+/// without prerequisites and escapes the spaces of a name.
+fn dependencies(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.lines()
+        .filter(|line| !line.starts_with("# "))
+        .filter_map(|line| line.strip_suffix(':'))
+        .map(|name| name.replace(r"\ ", " "))
+}
+
+impl Binding {
+    fn check_script(&self, env: &Value) -> Result<(), Error> {
         let variables = Vec::<Vec<String>>::from_json(env)
             .map_err(|e| Error::Options(format!("Cargo script environment: {e}")))?;
         let mut declaration = None;
@@ -327,48 +496,20 @@ impl Messages {
         let Some(inputs) = declaration else {
             return Err(Error::Options(format!(
                 "{}: emit exactly one cargo::rustc-env=RAF_LINT_INPUTS with a JSON array of input paths",
-                binding.manifest
+                self.manifest
             )));
         };
         let inputs = Vec::<String>::from_json(&json_value(inputs)?)
             .map_err(|e| Error::Options(format!("RAF_LINT_INPUTS: {e}")))?;
-        if inputs.len() != binding.inputs.len()
-            || inputs.into_iter().collect::<BTreeSet<_>>() != binding.inputs
+        if inputs.len() != self.inputs.len()
+            || inputs.into_iter().collect::<BTreeSet<_>>() != self.inputs
         {
             return Err(Error::Options(format!(
                 "{}: build script RAF_LINT_INPUTS differ from declared inputs {:?}",
-                binding.manifest, binding.inputs
+                self.manifest, self.inputs
             )));
         }
-        let relative_dir = Path::new(out)
-            .strip_prefix(build)
-            .ok()
-            .and_then(Path::to_str)
-            .filter(|p| relative(p) && p.ends_with("/out"))
-            .ok_or_else(refuse)?;
-        join(&RelPath::root(), relative_dir)
-    }
-}
-
-impl Binding {
-    fn verify(&self, tree: &DiskTree, dir: &RelPath, remaining: &mut usize) -> Result<(), Error> {
-        let output = join(dir, &self.output)?;
-        let text = tree
-            .read(
-                &output,
-                LoadOptions::default().max_file_bytes.min(*remaining as u64),
-            )
-            .map_err(|e| file_error(&output, e))?;
-        *remaining -= text.len();
-        let mut hash = Sha256::new();
-        hash.update(text.as_bytes());
-        let digest = thin_rust_hex::encode(&hash.finalize());
-        if digest != self.sha256 {
-            return Err(Error::Options(format!(
-                "{output}: generated SHA-256 {digest} differs from {DECLARATION}"
-            )));
-        }
-        includes::check_binding(&output, &text)
+        Ok(())
     }
 }
 
@@ -378,8 +519,9 @@ impl ProductionInputs {
     /// This reads only build data and never executes the inspected workspace.
     ///
     /// # Errors
-    /// Refuses missing, ambiguous or mismatched package, target, generator inputs
-    /// or generated output, and invalid or oversized build evidence.
+    /// Refuses a missing or mismatched package, target, set of generator inputs or
+    /// generated output, a file that the compiler read and the inputs do not
+    /// record, and invalid or oversized build evidence.
     pub fn verify_bindings(
         &mut self,
         root: &Path,
@@ -397,10 +539,15 @@ impl ProductionInputs {
             source,
         })?;
         let records = Messages::read(messages)?;
-        let mut remaining = LoadOptions::default().max_total_bytes;
+        let mut build = Build {
+            root,
+            dir: build,
+            tree,
+            sources: &self.bindings.sources,
+            remaining: LoadOptions::default().max_total_bytes,
+        };
         for binding in self.bindings.packages.values() {
-            let dir = records.out_dir(binding, root, build)?;
-            binding.verify(&tree, &dir, &mut remaining)?;
+            records.verify(binding, &mut build)?;
         }
         self.bindings.verified = Some(ContentDigest::of(messages.as_bytes()));
         Ok(())

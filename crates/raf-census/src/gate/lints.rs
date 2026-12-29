@@ -239,6 +239,7 @@ impl ProductionInputs {
         includes::add(tree, &workspace, &options, &mut files, &mut bindings)?;
         bindings.check_used()?;
         read_configuration(tree, &workspace, options.max_file_bytes, &mut files)?;
+        bindings.record(&files);
         let mut hash = Sha256::new();
         frame(&mut hash, b"raf-census-production-clippy-v1");
         for arg in command(!bindings.is_empty()) {
@@ -311,7 +312,7 @@ impl ProductionInputs {
 fn command(generated: bool) -> Vec<&'static str> {
     let mut args = PRODUCTION_CLIPPY_ARGS.to_vec();
     if generated {
-        args.insert(1, "--message-format=json");
+        args.insert(1, "--message-format=json-render-diagnostics");
     }
     args
 }

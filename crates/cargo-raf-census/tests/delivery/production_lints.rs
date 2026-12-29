@@ -126,7 +126,14 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
             .env_clear()
             .env("PATH", &tools)
             .env("CARGO_HOME", &cargo_home)
-            .env("CARGO_TARGET_DIR", &cache)
+            .env(
+                "CARGO_TARGET_DIR",
+                if outcome == "relative" {
+                    Path::new("cache")
+                } else {
+                    &cache
+                },
+            )
             .env("CARGO_ALIAS_CLIPPY", "test")
             .env("CARGO", "unexpected-cargo")
             .env("RAF_TEST_ARGS", &observed)
@@ -218,8 +225,12 @@ fn generated_bindings(
         ("wrong-package", "matching Cargo target"),
         ("wrong-target", "matching Cargo target"),
         ("undeclared", "differ from declared inputs"),
+        ("silent", "emit exactly one"),
+        ("repeated", "duplicate RAF_LINT_INPUTS"),
         ("override", "cannot override OUT_DIR"),
         ("duplicate", "duplicate Cargo target kinds"),
+        ("outside", "build evidence outside"),
+        ("relative", "absolute build-owned CARGO_TARGET_DIR"),
     ] {
         let result = capture(&generated, true, mode);
         assert!(!result.status.success() && !generated.exists());
@@ -247,6 +258,7 @@ fn generated_bindings(
     assert!(String::from_utf8_lossy(&nested.stderr).contains("self-contained"));
     fs::write(&declaration, bindings).unwrap();
     fs::write(&output, "pub fn home() -> u32 { 7 }").unwrap();
+    compiler_reads(root, &generated, &capture);
     let result = capture(&generated, true, "generated");
     assert!(result.status.success(), "{result:?}");
     let run = ProductionLintRun::read_external(root, &generated).unwrap();
@@ -266,6 +278,110 @@ fn generated_bindings(
     assert!(String::from_utf8_lossy(&refusal.stderr).contains("undeclared generated input"));
 }
 
+// An inclusion names its file by macros that the source can replace, so the
+// compiler's own record of the files that it read decides. Each build of the
+// target counts, and a target has the name that Cargo reports.
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture inputs and observations must hold at the point of use"
+)]
+fn compiler_reads(
+    root: &Path,
+    receipt: &Path,
+    capture: &impl Fn(&Path, bool, &str) -> std::process::Output,
+) {
+    for (mode, expected) in [
+        (
+            "elsewhere",
+            "elsewhere/bindings.rs, which the production inputs do not record",
+        ),
+        ("unread", "did not read the generated bindings.rs"),
+        (
+            "host-elsewhere",
+            "elsewhere/bindings.rs, which the production inputs do not record",
+        ),
+    ] {
+        let result = capture(receipt, true, mode);
+        assert!(!result.status.success() && !receipt.exists());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(expected),
+            "{result:?}"
+        );
+    }
+    let accept = |mode: &str| {
+        let result = capture(receipt, true, mode);
+        assert!(result.status.success(), "{result:?}");
+        fs::remove_file(receipt).unwrap();
+    };
+    accept("host");
+
+    let manifest = root.join("Cargo.toml");
+    let declaration = root.join("raf-lint-bindings.json");
+    let library = root.join("src/lib.rs");
+    let bindings = fs::read_to_string(&declaration).unwrap();
+    let include = fs::read_to_string(&library).unwrap();
+    let refused = |expected: &str| {
+        let error = ProductionInputs::read(&DiskTree::new(root).unwrap())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+    };
+    fs::write(&manifest, MANIFEST.replace("\"demo\"", "\"demo-gen\"")).unwrap();
+    fs::write(&declaration, bindings.replace("\"demo\"", "\"demo-gen\"")).unwrap();
+    refused("with _ for - in a library");
+    fs::write(&declaration, bindings.replace("\"demo\"", "\"demo_gen\"")).unwrap();
+    accept("hyphen");
+    fs::write(&manifest, MANIFEST).unwrap();
+
+    for (written, invalid) in [
+        (r#"["schema"]"#, "[]"),
+        (r#"["schema"]"#, r#"["schema","schema"]"#),
+        (r#"["schema"]"#, r#"["./schema"]"#),
+        (r#"["schema"]"#, r#"["../schema"]"#),
+        ("\"bindings.rs\"", "\"bindings.txt\""),
+        ("1c878e9e", ""),
+    ] {
+        fs::write(&declaration, bindings.replace(written, invalid)).unwrap();
+        refused("declare distinct canonical package inputs");
+    }
+
+    fs::write(&declaration, bindings.replace("\"lib\"", "\"bin\"")).unwrap();
+    fs::write(
+        root.join("src/main.rs"),
+        format!("{include} fn main() {{}}"),
+    )
+    .unwrap();
+    fs::write(&library, "").unwrap();
+    accept("bin");
+    fs::remove_file(root.join("src/main.rs")).unwrap();
+    fs::write(&declaration, &bindings).unwrap();
+    refused("no direct generated inclusion");
+    fs::write(&library, include).unwrap();
+
+    // A receipt sealed from saved output cannot show the build directory.
+    let digest = ProductionInputs::read(&DiskTree::new(root).unwrap()).unwrap();
+    let saved = root.join("schema");
+    let mut seal = Command::new(env!("CARGO_BIN_EXE_cargo-raf-census"));
+    seal.current_dir(root)
+        .args([
+            "lint-receipt",
+            "--compiler",
+            "controlled compiler",
+            "--status",
+            "0",
+        ])
+        .args(["--before", &digest.digest().to_hex(), "--diagnostics"])
+        .arg(saved)
+        .arg("--")
+        .args(digest.clippy_args());
+    let sealed = super::alone(&mut seal);
+    assert!(
+        !sealed.status.success()
+            && String::from_utf8_lossy(&sealed.stderr).contains("with lint-capture"),
+        "{sealed:?}"
+    );
+}
+
 const FIXTURE_CLIPPY: &str = r#"#!/bin/sh
 set -eu
 if [ "$2" = --version ]; then
@@ -277,20 +393,40 @@ test -z "${CARGO+x}"
 printf '%s\n' "$PWD" "$CARGO_TARGET_DIR" "$@" > "$RAF_TEST_ARGS"
 printf '%s\n' 'fixture compiler result' >&2
 case "$RAF_TEST_OUTCOME" in
-    generated|wrong-target|wrong-package|undeclared|override|duplicate)
-        test "$2" = --message-format=json
+    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|duplicate|outside|elsewhere|unread|host|host-elsewhere|hyphen|bin)
+        test "$2" = --message-format=json-render-diagnostics
+        build="$CARGO_BUILD_BUILD_DIR/build"
         package=demo
         target=demo
-        if [ "$RAF_TEST_OUTCOME" = wrong-package ]; then package=other; fi
-        if [ "$RAF_TEST_OUTCOME" = wrong-target ]; then target=other; fi
-        inputs='[\"schema\"]'
-        if [ "$RAF_TEST_OUTCOME" = undeclared ]; then inputs='[\"schema\",\"extra\"]'; fi
-        extra=''
+        source=lib
+        out="$build/out"
+        read="$out/bindings.rs"
         kinds='"rlib","cdylib"'
-        if [ "$RAF_TEST_OUTCOME" = override ]; then extra=',["OUT_DIR","elsewhere"]'; fi
-        if [ "$RAF_TEST_OUTCOME" = duplicate ]; then kinds='"lib","lib"'; fi
-        printf '{"reason":"build-script-executed","package_id":"%s","out_dir":"%s/build/out","env":[["RAF_LINT_INPUTS","%s"]%s]}\n' "$package" "$CARGO_BUILD_BUILD_DIR" "$inputs" "$extra"
-        printf '{"reason":"compiler-artifact","package_id":"demo","manifest_path":"%s/Cargo.toml","target":{"name":"%s","kind":[%s],"src_path":"%s/src/lib.rs"}}\n' "$PWD" "$target" "$kinds" "$PWD"
+        inputs='["RAF_LINT_INPUTS","[\"schema\"]"]'
+        case "$RAF_TEST_OUTCOME" in
+            wrong-package) package=other ;;
+            wrong-target) target=other ;;
+            undeclared) inputs='["RAF_LINT_INPUTS","[\"schema\",\"extra\"]"]' ;;
+            silent) inputs='' ;;
+            repeated) inputs="$inputs,$inputs" ;;
+            override) inputs="$inputs,[\"OUT_DIR\",\"elsewhere\"]" ;;
+            duplicate) kinds='"lib","lib"' ;;
+            outside) out="$PWD/src" ;;
+            elsewhere) read="$build/elsewhere/bindings.rs" ;;
+            unread) read=src/lib.rs ;;
+            hyphen) target=demo_gen ;;
+            bin) source=main; kinds='"bin"' ;;
+        esac
+        artifact() {
+            printf '%s: src/%s.rs %s\n\nsrc/%s.rs:\n%s:\n\n# env-dep:OUT_DIR=%s\n' "$build/$1.d" "$source" "$2" "$source" "$2" "$out" > "$build/$1.d"
+            printf '{"reason":"build-script-executed","package_id":"%s","out_dir":"%s","env":[%s]}\n' "$package" "$out" "$inputs"
+            printf '{"reason":"compiler-artifact","package_id":"demo","manifest_path":"%s/Cargo.toml","target":{"name":"%s","kind":[%s],"src_path":"%s/src/%s.rs"},"filenames":["%s/lib%s.rmeta"]}\n' "$PWD" "$target" "$kinds" "$PWD" "$source" "$build" "$1"
+        }
+        artifact demo "$read"
+        case "$RAF_TEST_OUTCOME" in
+            host) artifact host "$read" ;;
+            host-elsewhere) artifact host "$build/elsewhere/bindings.rs" ;;
+        esac
         ;;
     failed) exit 23 ;;
     overflow) printf '%1048577s' '' ;;

@@ -49,10 +49,10 @@ inputs:
     digest: f2b1e0236c5f75b53c54a1f5b96f24c84643ca8e0fa8600395121079ef9bd6fe
   - kind: symbol
     name: raf_census::ProductionInputs::read
-    digest: a9149287b4fdea06a2204a10dbf414b6a1140a99befb57a406b5b872ae2b73ed
+    digest: 4f283c2d5a6165a0609661558930b5170258a6612c4b45e93a3051d01ffedefa
   - kind: symbol
     name: raf_census::ProductionInputs::verify_bindings
-    digest: 2a0551c8865344a09f68e3813d53873a87e68babf91ce170ecc0d84d6468e2a4
+    digest: a5c0b19ef6b32cc2655cac590afd6e3e1f42eb65e78f873d2c0f93aae91e01ca
   - kind: symbol
     name: raf_census::ProductionLintRun
     digest: 1a3542f40078943b8bfda5c31ba5733309968c586192f2be119b34ff42a329e4

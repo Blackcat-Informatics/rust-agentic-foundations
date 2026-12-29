@@ -117,10 +117,17 @@ For each declaration the source digest covers the declaration, the expected
 output digest and the package-relative input files. The shipping source must
 include the named output directly in the declared target. A successful build
 requires `ProductionInputs::verify_bindings` on the post-build inputs and
-the exact captured messages. It joins the artifact and script by Cargo
-package identity, checks the manifest and target root, and reads the output
-under the caller's build directory. The script must report the declared file
-set once through `RAF_LINT_INPUTS`. It may not override `OUT_DIR`.
+the exact captured messages. It joins the artifacts and script runs by Cargo
+package identity, checks the manifest and target root, and reads each output
+under the caller's build directory. Cargo can build a library for the host
+beside the selected target, and every build must hold. Each script run must
+report the declared file set once through `RAF_LINT_INPUTS`. It may not
+override `OUT_DIR`. The spelling of an inclusion does not prove which file it
+opens, because source can replace `env!` or `concat!`. The dependency record
+that the compiler writes beside each artifact must therefore name the
+generated output, and every other file in it must be one that the production
+inputs record. A Clippy configuration in a directory above the package is
+the one exception.
 Nested file inclusions and file-backed modules in the output are refused.
 The build is trusted to
 declare all inputs. The static gate needs no build directory.
