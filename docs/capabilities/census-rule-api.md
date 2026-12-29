@@ -128,8 +128,11 @@ override `OUT_DIR` or set a variable that steers the compiler. Those are
 opens, because source can replace `env!` or `concat!`. The dependency record
 that the compiler writes beside each artifact must therefore name the
 generated output, and every other file in it must be one that the production
-inputs record, compared after the disk resolves `..` and symlinks. A Clippy
-configuration in the directory of the package or above it is the one exception.
+inputs record. The two are compared as files on disk, so a path with `..` or a
+symlink names the file that it leads to. A Clippy configuration in the directory
+of the package or above it is the one exception. Every other library and binary
+of the package meets the same rule for the files that it reads, because it can
+read what the same build script writes. It may not read the generated output.
 Nested file inclusions and file-backed modules in the output are refused.
 The build is trusted to
 declare all inputs. The static gate needs no build directory.

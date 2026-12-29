@@ -88,9 +88,10 @@ Use a trusted deterministic build script. Report every input file in one
 for each file so Cargo rebuilds when it changes. Census compares the array
 and output bytes with the declaration. It cannot observe unreported reads,
 other side effects or Cargo's rebuild decisions. Census also reads the
-compiler's dependency record and refuses a build of the target that read a
-file other than the output, the recorded inputs and a Clippy configuration
-for the package. The script cannot set a variable that steers the compiler,
+compiler's dependency record of every library and binary in the package. It
+refuses one that read a file other than the recorded inputs and a Clippy
+configuration for the package. Only the declared target may read the output.
+The script cannot set a variable that steers the compiler,
 such as `CLIPPY_ARGS` or `CARGO_MANIFEST_DIR`. The captured Cargo messages
 count toward the 1 MiB limit of a receipt.
 

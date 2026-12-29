@@ -345,7 +345,21 @@ impl Messages {
                 binding.check_script(env)?;
                 outputs.insert(build.output(binding, out)?);
             }
-            build.check_reads(binding, artifact, &outputs)?;
+            if !build.check_reads(binding, artifact, &outputs)? {
+                return Err(Error::Options(format!(
+                    "{}: the compiler did not read the generated {} for {}",
+                    artifact.file, binding.output, binding.name
+                )));
+            }
+        }
+        // The declaration covers the build script of the package, and each target of
+        // the package can read what that script writes.
+        let others = self
+            .artifacts
+            .iter()
+            .filter(|(other, _)| other.0 == target.0 && **other != target);
+        for artifact in others.flat_map(|(_, artifacts)| artifacts) {
+            build.check_reads(binding, artifact, &BTreeSet::new())?;
         }
         Ok(())
     }
@@ -356,7 +370,8 @@ struct Build<'a> {
     root: &'a Path,
     dir: &'a Path,
     tree: DiskTree,
-    sources: &'a BTreeSet<RelPath>,
+    /// Where the disk keeps each recorded source. Several paths can lead to one file.
+    sources: BTreeSet<PathBuf>,
     remaining: usize,
 }
 
@@ -408,20 +423,21 @@ impl Build<'_> {
     }
 
     /// The spelling of an inclusion does not prove the file that it opens: a macro
-    /// in scope can replace `env!` or `concat!`. The compiler's own record does.
+    /// in scope can replace `env!` or `concat!`. The compiler's own record does. The
+    /// result is whether the compiler read one of `outputs`.
     fn check_reads(
         &mut self,
         binding: &Binding,
         artifact: &Artifact,
         outputs: &BTreeSet<PathBuf>,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let file = Path::new(&artifact.file);
         let stem = file
             .file_stem()
             .and_then(std::ffi::OsStr::to_str)
             .unwrap_or_default();
         let record = file.with_file_name(format!("{}.d", stem.strip_prefix("lib").unwrap_or(stem)));
-        let (path, text) = self.read(&record)?;
+        let (_, text) = self.read(&record)?;
         let mut included = false;
         for read in dependencies(&text) {
             let read = Path::new(&read);
@@ -436,39 +452,21 @@ impl Build<'_> {
                 )));
             }
         }
-        if !included {
-            return Err(Error::Options(format!(
-                "{path}: the compiler did not read the generated {} for {}",
-                binding.output, binding.name
-            )));
-        }
-        Ok(())
+        Ok(included)
     }
 
-    /// Cargo runs the compiler in the workspace root. Clippy also names the
-    /// configuration that it finds in a directory above the package.
+    /// Cargo runs the compiler in the workspace root. The compiler keeps the `..` of a
+    /// module path, and a directory or a file can be a symlink, so only the disk decides
+    /// which file a path names. Clippy also names the configuration that it finds in a
+    /// directory above the package.
     fn recorded(&self, binding: &Binding, read: &Path) -> bool {
-        let absolute = self.root.join(read);
-        let source = |path: &Path, root: &Path| {
-            path.strip_prefix(root)
-                .ok()
-                .and_then(Path::to_str)
-                .and_then(|path| RelPath::root().join(path).ok())
-                .is_some_and(|path| self.sources.contains(&path))
-        };
-        // The compiler keeps the `..` of a module path. Only the disk decides
-        // where that leads, because a directory can be a symlink.
-        let resolved = || {
-            let root = self.root.canonicalize().ok()?;
-            let path = absolute.canonicalize().ok()?;
-            Some(source(&path, &root))
-        };
-        source(&absolute, self.root)
-            || resolved().unwrap_or(false)
+        let read = self.root.join(read);
+        read.canonicalize()
+            .is_ok_and(|read| self.sources.contains(&read))
             || (["clippy.toml", ".clippy.toml"]
                 .iter()
-                .any(|name| absolute.ends_with(name))
-                && absolute
+                .any(|name| read.ends_with(name))
+                && read
                     .parent()
                     .is_some_and(|dir| self.root.join(binding.manifest.as_str()).starts_with(dir)))
     }
@@ -510,7 +508,7 @@ impl Binding {
             }
             if steers_compiler(name) {
                 return Err(Error::Options(format!(
-                    "{}: the build script sets {name}, which can change the production compiler invocation; use another name",
+                    "{}: the build script sets {name}, a name that Cargo, the compiler or Clippy can read; use another name",
                     self.manifest
                 )));
             }
@@ -566,11 +564,17 @@ impl ProductionInputs {
             source,
         })?;
         let records = Messages::read(messages)?;
+        let sources = self.bindings.sources.iter().map(|source| {
+            root.join(source.as_str()).canonicalize().map_err(|e| {
+                Error::Options(format!("{source}: cannot resolve a production input: {e}"))
+            })
+        });
+        let sources = sources.collect::<Result<_, _>>()?;
         let mut build = Build {
             root,
             dir: build,
             tree,
-            sources: &self.bindings.sources,
+            sources,
             remaining: LoadOptions::default().max_total_bytes,
         };
         for binding in self.bindings.packages.values() {

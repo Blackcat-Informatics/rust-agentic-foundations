@@ -228,8 +228,8 @@ fn generated_bindings(
         ("silent", "emit exactly one"),
         ("repeated", "duplicate RAF_LINT_INPUTS"),
         ("override", "cannot override OUT_DIR"),
-        ("arguments", "sets CLIPPY_ARGS, which can change"),
-        ("configuration", "sets CARGO_MANIFEST_DIR, which can change"),
+        ("arguments", "sets CLIPPY_ARGS, a name that"),
+        ("configuration", "sets CARGO_MANIFEST_DIR, a name that"),
         ("duplicate", "duplicate Cargo target kinds"),
         ("outside", "build evidence outside"),
         ("relative", "absolute build-owned CARGO_TARGET_DIR"),
@@ -292,6 +292,7 @@ fn compiler_reads(
     receipt: &Path,
     capture: &impl Fn(&Path, bool, &str) -> std::process::Output,
 ) {
+    fs::write(root.join("src/main.rs"), "fn main() {}").unwrap();
     for (mode, expected) in [
         (
             "elsewhere",
@@ -301,6 +302,11 @@ fn compiler_reads(
         (
             "nested-configuration",
             "src/clippy.toml, which the production inputs do not record",
+        ),
+        // Another binary of the package can read what the build script writes.
+        (
+            "second-elsewhere",
+            "elsewhere/bindings.rs, which the production inputs do not record",
         ),
         (
             "host-elsewhere",
@@ -320,6 +326,8 @@ fn compiler_reads(
         fs::remove_file(receipt).unwrap();
     };
     accept("host");
+    accept("second");
+    fs::remove_file(root.join("src/main.rs")).unwrap();
     accept("printed");
     let library = root.join("src/lib.rs");
     let include = fs::read_to_string(&library).unwrap();
@@ -332,6 +340,14 @@ fn compiler_reads(
     )
     .unwrap();
     accept("spelled");
+    // The index keeps one path of a file that several paths reach.
+    #[cfg(unix)]
+    {
+        fs::write(root.join("common.rs"), "").unwrap();
+        fs::remove_file(root.join("shared/x.rs")).unwrap();
+        std::os::unix::fs::symlink("../common.rs", root.join("shared/x.rs")).unwrap();
+        accept("spelled");
+    }
     fs::write(&library, &include).unwrap();
     let unrecorded = capture(receipt, true, "spelled");
     assert!(
@@ -415,7 +431,7 @@ test -z "${CARGO+x}"
 printf '%s\n' "$PWD" "$CARGO_TARGET_DIR" "$@" > "$RAF_TEST_ARGS"
 printf '%s\n' 'fixture compiler result' >&2
 case "$RAF_TEST_OUTCOME" in
-    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|hyphen|bin)
+    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|second|second-elsewhere|hyphen|bin)
         test "$2" = --message-format=json-render-diagnostics
         build="$CARGO_BUILD_BUILD_DIR/build"
         package=demo
@@ -456,6 +472,8 @@ src/a\ b.rs:
         case "$RAF_TEST_OUTCOME" in
             host) artifact host "$read" ;;
             host-elsewhere) artifact host "$build/elsewhere/bindings.rs" ;;
+            second) source=main; kinds='"bin"'; artifact second src/main.rs ;;
+            second-elsewhere) source=main; kinds='"bin"'; artifact second "$build/elsewhere/bindings.rs" ;;
         esac
         ;;
     failed) exit 23 ;;
