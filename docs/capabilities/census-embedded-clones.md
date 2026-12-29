@@ -930,12 +930,18 @@ pairs apart from the removed ones. A function can be in code that is not compare
 - A part of the body of any function in the same file that is not compared holds `fn` and the
   name. Such a part is a macro, an item that the body declares, left-out code or a place without a
   proved meaning.
-- The workspace no longer has the file, and code outside every listed function can declare its
+- The workspace no longer has the file, and code that the run cannot compare can declare its
   module. This looks at every file. The names that count are those of the file and of each
   directory between the root file of a target that reached it and the file. A `mod.rs` counts under
-  the name of its directory. Left-out code and values must hold `mod` before the name. In the input
-  of a macro in place of an item the name is enough, and so is a `path` attribute, because the file
-  that it loads can declare others.
+  the name of its directory. Left-out code, values and unexamined parts of a function body
+  must hold `mod` before the name. In the input of a macro in place of an item the name is enough.
+- A macro in a parsed file, even in a body or an item excluded by configuration,
+  can load a missing file under another name with `#[path = …]` or `#[r#path = …]`.
+  The file can itself declare other modules.
+  The search reads Rust tokens, allowing whitespace and comments between them. In `cfg_attr`
+  it checks only attributes after the predicate, including nested conditional attributes.
+  A bare `path = …` in a macro from another package cannot be distinguished from an ordinary
+  assignment and does not by itself hold an allowance.
 
 Each case can hold an allowance whose copy is gone, because the record does not say where in a
 function a pair was and an unexpanded macro does not say what it declares. A held allowance

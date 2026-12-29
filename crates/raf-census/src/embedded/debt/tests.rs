@@ -655,50 +655,111 @@ fn a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare()
         Workspace::load(&tree, &["."]).unwrap()
     };
     let before = load("mod inner;");
-    for (name, declared, removed, held) in [
-        ("left out", "#[cfg(windows)] mod inner;", 0, 1),
-        ("declared in an item macro", "wrap! { mod inner; }", 0, 1),
-        (
-            "left out under another module name",
-            "#[cfg(windows)] #[path = \"inner.rs\"] mod logical;",
-            0,
-            1,
-        ),
-        ("not declared", "", 1, 0),
-        (
-            "not declared beside a macro",
-            "wrap! { mod others; include!(\"src/lib.rs\"); }",
-            1,
-            0,
-        ),
-        (
-            "below a file that a macro can load by its path",
-            "wrap! { #[path = \"other.rs\"] mod logical; }",
-            0,
-            1,
-        ),
-        (
-            "below a file that a macro can load by a conditional path",
-            "wrap! { #[cfg_attr(unix, path = \"other.rs\")] mod logical; }",
-            0,
-            1,
-        ),
-        (
-            "not declared beside a macro with a variable of that name",
-            "macro_rules! part { () => { let path = [path == other, call(path = 1)]; }; }",
-            1,
-            0,
-        ),
-        (
-            "not declared beside left-out code",
-            "#[cfg(windows)] fn call() { inner::run(); }",
-            1,
-            0,
-        ),
-    ] {
+    for &(name, declared, removed, held) in MODULE_CASES {
         settles(name, &before, &load(declared), removed, held);
     }
 }
+
+const MODULE_CASES: &[(&str, &str, usize, usize)] = &[
+    ("left out", "#[cfg(windows)] mod inner;", 0, 1),
+    ("declared in an item macro", "wrap! { mod inner; }", 0, 1),
+    (
+        "left out under another module name",
+        "#[cfg(windows)] #[path = \"inner.rs\"] mod logical;",
+        0,
+        1,
+    ),
+    ("not declared", "", 1, 0),
+    (
+        "raw path",
+        r#"wrap! { # /* gap */ [r#path /* gap */ = "other.rs"] mod x; }"#,
+        0,
+        1,
+    ),
+    (
+        "body macro",
+        r#"fn f() { wrap! { #[path = "other.rs"] mod x; } }"#,
+        0,
+        1,
+    ),
+    ("body bracket", "fn f() { wrap! { [path = 1] } }", 1, 0),
+    ("body module", "fn f() { wrap! { mod inner; } }", 0, 1),
+    ("body reference", "fn f() { wrap! { inner::run(); } }", 1, 0),
+    (
+        "excluded body",
+        r#"#[cfg(windows)] fn f() { wrap! { #[path = "x.rs"] mod q; } }"#,
+        0,
+        1,
+    ),
+    (
+        "excluded bare input",
+        r#"#[cfg(windows)] fn f() { wrap! { path = "x.rs" } }"#,
+        1,
+        0,
+    ),
+    (
+        "constant",
+        r#"const N: () = wrap! { #[path = "x.rs"] mod q; };"#,
+        0,
+        1,
+    ),
+    (
+        "named definition",
+        r#"macro_rules! m { () => { #[path = "x.rs"] mod q; }; }"#,
+        0,
+        1,
+    ),
+    ("bare input", r#"other::wrap! { path = "other.rs" }"#, 1, 0),
+    ("bracket without hash", "wrap! { [path = 1] }", 1, 0),
+    (
+        "unrelated assignment",
+        "wrap! { #[cfg_attr(unix, allow(dead_code))] let path = 1; }",
+        1,
+        0,
+    ),
+    (
+        "nested conditional",
+        r#"wrap! { #[cfg_attr(unix, cfg_attr(test, r#path = "x.rs"))] }"#,
+        0,
+        1,
+    ),
+    (
+        "predicate and nested list",
+        "wrap! { #[cfg_attr(path = 1, other(x, path = 2))] }",
+        1,
+        0,
+    ),
+    (
+        "not declared beside a macro",
+        "wrap! { mod others; include!(\"src/lib.rs\"); }",
+        1,
+        0,
+    ),
+    (
+        "below a file that a macro can load by its path",
+        "wrap! { #[path = \"other.rs\"] mod logical; }",
+        0,
+        1,
+    ),
+    (
+        "below a file that a macro can load by a conditional path",
+        "wrap! { #[cfg_attr(unix, path = \"other.rs\")] mod logical; }",
+        0,
+        1,
+    ),
+    (
+        "not declared beside a macro with a variable of that name",
+        "macro_rules! part { () => { let path = [path == other, call(path = 1)]; }; }",
+        1,
+        0,
+    ),
+    (
+        "not declared beside left-out code",
+        "#[cfg(windows)] fn call() { inner::run(); }",
+        1,
+        0,
+    ),
+];
 
 #[cfg_attr(
     test,

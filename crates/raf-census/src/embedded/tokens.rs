@@ -201,6 +201,113 @@ fn inventory_stream(
     Ok(())
 }
 
+/// Read macro inputs before configuration removes any items. Nested
+/// invocations already lie within the outer input. Comments and the contents
+/// of literals cannot introduce punctuation tokens.
+pub(super) fn macro_path(
+    original: &[Lexeme],
+    source: &str,
+    meter: &Meter,
+) -> Result<bool, Refusal> {
+    meter.work(original.len())?;
+    let mut input_end = 0;
+    for (at, token) in original.iter().enumerate() {
+        if at >= input_end {
+            if token.punctuation('!') && at > 0 && original[at - 1].identifier() {
+                // A named definition has an identifier between ! and its group.
+                let group = at
+                    + 1
+                    + usize::from(original.get(at + 1).is_some_and(|next| next.identifier()));
+                if let Some(Lexeme {
+                    kind: LexicalKind::Group { end, .. },
+                    ..
+                }) = original.get(group)
+                {
+                    input_end = *end;
+                }
+            }
+            continue;
+        }
+        if token.punctuation('#')
+            && let Some(end) = group_end(original, at + 1, '[')
+            && path_meta(original, source, at + 3, end - 1, meter)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+impl Lexeme {
+    fn identifier(self) -> bool {
+        matches!(
+            self.kind,
+            LexicalKind::Token {
+                identifier: true,
+                ..
+            }
+        )
+    }
+
+    fn punctuation(self, expected: char) -> bool {
+        matches!(self.kind, LexicalKind::Token { punctuation: Some(ch), .. } if ch == expected)
+    }
+}
+
+/// A written group stores its opening token immediately after its group entry.
+fn group_end(tokens: &[Lexeme], at: usize, open: char) -> Option<usize> {
+    let LexicalKind::Group {
+        end,
+        invisible: false,
+    } = tokens.get(at)?.kind
+    else {
+        return None;
+    };
+    tokens.get(at + 1)?.punctuation(open).then_some(end)
+}
+
+/// Only arguments after the predicate can apply a conditional attribute.
+/// Each descent enters a smaller group bounded by the inventory nesting limit.
+fn path_meta(
+    tokens: &[Lexeme],
+    source: &str,
+    at: usize,
+    limit: usize,
+    meter: &Meter,
+) -> Result<bool, Refusal> {
+    meter.work(1)?;
+    if at + 1 >= limit {
+        return Ok(false);
+    }
+    let span = tokens[at].span;
+    meter.work(span.end - span.start)?;
+    let name = source
+        .get(span.start..span.end)
+        .ok_or(Refusal::Invariant("attribute token lost its source range"))?;
+    match name {
+        "path" | "r#path" => Ok(tokens[at + 1].punctuation('=')
+            && !matches!(tokens[at + 1].kind, LexicalKind::Token { joint: true, .. }
+                if at + 2 < limit && (tokens[at + 2].punctuation('=') || tokens[at + 2].punctuation('>')))),
+        "cfg_attr" | "r#cfg_attr" => {
+            let Some(end) = group_end(tokens, at + 1, '(') else {
+                return Ok(false);
+            };
+            let mut cursor = at + 3;
+            while cursor < end - 1 {
+                meter.work(1)?;
+                let token = tokens[cursor];
+                if token.punctuation(',') && path_meta(tokens, source, cursor + 1, end - 1, meter)?
+                {
+                    return Ok(true);
+                }
+                cursor = token.after(cursor);
+            }
+            Ok(false)
+        }
+        _ => Ok(false),
+    }
+}
+
 /// Input comes from the native lexer of this complete original source, never
 /// an AST-printed stream. All byte ranges are absolute within `source`.
 /// The second result holds each documentation comment that no opaque span holds. It has no

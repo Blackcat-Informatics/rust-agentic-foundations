@@ -400,10 +400,12 @@ impl<'a> Reference<'a> {
                 .version
                 .as_ref()
                 .is_some_and(|version| *version != package.version)
-                || self
-                    .source
-                    .as_ref()
-                    .is_some_and(|source| Some(source) != package.source.as_ref())
+                || self.source.as_ref().is_some_and(|source| {
+                    package
+                        .source
+                        .as_ref()
+                        .is_none_or(|row| !source.selects(row))
+                })
             {
                 continue;
             }
