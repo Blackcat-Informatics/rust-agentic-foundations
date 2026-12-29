@@ -1271,7 +1271,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 syn::Fields::Unnamed(_) => self.named(&item.ident, Kind::Forbidden),
                 syn::Fields::Named(_) => Ok(()),
             },
-            syn::Item::Use(item) => self.import(&item.tree),
+            syn::Item::Use(item) => self.import(item),
             syn::Item::ForeignMod(item) => {
                 for item in &item.items {
                     self.meter.work(1)?;
@@ -1317,12 +1317,12 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         }
     }
 
-    fn import(&mut self, tree: &syn::UseTree) -> Result<(), Refusal> {
+    fn import(&mut self, item: &syn::ItemUse) -> Result<(), Refusal> {
         // visit_import_paths owns an unmetered identifier-prefix Vec. This
         // inventory walks borrowed nodes and links each prefix to its own.
         let mut prefixes = Scratch::<(Option<usize>, &'source str)>::new(self.meter);
         let mut pending = Scratch::new(self.meter);
-        pending.push((tree, None))?;
+        pending.push((&item.tree, None))?;
         while let Some((tree, prefix)) = pending.pop()? {
             self.meter.work(1)?;
             let (written, name) = match tree {
@@ -1351,14 +1351,18 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             };
             if self.same_name(written, "self")? {
                 // It binds in the type name space only, so it declares no value.
-                if prefix.is_none() {
+                if prefix.is_none()
+                    && (item.leading_colon.is_some() || matches!(tree, syn::UseTree::Name(_)))
+                {
                     return Err(Refusal::Unsupported("a self import has no named prefix"));
                 }
                 let bound = match (tree, prefix) {
                     (syn::UseTree::Name(_), Some(at)) => prefixes.as_slice()[at].1,
                     _ => name,
                 };
-                self.claim(bound);
+                if bound != "_" {
+                    self.claim(bound);
+                }
             } else if !self.same_name(name, "_")? {
                 let prefixes = prefixes.as_slice();
                 let above = std::iter::successors(prefix, |&at| prefixes[at].0);

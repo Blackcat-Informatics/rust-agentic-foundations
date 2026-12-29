@@ -797,6 +797,8 @@ fn an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved() {
 fn a_type_import_does_not_hide_a_prelude_constant_from_a_pattern() {
     for (items, binds) in [
         ("", false),
+        ("use self as None; use self as _;", false),
+        ("use {self as None};", false),
         (
             "mod kinds { pub struct None { pub a: u8 } } use kinds::None;",
             false,
