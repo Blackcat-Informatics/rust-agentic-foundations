@@ -8,6 +8,7 @@ use purrdf_core::ContentDigest;
 use raf_source::{CargoLintManifest, LoadOptions, RelPath, TargetKind, Tree, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
 use thin_rust_sha2::Sha256;
+mod bindings;
 mod includes;
 
 /// The compiler arguments required on the externally executed production pass.
@@ -58,6 +59,7 @@ const REQUIRED: &[(&str, &str, &str)] = &[
 pub struct ProductionInputs {
     digest: ContentDigest,
     findings: Vec<String>,
+    bindings: bindings::Bindings,
 }
 
 pub(super) fn frame(hash: &mut Sha256, bytes: &[u8]) {
@@ -233,11 +235,14 @@ impl ProductionInputs {
         for file in workspace.files().filter(|file| file.shipping) {
             files.insert(file.path.clone(), ContentDigest::of(file.text.as_bytes()));
         }
-        includes::add(tree, &workspace, &options, &mut files)?;
+        let mut bindings = bindings::Bindings::read(tree, &workspace, &options, &mut files)?;
+        includes::add(tree, &workspace, &options, &mut files, &mut bindings)?;
+        bindings.check_used()?;
         read_configuration(tree, &workspace, options.max_file_bytes, &mut files)?;
+        bindings.record(&files);
         let mut hash = Sha256::new();
         frame(&mut hash, b"raf-census-production-clippy-v1");
-        for arg in PRODUCTION_CLIPPY_ARGS {
+        for arg in command(!bindings.is_empty()) {
             frame(&mut hash, arg.as_bytes());
         }
         let mut targets = Vec::new();
@@ -245,7 +250,9 @@ impl ProductionInputs {
             .targets()
             .filter(|target| target.kind == TargetKind::BuildScript)
         {
-            findings.push(format!("{}: a first-party build script can read inputs outside the module tree; its compiler inputs cannot be established by this receipt", script.root));
+            if !bindings.declared(script.package_id) {
+                findings.push(format!("{}: a first-party build script can read inputs outside the module tree; its compiler inputs cannot be established by this receipt", script.root));
+            }
         }
         for target in workspace
             .targets()
@@ -285,6 +292,7 @@ impl ProductionInputs {
         Ok(Self {
             digest: ContentDigest::from_raw(hash.finalize()),
             findings,
+            bindings,
         })
     }
 
@@ -293,6 +301,20 @@ impl ProductionInputs {
     pub const fn digest(&self) -> &ContentDigest {
         &self.digest
     }
+
+    /// Select Cargo JSON messages only when a binding needs build evidence.
+    #[must_use]
+    pub fn clippy_args(&self) -> Vec<&'static str> {
+        command(!self.bindings.is_empty())
+    }
+}
+
+fn command(generated: bool) -> Vec<&'static str> {
+    let mut args = PRODUCTION_CLIPPY_ARGS.to_vec();
+    if generated {
+        args.insert(1, "--message-format=json-render-diagnostics");
+    }
+    args
 }
 
 /// Result supplied by the trusted build that ran production Clippy. Reading a
@@ -300,6 +322,7 @@ impl ProductionInputs {
 #[derive(Debug, Clone)]
 pub struct ProductionLintRun {
     inputs: ContentDigest,
+    generated: bool,
     compiler: String,
     status: u8,
     diagnostics: String,
@@ -359,8 +382,14 @@ impl ProductionLintRun {
         status: u8,
         diagnostics: String,
     ) -> Result<Self, Error> {
-        if args != PRODUCTION_CLIPPY_ARGS {
+        if args != after.clippy_args() {
             return Err(Error::Options("production lint evidence requires the exact production-only cargo clippy command and denied lints".into()));
+        }
+        if status == 0 && !after.bindings.is_empty() && !after.bindings.verified(&diagnostics) {
+            return Err(Error::Options(
+                "generated production bindings require trusted build validation with lint-capture"
+                    .into(),
+            ));
         }
         if before != after.digest().to_hex() {
             return Err(Error::Options(
@@ -373,6 +402,7 @@ impl ProductionLintRun {
         }
         Ok(Self {
             inputs: *after.digest(),
+            generated: !after.bindings.is_empty(),
             compiler,
             status,
             diagnostics,
@@ -388,7 +418,7 @@ impl ProductionLintRun {
         let mut graph = raf_rdf::Builder::new();
         write::class(&mut graph, "", "ProductionLintRun")?;
         for (name, value) in [
-            ("command", PRODUCTION_CLIPPY_ARGS.join(" ").as_str()),
+            ("command", command(self.generated).join(" ").as_str()),
             ("inputs", self.inputs.to_hex().as_str()),
             ("compiler", self.compiler.as_str()),
             ("exitCode", self.status.to_string().as_str()),
@@ -425,8 +455,10 @@ impl ProductionLintRun {
         let root = graph
             .get("")
             .ok_or_else(|| Error::Options("production lint evidence lacks its root".into()))?;
+        let invocation = shape::string(&root, "command")?;
+        let generated = invocation == command(true).join(" ");
         if shape::class(&root)? != "ProductionLintRun"
-            || shape::string(&root, "command")? != PRODUCTION_CLIPPY_ARGS.join(" ")
+            || (!generated && invocation != PRODUCTION_CLIPPY_ARGS.join(" "))
         {
             return Err(Error::Options(
                 "production lint evidence has the wrong class, command or target selection".into(),
@@ -444,6 +476,7 @@ impl ProductionLintRun {
         let diagnostics = shape::string(&root, "diagnostics")?;
         let run = Self {
             inputs,
+            generated,
             compiler,
             status,
             diagnostics,
@@ -476,7 +509,7 @@ impl Enforcement {
         }
         let mut inputs = ProductionInputs::read(tree)?;
         match self {
-            Self::Supplied(run) if run.inputs != inputs.digest => inputs.findings.push("stale production lint evidence: repeat Clippy on this workspace snapshot".into()),
+            Self::Supplied(run) if run.inputs != inputs.digest || run.generated == inputs.bindings.is_empty() => inputs.findings.push("stale production lint evidence: repeat Clippy on this workspace snapshot".into()),
             Self::Supplied(run) if run.status != 0 => inputs.findings.push(format!("production Clippy failed (exit {}): {}", run.status, run.diagnostics)),
             Self::Supplied(_) => (),
             Self::Required => inputs.findings.push("missing production lint evidence: supply the result of the production-only Clippy build".into()),
