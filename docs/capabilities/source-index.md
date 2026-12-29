@@ -2960,8 +2960,12 @@ index, a dependency outside the workspace or a sysroot crate, it binds nothing i
 index: a path through it, directly or through another import of it, is `NotFound`,
 never `Cyclic`, and a trait key through it is the crate's absolute path.
 
-Grouped `self` imports, including `path::{self as name}`, read and bind only
-the Type namespace. An independent Value or Macro binding of the same name
+`use self as here;` and `use {self as here};` bind `here` to the module
+that contains the import, including the crate root. `use self as _;` binds
+no name. Without a prefix or alias, `use self;` and `use {self};` fail
+with the file and line. Renamed and grouped `self` imports, including
+`path::{self as name}`, read and bind only the Type namespace.
+An independent Value or Macro binding of the same name
 can still come from another declaration or glob. An ordinary named leaf can
 bind every namespace supplied by its target. `IndexedImport::path` reports
 the namespaces in which to read the terminal path. A glob prefix is read in
@@ -3275,7 +3279,7 @@ name, and does not establish locked source correspondence or active configuratio
 target brings into the value name space, with the usage of the query. `ImportedValue` is
 `Function`, `Constant` for a constant or a unit struct, `Absent` for a type, a trait or a
 module, and `Open` when the loaded source proves none of these. An import of the form
-`path::{self}` brings in no value, whatever its path names, so it is `Absent` when it is the
+`path::{self}` or `self as name` brings in no value, so it is `Absent` when it is the
 only import of `name` and the rules below about attributes and about names that are not ASCII
 hold for the import and the reading module. Each remaining answer other than `Open` needs one
 named import whose written path and home module have one of the forms below. Every other form is
