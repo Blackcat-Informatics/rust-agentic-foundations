@@ -2141,16 +2141,10 @@ impl BlockMods<'_, '_, '_> {
 }
 
 impl<'ast> Visit<'ast> for BlockMods<'_, '_, '_> {
-    // Types, patterns, generics and the items other than functions, constants,
-    // statics, impl blocks, traits and modules can hold an expression (an
-    // array length, an enum discriminant), but this scan skips them: the
-    // configured selection does not select the attributed positions inside
-    // them, so a module found there could sit under an attribute that a
-    // configured load never evaluated.
-    fn visit_type(&mut self, _: &'ast syn::Type) {}
-
-    fn visit_pat(&mut self, _: &'ast syn::Pat) {}
-
+    // A match guard or an array length can hold a block that declares a module, so types and
+    // patterns are read. Generic parameter lists and the items other than functions, constants,
+    // statics, impl blocks, traits and modules can hold an expression (an enum discriminant),
+    // and this scan skips them.
     fn visit_generics(&mut self, _: &'ast syn::Generics) {}
 
     // The value of an attribute is input of that attribute and declares nothing.

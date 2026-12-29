@@ -147,6 +147,8 @@ bindings:
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
     - raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant
     - raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
+    - raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare
+    - raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it
     - raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path
     - raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
@@ -374,7 +376,8 @@ The attributes of the code around the declaration decide about that file as they
 body in the same place. When the configuration removes any of that code, the file is left out on
 that module path. When an attribute there is not expanded, or its condition cannot be decided,
 each body in the file, and in the files that it declares, is unproved. On an item of a block,
-`test`, `global_allocator` and `rustfmt::skip` also count as not expanded. Code beside the
+or of a module inside a block, `test`, `global_allocator` and `rustfmt::skip` also count as not
+expanded. Code beside the
 declaration decides nothing about the file. When several selected module paths lead to one file,
 the path that its collection uses decides whether its bodies are unproved. When two declarations
 give a file one module path, the files below it are there when either declaration is selected.
@@ -2223,10 +2226,12 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |

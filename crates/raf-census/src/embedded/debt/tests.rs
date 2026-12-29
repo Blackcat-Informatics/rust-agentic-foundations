@@ -179,6 +179,36 @@ fn a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares(
         in_run(&record, &grown).compare(&grown),
         Err(Failure::Growth { .. })
     ));
+    // A type and a trait of the declared file are named after the block in the self type and
+    // the trait of each method.
+    let methods = |heading: &str| {
+        use std::fmt::Write as _;
+        let root = format!("{heading}fn f() {{ #[path = \"child.rs\"] mod child; }}");
+        let mut child = String::from("pub trait Work { fn work(&self, input: i32); }");
+        for name in ["One", "Two"] {
+            write!(
+                &mut child,
+                "pub struct {name}; impl Work for {name} {{ fn work(&self, input: i32) {{ {CORE} }} }}"
+            )
+            .unwrap();
+        }
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/child.rs", child.as_str()),
+        ]);
+        Workspace::load(&tree, &["."]).unwrap()
+    };
+    let original = methods("#![no_implicit_prelude]\n");
+    let observed = analyze(&original);
+    let record = Record::adopt(&observed).unwrap();
+    assert!(record.entries.iter().next().is_some());
+    let shifted = methods("#![no_implicit_prelude]\n// An unrelated comment.\n");
+    let shifted = analyze(&shifted);
+    assert_eq!(
+        in_run(&record, &shifted).compare(&shifted).unwrap(),
+        Comparison::default()
+    );
 }
 
 // The shipped facade must reach the same source proof, independent RDF and

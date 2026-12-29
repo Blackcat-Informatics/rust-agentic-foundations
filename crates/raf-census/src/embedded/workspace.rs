@@ -743,8 +743,9 @@ impl BlockModules<'_, '_, '_> {
             }
             self.scopes.descendant_prelude()?;
         }
+        // A module inside a block is named after the block in the index, so its names are
+        // not entered either.
         if let Some((_, items)) = &module.content {
-            self.in_module = true;
             for item in items {
                 self.visit_item(item);
             }
@@ -764,9 +765,7 @@ impl BlockModules<'_, '_, '_> {
 }
 
 impl<'ast> Visit<'ast> for BlockModules<'_, '_, '_> {
-    // Source does not load block modules from types, patterns or generics.
-    fn visit_type(&mut self, _: &'ast syn::Type) {}
-    fn visit_pat(&mut self, _: &'ast syn::Pat) {}
+    // Source does not load block modules from generic parameter lists.
     fn visit_generics(&mut self, _: &'ast syn::Generics) {}
     fn visit_attribute(&mut self, _: &'ast syn::Attribute) {}
 

@@ -2441,11 +2441,10 @@ test attributes of each function, constant, static, impl block, trait, associate
 constant and method inside the block that encloses the declaration; the role of the
 enclosing item is restored after each. A test attribute on a statement, such as a
 `#[cfg(test)]` block or `let`, does not make the modules inside it test modules. Only functions, constants, statics, impl blocks,
-traits and modules are read, at any depth of the blocks inside them, and no type,
-pattern or generic parameter list is read. Not followed: a declaration inside the
-tokens of a macro invocation, one inside a type (an array length, for instance), a
-pattern or a generic parameter list, and one inside a struct, union, enum, type alias
-or `extern` block. The fact scan skips these, so the configured selection above does
+traits and modules are read, at any depth of the blocks inside them, with the types and
+patterns in them, such as an array length or a match guard. No generic parameter list is
+read. Not followed: a declaration inside the tokens of a macro invocation, one inside a
+generic parameter list, and one inside a struct, union, enum, type alias or `extern` block. The fact scan skips these, so the configured selection above does
 not have to select the positions inside them. The format-macro identification of
 reachability does not read the attributes `macro_use` and `no_implicit_prelude` of an
 inline module in a block.

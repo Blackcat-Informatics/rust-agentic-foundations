@@ -580,72 +580,21 @@ fn f() { #[cfg(any())] #[path = \"removed.rs\"] mod removed; }";
     );
 }
 
-/// INVARIANT: the code around a declaration in a block decides about the file as it decides
-/// about a body in the same place. A file is compared only when all of that code is compiled
-/// as written, and code beside the declaration decides nothing about it.
-#[test]
-#[expect(
-    clippy::unwrap_used,
-    reason = "fixture loading and collection must succeed"
-)]
-fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared() {
-    #[derive(Debug, PartialEq)]
-    enum File {
-        Compared,
-        Unproved,
-        LeftOut,
-    }
+/// Whether the functions of a declared file are compared.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum File {
+    Compared,
+    Unproved,
+    LeftOut,
+}
+
+/// Each root declares a file where `Q` stands. That file and the file below it have the expected
+/// decision.
+#[expect(clippy::unwrap_used, reason = "fixture loading must succeed")]
+fn declared_files_are_decided(cases: &[(&str, File)]) {
     use File::{Compared, LeftOut, Unproved};
     const DECLARED: &str = "#[path = \"child.rs\"] mod child;";
-    for (root, expected) in [
-        // The parser keeps the attribute of a statement on its leftmost operand.
-        ("fn f() { #[cfg(any())] x = { Q 1 }; }", LeftOut),
-        ("fn f() { #[cfg(any())] x += { Q 1 }; }", LeftOut),
-        ("fn f() { #[cfg(any())] x + { Q 1 }; }", LeftOut),
-        ("fn f() { #[cfg(any())] ({ Q 1 }) as u8; }", LeftOut),
-        ("fn f() { #[cfg(any())] let x = { Q 1 }; }", LeftOut),
-        ("fn f() { #[cfg(all())] x = { Q 1 }; }", Compared),
-        ("fn f() { x = { Q 1 }; #[cfg(any())] y = 1; }", Compared),
-        (
-            "fn f() { match x { #[cfg(any())] _ => { Q } _ => {} } }",
-            LeftOut,
-        ),
-        ("#[unknown] fn f() { Q }", Unproved),
-        ("fn f(#[unknown] x: u8) { Q }", Unproved),
-        ("fn f<#[unknown] T>() { Q }", Unproved),
-        ("fn f(#[cfg(any())] x: u8) { Q }", Compared),
-        ("fn f() { #[unknown] { Q } }", Unproved),
-        ("fn f() { #[unknown] x = { Q 1 }; }", Unproved),
-        ("fn f() { #[unknown] fn g() { Q } }", Unproved),
-        ("fn f() { #[unknown] #[cfg(any())] { Q } }", LeftOut),
-        ("#[unknown] const X: () = { Q };", Unproved),
-        ("struct S; #[unknown] impl S { fn f() { Q } }", Unproved),
-        ("struct S; impl S { #[unknown] fn f() { Q } }", Unproved),
-        ("struct S; impl S { fn f() { Q } }", Compared),
-        ("trait T { #[unknown] fn f() { Q } }", Unproved),
-        ("trait T { fn f() { Q } }", Compared),
-        ("#[test] fn f() { Q }", Compared),
-        ("use other::test; #[test] fn f() { Q }", Unproved),
-        ("fn f() { mod m { #[test] fn g() { Q } } }", Compared),
-        ("#[rustfmt::skip] fn f() { Q }", Compared),
-        ("fn f() { #[rustfmt::skip] fn g() { Q } }", Unproved),
-        ("fn f() { #[inline] fn g() { Q } }", Compared),
-        // A condition that cannot be decided counts only around the declaration.
-        ("fn f() { #[cfg(version(\"1.90\"))] { Q } }", Unproved),
-        (
-            "fn f() { #[cfg(version(\"1.90\"))] x = 1; { Q } }",
-            Compared,
-        ),
-        ("fn f() { #[unknown] mod n {} Q }", Compared),
-        ("trait T { type A: B<{ Q 0 }>; }", Compared),
-        ("trait T { #[cfg(any())] type A: B<{ Q 0 }>; }", LeftOut),
-        ("struct S; impl B<{ Q 0 }> for S {}", Compared),
-        // The value of an attribute declares no module.
-        (
-            "fn f() { #[cfg(any())] #[x = { mod other; 1 }] { } Q }",
-            Compared,
-        ),
-    ] {
+    for &(root, expected) in cases {
         // A block in a named module of the declaring block reads another directory.
         let path = if root.contains("mod m {") {
             "src/m/child.rs"
@@ -683,6 +632,89 @@ fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
             assert_eq!(actual, expected, "{name} {root}");
         }
     }
+}
+
+/// INVARIANT: the code around a declaration in a block decides about the file as it decides
+/// about a body in the same place. A file is compared only when all of that code is compiled
+/// as written, and code beside the declaration decides nothing about it.
+#[test]
+fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared() {
+    use File::{Compared, LeftOut, Unproved};
+    declared_files_are_decided(&[
+        // The parser keeps the attribute of a statement on its leftmost operand.
+        ("fn f() { #[cfg(any())] x = { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(any())] x += { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(any())] x + { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(any())] ({ Q 1 }) as u8; }", LeftOut),
+        ("fn f() { #[cfg(any())] let x = { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(all())] x = { Q 1 }; }", Compared),
+        ("fn f() { x = { Q 1 }; #[cfg(any())] y = 1; }", Compared),
+        (
+            "fn f() { match x { #[cfg(any())] _ => { Q } _ => {} } }",
+            LeftOut,
+        ),
+        ("#[unknown] fn f() { Q }", Unproved),
+        ("fn f(#[unknown] x: u8) { Q }", Unproved),
+        ("fn f<#[unknown] T>() { Q }", Unproved),
+        ("fn f(#[cfg(any())] x: u8) { Q }", Compared),
+        ("fn f() { #[unknown] { Q } }", Unproved),
+        ("fn f() { #[unknown] x = { Q 1 }; }", Unproved),
+        ("fn f() { #[unknown] fn g() { Q } }", Unproved),
+        ("fn f() { #[unknown] #[cfg(any())] { Q } }", LeftOut),
+        ("#[unknown] const X: () = { Q };", Unproved),
+        ("struct S; #[unknown] impl S { fn f() { Q } }", Unproved),
+        ("struct S; impl S { #[unknown] fn f() { Q } }", Unproved),
+        ("struct S; impl S { fn f() { Q } }", Compared),
+        ("trait T { #[unknown] fn f() { Q } }", Unproved),
+        ("trait T { fn f() { Q } }", Compared),
+        ("#[test] fn f() { Q }", Compared),
+        ("use other::test; #[test] fn f() { Q }", Unproved),
+        // A condition that cannot be decided counts only around the declaration.
+        ("fn f() { #[cfg(version(\"1.90\"))] { Q } }", Unproved),
+        (
+            "fn f() { #[cfg(version(\"1.90\"))] x = 1; { Q } }",
+            Compared,
+        ),
+        ("fn f() { #[unknown] mod n {} Q }", Compared),
+        ("trait T { type A: B<{ Q 0 }>; }", Compared),
+        ("trait T { #[cfg(any())] type A: B<{ Q 0 }>; }", LeftOut),
+        ("struct S; impl B<{ Q 0 }> for S {}", Compared),
+        // The value of an attribute declares no module.
+        (
+            "fn f() { #[cfg(any())] #[x = { mod other; 1 }] { } Q }",
+            Compared,
+        ),
+    ]);
+}
+
+/// A block item, a module inside a block and a block inside a type or a pattern have the same
+/// rule. Names are not looked up in a block, so an attribute that needs one is not proved.
+#[test]
+fn blocks_in_items_types_and_patterns_decide_the_file_that_they_declare() {
+    use File::{Compared, LeftOut, Unproved};
+    declared_files_are_decided(&[
+        // A match guard and an array length hold blocks too.
+        (
+            "fn f() { match 1 { 1 if { Q true } => {} _ => {} } }",
+            Compared,
+        ),
+        ("fn f() { let _x: [u8; { Q 1 }]; }", Compared),
+        (
+            "fn f() { match 1 { #[cfg(any())] 1 if { Q true } => {} _ => {} } }",
+            LeftOut,
+        ),
+        ("fn f() { #[cfg(any())] let _x: [u8; { Q 1 }]; }", LeftOut),
+        ("const X: [u8; { Q 1 }] = [0];", Compared),
+        ("fn f() { mod m { #[test] fn g() { Q } } }", Unproved),
+        ("fn f() { mod m { #[inline] fn g() { Q } } }", Compared),
+        (
+            "pub mod m {} fn f() { mod m { use other as rustfmt; #[rustfmt::skip] fn g() { Q } } }",
+            Unproved,
+        ),
+        ("#[rustfmt::skip] fn f() { Q }", Compared),
+        ("fn f() { #[rustfmt::skip] fn g() { Q } }", Unproved),
+        ("fn f() { #[inline] fn g() { Q } }", Compared),
+    ]);
 }
 
 /// INVARIANT: a file on several module paths of one target gives each file below it the
@@ -743,4 +775,33 @@ fn a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected() 
             .collect::<Vec<_>>();
         assert_eq!(files, expected, "{root:?}");
     }
+}
+
+/// A file declared inside an inline module of a shared file takes its decision from the reach that
+/// declares it, not from the longest module path that leads to the shared file. The longer path
+/// here is left out, and the file below the selected path is still compared.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it() {
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        (
+            "src/lib.rs",
+            "#[path = \"x.rs\"] pub mod a; #[cfg(any())] #[path = \"w.rs\"] pub mod a;",
+        ),
+        ("src/w.rs", "#[path = \"x.rs\"] pub mod b;"),
+        ("src/x.rs", "pub mod b { pub mod c; } pub fn x() {}"),
+        ("src/b/c.rs", "pub fn y() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let files = analysis
+        .functions()
+        .iter()
+        .map(|function| function.origin.source().unwrap().0.path.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(files, ["src/b/c.rs", "src/x.rs"]);
 }

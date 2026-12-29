@@ -186,23 +186,34 @@ fn target_key<'m>(
 fn optional<'m>(meter: &'m Meter, value: Option<&str>) -> Result<Text<'m>, Failure<'m>> {
     match value {
         None => key(meter, "absent", []),
-        Some(text) => key(meter, "present", [text]),
+        Some(text) => {
+            let text = stable_path(meter, text)?;
+            key(meter, "present", [&*text])
+        }
     }
 }
 
 fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>> {
     match item.trait_key.as_deref() {
         None => key(meter, "absent", []),
-        Some(TraitKey::Canonical(text)) => key(meter, "canonical", [text.as_str()]),
+        Some(TraitKey::Canonical(text)) => {
+            let text = stable_path(meter, text)?;
+            key(meter, "canonical", [&*text])
+        }
         Some(TraitKey::Unresolved {
             written,
             candidates,
         }) => {
             meter.work(candidates.len())?;
+            let written = stable_path(meter, written)?;
+            let mut stable = Scratch::new(meter);
+            for candidate in candidates {
+                stable.push(stable_path(meter, candidate)?)?;
+            }
             key(
                 meter,
                 "unresolved",
-                std::iter::once(written.as_str()).chain(candidates.iter().map(String::as_str)),
+                std::iter::once(&*written).chain(stable.iter().map(|text| &**text)),
             )
         }
         Some(_) => Err(Failure::report(
@@ -213,7 +224,7 @@ fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>>
     }
 }
 
-/// The path of an owner without the byte positions that keep two blocks apart. A module that
+/// A path of an owner without the byte positions that keep two blocks apart. A module that
 /// a block declares has the segment `{name@byte}`, and an unrelated edit above it moves the
 /// byte. The file of the endpoint keeps the two files of two blocks apart.
 fn stable_path<'m>(meter: &'m Meter, path: &str) -> Result<Text<'m>, Refusal> {
