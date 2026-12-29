@@ -124,15 +124,19 @@ beside the selected target, and every build must hold. Each script run must
 report the declared file set once through `RAF_LINT_INPUTS`. It may not
 override `OUT_DIR` or set a variable that steers the compiler. Those are
 `SYSROOT`, `PATH`, `HOME`, `TMPDIR` and each name that starts with `CLIPPY_`,
-`CARGO`, `RUST`, `LD_` or `DYLD_`. The spelling of an inclusion does not prove which file it
+`CARGO`, `RUST`, `LD_` or `DYLD_`. It may not give the compiler an argument
+that starts with `@`, because the compiler replaces such an argument with the
+lines of the file it names. The rule covers the configuration names, the linked
+libraries and search paths, and the expected configurations, which only Cargo's
+copy of the script output holds. The spelling of an inclusion does not prove which file it
 opens, because source can replace `env!` or `concat!`. The dependency record
 that the compiler writes beside each artifact must therefore name the
 generated output, and every other file in it must be one that the production
 inputs record. The two are compared as files on disk, so a path with `..` or a
 symlink names the file that it leads to. A Clippy configuration in the directory
-of the package or above it is the one exception. Every other library and binary
-of the package meets the same rule for the files that it reads, because it can
-read what the same build script writes. It may not read the generated output.
+of the package or above it is the one exception. The build script itself and every
+other library and binary of the package meet the same rule for the files that
+the compiler reads for them. None of them may read the generated output.
 Nested file inclusions and file-backed modules in the output are refused.
 The build is trusted to
 declare all inputs. The static gate needs no build directory.

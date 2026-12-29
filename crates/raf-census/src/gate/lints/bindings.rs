@@ -221,6 +221,14 @@ impl Bindings {
     }
 }
 
+/// One run of a build script, as Cargo reports it.
+struct Script {
+    out: String,
+    env: Value,
+    /// The values that Cargo gives the compiler as arguments of their own.
+    arguments: Vec<String>,
+}
+
 struct Artifact {
     package: String,
     file: String,
@@ -241,7 +249,7 @@ fn artifact_file(files: &Value) -> Result<String, Error> {
 
 #[derive(Default)]
 struct Messages {
-    scripts: BTreeMap<String, Vec<(String, Value)>>,
+    scripts: BTreeMap<String, Vec<Script>>,
     artifacts: BTreeMap<(String, String, String, String), Vec<Artifact>>,
 }
 
@@ -259,7 +267,23 @@ fn string(value: &Value, key: &str) -> Result<String, Error> {
         .ok_or_else(|| Error::Options(format!("Cargo binding evidence needs a string {key}")))
 }
 
-fn shipping_kind(kinds: &[Value]) -> Result<Option<&'static str>, Error> {
+impl Script {
+    fn read(message: &Value) -> Result<Self, Error> {
+        let mut arguments = Vec::new();
+        for key in ["cfgs", "linked_libs", "linked_paths"] {
+            let values = Vec::<String>::from_json(field(message, key)?)
+                .map_err(|e| Error::Options(format!("Cargo script {key}: {e}")))?;
+            arguments.extend(values);
+        }
+        Ok(Self {
+            out: string(message, "out_dir")?,
+            env: field(message, "env")?.clone(),
+            arguments,
+        })
+    }
+}
+
+fn compiled_kind(kinds: &[Value]) -> Result<Option<&'static str>, Error> {
     let mut seen = BTreeSet::new();
     let mut selected = None;
     for kind in kinds {
@@ -269,6 +293,7 @@ fn shipping_kind(kinds: &[Value]) -> Result<Option<&'static str>, Error> {
         let family = match kind {
             "bin" => Some("bin"),
             "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" => Some("lib"),
+            "custom-build" => Some("custom-build"),
             _ => None,
         };
         if (!seen.is_empty() && selected != family) || !seen.insert(kind) {
@@ -294,13 +319,13 @@ impl Messages {
                     .scripts
                     .entry(string(&value, "package_id")?)
                     .or_default()
-                    .push((string(&value, "out_dir")?, field(&value, "env")?.clone())),
+                    .push(Script::read(&value)?),
                 "compiler-artifact" => {
                     let target = field(&value, "target")?;
                     let Value::Array(kinds) = field(target, "kind")? else {
                         return Err(Error::Options("invalid Cargo target kind".into()));
                     };
-                    if let Some(kind) = shipping_kind(kinds)? {
+                    if let Some(kind) = compiled_kind(kinds)? {
                         result
                             .artifacts
                             .entry((
@@ -341,9 +366,10 @@ impl Messages {
         for artifact in artifacts {
             let scripts = self.scripts.get(&artifact.package).ok_or_else(missing)?;
             let mut outputs = BTreeSet::new();
-            for (out, env) in scripts {
-                binding.check_script(env)?;
-                outputs.insert(build.output(binding, out)?);
+            for script in scripts {
+                binding.check_script(&script.env)?;
+                build.check_arguments(binding, script)?;
+                outputs.insert(build.output(binding, &script.out)?);
             }
             if !build.check_reads(binding, artifact, &outputs)? {
                 return Err(Error::Options(format!(
@@ -352,8 +378,8 @@ impl Messages {
                 )));
             }
         }
-        // The declaration covers the build script of the package, and each target of
-        // the package can read what that script writes.
+        // The declaration covers the build script of the package, which is compiled
+        // too, and each target of the package can read what that script writes.
         let others = self
             .artifacts
             .iter()
@@ -405,6 +431,47 @@ impl Build<'_> {
         Ok((path, text))
     }
 
+    /// The compiler replaces an argument that starts with `@` with the lines of the
+    /// file it names, and those can change the lint levels. Cargo reports each such
+    /// value except the expected configurations, which only its copy of the script
+    /// output holds: `run/stdout` beside the output directory, or `output` in its
+    /// earlier layout.
+    fn check_arguments(&mut self, binding: &Binding, script: &Script) -> Result<(), Error> {
+        let run = Path::new(&script.out).with_file_name("run").join("stdout");
+        let earlier = Path::new(&script.out).with_file_name("output");
+        let (_, printed) = self.read_first(&run, &earlier)?;
+        let expected = printed.lines().filter_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("cargo::")
+                .or_else(|| line.strip_prefix("cargo:"))?
+                .strip_prefix("rustc-check-cfg=")
+        });
+        let mut arguments = script.arguments.iter().map(String::as_str).chain(expected);
+        if let Some(argument) = arguments.find(|argument| argument.starts_with('@')) {
+            return Err(Error::Options(format!(
+                "{}: the build script gives the compiler {argument}, which names a file of more arguments; write the arguments themselves",
+                binding.manifest
+            )));
+        }
+        Ok(())
+    }
+
+    /// Reads `path`, or `other` when nothing is at `path`.
+    fn read_first(&mut self, path: &Path, other: &Path) -> Result<(RelPath, String), Error> {
+        let present = path
+            .strip_prefix(self.dir)
+            .ok()
+            .and_then(Path::to_str)
+            .filter(|path| relative(path))
+            .map(|path| join(&RelPath::root(), path))
+            .transpose()?
+            .map(|path| self.tree.entry(&path).map_err(|e| file_error(&path, e)))
+            .transpose()?
+            .flatten()
+            .is_some();
+        self.read(if present { path } else { other })
+    }
+
     /// The absolute path of a generated file that has the declared contents.
     fn output(&mut self, binding: &Binding, out: &str) -> Result<PathBuf, Error> {
         let output = Path::new(out).join(&binding.output);
@@ -436,8 +503,18 @@ impl Build<'_> {
             .file_stem()
             .and_then(std::ffi::OsStr::to_str)
             .unwrap_or_default();
-        let record = file.with_file_name(format!("{}.d", stem.strip_prefix("lib").unwrap_or(stem)));
-        let (_, text) = self.read(&record)?;
+        let name = stem.strip_prefix("lib").unwrap_or(stem);
+        let record = file.with_file_name(format!("{name}.d"));
+        // The earlier layout of Cargo links a build script to a name without the hash
+        // that its directory ends with.
+        let hash = file
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(std::ffi::OsStr::to_str)
+            .and_then(|directory| directory.rsplit_once('-'))
+            .map_or("", |(_, hash)| hash);
+        let hashed = file.with_file_name(format!("{}-{hash}.d", name.replace('-', "_")));
+        let (_, text) = self.read_first(&record, &hashed)?;
         let mut included = false;
         for read in dependencies(&text) {
             let read = Path::new(&read);
@@ -445,10 +522,11 @@ impl Build<'_> {
                 included = true;
             } else if !self.recorded(binding, read) {
                 return Err(Error::Options(format!(
-                    "{}: the compiler read {}, which the production inputs do not record; use recorded sources and include {} with the standard include!, concat! and env! macros",
+                    "{}: the compiler read {}, which the production inputs do not record for this target; use recorded sources and include {} only in {}, with the standard include!, concat! and env! macros",
                     binding.manifest,
                     read.display(),
-                    binding.output
+                    binding.output,
+                    binding.name
                 )));
             }
         }
