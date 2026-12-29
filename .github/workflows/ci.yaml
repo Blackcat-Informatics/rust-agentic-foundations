@@ -27,6 +27,7 @@ env:
 
 jobs:
   deps:
+    needs: plan
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -37,8 +38,35 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/dependency-inputs
-      - name: Verify policy and snapshot age
+        with:
+          build: ${{ needs.plan.outputs.code }}
+      - name: Build and verify policy and snapshot age
+        if: needs.plan.outputs.code == 'true'
         run: make deps deps-age
+      - name: Save the verified dependency checker
+        if: github.event_name == 'push' && needs.plan.outputs.code == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/debug/cargo-raf-census
+          key: checks-deps-${{ needs.plan.outputs.sources }}
+      - name: Restore the dependency checker for these sources
+        if: needs.plan.outputs.code == 'false'
+        id: checker
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/debug/cargo-raf-census
+          key: checks-deps-${{ needs.plan.outputs.sources }}
+      - name: Verify policy and snapshot age with the saved checker
+        if: needs.plan.outputs.code == 'false'
+        env:
+          EXACT: ${{ steps.checker.outputs.cache-hit }}
+        run: |
+          if [[ "$EXACT" != true ]]; then
+            echo 'Rerun CI on the main commit that last changed code to restore the dependency checker.' >&2
+            exit 1
+          fi
+          .githooks/dependencies check
+          .githooks/dependencies age
 
   plan:
     runs-on: ubuntu-26.04
@@ -197,8 +225,6 @@ jobs:
         with:
           persist-credentials: false
       # For documents alone, reuse the test program saved on main for these sources.
-      # A cache miss builds the selected test. The independent deps job always checks
-      # dependency policy and snapshot age.
       - name: Restore the test program of these sources
         id: saved
         if: needs.plan.outputs.code == 'false'
@@ -207,28 +233,32 @@ jobs:
           path: ${{ runner.temp }}/checks
           key: checks-${{ matrix.package }}-${{ needs.plan.outputs.sources }}
       - name: Run the saved test program
-        if: steps.saved.outputs.cache-hit == 'true'
+        if: needs.plan.outputs.code == 'false'
+        env:
+          EXACT: ${{ steps.saved.outputs.cache-hit }}
         run: |
+          if [[ "$EXACT" != true ]]; then
+            echo 'Rerun CI on the main commit that last changed code to restore the test program.' >&2
+            exit 1
+          fi
           mkdir -p target/tmp
           if [[ "$RAF_CI_PACKAGE" == raf-docs-contract ]]; then
             cd crates/raf-docs-contract
           fi
           "$RUNNER_TEMP/checks/program"
       - name: Install Rust
-        if: steps.saved.outputs.cache-hit != 'true'
+        if: needs.plan.outputs.code == 'true'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: nightly # keep in sync with rust-toolchain.toml
           components: ${{ contains(matrix.args, 'self_census') && 'clippy' || '' }}
       - name: Restore the Rust build cache
-        if: steps.saved.outputs.cache-hit != 'true'
+        if: needs.plan.outputs.code == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.label }}
           workspaces: ${{ matrix.package == 'cargo-raf-workplan' && '. -> ../../_temp/cargo-raf-workplan-target' || '. -> target' }}
           cache-bin: false
-          # Only code changes on main save the Rust build cache. Compiling a
-          # missing document check leaves the cache unchanged.
           save-if: ${{ github.event_name == 'push' && needs.plan.outputs.code == 'true' }}
       - name: Prepare exact registry archives for Census
         if: matrix.package == 'raf-census' || (matrix.package == 'rust-agentic-foundations' && contains(matrix.args, 'self_census'))
@@ -242,7 +272,7 @@ jobs:
           make clippy-production
           echo "RAF_CENSUS_LINT_EVIDENCE=$RAF_CENSUS_LINT_EVIDENCE" >> "$GITHUB_ENV"
       - name: Unit, integration and documentation tests
-        if: steps.saved.outputs.cache-hit != 'true'
+        if: needs.plan.outputs.code == 'true'
         run: |
           jq -j '.[] | . + "\u0000"' <<< "$RAF_CI_ARGS" > "$RUNNER_TEMP/test-args"
           mapfile -d '' -t args < "$RUNNER_TEMP/test-args"
