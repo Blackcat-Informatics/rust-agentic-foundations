@@ -24,6 +24,35 @@ fn sample() -> MemoryTree {
     ])
 }
 
+// An unsupported host must distinguish a missing Git reader from an absent
+// repository. A caller's own tree still serves its source bytes.
+#[cfg(not(any(unix, windows)))]
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "each assertion states the expected host boundary"
+)]
+fn memory_reads_succeed_where_disk_and_git_opens_are_unsupported() {
+    use raf_source::{DiskTree, LoadOptions, PinnedGitTree, git::Repository};
+
+    let reason = "requires a Unix or Windows host";
+    let discovery = Repository::discover(".").expect_err("unsupported discovery");
+    assert!(discovery.to_string().contains(reason));
+    let opening = Repository::open(".").expect_err("unsupported opening");
+    assert!(opening.to_string().contains(reason));
+    let pinned = PinnedGitTree::open(".", &"0".repeat(40), &LoadOptions::default())
+        .expect_err("unsupported committed tree");
+    assert!(pinned.to_string().contains(reason));
+    assert!(matches!(
+        DiskTree::new("."),
+        Err(TreeError::Io { source, .. }) if source.kind() == std::io::ErrorKind::Unsupported
+    ));
+    assert_eq!(
+        sample().read(&path("src/lib.rs"), 64).expect("source"),
+        "mod a;\n"
+    );
+}
+
 #[test]
 #[expect(
     clippy::expect_used,

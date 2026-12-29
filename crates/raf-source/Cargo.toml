@@ -16,7 +16,6 @@ default-target = "x86_64-unknown-linux-gnu"
 targets = []
 
 [dependencies]
-gix.workspace = true
 thin-rust-deflate.workspace = true
 purrdf-gts.workspace = true
 purrdf-core.workspace = true
@@ -38,6 +37,10 @@ raf-fixtures.workspace = true
 thin-rust-testkit.workspace = true
 purrdf-xsd.workspace = true
 thin-rust-alloc-probe.workspace = true
+
+# Only filesystem hosts have a native repository reader.
+[target.'cfg(any(unix, windows))'.dependencies]
+gix.workspace = true
 
 # Only constants are taken from libc.
 [target.'cfg(unix)'.dependencies]
