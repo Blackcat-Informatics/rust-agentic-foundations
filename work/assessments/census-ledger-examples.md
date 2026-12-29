@@ -16,7 +16,7 @@ inputs:
     digest: fb0402bd1164583f60458fb3dad86986e6871e34e1fad7807309c63e4168497f
   - kind: symbol
     name: raf_census::Gate
-    digest: 08a60f29fc0ccf17588f3c080c0e876738a4bdcb768d6314b5ab231381b1deb9
+    digest: 1b53d87634a91eba6660ee15100fa2dc688722d445c5b7e5034972f9300ac266
   - kind: symbol
     name: raf_census::Gate::assert_clean
     digest: 311c08fb6e81e3c5fab51fa00e901b82571f509110ebf5694df21829a0549107
@@ -40,7 +40,7 @@ inputs:
     digest: d32147afa2dc624555778ac873967a55756ee85a2100657e2751d3981c7cf051
   - kind: symbol
     name: raf_census::Gate::workspace
-    digest: 0503ad24db1afab83d45d098775da0f6d1304ee95c9a905293ccd91d1b73bbd5
+    digest: 414b49315e0b567820bd6f4f427530088c261a5a1dab4dc57253fefe594433ed
   - kind: symbol
     name: raf_census::Gate::write_debt_locked
     digest: dc35508f1201a7297986e1a6b820a562c70419ee871967514bc7b56a110546e0
@@ -100,7 +100,7 @@ inputs:
     digest: 356e10fa9aa88605cafbb5e03b520149b50997e534cefb98e254898cdf5f38ab
   - kind: symbol
     name: raf_census::gate::Gate::evaluate_locked
-    digest: 57d01d7e08b846bf21bfcd3317c3faf83a548b77aeb8175bc4846a87e74aac97
+    digest: 781c29085b8bc7a14334f64cd9190a16febfadd6eb888861252801779b4e55f6
   - kind: symbol
     name: raf_census::gate::evaluate
     digest: 6664ed34798abcfbc4d351c9fbdb300b495a6a08bf41a7a0b2d2d290da109e7a

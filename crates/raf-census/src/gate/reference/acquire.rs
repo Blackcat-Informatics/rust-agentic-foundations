@@ -867,12 +867,11 @@ pub(crate) fn acquire(
     host: Option<&Path>,
     roots: &[ReferenceRoot],
     supplied: &[ReferenceObservation],
+    mut options: LoadOptions,
 ) -> Result<Acquired, Error> {
-    let mut options = LoadOptions::default();
     let mut resident = Resident;
     let mut memory = Memory::new(&mut resident);
     let storage = |source| Error::SourceIndexStorage { source };
-    options.max_file_bytes = ledger.options().max_file_bytes;
     let catalog = LockedCatalog::load(tree, &reference_path("Cargo.lock")?, &options)?;
     work(&mut options, catalog.usage().work)?;
     let inputs = Inputs {

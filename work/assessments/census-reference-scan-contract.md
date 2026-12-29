@@ -7,22 +7,22 @@ subject: cap:census-reference-scan#contract
 inputs:
   - kind: section
     name: cap:census-reference-scan#contract
-    digest: 958635ffb0ac3ea8155eaf899df943becc7c342fd07a09daae55fed92ad0a10e
+    digest: 18508c0937d970224312981207e8153c5927374771efc1fbdcf72c4d62c0ac19
   - kind: symbol
     name: raf_census::ExternalReference
     digest: dff9ba21af812a6448881bf2fda85215d82d533591e85489c9f8e454bc9ba7ce
   - kind: symbol
     name: raf_census::Gate::check_locked_registry
-    digest: b0a34c9069d0100b1a713ec34d4b1736dcadbcd3d2836935dcc3c8af0e92af1e
+    digest: 18e567345b54ab6eb659d1b79f54e0ceca2a8c00039567bcd1030a2cb845a3cf
   - kind: symbol
     name: raf_census::Gate::check_registry
-    digest: 46da59733d1abf966d99234e719b3b7d230a411e31c1fbfa3d4e658608ad8d88
+    digest: 05eb63c9aea832829651a47e4007ab6dfed7e1562a6e52f3a0b275b97fd7d10e
   - kind: symbol
     name: raf_census::Gate::external_references
     digest: 203e097a440d87e226a19737629540596262176ef6dba84291ce2bcd060f3adb
   - kind: symbol
     name: raf_census::Gate::write_debt_registry
-    digest: a67a600e75b34406abd13d2f301f0ece26184142f81585d446ea7d9996d44671
+    digest: 02be942181adcc80b5a9e7a9d68101387978172640cd74a209a53fd8676d83ce
   - kind: symbol
     name: raf_census::GateReport::reference_matches
     digest: 6579a818276d968cf0797cd0c96dd6b3a9bb8da898936df6740f8c92a991c2e6
@@ -40,7 +40,7 @@ inputs:
     digest: 8630d9bb28400275a0144c776f012de16a769e9ccbbefd679b69bbd488654563
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 00ca966044ce9d88cc9824f2a7085e295390343e46bae8a98394c420af70b6d2
+    digest: 831b04b130355d4940f5fa371751969d07a433c2c4e143f44d28eb10a3a0d43b
   - kind: symbol
     name: raf_census::report::reference
     digest: 401bbb0126d969a3f2102ed029b1430e6c3b2350886d6924e64ae132a30cf652

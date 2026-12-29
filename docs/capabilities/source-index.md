@@ -458,6 +458,7 @@ bindings:
     - raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection
     - raf_source::test_crate::configured_sources::target_and_host_conditions_use_the_selected_compilation_role
     - raf_source::test_crate::configured_sources::configured_syntax_and_feature_work_spend_the_original_combined_grant
+    - raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes
     - raf_source::test_crate::configured_sources::nested_cfg_attr_boolean_guards_escaped_values_and_test_builds_select_actual_declarations
     - raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination
     - raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation
@@ -2018,7 +2019,11 @@ change:
   crate)) over the newest version of each of 1271 crates of a local registry, whose
   largest load read 16.9 MB (`linux-raw-sys`), so it is 256 MiB.
 - `max_item_bytes` (`ItemBytes`, 512 MiB) bounds what the index and the module walk
-  allocate. Every charge is an upper bound of the allocations it covers, derived from
+  allocate. The parse tree of a file dies with the file and is not index storage: a
+  configured load filters the lists of that tree in place and charges nothing for them,
+  except the list that a `cfg_attr` expands into.
+  <!-- raf:tested-by raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes -->
+  Every charge is an upper bound of the allocations it covers, derived from
   the layout of the containers that hold them and not measured on typical input: a
   list is charged twice its elements and its first room of four, a `BTreeMap` a fifth
   of a leaf and an eighth of an internal node for each entry and one leaf for the
@@ -5874,6 +5879,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes` | test | [Contract](#contract) |
 | `raf_source::test_crate::code_paths::pattern_binding_observations_exclude_names_introduced_by_guard_expressions` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one` | test | [Contract](#contract) |

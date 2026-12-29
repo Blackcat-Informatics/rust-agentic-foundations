@@ -13,6 +13,8 @@ pub(crate) enum Error {
     CapnpMigrationAdmission(Box<raf_census::capnp_history::persistence::migration::Error>),
     CapnpReaderEvidence(raf_census::capnp_history::reader_evidence::Error),
     Census(raf_census::Error),
+    /// A load passed the limit of index records that the caller can set.
+    ItemLimit(raf_census::Error),
     Embedded(raf_census::embedded::Error),
     Source(raf_source::LoadError),
     /// A command whose implementation is available only on Linux in this version.
@@ -94,6 +96,10 @@ impl fmt::Display for Error {
             Self::CapnpMigrationAdmission(error) => error.fmt(f),
             Self::CapnpReaderEvidence(error) => error.fmt(f),
             Self::Census(error) => error.fmt(f),
+            Self::ItemLimit(error) => write!(
+                f,
+                "{error}; nothing was compared: select fewer packages or raise --max-item-bytes"
+            ),
             Self::Embedded(error) => error.fmt(f),
             Self::Source(error) => error.fmt(f),
             #[cfg(not(target_os = "linux"))]
@@ -113,7 +119,7 @@ impl StdError for Error {
             Self::CapnpReaderAdmission(error) => Some(error.as_ref()),
             Self::CapnpMigrationAdmission(error) => Some(error.as_ref()),
             Self::CapnpReaderEvidence(error) => Some(error),
-            Self::Census(error) => Some(error),
+            Self::Census(error) | Self::ItemLimit(error) => Some(error),
             Self::Embedded(error) => Some(error),
             Self::Source(error) => Some(error),
             #[cfg(not(target_os = "linux"))]

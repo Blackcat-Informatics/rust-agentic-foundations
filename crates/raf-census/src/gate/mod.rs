@@ -163,6 +163,7 @@ pub struct Gate {
     module_paths_in_package: bool,
     extensions: Vec<Box<dyn LedgerExtension>>,
     matching_limits: MatchLimits,
+    max_item_bytes: usize,
 }
 
 impl fmt::Debug for Gate {
@@ -268,6 +269,7 @@ impl Gate {
             module_paths_in_package: false,
             extensions: Vec::new(),
             matching_limits: MatchLimits::default(),
+            max_item_bytes: raf_source::Budget::ItemBytes.limit(),
         }
     }
 
@@ -305,6 +307,25 @@ impl Gate {
     pub const fn matching_limits(mut self, limits: MatchLimits) -> Self {
         self.matching_limits = limits;
         self
+    }
+
+    /// Set the most bytes of index records that one source load may charge, as
+    /// [`LoadOptions::max_item_bytes`] states. The default is the limit of
+    /// [`Budget::ItemBytes`](raf_source::Budget::ItemBytes).
+    ///
+    /// The locked check charges the workspace and every selected dependency to one
+    /// load. Its memory grows with the sources and not with this limit. A load that
+    /// passes the limit is an error, and no finding is reported.
+    #[must_use]
+    pub const fn max_item_bytes(mut self, bytes: usize) -> Self {
+        self.max_item_bytes = bytes;
+        self
+    }
+
+    fn load_options(&self) -> LoadOptions {
+        let mut options = LoadOptions::default();
+        options.max_item_bytes = self.max_item_bytes;
+        options
     }
 
     /// Register executable repository rules and their admission fixtures.
@@ -607,7 +628,7 @@ impl Gate {
         sources: &[LockedPackageRoots<'_>],
     ) -> Result<GateReport, Error> {
         let ledger = read_ledger(tree)?.with_reference_selectors(sealed);
-        let mut options = LoadOptions::default();
+        let mut options = self.load_options();
         options.max_file_bytes = ledger.options().max_file_bytes;
         let roots = ledger
             .roots()
@@ -672,9 +693,11 @@ impl Gate {
         host: Option<&Path>,
         ledger: &Ledger,
     ) -> Result<Vec<reference::external::ExternalTree>, Error> {
+        let mut options = self.load_options();
+        options.max_file_bytes = ledger.options().max_file_bytes;
         self.external_references
             .iter()
-            .map(|declared| reference::external::load(declared, tree, host, ledger))
+            .map(|declared| reference::external::load(declared, tree, host, &options))
             .collect()
     }
 
@@ -689,7 +712,7 @@ impl Gate {
         supplied: &[ReferenceObservation],
     ) -> Result<GateReport, Error> {
         let ledger = read_ledger(tree)?;
-        let mut options = LoadOptions::default();
+        let mut options = self.load_options();
         options.max_file_bytes = ledger.options().max_file_bytes;
         let roots: Vec<_> = ledger.roots().iter().map(String::as_str).collect();
         let workspace = Workspace::load_with(tree, &roots, &options)?;
@@ -703,6 +726,7 @@ impl Gate {
                 host,
                 &self.reference_roots,
                 supplied,
+                options,
             )?)
         };
         let enum_inventory = self

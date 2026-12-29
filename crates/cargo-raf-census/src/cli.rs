@@ -26,6 +26,10 @@ pub(crate) struct Args {
     pub(crate) reference: ReferenceArgs,
     #[command(flatten)]
     pub(crate) registry: RegistryArgs,
+    /// Bytes of index records that one source load may charge, in place of the
+    /// default 536870912. The workspace and its sealed packages share one load.
+    #[arg(long, value_name = "BYTES", global = true)]
+    pub(crate) max_item_bytes: Option<usize>,
     #[command(subcommand)]
     pub(crate) command: Command,
 }

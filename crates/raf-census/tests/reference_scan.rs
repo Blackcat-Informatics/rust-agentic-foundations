@@ -1931,6 +1931,44 @@ fn registry_reference_copy_is_a_hard_finding_beside_a_changed_neighbour() {
     }
 }
 
+/// The workspace and its sealed packages charge one load, so a limit that admits
+/// the workspace alone refuses with the budget as its cause and reports no finding,
+/// and a planted copy is still found under a limit that admits both.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy() {
+    let archive = acme_core(PROVIDED);
+    let (tree, cache) = registry_consumer("acme-core", COPIED, &archive, Some(&archive));
+    let alone = raf_source::Workspace::load(&tree, &["."]).unwrap();
+    let alone = alone.usage().item_bytes;
+    let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()));
+    let check = |limit: usize| {
+        fixture_gate(".")
+            .max_item_bytes(limit)
+            .check_locked_registry(&tree, &registry)
+    };
+    let refused = check(alone).unwrap_err();
+    assert!(
+        matches!(
+            &refused,
+            raf_census::Error::Load(raf_source::LoadError {
+                kind: raf_source::LoadErrorKind::Budget {
+                    budget: raf_source::Budget::ItemBytes,
+                    limit,
+                },
+                ..
+            }) if *limit == alone
+        ),
+        "{refused}"
+    );
+    let found = check(16 * alone).unwrap();
+    assert_eq!(found.findings().len(), 1, "{:?}", found.findings());
+    assert!(found.findings()[0].starts_with("REFERENCE-COPY src/lib.rs:1 app::copy"));
+}
+
 /// An archive absent from the cache, a cached archive that is not the locked
 /// bytes and an oversized one each refuse by name and never pass silently.
 #[test]

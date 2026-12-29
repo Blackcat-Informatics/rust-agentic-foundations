@@ -268,12 +268,24 @@ impl Gate {
         tree: &impl Tree,
         registry: &LockedRegistry,
     ) -> Result<GateReport, Error> {
-        with_registry(tree, registry, |catalog, local, sources| {
-            self.finish_check(
-                tree,
-                self.evaluate_locked(tree, None, &registry.referenced, catalog, local, sources)?,
-            )
-        })
+        with_registry(
+            tree,
+            registry,
+            &self.load_options(),
+            |catalog, local, sources| {
+                self.finish_check(
+                    tree,
+                    self.evaluate_locked(
+                        tree,
+                        None,
+                        &registry.referenced,
+                        catalog,
+                        local,
+                        sources,
+                    )?,
+                )
+            },
+        )
     }
 
     /// [`Self::check_locked_registry`] over this Gate's discovered disk root.
@@ -286,19 +298,24 @@ impl Gate {
             file: root.display().to_string(),
             source,
         })?;
-        with_registry(&tree, registry, |catalog, local, sources| {
-            self.finish_check(
-                &tree,
-                self.evaluate_locked(
+        with_registry(
+            &tree,
+            registry,
+            &self.load_options(),
+            |catalog, local, sources| {
+                self.finish_check(
                     &tree,
-                    Some(&root),
-                    &registry.referenced,
-                    catalog,
-                    local,
-                    sources,
-                )?,
-            )
-        })
+                    self.evaluate_locked(
+                        &tree,
+                        Some(&root),
+                        &registry.referenced,
+                        catalog,
+                        local,
+                        sources,
+                    )?,
+                )
+            },
+        )
     }
 
     /// Record the present debt through the same registry-sealed evaluation as
@@ -314,18 +331,23 @@ impl Gate {
             file: root.display().to_string(),
             source,
         })?;
-        with_registry(&tree, registry, |catalog, local, sources| {
-            self.write_debt_with(|tree| {
-                self.evaluate_locked(
-                    tree,
-                    Some(&root),
-                    &registry.referenced,
-                    catalog,
-                    local,
-                    sources,
-                )
-            })
-        })
+        with_registry(
+            &tree,
+            registry,
+            &self.load_options(),
+            |catalog, local, sources| {
+                self.write_debt_with(|tree| {
+                    self.evaluate_locked(
+                        tree,
+                        Some(&root),
+                        &registry.referenced,
+                        catalog,
+                        local,
+                        sources,
+                    )
+                })
+            },
+        )
     }
 }
 
@@ -625,10 +647,12 @@ fn index_source(kind: LockedSourceKind, repository: &str) -> String {
 
 /// Hand `action` the lock catalog, the first-party manifests with their
 /// declared targets, and the registry sources sealed from archives
-/// authenticated by the lock checksums.
+/// authenticated by the lock checksums. `consumer` limits the load of the workspace;
+/// each archive is opened under limits of its own.
 fn with_registry<T>(
     tree: &impl Tree,
     registry: &LockedRegistry,
+    consumer: &LoadOptions,
     action: impl FnOnce(
         &LockedCatalog,
         &[LockedManifest<'_>],
@@ -652,7 +676,7 @@ fn with_registry<T>(
     let options = LoadOptions::default();
     let catalog = load_catalog(tree, registry, &options)?;
     let roots: Vec<&str> = ledger.roots().iter().map(String::as_str).collect();
-    let workspace = Workspace::load(tree, &roots)?;
+    let workspace = Workspace::load_with(tree, &roots, consumer)?;
 
     let owners = owner_rows(&catalog, &workspace)?;
     let matched = registry_matches(&catalog, &workspace, &owners, &selectors, &options)?;

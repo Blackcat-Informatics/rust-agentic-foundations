@@ -34,7 +34,7 @@ inputs:
     digest: 620a9a9df0171d6398c862e126dc7e1ae0a0ce1741530b10f07095fd7c60aa86
   - kind: symbol
     name: raf_census::Gate::workspace
-    digest: 0503ad24db1afab83d45d098775da0f6d1304ee95c9a905293ccd91d1b73bbd5
+    digest: 414b49315e0b567820bd6f4f427530088c261a5a1dab4dc57253fefe594433ed
   - kind: symbol
     name: raf_census::PRODUCTION_CLIPPY_ARGS
     digest: cada9bb2eaa7eb61ee8ab541538aea42fac4c9d9e33b737d62611753f9179b1b

@@ -32,9 +32,11 @@ pub(crate) fn run(
 ) -> Result<u8, crate::error::Error> {
     let external = external(&args.reference)?;
     let registry = registry(&args.registry)?;
-    if (external.is_some() || registry.is_some()) && !accepts_external_sources(&args.command) {
+    if (external.is_some() || registry.is_some() || args.max_item_bytes.is_some())
+        && !accepts_external_sources(&args.command)
+    {
         return Err(Error::Options(
-            "reference options apply only to check, index, reference-matches, job, count, fingerprint and debt, and so do the registry options".into(),
+            "reference options apply only to check, index, reference-matches, job, count, fingerprint and debt, and so do the registry options and --max-item-bytes".into(),
         )
         .into());
     }
@@ -57,6 +59,10 @@ pub(crate) fn run(
     } else {
         gate.without_production_lints()
     };
+    let gate = match args.max_item_bytes {
+        Some(bytes) => gate.max_item_bytes(bytes),
+        None => gate,
+    };
     run_gate(
         args,
         gate,
@@ -65,6 +71,14 @@ pub(crate) fn run(
         output,
         diagnostics,
     )
+    .map_err(|error| match error {
+        crate::error::Error::Census(error)
+            if accepts_external_sources(&args.command) && over_item_limit(&error) =>
+        {
+            crate::error::Error::ItemLimit(error)
+        }
+        error => error,
+    })
 }
 
 fn run_gate(
@@ -919,6 +933,20 @@ fn render_tree_report(
     })?;
     let text = render(&tree)?;
     write_report(root, &text, out, output)
+}
+
+/// Whether a load stopped at the limit that `--max-item-bytes` sets.
+fn over_item_limit(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Load(raf_source::LoadError {
+            kind: raf_source::LoadErrorKind::Budget {
+                budget: raf_source::Budget::ItemBytes,
+                ..
+            },
+            ..
+        })
+    )
 }
 
 fn accepts_external_sources(command: &Command) -> bool {

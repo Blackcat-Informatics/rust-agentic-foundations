@@ -6052,11 +6052,23 @@ fn registry_options_refuse_by_name_without_a_partial_verdict() {
     let mut twice = declare("acme-core=default,std");
     twice.extend(["--registry-features", "acme-core="]);
     refuses(&twice, &["name each package once"]);
+    let mut limited = declare("acme-core=default,std");
+    limited.extend(["--max-item-bytes", "64"]);
+    refuses(
+        &limited,
+        &["bytes of index records (64)", "raise --max-item-bytes"],
+    );
+    let misplaced = run(&root, &["dump-ledger", "--max-item-bytes", "64"]);
+    assert!(
+        String::from_utf8_lossy(&misplaced.stderr).contains("apply only to check"),
+        "{misplaced:?}"
+    );
 
     // The neighbour with the complete set reads the sealed archive.
     for command in ["check", "index"] {
         let mut words = vec![command];
         words.extend(declare("acme-core=default,std"));
+        words.extend(["--max-item-bytes", "1048576"]);
         let accepted = run(&root, &words);
         assert_eq!(
             accepted.status.code(),

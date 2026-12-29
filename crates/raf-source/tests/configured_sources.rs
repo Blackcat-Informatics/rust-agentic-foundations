@@ -1341,3 +1341,31 @@ fn a_visitor_decides_written_predicates_and_tells_module_declarations_apart() {
     );
     assert_eq!(declared("src/lib.rs"), None);
 }
+
+// The parse tree dies with its file, so a list that the configuration filters
+// stays in place and charges nothing to the budget of the index.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn a_filtered_list_keeps_its_storage_and_charges_no_index_bytes() {
+    let charged = |count: usize| {
+        let arms = "#[cfg(unix)] 1 => (), #[cfg(windows)] 2 => (),".repeat(count);
+        let source = format!(
+            "{} pub fn choose(input: u32) {{ match input {{ {arms} _ => () }} }}",
+            "#[inline]".repeat(count)
+        );
+        load(
+            &fixture(MANIFEST, &source),
+            Some(context(&[], "consumer")),
+            Some(context(&[], "provider")),
+            "",
+            &LoadOptions::default(),
+        )
+        .expect("configured source")
+        .usage()
+        .item_bytes
+    };
+    assert_eq!(charged(1), charged(512));
+}

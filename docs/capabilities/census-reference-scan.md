@@ -53,6 +53,7 @@ bindings:
     - raf_census::test_crate::reference_scan::locked_git_reference_copy_is_a_hard_finding
     - raf_census::test_crate::reference_scan::registry_reference_copy_is_a_hard_finding_beside_a_changed_neighbour
     - raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse
+    - raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy
     - raf_census::test_crate::reference_scan::registry_declarations_are_matched_to_their_own_lock_rows
     - raf_census::test_crate::reference_scan::a_transitive_row_of_the_same_name_is_not_sealed
     - cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set
@@ -199,6 +200,16 @@ the crate, the version, the file and the directory searched, with the
 instruction to run `cargo fetch --locked`; it is never a silent pass. An
 oversized archive refuses. The library target compared is the one that the
 authenticated archive manifest declares, and a package without one refuses.
+
+The first-party packages and every sealed package charge one source load. Its
+bytes of index records, which include the unpacked archives, are bounded by
+`Gate::max_item_bytes`, and `--max-item-bytes` sets it on the command line. The
+default is 536870912 bytes. A load that passes the limit is an error that names the
+limit and the file, and no finding is reported. A larger limit admits more source;
+it reserves no memory. The limit also bounds each other source load of the
+evaluation, such as a declared reference tree. The remaining limits of
+`LoadOptions` keep their defaults.
+<!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict -->
 
 ### The command-line route
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry,cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour,cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_job_count_fingerprint_and_debt_beside_a_clean_registry_neighbour -->
@@ -490,6 +501,31 @@ observations are supplied directly through the library's reference APIs.
 The command never builds a repository target to obtain a reference index.
 <!-- raf:tested-by raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count,cargo_raf_census::test_crate::delivery::native_index_never_builds_or_executes_consumer_targets,raf_census::test_crate::reference_scan::an_outside_path_reference_is_refused_in_memory_beside_the_disk_tree_that_reads_it -->
 
+### A family in one check
+
+A package with the 29 direct dependencies below, each at `=5.1.5` and with the
+prefix `purrdf-`, compares itself with all of them in one check.
+
+```text
+aes cdt core datalog deflate ed25519 events geo-kernel gts hash iri
+jsonschema lex markdown model model-derive par rdf regex shapes slice
+sparql-algebra sparql-eval sparql-results stack text toml xsd zstd
+```
+
+Run `cargo fetch --locked` and `cargo raf-census init`. Then select the family and
+state the features of each package. Repeat the last option for every name.
+
+```sh
+cargo raf-census check --no-production-lints \
+  --seal-registry 'purrdf-*' \
+  --registry-features purrdf-aes= \
+  --registry-features purrdf-cdt=
+```
+
+With an otherwise empty consumer and no features, this load charges 355258841
+bytes of index records on 64-bit Linux, so the default limit admits it. Select fewer
+packages or pass `--max-item-bytes` where a larger consumer exceeds the default.
+
 ## Constraints
 
 - Only Rust source is compared. Named references and family members must be
@@ -560,6 +596,7 @@ refusal with a valid commit or pin key.
 | `raf_census::example_crate::references` | example target | [Usage](#usage) |
 | `raf_census::test_crate::reference_scan::a_constant_held_only_by_two_reference_packages_has_no_row` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::a_git_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |
+| `raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::a_sealed_selector_that_manifest_and_lock_disagree_about_is_refused_beside_an_agreeing_one` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::a_transitive_row_of_the_same_name_is_not_sealed` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse` | test | [Contract](#contract) |
