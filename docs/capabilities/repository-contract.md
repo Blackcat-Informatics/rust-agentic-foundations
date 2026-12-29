@@ -183,8 +183,7 @@ Missing, dynamic, zero and excessive values refuse the native
 YAML policy gate.
 
 One planning job runs `.githooks/ci-plan` to select the build and test jobs.
-The independent `deps` job builds `cargo-raf-census` and checks dependency policy
-and snapshot age on every run.
+The `deps` job checks dependency policy and snapshot age on every run.
 A change to documents alone runs the licence check, the document contract and the
 repository gates, which hold the fingerprint of the translated licence page. The
 documents are the files below `docs/` and `work/`, and the Markdown files of
@@ -193,9 +192,11 @@ a Markdown file inside a crate too. A base that is missing, or a change that hol
 nothing, stops the run.
 
 The plan also names the contents of every path that is not a document. A run on main
-that changes code saves the test programs of the document contract and of the repository
-gates under that name. For a change to documents alone, the package tests run
-the saved programs and compile them only when none is saved for the same sources.
+that changes code saves the dependency checker and the test programs of the document
+contract and repository gates under that name. A change to documents alone runs
+these programs without compiling them. Each job requires an exact cache hit.
+If a program is missing, rerun CI on the last commit on main that changed code
+to restore it, then rerun the failed job.
 
 A change to code selects every package, from Cargo's complete workspace inventory.
 Format and all-target Clippy pass before the build and test jobs start. The

@@ -178,7 +178,7 @@ pub(crate) enum UseKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NamedNamespaces {
     All,
-    /// `use path::{self}` and `use path::{self as name}`.
+    /// `use path::{self}`, `use path::{self as name}` and `use self as name`.
     TypeOnly,
     /// A proven `std::rc::Rc` import.
     StandardRc,
@@ -598,13 +598,17 @@ pub(crate) fn combine(own: TestRole, reached_in_tests: bool) -> TestRole {
     }
 }
 
-/// Flatten a `use` tree into entries. A `self` that has no path before it
-/// (`use {self};`) names nothing and is an error, as it is in rustc.
-fn flatten(tree: &UseTree, prefix: &mut Vec<String>, out: &mut Vec<UseKind>) -> Result<(), String> {
+/// Flatten a `use` tree into entries. Without a prefix, `self` needs an alias.
+fn flatten(
+    tree: &UseTree,
+    leading_colon: bool,
+    prefix: &mut Vec<String>,
+    out: &mut Vec<UseKind>,
+) -> Result<(), String> {
     match tree {
         UseTree::Path { name, rest } => {
             prefix.push(name.clone());
-            let result = flatten(rest, prefix, out);
+            let result = flatten(rest, leading_colon, prefix, out);
             prefix.pop();
             result
         }
@@ -630,14 +634,17 @@ fn flatten(tree: &UseTree, prefix: &mut Vec<String>, out: &mut Vec<UseKind>) -> 
             Ok(())
         }
         UseTree::Rename { name, alias } if name == "self" => {
-            if prefix.is_empty() {
-                return Err("`use {self as name}` has no path before `self`".to_owned());
+            if prefix.is_empty() && leading_colon {
+                return Err("`use ::self as name` has no named prefix".to_owned());
             }
-            // `use path as _` brings a trait into scope and binds no name.
             if alias != "_" {
                 out.push(UseKind::Named {
                     name: alias.clone(),
-                    segs: prefix.clone(),
+                    segs: if prefix.is_empty() {
+                        vec![name.clone()]
+                    } else {
+                        prefix.clone()
+                    },
                     namespaces: NamedNamespaces::TypeOnly,
                 });
             }
@@ -663,7 +670,7 @@ fn flatten(tree: &UseTree, prefix: &mut Vec<String>, out: &mut Vec<UseKind>) -> 
         }
         UseTree::Group(items) => {
             for item in items {
-                flatten(item, prefix, out)?;
+                flatten(item, leading_colon, prefix, out)?;
             }
             Ok(())
         }
@@ -1165,13 +1172,15 @@ impl<'a> Builder<'a> {
     ) -> Result<(), LoadError> {
         for decl in &body.uses {
             let mut kinds = Vec::new();
-            flatten(&decl.tree, &mut Vec::new(), &mut kinds).map_err(|what| {
-                LoadError::new(
-                    cx.file,
-                    Some(decl.line),
-                    LoadErrorKind::UnsupportedItem { what },
-                )
-            })?;
+            flatten(&decl.tree, decl.leading_colon, &mut Vec::new(), &mut kinds).map_err(
+                |what| {
+                    LoadError::new(
+                        cx.file,
+                        Some(decl.line),
+                        LoadErrorKind::UnsupportedItem { what },
+                    )
+                },
+            )?;
             for kind in kinds {
                 if let UseKind::Named { name, .. } = &kind {
                     self.note_name(module, name);

@@ -4695,9 +4695,9 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
         &["migrate", "--ledger", "old.ttl", "--index", "old-index.ttl"],
     );
     assert!(result.status.success(), "{result:?}");
-    let text = thin_rust_testkit::text::stdout_utf8(&result);
+    let text = thin_rust_testkit::text::stdout_str(&result).unwrap();
     assert_eq!(
-        Ledger::from_turtle(&text).unwrap().jobs()[0].job.id,
+        Ledger::from_turtle(text).unwrap().jobs()[0].job.id,
         "number"
     );
     assert_eq!(fs::read_to_string(root.join("old.ttl")).unwrap(), old);
@@ -4727,7 +4727,7 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     ];
     let result = run(root, &words);
     assert!(result.status.success(), "{result:?}");
-    Ledger::from_turtle(&thin_rust_testkit::text::stdout_utf8(&result)).unwrap();
+    Ledger::from_turtle(thin_rust_testkit::text::stdout_str(&result).unwrap()).unwrap();
     assert_eq!(fs::read_to_string(root.join("old.toml")).unwrap(), foreign);
     assert_eq!(fs::read_to_string(root.join("old.json")).unwrap(), baseline);
     fs::write(
@@ -4737,7 +4737,11 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     .unwrap();
     let unmapped = run(root, &words);
     assert_eq!(unmapped.status.code(), Some(1));
-    assert!(thin_rust_testkit::text::stdout_utf8(&unmapped).contains("# unmapped:"));
+    assert!(
+        thin_rust_testkit::text::stdout_str(&unmapped)
+            .unwrap()
+            .contains("# unmapped:")
+    );
 }
 
 #[expect(

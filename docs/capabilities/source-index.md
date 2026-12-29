@@ -1194,6 +1194,7 @@ bindings:
     - raf_source::workspace::tests::a_test_function_whose_path_leaves_its_crate_path_is_a_typed_error
     - raf_source::test_crate::memory_tree::read_and_unseen_read_apply_the_exact_byte_limit_beside_a_seen_identity
     - raf_source::test_crate::memory_tree::a_workspace_loads_through_an_object_safe_tree_with_caller_local_state
+    - raf_source::test_crate::memory_tree::memory_reads_succeed_where_disk_and_git_opens_are_unsupported
     - raf_source::test_crate::index_disk::a_reload_observes_changed_source_while_the_previous_workspace_keeps_its_snapshot
     - raf_source::test_crate::root::member_and_exclude_lists_accept_4096_entries_and_refuse_one_more
     - raf_source::test_crate::disk_tree_root::root_discovery_refuses_directory_aliases_and_unsafe_parent_reductions_beside_real_starts
@@ -2959,8 +2960,12 @@ index, a dependency outside the workspace or a sysroot crate, it binds nothing i
 index: a path through it, directly or through another import of it, is `NotFound`,
 never `Cyclic`, and a trait key through it is the crate's absolute path.
 
-Grouped `self` imports, including `path::{self as name}`, read and bind only
-the Type namespace. An independent Value or Macro binding of the same name
+`use self as here;` and `use {self as here};` bind `here` to the module
+that contains the import, including the crate root. `use self as _;` binds
+no name. Without a prefix or alias, `use self;` and `use {self};` fail
+with the file and line. Renamed and grouped `self` imports, including
+`path::{self as name}`, read and bind only the Type namespace.
+An independent Value or Macro binding of the same name
 can still come from another declaration or glob. An ordinary named leaf can
 bind every namespace supplied by its target. `IndexedImport::path` reports
 the namespaces in which to read the terminal path. A glob prefix is read in
@@ -3274,7 +3279,7 @@ name, and does not establish locked source correspondence or active configuratio
 target brings into the value name space, with the usage of the query. `ImportedValue` is
 `Function`, `Constant` for a constant or a unit struct, `Absent` for a type, a trait or a
 module, and `Open` when the loaded source proves none of these. An import of the form
-`path::{self}` brings in no value, whatever its path names, so it is `Absent` when it is the
+`path::{self}` or `self as name` brings in no value, so it is `Absent` when it is the
 only import of `name` and the rules below about attributes and about names that are not ASCII
 hold for the import and the reading module. Each remaining answer other than `Open` needs one
 named import whose written path and home module have one of the forms below. Every other form is
@@ -4301,6 +4306,13 @@ native Linux. It does not establish an instruction ceiling for arbitrary source
 inputs. Companion-bearing paths retain exact reconstruction and carrier proofs;
 their visited work and storage remain subject to the configured grants.
 <!-- raf:tested-by raf_source::glob_scope::settling::a_companion_hub_bounds_delivery_and_carrier_graph_growth_together,raf_source::glob_scope::ranked::tests::proof_scratch_and_work_refuse_one_less_than_the_actual_original_grant -->
+
+Only Unix and Windows builds include the native Git reader. On other targets,
+including `wasm32-unknown-unknown`, repository discovery and opening a repository
+or a committed tree report that on-disk Git access requires a Unix or Windows
+host. Discovery reserves `Ok(None)` for a successful search that found no
+repository. A caller can supply an in-memory tree without opening a repository.
+<!-- raf:tested-by raf_source::test_crate::memory_tree::memory_reads_succeed_where_disk_and_git_opens_are_unsupported,raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 Native Git object decoding has an explicit per-allocation limit in addition to
 the caller's retained-data and semantic-work grants. These are distinct bounds;
@@ -6136,6 +6148,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::memory_tree::duplicate_keys_are_refused_literally_and_after_normalisation_beside_distinct_keys` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::entry_reports_file_dir_and_absence_without_an_error` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::keys_that_leave_the_root_are_refused_with_outside_root_beside_a_valid_key` | test | [Contract](#contract) |
+| `raf_source::test_crate::memory_tree::memory_reads_succeed_where_disk_and_git_opens_are_unsupported` | test | [Constraints](#constraints) |
 | `raf_source::test_crate::memory_tree::one_open_gives_the_identity_and_the_text_unless_the_identity_is_seen` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::read_and_unseen_read_apply_the_exact_byte_limit_beside_a_seen_identity` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::the_identity_of_a_file_is_its_normalised_key_and_refuses_what_read_refuses` | test | [Contract](#contract), [Constraints](#constraints) |
