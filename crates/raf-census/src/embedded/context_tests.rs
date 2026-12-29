@@ -813,7 +813,6 @@ fn a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_pr
 /// INVARIANT: an undecidable predicate on an associated type of an impl in a block refuses the
 /// report as it does on an associated constant, and a decided predicate beside it is read.
 #[test]
-#[expect(clippy::unwrap_used, reason = "fixture loading must succeed")]
 fn an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report() {
     // The impl member and the trait member are read by different visitors.
     for template in [
