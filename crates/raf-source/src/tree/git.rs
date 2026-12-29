@@ -206,9 +206,13 @@ impl<'a> PinnedGitTree<'a> {
         meter.work(revision.len().saturating_add(1), &path, None)?;
         meter.read_bytes(&path, revision.len())?;
         meter.items(revision.len(), &path, None)?;
-        let actual = native
-            .resolve_commit(revision)
-            .map_err(|error| git_io(&path, "commit", std::io::Error::other(error)))?;
+        let actual = native.resolve_commit(revision).map_err(|error| {
+            git_io(
+                &path,
+                "commit",
+                over_limit(error, meter.options().max_item_bytes),
+            )
+        })?;
         if actual != revision {
             return Err(refused(
                 &path,
@@ -224,7 +228,11 @@ impl<'a> PinnedGitTree<'a> {
             )
             .map_err(|error| match error.storage() {
                 Some(storage) => admission.error(storage),
-                None => git_io(&path, "tree", std::io::Error::other(error)),
+                None => git_io(
+                    &path,
+                    "tree",
+                    over_limit(error, meter.options().max_item_bytes),
+                ),
             })?;
         let entries = admit_listing(listing, &meter, &path)?;
         Ok(Self {
@@ -312,7 +320,11 @@ impl<'a> PinnedGitTree<'a> {
                 .blob_admitted(&object, record.size, &mut memory)
                 .map_err(|error| match error.storage() {
                     Some(storage) => native(storage),
-                    None => git_io(path, "blob", std::io::Error::other(error)),
+                    None => git_io(
+                        path,
+                        "blob",
+                        over_limit(error, self.meter.options().max_item_bytes),
+                    ),
                 })?;
             self.meter.read_bytes(path, bytes.len())?;
             if bytes.len() != record.size {
@@ -636,6 +648,15 @@ fn repository_root(_repository: &Path) -> std::io::Result<PathBuf> {
 
 fn git_io(path: &RelPath, operation: &'static str, source: std::io::Error) -> LoadError {
     LoadError::new(path, None, LoadErrorKind::GitIo { operation, source })
+}
+
+/// A failure of the Git reader, with the item limit it runs under. The reader refuses an
+/// object above that limit as well, and the message then names the limit and the option that
+/// raises it.
+fn over_limit(error: impl std::fmt::Display, limit: usize) -> std::io::Error {
+    std::io::Error::other(format!(
+        "{error}; the Git reader refuses an object above the item limit of {limit} bytes, so raise --max-item-bytes if this object is larger"
+    ))
 }
 
 fn parse_id(text: &str, path: &RelPath) -> Result<[u8; 20], LoadError> {

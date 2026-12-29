@@ -164,12 +164,9 @@ fn charge_usage(options: &mut LoadOptions, usage: raf_source::Usage) -> Result<(
         ),
         (&mut options.max_work, usage.work, Budget::Work),
     ] {
-        *remaining = remaining.checked_sub(used).ok_or_else(|| {
-            unloaded(
-                "cumulative reference acquisition",
-                LoadError::exhausted(budget, *remaining),
-            )
-        })?;
+        *remaining = remaining
+            .checked_sub(used)
+            .ok_or_else(|| unloaded(SHARED_TOTAL, LoadError::exhausted(budget, *remaining)))?;
     }
     Ok(())
 }
@@ -869,7 +866,51 @@ impl<'a> Inputs<'a, '_> {
     }
 }
 
+/// The loads that acquire one reference workspace share the limits they were given: the
+/// workspace load and every reference load draw on one total of each budget.
+const SHARED_TOTAL: &str = "cumulative reference acquisition";
+
+/// Acquires the references of one check, drawing every load on the limits of `options`.
 pub(crate) fn acquire(
+    ledger: &Ledger,
+    workspace: &Workspace,
+    tree: &dyn Tree,
+    host: Option<&Path>,
+    roots: &[ReferenceRoot],
+    supplied: &[ReferenceObservation],
+    options: LoadOptions,
+) -> Result<Acquired, Error> {
+    let configured = options.clone();
+    acquire_within(ledger, workspace, tree, host, roots, supplied, options)
+        .map_err(|error| report_configured_total(error, &configured))
+}
+
+/// Reports an exhausted shared total with the limit the caller set, not the amount that
+/// remained after earlier loads.
+fn report_configured_total(error: Error, configured: &LoadOptions) -> Error {
+    match error {
+        Error::Reference { reference, source }
+            if reference == format!("reference scan: {SHARED_TOTAL}") =>
+        {
+            let limit = match source.budget() {
+                Some(Budget::TotalBytes) => configured.max_total_bytes,
+                Some(Budget::ItemBytes) => configured.max_item_bytes,
+                Some(Budget::FactBytes) => configured.max_fact_bytes,
+                Some(Budget::GlobBytes) => configured.max_glob_bytes,
+                Some(Budget::Work) => configured.max_work,
+                _ => return Error::Reference { reference, source },
+            };
+            let budget = source.budget().unwrap_or(Budget::ItemBytes);
+            Error::Reference {
+                reference,
+                source: Box::new(LoadError::exhausted(budget, limit)),
+            }
+        }
+        other => other,
+    }
+}
+
+fn acquire_within(
     ledger: &Ledger,
     workspace: &Workspace,
     tree: &dyn Tree,
@@ -949,4 +990,44 @@ pub(crate) fn acquire(
         edges: sources.edges,
         remaining: options,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, LoadError, LoadOptions, SHARED_TOTAL, report_configured_total};
+    use raf_source::Budget;
+
+    /// An exhausted shared total reports the limit the caller set. The amount that remained
+    /// after the earlier loads is not a limit the caller chose, and naming it would mislead.
+    #[test]
+    fn an_exhausted_shared_total_names_the_configured_limit_not_the_remainder() {
+        let mut configured = LoadOptions::default();
+        configured.max_item_bytes = 2_000_000;
+        let exhausted = Error::Reference {
+            reference: format!("reference scan: {SHARED_TOTAL}"),
+            source: Box::new(LoadError::exhausted(Budget::ItemBytes, 1_111_098)),
+        };
+        let Error::Reference { source, .. } = report_configured_total(exhausted, &configured)
+        else {
+            unreachable!("the shared total keeps its reference label");
+        };
+        assert_eq!(source.budget(), Some(Budget::ItemBytes));
+        assert!(source.to_string().contains("(2000000)"), "{source}");
+        assert!(!source.to_string().contains("1111098"), "{source}");
+    }
+
+    /// A budget that is not the shared total keeps the error it had, so a limit reached by
+    /// one load is reported as that load's own error.
+    #[test]
+    fn another_reference_error_is_reported_unchanged() {
+        let configured = LoadOptions::default();
+        let other = Error::Reference {
+            reference: "reference scan: a different load".to_owned(),
+            source: Box::new(LoadError::exhausted(Budget::ItemBytes, 7)),
+        };
+        let Error::Reference { source, .. } = report_configured_total(other, &configured) else {
+            unreachable!("another reference keeps its label");
+        };
+        assert!(source.to_string().contains("(7)"), "{source}");
+    }
 }

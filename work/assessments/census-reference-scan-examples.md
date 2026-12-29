@@ -64,7 +64,7 @@ inputs:
     digest: 4a2a046287782fc46ab2ba50ce4505e106ec0029d8b69a777f30ea90643b73b8
   - kind: symbol
     name: raf_census::gate::reference
-    digest: f460d8800bb0b161dc7d8687a467dc7d343b755cee2e7e2de740b1b82aaa9f60
+    digest: 686e9954a8a3e1aa69f1879e5ddd2659f1f5f1e5a0bad8bf031513fc2fab576d
   - kind: symbol
     name: raf_census::gate::reference::external
     digest: d6faa85048c70b024a9b94261c2e9f4525cc316eec3ddf11dbf78d74263ec76d
