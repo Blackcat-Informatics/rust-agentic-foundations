@@ -83,6 +83,10 @@ pub(super) fn collect_with(
                     }
                     analysis.meter.work(file.text.len())?;
                     let original = tokens::inventory(original, &analysis.meter, &coordinates)?;
+                    if !analysis.macro_path {
+                        analysis.macro_path =
+                            tokens::macro_path(original.as_slice(), &file.text, &analysis.meter)?;
+                    }
                     // Scopes borrow the same account as the lexical inventory;
                     // on every exit they must drop before that inventory.
                     let mut scopes =
