@@ -199,6 +199,8 @@ unchanged to the consumer's validator, so they carry no engine vocabulary.
 | `CountQuery` | `normalForm`, `reportForm` integers; selected `jobId` string; `copies` nonnegative integer |
 | `FingerprintQuery` | `normalForm`, `reportForm` integers; selected `symbol` string; one or more `member` links to every matching physical unit |
 | `ReferenceMatches` | `normalForm`, `reportForm` integers; optional `witness` links to committed Git reference witnesses; optional `matchRole` links to selected roles |
+| `ReferenceProviders` | `normalForm`, `reportForm` integers; optional `provider` links, one for each selected reference package |
+| `ReferenceProvider` | `referenceSource` link to its source receipt; `comparableUnits` nonnegative integer |
 | `ReferenceMatchRole` | `jobId` string; `member` link to a witness endpoint; `matchClass` match-role IRI |
 | `BodyGroup`, `ShimGroup` | `fingerprint` normal-form fingerprint IRI; `tokens` integer; `member` links to units |
 | `Unit` | `symbol`, `file` strings; `line` positive integer; `startByte` nonnegative integer; index units also carry `package` string, `tokens` integer and `shipping` boolean; optional `body`, `shim` fingerprint IRIs; `holds` links to hexadecimal-table IRIs; optional `referenceSource` receipt link |

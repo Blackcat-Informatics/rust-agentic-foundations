@@ -230,7 +230,9 @@ impl Error for TreeError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
-            Self::RegistrySource { source, .. } | Self::GitSource { source, .. } => Some(source),
+            Self::RegistrySource { source, .. } | Self::GitSource { source, .. } => {
+                Some(source.as_ref())
+            }
             _ => None,
         }
     }
@@ -618,7 +620,11 @@ impl LoadError {
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", Esc(self.file.as_str()))?;
+        if self.file.as_str().is_empty() {
+            f.write_str("the source tree as a whole")?;
+        } else {
+            write!(f, "{}", Esc(self.file.as_str()))?;
+        }
         if let Some(line) = self.line {
             write!(f, ":{line}")?;
         }
@@ -627,6 +633,79 @@ impl fmt::Display for LoadError {
             write!(f, " (reached by {origin})")?;
         }
         Ok(())
+    }
+}
+
+impl LoadError {
+    /// The refusal of a total that several loads share: `budget` has only `limit` left.
+    #[must_use]
+    pub fn exhausted(budget: Budget, limit: usize) -> Self {
+        Self::new(
+            &RelPath::root(),
+            None,
+            LoadErrorKind::Budget { budget, limit },
+        )
+    }
+
+    /// The same refusal with the limit that `configured` sets for its budget.
+    ///
+    /// Loads that share one total each run under what the earlier ones left. A
+    /// refusal then names that remainder, which is not a limit the caller chose.
+    /// Only the budgets that a load totals change; any other error is returned as
+    /// it is.
+    #[must_use]
+    pub fn with_configured_limit(mut self, configured: &crate::LoadOptions) -> Self {
+        self.set_configured_limit(configured);
+        self
+    }
+
+    /// Replace the limit of each budget refusal with the load limit that the options configure.
+    pub(crate) fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
+        self.rewrite_limit(configured, configured_budget_limit);
+    }
+
+    /// Replace the limit of each budget refusal of a query, whose work is bounded by
+    /// `max_query_work` rather than `max_work`.
+    pub(crate) fn set_configured_query_limit(&mut self, configured: &crate::LoadOptions) {
+        self.rewrite_limit(configured, configured_query_limit);
+    }
+
+    fn rewrite_limit(
+        &mut self,
+        configured: &crate::LoadOptions,
+        limit_of: fn(Budget, &crate::LoadOptions) -> Option<usize>,
+    ) {
+        match &mut self.kind {
+            LoadErrorKind::Budget { budget, limit } => {
+                if let Some(configured_limit) = limit_of(*budget, configured) {
+                    *limit = configured_limit;
+                }
+            }
+            LoadErrorKind::Tree(error) => {
+                if let TreeError::RegistrySource { source, .. }
+                | TreeError::GitSource { source, .. } = error.as_mut()
+                {
+                    source.rewrite_limit(configured, limit_of);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The budget that stopped the load, also when a sealed archive or a Git tree
+    /// reached it while the load read a file.
+    #[must_use]
+    pub fn budget(&self) -> Option<Budget> {
+        match &self.kind {
+            LoadErrorKind::Budget { budget, .. } => Some(*budget),
+            LoadErrorKind::Tree(error) => match error.as_ref() {
+                TreeError::RegistrySource { source, .. } | TreeError::GitSource { source, .. } => {
+                    source.budget()
+                }
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }
 
@@ -644,10 +723,38 @@ impl Error for LoadError {
             LoadErrorKind::Storage(error) => Some(error),
             LoadErrorKind::GitIo { source, .. } => Some(source),
             LoadErrorKind::Graph(error) => Some(error),
-            LoadErrorKind::Tree(error) => Some(error),
+            LoadErrorKind::Tree(error) => Some(error.as_ref()),
             LoadErrorKind::Spawn(error) => Some(error),
             _ => None,
         }
+    }
+}
+
+/// The configured limit that a budget refusal reports, or `None` for a budget that the load
+/// options do not configure.
+pub(crate) const fn configured_budget_limit(
+    budget: Budget,
+    configured: &crate::LoadOptions,
+) -> Option<usize> {
+    match budget {
+        Budget::TotalBytes => Some(configured.max_total_bytes),
+        Budget::ItemBytes => Some(configured.max_item_bytes),
+        Budget::FactBytes => Some(configured.max_fact_bytes),
+        Budget::GlobBytes => Some(configured.max_glob_bytes),
+        Budget::Work => Some(configured.max_work),
+        _ => None,
+    }
+}
+
+/// The configured limit of a query's refusal: query work is bounded by `max_query_work`, and
+/// every other budget reports the limit of [`configured_budget_limit`].
+pub(crate) const fn configured_query_limit(
+    budget: Budget,
+    configured: &crate::LoadOptions,
+) -> Option<usize> {
+    match budget {
+        Budget::Work => Some(configured.max_query_work),
+        _ => configured_budget_limit(budget, configured),
     }
 }
 

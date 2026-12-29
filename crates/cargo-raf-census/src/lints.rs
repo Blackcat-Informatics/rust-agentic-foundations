@@ -5,7 +5,7 @@
 
 use crate::cli::LintArgs;
 use raf_census::{Error, Gate, MAX_LEDGER_BYTES, ProductionInputs, ProductionLintRun};
-use raf_source::DiskTree;
+use raf_source::{DiskTree, LoadOptions};
 use std::path::Path;
 
 // The platform condition is stated here once. Lint capture is implemented for
@@ -21,9 +21,10 @@ mod capture;
 pub(crate) fn lint_capture(
     workspace: &Path,
     out: &Path,
+    options: &LoadOptions,
     diagnostics: &mut dyn std::io::Write,
 ) -> Result<u8, crate::error::Error> {
-    capture::capture(workspace, out, diagnostics).map_err(crate::error::Error::from)
+    capture::capture(workspace, out, options, diagnostics).map_err(crate::error::Error::from)
 }
 
 /// Refuses lint capture outside Linux before reading any input.
@@ -31,9 +32,10 @@ pub(crate) fn lint_capture(
 pub(crate) fn lint_capture(
     workspace: &Path,
     out: &Path,
+    options: &LoadOptions,
     diagnostics: &mut dyn std::io::Write,
 ) -> Result<u8, crate::error::Error> {
-    let _ = (workspace, out, diagnostics);
+    let _ = (workspace, out, options, diagnostics);
     Err(crate::error::Error::UnsupportedPlatform {
         command: "lint-capture",
         platform: std::env::consts::OS,
@@ -48,9 +50,13 @@ mod tests {
     #[test]
     fn lint_capture_refuses_outside_linux_and_names_the_command_and_platform() {
         let mut diagnostics = Vec::new();
-        let error =
-            super::lint_capture(Path::new("."), Path::new("receipt.toml"), &mut diagnostics)
-                .expect_err("lint capture must refuse outside Linux");
+        let error = super::lint_capture(
+            Path::new("."),
+            Path::new("receipt.toml"),
+            &raf_source::LoadOptions::default(),
+            &mut diagnostics,
+        )
+        .expect_err("lint capture must refuse outside Linux");
         assert!(matches!(
             error,
             Error::UnsupportedPlatform { command: "lint-capture", platform } if platform == std::env::consts::OS
@@ -61,15 +67,15 @@ mod tests {
 }
 
 pub(crate) fn inputs(gate: &Gate) -> Result<ProductionInputs, Error> {
-    inputs_at(&gate.root()?)
+    inputs_at(&gate.root()?, &gate.load_options())
 }
 
-fn inputs_at(root: &Path) -> Result<ProductionInputs, Error> {
+fn inputs_at(root: &Path, options: &LoadOptions) -> Result<ProductionInputs, Error> {
     let tree = DiskTree::new(root).map_err(|source| Error::Tree {
         file: root.display().to_string(),
         source,
     })?;
-    ProductionInputs::read(&tree)
+    ProductionInputs::read_with(&tree, options)
 }
 
 pub(crate) fn receipt(

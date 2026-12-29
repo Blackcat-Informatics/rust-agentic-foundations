@@ -17,7 +17,7 @@ use raf_census::{
     Ledger, LockedRegistry, MAX_INDEX_BYTES, MAX_LEDGER_BYTES, MigrationInput, ReportError,
     migrate_index, migrate_legacy,
 };
-use raf_source::{DiskTree, RelPath, Tree as _};
+use raf_source::{DiskTree, LoadOptions, RelPath, Tree as _};
 use std::{
     fmt::Display,
     io::Write,
@@ -38,11 +38,22 @@ pub(crate) fn run(
         )
         .into());
     }
+    if args.max_item_bytes.is_some() && !accepts_item_limit(&args.command) {
+        return Err(Error::Options(
+            "--max-item-bytes applies only to check, index, reference-matches, job, count, fingerprint, debt and the lint commands".into(),
+        )
+        .into());
+    }
     if let Some(result) = pinned_command(args, output) {
         return result;
     }
     if let Command::LintCapture { out, .. } = &args.command {
-        return crate::lints::lint_capture(&args.workspace, out, diagnostics);
+        let mut options = LoadOptions::default();
+        if let Some(bytes) = args.max_item_bytes {
+            options.max_item_bytes = bytes;
+        }
+        return crate::lints::lint_capture(&args.workspace, out, &options, diagnostics)
+            .map_err(|error| name_item_limit(error, &args.command));
     }
     if let Some(directory) = &args.reference.unpinned {
         warn_unpinned_reference(directory, diagnostics)?;
@@ -57,6 +68,10 @@ pub(crate) fn run(
     } else {
         gate.without_production_lints()
     };
+    let gate = match args.max_item_bytes {
+        Some(bytes) => gate.max_item_bytes(bytes),
+        None => gate,
+    };
     run_gate(
         args,
         gate,
@@ -65,6 +80,49 @@ pub(crate) fn run(
         output,
         diagnostics,
     )
+    .map_err(|error| name_item_limit(error, &args.command))
+}
+
+/// Evaluate the policy and print each finding. With `reference_providers`, the same
+/// evaluation also writes its reference packages and their comparable-unit counts to
+/// that new file, whatever the verdict is.
+fn check(
+    gate: Gate,
+    command: &Command,
+    registry: Option<&LockedRegistry>,
+    output: &mut dyn Write,
+) -> Result<u8, crate::error::Error> {
+    let Command::Check {
+        policy,
+        lints,
+        reference_providers,
+    } = command
+    else {
+        unreachable!("INVARIANT: check is dispatched only for the check command")
+    };
+    let reference_providers = reference_providers.as_deref();
+    let gate = crate::lints::configure(policy.apply(gate), lints)?;
+    let report = evaluate(&gate, registry)?;
+    if let Some(out) = reference_providers {
+        let providers = report.reference_providers()?.to_ntriples()?;
+        write_report(&gate.root()?, &providers, Some(out), output)?;
+    }
+    for finding in report.findings() {
+        writeln!(output, "{finding}").map_err(stdout)?;
+    }
+    Ok(u8::from(!report.is_clean()))
+}
+
+/// Names the option in the refusal of a load that stopped at its limit.
+fn name_item_limit(error: crate::error::Error, command: &Command) -> crate::error::Error {
+    match error {
+        crate::error::Error::Census(error)
+            if accepts_item_limit(command) && over_item_limit(&error) =>
+        {
+            crate::error::Error::ItemLimit(error)
+        }
+        error => error,
+    }
 }
 
 fn run_gate(
@@ -133,14 +191,7 @@ fn run_gate(
             output.write_all(text.as_bytes()).map_err(stdout)?;
             Ok(0)
         }
-        Command::Check { policy, lints } => {
-            let gate = crate::lints::configure(policy.apply(gate), lints)?;
-            let report = evaluate(&gate, registry)?;
-            for finding in report.findings() {
-                writeln!(output, "{finding}").map_err(stdout)?;
-            }
-            Ok(u8::from(!report.is_clean()))
-        }
+        command @ Command::Check { .. } => check(gate, command, registry, output),
 
         Command::Index(target) => index(&gate, registry, target, output),
         Command::ReferenceMatches(target) => {
@@ -919,6 +970,37 @@ fn render_tree_report(
     })?;
     let text = render(&tree)?;
     write_report(root, &text, out, output)
+}
+
+/// Whether a load stopped at the limit that `--max-item-bytes` sets. The load of a
+/// reference or of a sealed archive is a cause further down the chain.
+fn over_item_limit(error: &Error) -> bool {
+    let first: &(dyn std::error::Error + 'static) = error;
+    std::iter::successors(Some(first), |error| error.source()).any(|error| {
+        error
+            .downcast_ref::<raf_source::LoadError>()
+            .is_some_and(|error| error.budget() == Some(raf_source::Budget::ItemBytes))
+            || error
+                .downcast_ref::<raf_source::ResolveError>()
+                .is_some_and(|error| {
+                    matches!(
+                        error,
+                        raf_source::ResolveError::Budget {
+                            budget: raf_source::Budget::ItemBytes,
+                            ..
+                        }
+                    )
+                })
+    })
+}
+
+/// The commands whose source loads take the limit of `--max-item-bytes`.
+fn accepts_item_limit(command: &Command) -> bool {
+    accepts_external_sources(command)
+        || matches!(
+            command,
+            Command::LintInputs | Command::LintCapture { .. } | Command::LintReceipt { .. }
+        )
 }
 
 fn accepts_external_sources(command: &Command) -> bool {

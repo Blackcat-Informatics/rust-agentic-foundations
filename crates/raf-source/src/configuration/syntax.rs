@@ -35,12 +35,28 @@ pub(crate) fn filter(
     }
     Ok(())
 }
+/// Expand each `cfg_attr` in place of itself, and tell whether every condition holds. A list
+/// without a `cfg_attr` keeps its storage: the parse tree dies with its file, and a copy of
+/// it would spend the budget of the index.
 fn attributes(
     attrs: &mut Vec<Attribute>,
     cfg: &ActiveConfiguration,
     meter: &Meter,
     path: &RelPath,
 ) -> Result<bool, LoadError> {
+    let mut conditional = false;
+    for attr in attrs.iter_mut() {
+        unraw(attr);
+        conditional |= attr.path().is_ident("cfg_attr");
+    }
+    if !conditional {
+        let mut active = true;
+        for attr in attrs {
+            meter.work(1, path, Some(attr.span().start().line))?;
+            active &= holds(attr, cfg, meter, path)?;
+        }
+        return Ok(active);
+    }
     let mut admission = ItemAdmission::new(meter, path);
     let mut memory = Memory::new(&mut admission);
     let result = (|| {
@@ -52,22 +68,9 @@ fn attributes(
         }
         let mut active = true;
         while let Some(mut attr) = pending.pop() {
-            let attribute_path = match &mut attr.meta {
-                Meta::Path(path) => path,
-                Meta::List(list) => &mut list.path,
-                Meta::NameValue(pair) => &mut pair.path,
-            };
-            for segment in &mut attribute_path.segments {
-                segment.ident = segment.ident.unraw();
-            }
+            unraw(&mut attr);
             meter.work(1, path, Some(attr.span().start().line))?;
-            if attr.path().is_ident("cfg") {
-                let meta = attr
-                    .parse_args_with(crate::cfg::parse_meta)
-                    .map_err(|error| failure(path, &error.to_string()))?;
-                active &= predicate(&meta, cfg, false, meter, path)?;
-                memory.push(attrs, attr).map_err(native)?;
-            } else if attr.path().is_ident("cfg_attr") {
+            if attr.path().is_ident("cfg_attr") {
                 let Meta::List(list) = &attr.meta else {
                     return Err(failure(path, "cfg_attr needs a predicate and attributes"));
                 };
@@ -109,10 +112,8 @@ fn attributes(
                             .map_err(native)?;
                     }
                 }
-            } else if attr.path().is_ident("test") {
-                active &= evaluate(&CfgExpr::Test, cfg, false, meter, path)?;
-                memory.push(attrs, attr).map_err(native)?;
             } else {
+                active &= holds(&attr, cfg, meter, path)?;
                 memory.push(attrs, attr).map_err(native)?;
             }
         }
@@ -120,6 +121,38 @@ fn attributes(
     })();
     result.map_err(|error| recover(error, &mut admission))
 }
+/// Give the path of an attribute its plain names.
+fn unraw(attr: &mut Attribute) {
+    let path = match &mut attr.meta {
+        Meta::Path(path) => path,
+        Meta::List(list) => &mut list.path,
+        Meta::NameValue(pair) => &mut pair.path,
+    };
+    for segment in &mut path.segments {
+        segment.ident = segment.ident.unraw();
+    }
+}
+
+/// Whether an attribute other than `cfg_attr` keeps what it marks.
+fn holds(
+    attr: &Attribute,
+    cfg: &ActiveConfiguration,
+    meter: &Meter,
+    path: &RelPath,
+) -> Result<bool, LoadError> {
+    if attr.path().is_ident("cfg") {
+        let meta = attr
+            .parse_args_with(crate::cfg::parse_meta)
+            .map_err(|error| failure(path, &error.to_string()))?;
+        predicate(&meta, cfg, false, meter, path)
+    } else if attr.path().is_ident("test") {
+        evaluate(&CfgExpr::Test, cfg, false, meter, path)
+    } else {
+        Ok(true)
+    }
+}
+
+/// Drop the inactive elements of a list, which keeps its storage.
 fn select<T>(
     values: &mut Vec<T>,
     get: fn(&mut T) -> Option<&mut Vec<Attribute>>,
@@ -127,22 +160,20 @@ fn select<T>(
     meter: &Meter,
     path: &RelPath,
 ) -> Result<(), LoadError> {
-    let mut admission = ItemAdmission::new(meter, path);
-    let mut output = Vec::new();
-    Memory::new(&mut admission)
-        .reserve(&mut output, values.len())
-        .map_err(|source| admission.error(source))?;
-    for mut value in std::mem::take(values) {
-        meter.work(1, path, None)?;
-        if let Some(attrs) = get(&mut value)
-            && !attributes(attrs, cfg, meter, path)?
-        {
-            continue;
+    let mut failed = None;
+    values.retain_mut(|value| {
+        if failed.is_some() {
+            return true;
         }
-        output.push(value);
-    }
-    *values = output;
-    Ok(())
+        meter
+            .work(1, path, None)
+            .and_then(|()| get(value).map_or(Ok(true), |attrs| attributes(attrs, cfg, meter, path)))
+            .unwrap_or_else(|error| {
+                failed = Some(error);
+                true
+            })
+    });
+    failed.map_or(Ok(()), Err)
 }
 fn items(
     values: &mut Vec<syn::Item>,

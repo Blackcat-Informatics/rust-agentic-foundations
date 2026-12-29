@@ -7412,3 +7412,81 @@ fn reference_witness_spend_never_shrinks_the_grant_a_tokens_file_is_normalized_w
         .collect();
     assert_eq!(symbols, ["demo::big::b"], "{:?}", report.findings());
 }
+
+/// A shared reference total that runs out on the detector's call route names the configured
+/// limit at every boundary the search reaches. The amount that was left is never named, and the
+/// search reaches the call refusal at least once.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_exhausted_total_on_the_detector_call_route_names_the_configured_limit_at_each_boundary() {
+    let [_, (_, walk_home, walk_entries, _, delegators)] = detector_fixtures::STRUCTURE;
+    let filler: String = (0..300)
+        .map(|n| format!("pub const C{n}: u32 = {n};\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    // The reference makes the acquisition loads draw on the shared total, and the enum rule
+    // makes the detector resolve its calls in the namespace that loads under what they left.
+    // A structure detector needs its home in the workspace, so the reference is a third package.
+    let mut graph = structure_ledger("rdf-list-walk", walk_entries);
+    put(&mut graph, "", "reference", Term::simple_literal("helper"));
+    let ledger = graph.finish().unwrap().to_text(Format::Turtle).unwrap();
+    let home = format!("{walk_home}\npub use home as alias;");
+    let consumer = format!("{}\n{filler}", delegators[0]);
+    let tree = MemoryTree::from([
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers=['home','consumer']\nexclude=['helper']\nresolver='2'\n",
+        ),
+        (
+            "home/Cargo.toml",
+            "[package]\nname='demo'\nversion='0.1.0'\nedition='2021'\n",
+        ),
+        ("home/src/lib.rs", home.as_str()),
+        (
+            "consumer/Cargo.toml",
+            "[package]\nname='consumer'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndemo={path='../home'}\nhelper={path='../helper',version='1'}\n",
+        ),
+        ("consumer/src/lib.rs", consumer.as_str()),
+        (
+            "helper/Cargo.toml",
+            "[package]\nname='helper'\nversion='1.0.0'\nedition='2021'\n",
+        ),
+        ("helper/src/lib.rs", "pub fn provided() -> u32 { 1 }\n"),
+        (
+            "Cargo.lock",
+            "version=4\n[[package]]\nname='consumer'\nversion='0.1.0'\ndependencies=['demo','helper']\n[[package]]\nname='demo'\nversion='0.1.0'\n[[package]]\nname='helper'\nversion='1.0.0'\n",
+        ),
+        ("helpers-ledger.ttl", ledger.as_str()),
+    ]);
+    let gate = |limit: usize| {
+        fixture_gate(".")
+            .require_rules(["enum-catch-all"])
+            .max_item_bytes(limit)
+    };
+    let mut accepted = raf_source::LoadOptions::default().max_item_bytes;
+    let whole = gate(accepted).check_tree(&tree);
+    assert!(whole.is_ok(), "{:?}", whole.err());
+    let mut refused = 0_usize;
+    let mut call_refusals = 0_usize;
+    while accepted - refused > 1 {
+        let limit = refused + (accepted - refused) / 2;
+        match gate(limit).check_tree(&tree) {
+            Ok(_) => accepted = limit,
+            Err(error) => {
+                let text = error.to_string();
+                assert!(
+                    text.contains(&limit.to_string()),
+                    "a refusal at {limit} must name that limit: {text}"
+                );
+                if text.contains(": call ") {
+                    call_refusals += 1;
+                }
+                refused = limit;
+            }
+        }
+    }
+    assert!(call_refusals > 0, "the search never reached a call refusal");
+}

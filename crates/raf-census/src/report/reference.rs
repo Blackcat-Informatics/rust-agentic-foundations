@@ -165,6 +165,34 @@ pub(super) fn source_at(graph: &mut Builder, id: &str, source: &ReferenceSource)
     Ok(())
 }
 
+pub(super) fn provider_id(receipt: &str) -> String {
+    format!("#reference-provider/{}", mint::part(receipt))
+}
+
+/// One selected reference package: its receipt and its number of comparable units.
+pub(super) fn provider(
+    graph: &mut Builder,
+    receipt: &ReferenceSource,
+    comparable: usize,
+) -> Result<(), E> {
+    let source_id = receipt.identity()?;
+    source_at(graph, &source_id, receipt)?;
+    let id = provider_id(&source_id);
+    write::class(graph, &id, "ReferenceProvider")?;
+    write::put(graph, &id, "referenceSource", Term::iri(source_id))?;
+    write::num(graph, &id, "comparableUnits", comparable)?;
+    write::put(graph, "", "provider", Term::iri(id))
+}
+
+/// Refuses a provider whose node name is not the one its receipt determines.
+pub(super) fn provider_named(id: &str, receipt: &str) -> Result<(), E> {
+    if id == provider_id(receipt) {
+        Ok(())
+    } else {
+        Err(E::Name(id.into()))
+    }
+}
+
 pub(super) fn witness(graph: &mut Builder, row: &ReferenceWitness, nf: u32) -> Result<String, E> {
     let id = witness_id(row);
     write::class(graph, &id, "ReferenceWitness")?;

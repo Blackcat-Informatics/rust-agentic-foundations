@@ -105,6 +105,26 @@ impl GateReport {
             query,
         )
     }
+
+    /// Report every reference package that this evaluation selected, with the
+    /// number of its units that the copy comparison can match.
+    ///
+    /// A comparable unit carries a body or a shim fingerprint. A selected
+    /// package without one, such as a package that only re-exports another,
+    /// is reported with the count 0. A selected package whose source is absent
+    /// refuses the evaluation, so it never reaches this report. An evaluation
+    /// that selects no reference produces a report without a provider.
+    ///
+    /// # Errors
+    /// Refuses inconsistent receipts and storage failures.
+    pub fn reference_providers(&self) -> Result<QueryReport, Error> {
+        let mut graph = Builder::new();
+        write::root(&mut graph, "ReferenceProviders", crate::NORMAL_FORM)?;
+        for (source, comparable) in &self.census().reference_providers {
+            reference::provider(&mut graph, source, *comparable)?;
+        }
+        QueryReport::from_graph(graph.finish().map_err(E::Ground)?)
+    }
 }
 
 fn project<'a>(
@@ -196,6 +216,7 @@ fn validate(graph: &Graph) -> Result<(), E> {
         "JobQuery" => "job-query",
         "CountQuery" => "count-query",
         "FingerprintQuery" => "fingerprint-query",
+        "ReferenceProviders" => "reference-providers",
         found => {
             return Err(E::Kind {
                 expected: "Census query result".into(),
@@ -274,6 +295,8 @@ fn validate(graph: &Graph) -> Result<(), E> {
                 }
             }
         }
+        // The closed shape states everything that a provider report claims.
+        "ReferenceProviders" => {}
         _ => unreachable!("the query root class was checked above"),
     }
     Ok(())

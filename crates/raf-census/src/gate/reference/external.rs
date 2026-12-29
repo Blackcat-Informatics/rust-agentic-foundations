@@ -4,8 +4,8 @@
 //! Caller-declared reference trees, selected by location and commit rather
 //! than through the owning lock graph.
 
-use super::refusal;
-use crate::{Error, Ledger, ReferenceSource};
+use super::{refusal, unloaded};
+use crate::{Error, ReferenceSource};
 use purrdf_toml::{Bounds, Kind, Profile, Scalar, SourceDocument, Vocabulary};
 use raf_source::{DiskTree, LoadOptions, PackageId, PinnedGitTree, RelPath, Tree, Workspace};
 use std::path::{Path, PathBuf};
@@ -85,7 +85,7 @@ pub(crate) fn load(
     reference: &ExternalReference,
     consumer: &dyn Tree,
     host: Option<&Path>,
-    ledger: &Ledger,
+    options: &LoadOptions,
 ) -> Result<ExternalTree, Error> {
     let spelling = reference.location.to_str().ok_or_else(|| {
         refusal(format!(
@@ -94,19 +94,18 @@ pub(crate) fn load(
         ))
     })?;
     let location = resolve(&reference.location, host)?;
-    let mut options = LoadOptions::default();
-    options.max_file_bytes = ledger.options().max_file_bytes;
     let revision = match &reference.pin {
         Pin::Commit(commit) => Some(commit.clone()),
-        Pin::File { file, key } => Some(pin(consumer, file, key, &options)?),
+        Pin::File { file, key } => Some(pin(consumer, file, key, options)?),
         Pin::Unpinned => None,
     };
     let tree: Box<dyn Tree> = if let Some(commit) = &revision {
         Box::new(
-            PinnedGitTree::open(&location, commit, &options).map_err(|error| {
-                refusal(format!(
-                    "pinned reference {spelling:?} at {commit:?}: {error}; the repository and commit must already be present locally, and nothing is fetched"
-                ))
+            PinnedGitTree::open(&location, commit, options).map_err(|error| {
+                unloaded(
+                    format_args!("pinned reference {spelling:?} at {commit:?} (the repository and commit must already be present locally, and nothing is fetched)"),
+                    error,
+                )
             })?,
         )
     } else {
@@ -119,8 +118,8 @@ pub(crate) fn load(
         || format!("{spelling:?}"),
         |commit| format!("{spelling:?} at {commit}"),
     );
-    let workspace = Workspace::load_with(tree.as_ref(), &["."], &options)
-        .map_err(|error| refusal(format!("reference tree {label}: {error}")))?;
+    let workspace = Workspace::load_with(tree.as_ref(), &["."], options)
+        .map_err(|error| unloaded(format_args!("reference tree {label}"), error))?;
     let mut packages = Vec::new();
     for package in workspace.package_ids() {
         let info = workspace

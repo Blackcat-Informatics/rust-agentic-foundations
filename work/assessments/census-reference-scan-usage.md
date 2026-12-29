@@ -7,13 +7,13 @@ subject: cap:census-reference-scan#usage
 inputs:
   - kind: section
     name: cap:census-reference-scan#usage
-    digest: d500eee992e6464756dc380c194e1f07b44e57c6768261cc455a549424025e30
+    digest: fcb85e63ad8e8e58c9c9c42bee05f608e1c537fb8b67838d86dff5201bfc5fbb
   - kind: symbol
     name: raf_census::Gate::check_registry
-    digest: 46da59733d1abf966d99234e719b3b7d230a411e31c1fbfa3d4e658608ad8d88
+    digest: b2ac81bbf58b26a9290678a69fffd56c12b97eebccfa9c2823ef391df39d1213
   - kind: symbol
     name: raf_census::Gate::check_tree_with_references
-    digest: f3326842d33589a53ec2f00346d0a7ae9018d5839ae14e28f3b3c4246635a85f
+    digest: d776d6fa00b6276620c9891daed22400fa342c95661541500fe60a011197b190
   - kind: symbol
     name: raf_census::Gate::external_references
     digest: 203e097a440d87e226a19737629540596262176ef6dba84291ce2bcd060f3adb
@@ -25,10 +25,10 @@ inputs:
     digest: f50014664e55ffdfd954c1ab91db21e18c7ed61f0d875dd7b1e8d0c1327e5b8e
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 00ca966044ce9d88cc9824f2a7085e295390343e46bae8a98394c420af70b6d2
+    digest: df113cbdc26581763260ae8217000b5fe9532ed62bb94690e9ac9bca9a7adfbf
   - kind: symbol
     name: raf_census::report::reference
-    digest: 401bbb0126d969a3f2102ed029b1430e6c3b2350886d6924e64ae132a30cf652
+    digest: f64e78fa519027afedad69e5b1c38e44377e1048af8bb94bfab2f0ff16be893c
   - kind: symbol
     name: raf_source::workspace::locked::reference
     digest: d13e725f040377eb1f7f5836a0e3ac016456b75977850d2bf3783790b7cf55b0

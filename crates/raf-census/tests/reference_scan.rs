@@ -496,11 +496,16 @@ fn migrate_historical_reference_provenance(current: &Graph) {
 
 /// A ledger that declares the given `reference` selectors and no job, so no
 /// reference unit has a home.
+fn unhomed_ledger(selectors: &[&str]) -> String {
+    unhomed_ledger_with(selectors, None)
+}
+
+/// [`unhomed_ledger`] with the ledger's per-file byte limit when one is given.
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn unhomed_ledger(selectors: &[&str]) -> String {
+fn unhomed_ledger_with(selectors: &[&str], max_file_bytes: Option<u32>) -> String {
     use raf_rdf::TermValue as Term;
     let mut ledger = Builder::new();
     let property = |name: &str| Term::iri(format!("{}{name}", vocab::REPORT));
@@ -520,7 +525,9 @@ fn unhomed_ledger(selectors: &[&str]) -> String {
         selectors
             .iter()
             .map(|selector| (property("reference"), Term::simple_literal(*selector))),
-    ) {
+    )
+    .chain(max_file_bytes.map(|limit| (property("maxFileBytes"), integer(limit))))
+    {
         ledger
             .insert(Triple {
                 subject: Term::iri(""),
@@ -1835,15 +1842,26 @@ const PROVIDED: &str = "pub fn provided(input:u32)->u32 { let result=input*2; re
 /// directory below the test target area. Returns the consumer tree and the
 /// cache; `archive` is what the cache holds, and the lock names the checksum of
 /// `locked`, the archive that Cargo would have stored.
-#[expect(
-    clippy::unwrap_used,
-    reason = "a failed fixture operation is a test failure at the point of use"
-)]
 fn registry_consumer(
     selector: &str,
     source: &str,
     locked: &[u8],
     archive: Option<&[u8]>,
+) -> (raf_source::MemoryTree, thin_rust_testkit::TempDir) {
+    registry_consumer_limited(selector, source, locked, archive, None)
+}
+
+/// [`registry_consumer`] whose ledger sets the per-file byte limit when one is given.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn registry_consumer_limited(
+    selector: &str,
+    source: &str,
+    locked: &[u8],
+    archive: Option<&[u8]>,
+    max_file_bytes: Option<u32>,
 ) -> (raf_source::MemoryTree, thin_rust_testkit::TempDir) {
     let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     if let Some(archive) = archive {
@@ -1859,7 +1877,7 @@ fn registry_consumer(
         "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='registry+https://github.com/rust-lang/crates.io-index'\nchecksum='{}'\n",
         raf_fixtures::registry::checksum(locked)
     );
-    let ledger = unhomed_ledger(&[selector]);
+    let ledger = unhomed_ledger_with(&[selector], max_file_bytes);
     let tree = raf_source::MemoryTree::from([
         (
             "Cargo.toml",
@@ -1929,6 +1947,117 @@ fn registry_reference_copy_is_a_hard_finding_beside_a_changed_neighbour() {
         let clean = registry_check(&neighbor, &cache).unwrap();
         assert!(clean.is_clean(), "{:?}", clean.findings());
     }
+}
+
+/// The workspace and its sealed packages charge one load, so a limit that admits
+/// the workspace alone refuses with the budget as its cause and reports no finding,
+/// and a planted copy is still found under a limit that admits both.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy() {
+    let archive = acme_core(PROVIDED);
+    let (tree, cache) = registry_consumer("acme-core", COPIED, &archive, Some(&archive));
+    let alone = raf_source::Workspace::load(&tree, &["."]).unwrap();
+    let alone = alone.usage().item_bytes;
+    let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()));
+    let check = |limit: usize| {
+        fixture_gate(".")
+            .max_item_bytes(limit)
+            .check_locked_registry(&tree, &registry)
+    };
+    let refused = check(alone).unwrap_err();
+    assert!(
+        matches!(
+            &refused,
+            raf_census::Error::Load(raf_source::LoadError {
+                kind: raf_source::LoadErrorKind::Budget {
+                    budget: raf_source::Budget::ItemBytes,
+                    limit,
+                },
+                ..
+            }) if *limit == alone
+        ),
+        "{refused}"
+    );
+    let found = check(16 * alone).unwrap();
+    assert_eq!(found.findings().len(), 1, "{:?}", found.findings());
+    assert!(found.findings()[0].starts_with("REFERENCE-COPY src/lib.rs:1 app::copy"));
+}
+
+/// The loads that acquire a ledger's references share one total, so a later load
+/// runs under what the earlier ones left. Whichever load exhausts it, the refusal
+/// names the limit the caller set and never that remainder.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_exhausted_reference_total_names_the_configured_limit() {
+    let tree = fixture(COPIED, &format!("pub mod api {{ {PROVIDED} }}"));
+    let alone = raf_source::Workspace::load(&tree, &["app", "helper"]).unwrap();
+    let mut limit = alone.usage().item_bytes;
+    let mut refused = 0;
+    while let Err(error) = fixture_gate(".").max_item_bytes(limit).check_tree(&tree) {
+        let causes = std::iter::successors(
+            Some(&error as &(dyn std::error::Error + 'static)),
+            |error| error.source(),
+        );
+        let limits: Vec<_> = causes
+            .filter_map(|cause| cause.downcast_ref::<raf_source::LoadError>())
+            .map(|cause| match cause.kind {
+                raf_source::LoadErrorKind::Budget { limit, .. } => limit,
+                _ => 0,
+            })
+            .collect();
+        assert_eq!(limits, [limit], "{error}");
+        refused += 1;
+        limit += limit / 16;
+    }
+    assert!(
+        refused > 1,
+        "the shared total never ran out at a later load"
+    );
+}
+
+/// A shared reference total that runs out on the namespace route names the configured limit at
+/// every boundary that the search reaches. The amount that was left is never named.
+#[test]
+fn an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary() {
+    let constants = (0..3000)
+        .map(|n| format!("pub const C{n}: u32 = {n};\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let tree = fixture(
+        &format!("{COPIED}\n{constants}"),
+        &format!("pub mod api {{ {PROVIDED} }}"),
+    );
+    let gate = |limit: usize| {
+        fixture_gate(".")
+            .require_rules(["enum-catch-all"])
+            .max_item_bytes(limit)
+    };
+    let mut accepted = raf_source::LoadOptions::default().max_item_bytes;
+    assert!(gate(accepted).check_tree(&tree).is_ok());
+    let mut refused = 0_usize;
+    let mut refusals = 0_usize;
+    while accepted - refused > 1 {
+        let limit = refused + (accepted - refused) / 2;
+        match gate(limit).check_tree(&tree) {
+            Ok(_) => accepted = limit,
+            Err(error) => {
+                refusals += 1;
+                assert!(
+                    error.to_string().contains(&limit.to_string()),
+                    "a refusal at {limit} must name that limit: {error}"
+                );
+                refused = limit;
+            }
+        }
+    }
+    assert!(refusals > 0, "the search never reached a refusal");
 }
 
 /// An archive absent from the cache, a cached archive that is not the locked
@@ -2728,4 +2857,85 @@ fn enum_catch_alls_prove_variants_from_a_selected_dependency() {
         "{:?}",
         stale.findings()
     );
+}
+
+/// The ledger's per-file byte limit bounds the locked check's read of `Cargo.lock`: a limit
+/// below the lock file refuses it by name, and the same tree is accepted under a limit above
+/// it. The manifest stays under the refused limit so that only the lock file decides.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_neighbour() {
+    let archive = acme_core(PROVIDED);
+    let (tree, cache) =
+        registry_consumer_limited("acme-core", COPIED, &archive, Some(&archive), Some(200));
+    let message = registry_check(&tree, &cache).unwrap_err().to_string();
+    assert!(
+        message.contains("Cargo.lock") && message.contains("200"),
+        "{message}"
+    );
+    let (tree, cache) =
+        registry_consumer_limited("acme-core", COPIED, &archive, Some(&archive), Some(1 << 20));
+    let found = registry_check(&tree, &cache).unwrap();
+    assert_eq!(found.findings().len(), 1, "{:?}", found.findings());
+}
+
+/// The locked route reads its production-lint inputs under the ledger's per-file limit. A
+/// configuration file that only the lint read loads (`rust-toolchain.toml`) above the limit is
+/// refused by name and limit, and the same file under the limit is accepted with the ordinary
+/// missing-evidence finding, which proves no Clippy run was needed to decide.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn the_locked_route_refuses_a_lint_input_over_the_ledger_limit_beside_an_accepted_neighbour() {
+    let archive = acme_core(PROVIDED);
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    raf_fixtures::registry::place(
+        cache.path(),
+        "index.crates.io-0000000000000000",
+        "acme-core",
+        "1.0.0",
+        &archive,
+    );
+    let lock = format!(
+        "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='registry+https://github.com/rust-lang/crates.io-index'\nchecksum='{}'\n",
+        raf_fixtures::registry::checksum(&archive)
+    );
+    let ledger = unhomed_ledger_with(&["acme-core"], Some(1024));
+    let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()));
+    let oversized = "# padding\n".repeat(300);
+    for (toolchain, refused) in [(oversized.as_str(), true), ("# padding\n", false)] {
+        let tree = raf_source::MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname='app'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nacme-core='1'\n",
+            ),
+            ("src/lib.rs", COPIED),
+            ("Cargo.lock", lock.as_str()),
+            ("helpers-ledger.ttl", ledger.as_str()),
+            ("rust-toolchain.toml", toolchain),
+        ]);
+        let outcome = raf_census::Gate::workspace(".").check_locked_registry(&tree, &registry);
+        if refused {
+            let message = outcome.unwrap_err().to_string();
+            assert!(
+                message.contains("rust-toolchain.toml") && message.contains("1024"),
+                "{message}"
+            );
+        } else {
+            let report = outcome.unwrap();
+            assert!(
+                report
+                    .findings()
+                    .iter()
+                    .any(|finding| finding.contains("missing production lint evidence")),
+                "{:?}",
+                report.findings()
+            );
+        }
+    }
 }

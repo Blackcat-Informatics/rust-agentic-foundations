@@ -20,6 +20,7 @@ bindings:
     - raf_census::ReferenceWitness
     - raf_census::ReferenceMatchReport
     - raf_census::GateReport::reference_matches
+    - raf_census::GateReport::reference_providers
     - raf_census::Index::reference_matches
     - raf_census::ReferenceConstantRow
     - raf_census::ExternalReference
@@ -37,6 +38,11 @@ bindings:
     - raf_source::Workspace::package_version
     - raf_source::git::Repository::main_work_dir
   tests:
+    - raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit
+    - raf_census::test_crate::reference_scan::an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary
+    - raf_census::test_crate::census_gate::an_exhausted_total_on_the_detector_call_route_names_the_configured_limit_at_each_boundary
+    - raf_census::test_crate::reference_scan::the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_neighbour
+    - raf_census::test_crate::reference_scan::the_locked_route_refuses_a_lint_input_over_the_ledger_limit_beside_an_accepted_neighbour
     - raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count
     - raf_census::test_crate::reference_scan::reference_shim_matches_keep_every_witness_without_duplicate_copy_counts
     - raf_census::test_crate::reference_scan::explicit_path_roots_require_the_actual_owning_manifest_locator
@@ -53,11 +59,13 @@ bindings:
     - raf_census::test_crate::reference_scan::locked_git_reference_copy_is_a_hard_finding
     - raf_census::test_crate::reference_scan::registry_reference_copy_is_a_hard_finding_beside_a_changed_neighbour
     - raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse
+    - raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy
     - raf_census::test_crate::reference_scan::registry_declarations_are_matched_to_their_own_lock_rows
     - raf_census::test_crate::reference_scan::a_transitive_row_of_the_same_name_is_not_sealed
     - cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set
     - cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict
     - cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry
+    - cargo_raf_census::test_crate::delivery::check_states_a_re_export_only_provider_and_refuses_a_missing_or_withheld_one
     - cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour
     - raf_census::test_crate::reference_scan::a_git_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neighbour
     - raf_census::test_crate::reference_scan::an_outside_path_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neighbour
@@ -200,6 +208,24 @@ instruction to run `cargo fetch --locked`; it is never a silent pass. An
 oversized archive refuses. The library target compared is the one that the
 authenticated archive manifest declares, and a package without one refuses.
 
+The first-party packages and every sealed package charge one source load. Its
+bytes of index records, which include the unpacked archives, are bounded by
+`Gate::max_item_bytes`, and `--max-item-bytes` sets it on the command line. The
+default is 536870912 bytes. A load that passes the limit is an error that names the
+limit and the file, or the whole source tree when no single file passed it, and no
+finding is reported. A larger limit admits more source; it reserves no memory. The
+limit also bounds, each from zero, the lock catalog, the opening of each archive, each
+declared reference tree and the production lint inputs. Without the locked check,
+`Gate::check` and `Gate::check_tree` read the references that a ledger selects with
+several loads that share one total of each budget, separate from the workspace load.
+When a later one of these loads exhausts the total, the refusal names the configured
+limit and not the amount that was left. In the locked check, a path reference inside
+the workspace is part of the one source load. A Git
+object larger than the item limit is refused before it is read, with the same budget
+and limit. A Git object that is missing or damaged is refused by its own cause. The reference routes take their per-file byte limit from the ledger for the workspace load, the reference-tree loads and the external reference loads. The registry route also applies it to the lock-file read, the archives and the production-lint inputs. The production-lint inputs of the other routes, and the lint commands, keep the default per-file limit. The remaining limits of
+`LoadOptions` keep their defaults.
+<!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory,raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit -->
+
 ### The command-line route
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry,cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour,cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_job_count_fingerprint_and_debt_beside_a_clean_registry_neighbour -->
 
@@ -337,6 +363,22 @@ report root. The library exposes the same projection from an evaluated
 An index edited to contain duplicate job IDs refuses before projection.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory,raf_census::test_crate::reference_scan::pinned_commit_reports_reference_copies_exactly_as_a_lock_selected_reference -->
 
+`check --reference-providers FILE` writes a new N-Triples file, whose name ends in
+`.nt` or `.ttl`, with one row for every reference package that the evaluation
+selected: its source receipt and its number of comparable units. The same evaluation supplies the rows and the verdict, and the file is
+written whether the verdict is clean or not. `GateReport::reference_providers`
+returns the same report. A comparable unit is a unit of the package that carries
+a body or a shim fingerprint, which are the two values that the copy comparison
+matches. A constant, a static and a function without either fingerprint are not
+counted; neither is an item that the package re-exports, because it belongs to
+the package that defines it. The count is always stated. The count 0 means that
+the source was read and holds nothing that the comparison can match, so a copy
+of a re-exported function is found only when the package that defines it is
+selected too. A selected package whose source is missing, or whose feature set
+is not declared on the command line, refuses the command and no file is written.
+An existing file refuses too, so an earlier report never stands for this one.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::check_states_a_re_export_only_provider_and_refuses_a_missing_or_withheld_one -->
+
 ## Usage
 <!-- raf:tested-by raf_census::test_crate::reference_scan::explicit_path_roots_require_the_actual_owning_manifest_locator -->
 
@@ -344,6 +386,10 @@ Run `cargo raf-census reference-matches --reference-repo ../upstream
 --reference-commit COMMIT` to export pinned matches without exporting the
 complete native index. Use `--max-index-bytes` to set the selected report's
 byte limit and `--format turtle` to choose the Turtle carrier.
+
+Run `cargo raf-census check --no-production-lints --reference-providers
+providers.nt --seal-registry 'acme-*' --registry-features acme-core= --registry-features acme-facade=` to
+write the comparable units of each sealed package beside the verdict.
 
 Run `raf_census::example_crate::references` for an owned path dependency and its
 complete native Index and query round trips.
@@ -490,6 +536,31 @@ observations are supplied directly through the library's reference APIs.
 The command never builds a repository target to obtain a reference index.
 <!-- raf:tested-by raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count,cargo_raf_census::test_crate::delivery::native_index_never_builds_or_executes_consumer_targets,raf_census::test_crate::reference_scan::an_outside_path_reference_is_refused_in_memory_beside_the_disk_tree_that_reads_it -->
 
+### A family in one check
+
+A package with the 29 direct dependencies below, each at `=5.1.5` and with the
+prefix `purrdf-`, compares itself with all of them in one check.
+
+```text
+aes cdt core datalog deflate ed25519 events geo-kernel gts hash iri
+jsonschema lex markdown model model-derive par rdf regex shapes slice
+sparql-algebra sparql-eval sparql-results stack text toml xsd zstd
+```
+
+Run `cargo generate-lockfile`, `cargo fetch --locked` and `cargo raf-census init`. Then select the family and
+state the features of each package. Repeat the last option for every name.
+
+```sh
+cargo raf-census check --no-production-lints \
+  --seal-registry 'purrdf-*' \
+  --registry-features purrdf-aes= \
+  --registry-features purrdf-cdt=
+```
+
+With an otherwise empty consumer and no features on 64-bit Linux, a limit of 370,000,000 bytes
+admits this check and a limit of 356,000,000 refuses it, so the default limit admits it. Select
+fewer packages or pass `--max-item-bytes` where a larger consumer exceeds the default.
+
 ## Constraints
 
 - Only Rust source is compared. Named references and family members must be
@@ -529,7 +600,7 @@ colliding in a report.
 ## Verification
 <!-- raf:tested-by raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count,raf_census::test_crate::reference_scan::reference_shim_matches_keep_every_witness_without_duplicate_copy_counts,raf_source::test_crate::locked_sources::reference_observations_verify_manifests_without_admitting_provider_routes,raf_census::test_crate::reference_scan::family_selector_scans_every_matching_dependency_but_no_member,raf_census::test_crate::reference_scan::unhomed_reference_copy_is_a_hard_finding,raf_census::test_crate::reference_scan::debt_writing_refuses_an_unhomed_reference_copy_and_records_a_changed_neighbour -->
 
-Registry fixtures seal a dependency from an archive in a test-local cache directory: a copied body is a hard finding beside a changed-body neighbour for an exact and a family selector, and an absent, mismatching or oversized archive refuses by name beside the valid one. Owned fixtures cover inherited renamed path dependencies, workspace-member
+Registry fixtures seal a dependency from an archive in a test-local cache directory: a copied body is a hard finding beside a changed-body neighbour for an exact and a family selector, and an absent, mismatching or oversized archive refuses by name beside the valid one. They also cover an exhausted reference total that names the configured limit, and a re-export-only provider counted as 0 beside a missing and a withheld one. Owned fixtures cover inherited renamed path dependencies, workspace-member
 selection, family selection with a matching member, lock growth, empty and
 malformed families and overlapping selectors, unhomed reference copies, body and shim copies, multiple reference witnesses with one consumer
 count, changed-body neighbors and reference isolation from group debt. Fixtures also cover a constant shared across spellings, the threshold itself, a constant held only by two reference packages, pinned and unpinned external references that report the same rows as a lock-selected one, and a member listed on the wrong side of the boundary. Native
@@ -552,17 +623,22 @@ refusal with a valid commit or pin key.
 | `cargo_raf_census::test_crate::delivery::a_ledger_reference_composes_with_a_pinned_commit_in_one_run` | test | [Verification](#verification) |
 | `cargo_raf_census::test_crate::delivery::a_reference_that_selects_nothing_refuses_every_command_without_a_verdict` | test | [Verification](#verification) |
 | `cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::check_states_a_re_export_only_provider_and_refuses_a_missing_or_withheld_one` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::ledger_reference_ban_fails_check_and_refuses_unusable_inputs_without_a_partial_verdict` | test | [Contract](#contract), [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::native_index_never_builds_or_executes_consumer_targets` | test | [Usage](#usage), [Examples](#examples) |
 | `cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory` | test | [Contract](#contract), [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set` | test | [Contract](#contract) |
 | `raf_census::example_crate::references` | example target | [Usage](#usage) |
+| `raf_census::test_crate::census_gate::an_exhausted_total_on_the_detector_call_route_names_the_configured_limit_at_each_boundary` | test | [Verification](#verification) |
 | `raf_census::test_crate::reference_scan::a_constant_held_only_by_two_reference_packages_has_no_row` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::a_git_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |
+| `raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::a_sealed_selector_that_manifest_and_lock_disagree_about_is_refused_beside_an_agreeing_one` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::a_transitive_row_of_the_same_name_is_not_sealed` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse` | test | [Contract](#contract) |
+| `raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit` | test | [Contract](#contract) |
+| `raf_census::test_crate::reference_scan::an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary` | test | [Verification](#verification) |
 | `raf_census::test_crate::reference_scan::an_existing_debt_record_does_not_hold_a_reference_copy` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::an_index_without_a_reference_has_no_reference_constant_rows` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::an_outside_path_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |
@@ -592,6 +668,8 @@ refusal with a valid commit or pin key.
 | `raf_census::test_crate::reference_scan::registry_reference_copy_is_a_hard_finding_beside_a_changed_neighbour` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::seal_alone_is_not_a_reference_beside_seal_reference` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::the_cached_archive_is_chosen_by_its_checksum_and_the_lock_read_is_bounded` | test | [Contract](#contract) |
+| `raf_census::test_crate::reference_scan::the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_neighbour` | test | [Verification](#verification) |
+| `raf_census::test_crate::reference_scan::the_locked_route_refuses_a_lint_input_over_the_ledger_limit_beside_an_accepted_neighbour` | test | [Verification](#verification) |
 | `raf_census::test_crate::reference_scan::unhomed_reference_bans_shim_and_member_copies_beside_changed_neighbours` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::unhomed_reference_copy_is_a_hard_finding` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::unpinned_directory_finds_the_same_copies_and_labels_every_receipt` | test | [Contract](#contract) |

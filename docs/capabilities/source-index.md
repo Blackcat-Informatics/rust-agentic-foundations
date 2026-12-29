@@ -458,6 +458,7 @@ bindings:
     - raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection
     - raf_source::test_crate::configured_sources::target_and_host_conditions_use_the_selected_compilation_role
     - raf_source::test_crate::configured_sources::configured_syntax_and_feature_work_spend_the_original_combined_grant
+    - raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes
     - raf_source::test_crate::configured_sources::nested_cfg_attr_boolean_guards_escaped_values_and_test_builds_select_actual_declarations
     - raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination
     - raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation
@@ -809,6 +810,7 @@ bindings:
     - raf_source::test_crate::exported_items::a_module_reached_by_a_hidden_and_a_shown_glob_carries_its_re_export_shown
     - raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_view_reads_linear_in_its_names
     - raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_walk_steps_linear_in_its_names
+    - raf_source::exports::tests::an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit
     - raf_source::test_crate::exported_items::a_carried_re_export_is_kept_out_exactly_where_every_route_passes_a_module_that_binds_its_name
     - raf_source::test_crate::exported_items::a_carried_standard_type_conflicts_with_an_indexed_type_glob
     - raf_source::test_crate::exported_items::a_renamed_standard_type_is_carried_beside_a_value_and_shadowed_by_a_type
@@ -2019,7 +2021,11 @@ change:
   crate)) over the newest version of each of 1271 crates of a local registry, whose
   largest load read 16.9 MB (`linux-raw-sys`), so it is 256 MiB.
 - `max_item_bytes` (`ItemBytes`, 512 MiB) bounds what the index and the module walk
-  allocate. Every charge is an upper bound of the allocations it covers, derived from
+  allocate. The parse tree of a file dies with the file and is not index storage: a
+  configured load charges nothing for the lists that it filters or for the features that
+  it compares with a predicate. It charges the list that a `cfg_attr` expands into.
+  <!-- raf:tested-by raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes -->
+  Every charge is an upper bound of the allocations it covers, derived from
   the layout of the containers that hold them and not measured on typical input: a
   list is charged twice its elements and its first room of four, a `BTreeMap` a fifth
   of a leaf and an eighth of an internal node for each entry and one leaf for the
@@ -4324,6 +4330,12 @@ repository. A caller can supply an in-memory tree without opening a repository.
 Native Git object decoding has an explicit per-allocation limit in addition to
 the caller's retained-data and semantic-work grants. These are distinct bounds;
 the portable meters do not account for every internal decoder allocation.
+A committed or pinned Git tree uses its item-bytes limit as that per-allocation
+limit. It refuses an object above the limit before it reads the object, as an
+item-bytes budget with that limit; a missing or damaged object keeps its own
+cause. Loads that share one total run under what the earlier loads left, and
+`LoadError::with_configured_limit` states their budget refusal with the limit
+the caller set.
 <!-- raf:tested-by raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 - Unexpanded occurrence metadata is a syntax inventory, including associated and
@@ -4743,7 +4755,9 @@ The committed Git fixtures check exact binary reads through both tree
 entry points, refusal as text and the caller's byte ceiling. The
 committed blob remains authoritative beside a different working file.
 A substituted object with the same length refuses identity verification.
-<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion,raf_source::test_crate::git_tree::missing_or_substituted_blob_is_a_hard_failure_even_when_seen_would_skip_text -->
+An object above the item-bytes limit of a pinned tree exhausts that budget, and
+a missing object is refused without a budget.
+<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion,raf_source::test_crate::git_tree::missing_or_substituted_blob_is_a_hard_failure_even_when_seen_would_skip_text,raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 
 Prepared-source fixtures compare the declared native-node ceiling with the
@@ -5697,6 +5711,7 @@ one-byte-short refusal.
 | `raf_source::exports::tests::a_module_of_pub_globs_is_listed_in_view_reads_linear_in_its_names` | test | [Verification](#verification) |
 | `raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_view_reads_linear_in_its_names` | test | [Verification](#verification) |
 | `raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_walk_steps_linear_in_its_names` | test | [Verification](#verification) |
+| `raf_source::exports::tests::an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit` | test | [Verification](#verification) |
 | `raf_source::exports::tests::native_surface_storage_preserves_physical_failure_and_budget_ownership` | test | [Verification](#verification) |
 | `raf_source::exports::tests::readers_of_carried_names_beside_sibling_shadows_list_in_linear_work_and_bounded_bytes` | test | [Verification](#verification) |
 | `raf_source::facts::tests::a_column_is_turned_into_its_byte_offset_on_short_long_and_wide_lines` | test | [Verification](#verification) |
@@ -5878,6 +5893,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes` | test | [Contract](#contract) |
 | `raf_source::test_crate::code_paths::pattern_binding_observations_exclude_names_introduced_by_guard_expressions` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one` | test | [Contract](#contract) |

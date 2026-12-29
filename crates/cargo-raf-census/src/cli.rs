@@ -26,6 +26,12 @@ pub(crate) struct Args {
     pub(crate) reference: ReferenceArgs,
     #[command(flatten)]
     pub(crate) registry: RegistryArgs,
+    /// Bytes of index records that one source load may charge, in place of the
+    /// default 536870912. With the registry options, the workspace, its path
+    /// references and its sealed packages share one load. Without them, the
+    /// references that the ledger selects share one total of their own.
+    #[arg(long, value_name = "BYTES", global = true)]
+    pub(crate) max_item_bytes: Option<usize>,
     #[command(subcommand)]
     pub(crate) command: Command,
 }
@@ -113,6 +119,10 @@ pub(crate) enum Command {
         policy: PolicyArgs,
         #[command(flatten)]
         lints: LintArgs,
+        /// Also write every selected reference package and its number of
+        /// comparable units to this new N-Triples file, relative to the caller.
+        #[arg(long, value_name = "FILE")]
+        reference_providers: Option<PathBuf>,
     },
     /// Print the digest of the Cargo inputs for a production-only Clippy run.
     LintInputs,

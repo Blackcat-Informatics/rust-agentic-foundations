@@ -101,6 +101,7 @@ fn census_vocabulary_matches_actual_reports() {
 fn census_vocabulary_reports() -> Vec<String> {
     use raf_census::{DebtGroup, DebtRecord, DebtSite, GroupKind, NORMAL_FORM, SiteKey};
     use std::collections::BTreeMap;
+    let [pinned_matches, providers] = pinned_reference_reports();
     let (baseline, _) = halves();
     let census = builtin_census();
     let jobs: Vec<_> = builtin::jobs(&census)
@@ -166,7 +167,8 @@ fn census_vocabulary_reports() -> Vec<String> {
             .to_ntriples()
             .unwrap(),
         reference_report(),
-        pinned_reference_report(),
+        pinned_matches,
+        providers,
         debt.to_ntriples().unwrap(),
     ]
 }
@@ -201,7 +203,7 @@ fn reference_report() -> String {
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn pinned_reference_report() -> String {
+fn pinned_reference_reports() -> [String; 2] {
     let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let repository = scratch.path().join("pinned");
     raf_fixtures::git_repo::init(&repository);
@@ -258,7 +260,14 @@ fn pinned_reference_report() -> String {
         "orphan",
     );
     reference_roles_require_valid_jobs(decoded);
-    text
+    let providers = report.reference_providers().unwrap();
+    let turtle = providers.to_turtle().unwrap();
+    raf_census::QueryReport::from_turtle(&turtle).unwrap();
+    let unrooted = rewrite(&turtle, |triple| {
+        (triple.predicate != property("provider")).then_some(triple)
+    });
+    refused(raf_census::QueryReport::from_turtle(&unrooted), "orphan");
+    [text, providers.to_ntriples().unwrap()]
 }
 
 /// A pinned endpoint can be a job home. Giving that same physical role
@@ -1664,13 +1673,14 @@ fn ledger_from_facts<'a>(facts: impl IntoIterator<Item = (&'a str, &'a str, Term
 /// Ledger reader.
 fn reader_classes() -> std::collections::BTreeSet<(&'static str, &'static str)> {
     use raf_census::report::vocab::{LEDGER_FIELDS, SHAPES};
-    const READERS: [(&str, &str); 7] = [
+    const READERS: [(&str, &str); 8] = [
         ("baseline", "Baseline"),
         ("index", "Index"),
         ("job-query", "JobQuery"),
         ("count-query", "CountQuery"),
         ("fingerprint-query", "FingerprintQuery"),
         ("reference-matches", "ReferenceMatches"),
+        ("reference-providers", "ReferenceProviders"),
         ("debt", "DebtRecord"),
     ];
     let mut classes = std::collections::BTreeSet::new();
@@ -1728,10 +1738,10 @@ fn read_record(class: &str, text: &str, format: Format) -> Result<(), Error> {
         "Ledger" => read_ledger(text, format).map(drop),
         "ReferenceMatches" if turtle => ReferenceMatchReport::from_turtle(text).map(drop),
         "ReferenceMatches" => ReferenceMatchReport::from_ntriples(text).map(drop),
-        "JobQuery" | "CountQuery" | "FingerprintQuery" if turtle => {
+        "JobQuery" | "CountQuery" | "FingerprintQuery" | "ReferenceProviders" if turtle => {
             QueryReport::from_turtle(text).map(drop)
         }
-        "JobQuery" | "CountQuery" | "FingerprintQuery" => {
+        "JobQuery" | "CountQuery" | "FingerprintQuery" | "ReferenceProviders" => {
             QueryReport::from_ntriples(text).map(drop)
         }
         other => panic!("no reader for census:{other}"),
