@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::facts::{AttrFact, ConfigurationDependence, Expansion, FieldShape, ItemKind, ModBody};
 use crate::index::{Bodies, Index, NamedNamespaces, UseKind};
-use crate::item::{Item, ItemId, Namespace, SymbolKind};
+use crate::item::{ItemId, Namespace, SymbolKind};
 use crate::meter::{Meter, Steps};
 use crate::modtree::TargetId;
 use crate::path::RelPath;
@@ -29,11 +29,11 @@ pub enum ImportedValue {
 }
 
 /// The path that one import writes, and the module that holds the import.
-struct Route<'a> {
-    file: &'a RelPath,
-    from: usize,
-    leading_colon: bool,
-    segs: &'a [String],
+pub(crate) struct Route<'a> {
+    pub(crate) file: &'a RelPath,
+    pub(crate) from: usize,
+    pub(crate) leading_colon: bool,
+    pub(crate) segs: &'a [String],
 }
 
 impl Index {
@@ -114,7 +114,7 @@ impl Index {
 
     /// Whether the import `import` of the module `from` is in the program as it is written, and
     /// no name of that module can equal another one in its normalized form.
-    fn stays_written(
+    pub(crate) fn stays_written(
         &self,
         from: usize,
         import: usize,
@@ -159,7 +159,7 @@ impl Index {
 
     /// Whether a declaration of the source can give `name` a meaning at the start of a path
     /// in `module` other than the crate of that name.
-    fn claimed(&self, module: usize, name: &str) -> bool {
+    pub(crate) fn claimed(&self, module: usize, name: &str) -> bool {
         // Below the crate root, only its extern crates are in scope.
         let claims = |home: usize, crates_only: bool| {
             let items = self.scopes[home].get(name).is_some_and(|entry| {
@@ -217,18 +217,17 @@ impl Index {
         })
     }
 
-    /// Whether the written path of an import names the module `home` in a form whose meaning
-    /// the loaded source fixes in every edition. The path starts at `crate`, `self` or `super`,
+    /// The module that the written path of an import names in a form whose meaning the loaded
+    /// source fixes in every edition, or `None` for every other form. The path starts at `crate`, `self` or `super`,
     /// or, in the crate root, at a module that the root declares. It then passes through
     /// declared modules alone, each of them with one declaration that no condition or attribute
     /// can change. A path that starts at a crate has no such form: the manifests, the lock file
     /// and the configuration of Cargo decide which library has the name.
-    fn leads_to(
+    pub(crate) fn leads(
         &self,
         route: &Route<'_>,
-        home: usize,
         meter: &Meter,
-    ) -> Result<bool, ResolveError> {
+    ) -> Result<Option<usize>, ResolveError> {
         let Route {
             file,
             from,
@@ -236,7 +235,7 @@ impl Index {
             segs,
         } = *route;
         let Some((_, mut rest)) = segs.split_last() else {
-            return Ok(false);
+            return Ok(None);
         };
         let root = self.modules[from].root;
         let mut at = from;
@@ -253,27 +252,27 @@ impl Index {
                     .map(|(first, below)| (first.as_str(), below))
                 {
                     let Some(parent) = self.modules[at].parent else {
-                        return Ok(false);
+                        return Ok(None);
                     };
                     (at, rest) = (parent, below);
                 }
             }
             // The loop refuses a name that the root does not declare.
             Some(_) if from == root && !leading_colon => {}
-            Some(_) => return Ok(false),
+            Some(_) => return Ok(None),
         }
         // The first module of the path can come from an alternative that is not selected.
         if self.modules[at].normalized_names
             || !rest.is_empty() && self.modules[at].bodies == Bodies::Several
         {
-            return Ok(false);
+            return Ok(None);
         }
         for name in rest {
             meter
                 .work(self.modules[at].path.len() + name.len(), file, None)
                 .map_err(ResolveError::storage)?;
             let Some(child) = self.child(at, name) else {
-                return Ok(false);
+                return Ok(None);
             };
             let module = &self.modules[child];
             if !self.imports_of(at, name).is_empty()
@@ -282,11 +281,11 @@ impl Index {
                 || module.replaceable
                 || module.normalized_names
             {
-                return Ok(false);
+                return Ok(None);
             }
             at = child;
         }
-        Ok(at == home)
+        Ok(Some(at))
     }
 
     /// The module that the module `parent` declares under `name`.
@@ -349,12 +348,6 @@ impl Index {
         if body.unexpanded.is_empty() {
             return Ok(true);
         }
-        if self.edition(root) == 2015
-            || !self.globs_of(root).is_empty()
-            || self.modules[root].normalized_names
-        {
-            return Ok(false);
-        }
         for call in &body.unexpanded {
             meter
                 .work(call.invoked.len() + 1, &file.path, None)
@@ -365,56 +358,20 @@ impl Index {
             let Some((package, name)) = call.invoked.split_once("::") else {
                 return Ok(false);
             };
-            if !call.restricted_input
-                || !call.invoked.is_ascii()
-                || !self.imports_of(root, package).is_empty()
-                || self.scopes[root]
-                    .get(package)
-                    .is_some_and(|scope| !scope.defs[slot(Namespace::Type)].is_empty())
+            if !call.restricted_input || !call.invoked.is_ascii() {
+                return Ok(false);
+            }
+            let Some(dependency) = self.dependency_root(root, package) else {
+                return Ok(false);
+            };
+            if !self
+                .exported_macro(dependency, name, &file.path, meter)?
+                .is_some_and(|id| {
+                    let detail = self.items[id.index()].detail.as_ref();
+                    detail.is_some_and(|detail| detail.implementation_macro)
+                })
             {
                 return Ok(false);
-            }
-            let Some(entry) = self.extern_name(root, package, true) else {
-                return Ok(false);
-            };
-            if entry.unbound {
-                return Ok(false);
-            }
-            let &[(dependency, true)] = entry.roots.as_slice() else {
-                return Ok(false);
-            };
-            let Some(scope) = self.scopes[dependency].get(name) else {
-                return Ok(false);
-            };
-            let mut ids = scope.defs[slot(Namespace::Macro)].keys();
-            let (Some(&id), None) = (ids.next(), ids.next()) else {
-                return Ok(false);
-            };
-            let item = &self.items[id.index()];
-            if !item.macro_export
-                || !item
-                    .detail
-                    .as_ref()
-                    .is_some_and(|detail| detail.implementation_macro)
-                || !self.imports_of(dependency, name).is_empty()
-            {
-                return Ok(false);
-            }
-            let mut at = self.macro_modules.get(&id).copied().unwrap_or(dependency);
-            loop {
-                meter
-                    .work(1, &file.path, None)
-                    .map_err(ResolveError::storage)?;
-                let module = &self.modules[at];
-                if module.configuration != ConfigurationDependence::Unconditional
-                    || module.replaceable
-                    || module.bodies != Bodies::One
-                    || module.normalized_names
-                {
-                    return Ok(false);
-                }
-                let Some(parent) = module.parent else { break };
-                at = parent;
             }
         }
         Ok(true)
@@ -441,14 +398,14 @@ impl Index {
             || self.modules[home].bodies == Bodies::Several
             || !self.globs_of(home).is_empty()
             || !self.imports_of(home, &item.name).is_empty()
-            || !self.leads_to(route, home, meter)?
+            || self.leads(route, meter)? != Some(home)
         {
             return Ok(false);
         }
         let Some(file) = files.get(&item.file) else {
             return Ok(false);
         };
-        let Some((expanding, body)) = written_body(file, item, path, meter)? else {
+        let Some((expanding, body)) = written_body(file, item.target, path, meter)? else {
             return Ok(false);
         };
         let read = body.items.len() + body.mods.len() + body.unexpanded.len() + 1;
@@ -495,17 +452,17 @@ impl Index {
     }
 }
 
-/// The contents of the module `path` in the file of its item, and whether an attribute on
+/// The contents of the module `path` of `target` in one of its files, and whether an attribute on
 /// the file, on the module or on a module between them can replace those contents.
-fn written_body<'a>(
+pub(crate) fn written_body<'a>(
     file: &'a SourceFile,
-    item: &Item,
+    target: TargetId,
     path: &str,
     meter: &Meter,
 ) -> Result<Option<(bool, &'a ModBody)>, ResolveError> {
     let read = |units: usize| {
         meter
-            .work(units, &item.file, None)
+            .work(units, &file.path, None)
             .map_err(ResolveError::storage)
     };
     for reach in &file.reached {
@@ -513,7 +470,7 @@ fn written_body<'a>(
         let below = path
             .strip_prefix(reach.module_path.as_str())
             .filter(|below| below.is_empty() || below.starts_with("::"));
-        let Some(below) = below.filter(|_| reach.target == item.target) else {
+        let Some(below) = below.filter(|_| reach.target == target) else {
             continue;
         };
         read(file.facts.attrs.len())?;
@@ -539,7 +496,7 @@ fn written_body<'a>(
 
 /// Whether an attribute can declare a value beside its item. `standard` tells whether a
 /// derive name can only be the built-in one.
-fn declares(attrs: &[AttrFact], standard: &impl Fn(&str) -> bool) -> bool {
+pub(crate) fn declares(attrs: &[AttrFact], standard: &impl Fn(&str) -> bool) -> bool {
     attrs.iter().any(|attr| {
         // These two are macros of the prelude, so an import of the name replaces them.
         if matches!(attr.path.as_str(), "derive" | "test") && !standard(&attr.path) {

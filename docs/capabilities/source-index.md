@@ -113,6 +113,11 @@ bindings:
     - raf_source::Workspace::resolve_from_package_id_in
     - raf_source::Workspace::import_excludes_macro
     - raf_source::Workspace::root_calls_only_implement
+    - raf_source::Workspace::called_macro
+    - raf_source::MacroScope
+    - raf_source::MacroEffect
+    - raf_source::StandardMacros
+    - raf_source::macro_effect
     - raf_source::Workspace::imported_value
     - raf_source::Workspace::name_is_unclaimed
     - raf_source::ImportedValue
@@ -233,6 +238,12 @@ bindings:
     - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
     - raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves
+    - raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved
+    - raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition
+    - raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file
+    - raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved
+    - raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved
     - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
     - raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
@@ -3341,6 +3352,25 @@ when substituted into a header. This checks the effect of any successful expansi
 without expanding the call or claiming that it terminates.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import -->
 
+`macro_effect(tokens, work)` states what each call of one `macro_rules!` definition adds
+to its scope, whichever arm it selects: nothing, expressions, implementations, one
+function or one constant. It reads the output of each arm and expands nothing. The answer
+is `Unknown` when an arm can add anything else or when two arms disagree.
+`Expression` names the standard macros that the output calls outside every group. The
+caller must check that each name has its standard meaning at the call.
+
+`called_macro(file, reach, name, scope)` finds the definition that a call names and gives
+its effect. `MacroScope` states where the lookup starts: at the crate root, above the file,
+before a byte of the file, or at the import of a module. The answer is empty unless one
+unconditional definition is settled. A definition above the file counts when it stands
+before the module declaration that leads to the file, on the route of `reach`. A module
+with `macro_use` supplies its last definition. An export needs one definition of the name in the
+crate and an unconditional route to it. An unexpanded macro or an expanding attribute
+between the definition and the call leaves the answer empty. Modules with `macro_use`
+are followed to a depth of 16. The query reports its usage, and a resource refusal is
+an error.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves,raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved,raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition,raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file,raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved,raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved -->
+
 `import_excludes_macro(target, module, name)` proves that a named import brings in no macro
 of that name. A type-only `self` import cannot import a macro. Other imports need both a
 closed answer under the rules for `imported_value` and absence in the macro name space,
@@ -5690,9 +5720,15 @@ one-byte-short refusal.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope` | test | [Contract](#contract) |
 | `raf_source::Workspace::exported_items` | doctest | [Usage](#usage) |

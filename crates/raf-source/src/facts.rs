@@ -11,6 +11,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::convert::Infallible;
 
 use std::mem::size_of;
 use std::ops::Range;
@@ -23,6 +24,7 @@ use syn::visit::Visit;
 use syn::{Attribute, Expr, ExprLit, Item, Lit, Meta, Visibility};
 
 use crate::cfg::{CfgExpr, parse_list};
+use crate::macro_effect::{MacroEffect, macro_effect};
 use crate::meter::FactAllowance;
 use crate::verbatim::{self, Bodiless, Verbatim};
 use crate::work::{self, Work};
@@ -196,6 +198,8 @@ pub(crate) fn can_replace_item(attrs: &[AttrFact]) -> bool {
 pub(crate) struct ItemDetail {
     /// Every arm emits implementations or redirects to itself for restricted input.
     pub(crate) implementation_macro: bool,
+    /// What a call of an unconditional `macro_rules!` definition adds to its scope.
+    pub(crate) macro_effect: MacroEffect<String>,
     /// The names the parameters bind, in signature order, with `self` first
     /// for a receiver.
     pub(crate) bindings: Vec<String>,
@@ -1594,19 +1598,30 @@ impl Extractor<'_> {
                 inherited,
                 Vec::new(),
             )?;
-            if fact.macro_export
-                && m.mac.path.is_ident("macro_rules")
-                && fact
-                    .attrs
-                    .iter()
-                    .all(|attr| matches!(attr.path.as_str(), "doc" | "macro_export" | "allow"))
-                && implementation::definition(ident, &m.mac.tokens)
+            if m.mac.path.is_ident("macro_rules")
+                && !has_expansion_attributes(&fact.attrs)
+                && ConfigurationDependence::of(&fact.attrs)
+                    == ConfigurationDependence::Unconditional
             {
-                self.meter.charge(size_of::<ItemDetail>(), fact.name_line)?;
-                fact.detail = Some(Arc::new(ItemDetail {
-                    implementation_macro: true,
-                    ..ItemDetail::default()
-                }));
+                let Ok(effect) = macro_effect(&m.mac.tokens, &mut |_| Ok::<_, Infallible>(()))
+                    .and_then(|effect| effect.try_map(|name| Ok(unraw(&name))));
+                let implementation_macro =
+                    fact.macro_export && implementation::definition(ident, &m.mac.tokens);
+                if implementation_macro || effect != MacroEffect::Unknown {
+                    let name = match &effect {
+                        MacroEffect::Function(name) | MacroEffect::Constant(name) => {
+                            name.capacity()
+                        }
+                        _ => 0,
+                    };
+                    self.meter
+                        .charge(size_of::<ItemDetail>() + name, fact.name_line)?;
+                    fact.detail = Some(Arc::new(ItemDetail {
+                        implementation_macro,
+                        macro_effect: effect,
+                        ..ItemDetail::default()
+                    }));
+                }
             }
             body.items.push(fact);
         } else {

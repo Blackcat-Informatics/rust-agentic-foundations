@@ -236,7 +236,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         ))?;
         let (disabled, no_std) = self.inherited_prelude()?;
         if self.in_module() {
-            declared.hidden |= self.inherited_macros()?;
+            declared.hidden = declared.hidden.union(self.inherited_macros()?);
         }
         Ok(declared.with_flags(disabled, no_std))
     }

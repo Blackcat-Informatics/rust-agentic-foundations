@@ -3,70 +3,37 @@
 
 //! Proofs of the names a statement or item macro can introduce. No expansion.
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use proc_macro2::TokenTree;
+use raf_source::{MacroEffect, MacroScope, StandardMacros, macro_effect};
 
-use super::{Kind, ScopeKind, Scopes};
-use crate::embedded::resource::{Meter, Refusal, Scratch};
+use super::{Kind, Module, ScopeKind, Scopes};
+use crate::embedded::resource::{Meter, Refusal, Text};
 
-// These produce expressions, including blocks and divergence. None emits an
-// item or a binding in the caller. Keep the reasons in census-embedded-clones.
-const CORE: &[&str] = &[
-    "assert",
-    "assert_eq",
-    "assert_ne",
-    "debug_assert",
-    "debug_assert_eq",
-    "debug_assert_ne",
-    "matches",
-    "panic",
-    "todo",
-    "unimplemented",
-    "unreachable",
-    "write",
-    "writeln",
-    "format_args",
-    "concat",
-    "stringify",
-    "cfg",
-    "column",
-    "file",
-    "line",
-    "module_path",
-    "env",
-    "option_env",
-    "include_bytes",
-    "include_str",
-];
-const STD: &[&str] = &[
-    "dbg", "print", "println", "eprint", "eprintln", "format", "vec",
-];
+/// The names are borrowed from the source that declares the macro.
+pub(super) type Effect<'source> = MacroEffect<&'source str>;
 
-fn standard_mask(name: &str, meter: &Meter) -> Result<u64, Refusal> {
-    const {
-        assert!(CORE.len() + STD.len() <= u64::BITS as usize);
-    }
-    meter.work(CORE.len() + STD.len() + name.len())?;
-    Ok(CORE
-        .iter()
-        .chain(STD)
-        .position(|&known| known == name)
-        .map_or(0, |at| 1 << at))
+fn standard_macro(name: &str, meter: &Meter) -> Result<StandardMacros, Refusal> {
+    meter.work(StandardMacros::COUNT + name.len())?;
+    Ok(StandardMacros::named(name))
 }
 
 /// A definition exported from a block or through `cfg_attr` need not
 /// have an indexed item. Before any file is collected, overestimate the
 /// names each file can export. Comments and generated names can only
 /// remove proofs. This scan never grants one from a textual match.
-pub(in crate::embedded) fn possible_exports(text: &str, meter: &Meter) -> Result<u64, Refusal> {
+pub(in crate::embedded) fn possible_exports(
+    text: &str,
+    meter: &Meter,
+) -> Result<StandardMacros, Refusal> {
     meter.work(text.len())?;
     if !text.contains("macro_export") {
-        return Ok(0);
+        return Ok(StandardMacros::NONE);
     }
     meter.work(text.len().saturating_mul(2))?;
-    let mut hidden = 0;
+    let mut hidden = StandardMacros::NONE;
     for tail in text.split("macro_rules").skip(1) {
         let Some(name) = tail.trim_start().strip_prefix('!') else {
-            return Ok(u64::MAX);
+            return Ok(StandardMacros::ALL);
         };
         let name = name.trim_start();
         let name = name.strip_prefix("r#").unwrap_or(name);
@@ -74,35 +41,28 @@ pub(in crate::embedded) fn possible_exports(text: &str, meter: &Meter) -> Result
             .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
             .next();
         let Some(word) = word.filter(|s| !s.is_empty()) else {
-            return Ok(u64::MAX);
+            return Ok(StandardMacros::ALL);
         };
-        hidden |= standard_mask(word, meter)?;
+        hidden = hidden.union(standard_macro(word, meter)?);
     }
     Ok(hidden)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Effect<'source> {
-    Unknown,
-    Empty,
-    Expression,
-    Implementations,
-    Function(&'source str),
-    Constant(&'source str),
-    FirstFunction,
-}
-
-impl<'source, 'meter> Scopes<'source, 'meter> {
+impl<'source> Scopes<'source, '_> {
     /// Only textual definitions cross a module boundary. A glob in a parent
     /// affects its own path lookup, never that of a child.
-    pub(super) fn inherited_macros(&self) -> Result<u64, Refusal> {
-        let mut hidden = 0;
+    pub(super) fn inherited_macros(&self) -> Result<StandardMacros, Refusal> {
+        let mut hidden = StandardMacros::NONE;
         for entry in self.entries.iter() {
             self.meter.work(1)?;
             match entry.kind {
-                Kind::Macro { .. } => hidden |= standard_mask(entry.name, self.meter)?,
-                Kind::MacroUse => return Ok(u64::MAX),
-                Kind::Open { reason, .. } if reason != super::OPEN_GLOB => return Ok(u64::MAX),
+                Kind::Macro { .. } => {
+                    hidden = hidden.union(standard_macro(entry.name, self.meter)?);
+                }
+                Kind::MacroUse => return Ok(StandardMacros::ALL),
+                Kind::Open { reason, .. } if reason != super::OPEN_GLOB => {
+                    return Ok(StandardMacros::ALL);
+                }
                 _ => {}
             }
         }
@@ -122,7 +82,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             self.meter.work(1)?;
             match self.resolve_call(call)? {
                 Effect::Empty | Effect::Implementations => {}
-                Effect::Expression if block => {}
+                Effect::Expression(_) if block => {}
                 Effect::Function(name) => self.entry(name, Kind::Other)?,
                 Effect::Constant(name) => self.entry(name, Kind::Fixed)?,
                 Effect::FirstFunction
@@ -167,26 +127,61 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     fn resolve_call(&self, call: &syn::Macro) -> Result<Effect<'source>, Refusal> {
-        let Some(ident) = call.path.get_ident() else {
+        let Some(last) = call.path.segments.last() else {
             return Ok(Effect::Unknown);
         };
-        let name = self.ident(ident)?;
-        let byte = self.range(ident.span())?.start;
-        let standard = standard_mask(name, self.meter)?;
+        let name = self.ident(&last.ident)?;
+        let byte = self.range(last.ident.span())?.start;
+        let effect = if call.path.get_ident().is_some() {
+            self.named_macro(name, byte)?
+        } else if call.path.leading_colon.is_none()
+            && call.path.segments.len() == 2
+            && call.path.segments[0].ident == "crate"
+        {
+            self.workspace_macro(name, |_| MacroScope::Crate)?
+        } else {
+            Effect::Unknown
+        };
+        // The output of the macro looks up the macros that it calls in the scope of the call.
+        if let Effect::Expression(calls) = effect {
+            for name in calls.iter() {
+                if !matches!(self.named_macro(name, byte)?, Effect::Expression(_)) {
+                    return Ok(Effect::Unknown);
+                }
+            }
+        }
+        Ok(effect)
+    }
+
+    /// The macro that `name` alone calls at `byte`.
+    fn named_macro(&self, name: &str, byte: usize) -> Result<Effect<'source>, Refusal> {
+        let standard = standard_macro(name, self.meter)?;
         let mut local = None;
+        let mut imported = false;
+        let mut provided = false;
         let mut end = self.entries.len();
         let mut path_scope = true;
         for frame in self.frames.iter().rev() {
             self.meter.work(1)?;
+            // The index holds the imports and the module declarations of a module alone.
+            let indexed = matches!(frame.kind, ScopeKind::Module);
+            // It has no path for a module inside a block.
+            if imported && !indexed {
+                return Ok(Effect::Unknown);
+            }
             for entry in &self.entries.as_slice()[frame.start..end] {
                 self.meter.work(1)?;
                 match entry.kind {
+                    Kind::MacroUse if standard.is_empty() && indexed => provided = true,
                     Kind::MacroUse => return Ok(Effect::Unknown),
                     Kind::Open { reason, .. } if path_scope || reason != super::OPEN_GLOB => {
                         return Ok(Effect::Unknown);
                     }
                     Kind::Import { .. } if path_scope && self.same_name(entry.name, name)? => {
-                        return Ok(Effect::Unknown);
+                        if !standard.is_empty() || !indexed {
+                            return Ok(Effect::Unknown);
+                        }
+                        imported = true;
                     }
                     Kind::Macro {
                         byte: start,
@@ -194,187 +189,73 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     } if self.same_name(entry.name, name)? => {
                         // Textual definitions start at the declaration. Never
                         // treat a definition of a standard name as the original.
-                        if standard != 0 || start >= byte || local.replace(effect).is_some() {
+                        if !standard.is_empty()
+                            || start >= byte
+                            || local.replace((effect, indexed)).is_some()
+                        {
                             return Ok(Effect::Unknown);
                         }
                     }
                     _ => {}
                 }
             }
-            path_scope &= !matches!(frame.kind, ScopeKind::Module);
+            path_scope &= !indexed;
             end = frame.start;
         }
-        if let Some(effect) = local {
-            return Ok(effect);
-        }
-        let (disabled, no_std) = self.inherited_prelude()?;
-        Ok(
-            if standard != 0
-                && !disabled
-                && (!no_std || CORE.contains(&name))
+        if !standard.is_empty() {
+            let (disabled, no_std) = self.inherited_prelude()?;
+            let proved = !disabled
+                && (!no_std || standard.in_core())
                 && self
                     .standard
-                    .is_some_and(|profile| profile.hidden & standard == 0)
-            {
-                Effect::Expression
+                    .is_some_and(|profile| !profile.hidden.intersects(standard));
+            return Ok(if proved {
+                Effect::Expression(StandardMacros::NONE)
             } else {
                 Effect::Unknown
-            },
-        )
-    }
-
-    /// Each arm must give the same proof. Groups remain indivisible even
-    /// after substitution, so their contents cannot escape to the caller.
-    pub(super) fn effect(&self, definition: &syn::Macro) -> Result<Effect<'source>, Refusal> {
-        let mut tokens = definition.tokens.clone().into_iter();
-        let mut previous = None;
-        while let Some(matcher) = tokens.next() {
-            self.meter.work(5)?;
-            let (
-                TokenTree::Group(matcher),
-                Some(TokenTree::Punct(eq)),
-                Some(TokenTree::Punct(arrow)),
-                Some(TokenTree::Group(body)),
-            ) = (matcher, tokens.next(), tokens.next(), tokens.next())
-            else {
-                return Ok(Effect::Unknown);
-            };
-            if eq.as_char() != '='
-                || arrow.as_char() != '>'
-                || tokens.next().is_some_and(
-                    |token| !matches!(token, TokenTree::Punct(p) if p.as_char() == ';'),
-                )
-            {
-                return Ok(Effect::Unknown);
-            }
-            let effect = self.transcriber(matcher.stream(), body.stream())?;
-            if effect == Effect::Unknown
-                || previous
-                    .replace(effect)
-                    .is_some_and(|other| other != effect)
-            {
-                return Ok(Effect::Unknown);
-            }
+            });
         }
-        Ok(previous.unwrap_or(Effect::Unknown))
+        match local {
+            Some((effect, false)) if !imported => Ok(effect),
+            Some((_, false)) => Ok(Effect::Unknown),
+            _ if imported => {
+                self.workspace_macro(name, |module| MacroScope::Import { module, byte })
+            }
+            _ if provided => self.workspace_macro(name, |_| MacroScope::Before(byte)),
+            Some((effect, true)) => Ok(effect),
+            None => self.workspace_macro(name, |_| MacroScope::AboveFile),
+        }
     }
 
-    fn transcriber(
+    /// The macro that the loaded source gives the name in this file. Every path that leads to
+    /// the file must give it the same effect.
+    fn workspace_macro(
         &self,
-        matcher: TokenStream,
-        body: TokenStream,
+        name: &str,
+        scope: impl Fn(&str) -> MacroScope<'_>,
     ) -> Result<Effect<'source>, Refusal> {
-        use Delimiter::{Brace, Parenthesis};
-        use Part::{Group, Name, Punct};
-        let parts = self.parts(body)?;
-        let tokens = parts.as_slice();
-        let expr = tokens.strip_suffix(&[Punct(';')]).unwrap_or(tokens);
-        let function = [Group(Parenthesis), Group(Brace)];
-        let tokens = tokens.strip_prefix(&[Name("pub")]).unwrap_or(tokens);
-        Ok(match tokens {
-            [] => Effect::Empty,
-            [Name("fn"), Name(name), rest @ ..] if rest == function => Effect::Function(name),
-            [Name("fn"), Punct('$'), Name(name), rest @ ..] if rest == function => {
-                let pattern = self.parts(matcher)?;
-                if pattern.as_slice().starts_with(&[
-                    Punct('$'),
-                    Name(name),
-                    Punct(':'),
-                    Name("ident"),
-                ]) {
-                    Effect::FirstFunction
-                } else {
-                    Effect::Unknown
-                }
-            }
-            [
-                Name("const"),
-                Name(name),
-                Punct(':'),
-                Name(_),
-                Punct('='),
-                Part::Literal | Group(_),
-                Punct(';'),
-            ] => Effect::Constant(name),
-            [Name("impl"), ..] if self.implementations(tokens, matcher)? => Effect::Implementations,
-            // The statement `let (x);` has the shape of a function call.
-            _ if matches!(expr, [Group(_) | Part::Literal])
-                || matches!(expr, [Name(name), Group(Parenthesis)] if *name != "let") =>
-            {
-                Effect::Expression
-            }
-            _ => Effect::Unknown,
-        })
-    }
-
-    /// Only a fixed impl header or a substitution of a single type or
-    /// identifier is admitted. Token-tree captures could end the header.
-    fn implementations(
-        &self,
-        mut tokens: &[Part<'_>],
-        matcher: TokenStream,
-    ) -> Result<bool, Refusal> {
-        use Part::{Group, Name, Punct};
-        let pattern = self.parts(matcher)?;
-        while let [Name("impl"), rest @ ..] = tokens {
-            tokens = rest;
-            loop {
-                self.meter.work(1)?;
-                match tokens {
-                    [Group(Delimiter::Brace), rest @ ..] => {
-                        tokens = rest;
-                        break;
-                    }
-                    [Name(_) | Punct(':'), rest @ ..] | [Punct('$'), Name("crate"), rest @ ..] => {
-                        tokens = rest;
-                    }
-                    [Punct('$'), Name(var), rest @ ..] => {
-                        let mut captured = false;
-                        for part in pattern.as_slice().windows(4) {
-                            self.meter.work(1)?;
-                            if let [
-                                Punct('$'),
-                                Name(name),
-                                Punct(':'),
-                                Name("ident" | "ty" | "path"),
-                            ] = part
-                                && self.same_name(name, var)?
-                            {
-                                captured = true;
-                                break;
-                            }
-                        }
-                        if !captured {
-                            return Ok(false);
-                        }
-                        tokens = rest;
-                    }
-                    _ => return Ok(false),
-                }
-            }
-        }
-        Ok(tokens.is_empty())
-    }
-
-    fn parts(&self, stream: TokenStream) -> Result<Scratch<'meter, Part<'source>>, Refusal> {
-        let mut parts = Scratch::new(self.meter);
-        for token in stream {
+        let Some((workspace, file)) = self.origin else {
+            return Ok(Effect::Unknown);
+        };
+        let mut agreed = None;
+        for reach in &file.reached {
             self.meter.work(1)?;
-            parts.push(match token {
-                TokenTree::Ident(id) => Part::Name(self.ident(&id)?),
-                TokenTree::Punct(p) => Part::Punct(p.as_char()),
-                TokenTree::Literal(_) => Part::Literal,
-                TokenTree::Group(g) => Part::Group(g.delimiter()),
-            })?;
+            let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
+            let (effect, usage) = workspace
+                .called_macro(file, reach, name, scope(&module))
+                .map_err(|error| super::import_error(&error))?;
+            self.meter.work(usage.work)?;
+            let effect = effect.map_or(Effect::Unknown, MacroEffect::borrowed);
+            if agreed.replace(effect).is_some_and(|other| other != effect) {
+                return Ok(Effect::Unknown);
+            }
         }
-        Ok(parts)
+        Ok(agreed.unwrap_or_default())
     }
-}
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Part<'source> {
-    Name(&'source str),
-    Punct(char),
-    Literal,
-    Group(Delimiter),
+    /// The names in the output of a definition of this file.
+    pub(super) fn effect(&self, definition: &syn::Macro) -> Result<Effect<'source>, Refusal> {
+        macro_effect(&definition.tokens, &mut |units| self.meter.work(units))?
+            .try_map(|name| self.ident(&name))
+    }
 }

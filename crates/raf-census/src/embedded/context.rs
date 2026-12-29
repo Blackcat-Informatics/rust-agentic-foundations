@@ -14,7 +14,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use raf_source::{Item, Reach, RelPath, SourceFile, SymbolKind, Workspace};
+use raf_source::{Item, Reach, RelPath, SourceFile, StandardMacros, SymbolKind, Workspace};
 
 use super::analysis::SourceFailure;
 use super::collect::{Failure, Span};
@@ -86,7 +86,7 @@ pub(super) struct Ancestry<'source> {
     /// The decision for each module path of each file, in file order.
     decisions: Vec<Decision>,
     /// Exported macros are visible at the crate root even outside their textual scope.
-    exports: Vec<(raf_source::TargetId, u64)>,
+    exports: Vec<(raf_source::TargetId, StandardMacros)>,
     /// Every module declaration, ordered by file and position. Crate roots have none.
     modules: Vec<&'source Item>,
     /// The policies of each file are consecutive and ordered by position.
@@ -143,7 +143,7 @@ impl<'source> Ancestry<'source> {
                 .map_err(at_file)?;
             let mask = possible_exports(&file.text, meter).map_err(at_file)?;
             for reach in &file.reached {
-                if mask != 0 {
+                if !mask.is_empty() {
                     meter
                         .push_retained(&mut ancestry.exports, (reach.target, mask))
                         .map_err(at_file)?;
@@ -537,7 +537,7 @@ impl<'source> Ancestry<'source> {
         // are unknown. Keep all calls conservative on every path without
         // weakening the separate agreement on edition and prelude flags.
         if file.reached.len() > 1 {
-            declared.hidden = u64::MAX;
+            declared.hidden = StandardMacros::ALL;
         }
         let Some(declaration) = declaration else {
             for &(target, mask) in &self.exports {
@@ -545,7 +545,7 @@ impl<'source> Ancestry<'source> {
                     .work(file.reached.len())
                     .map_err(|cause| located(&file.path, 0, cause))?;
                 if file.reached.iter().any(|reach| reach.target == target) {
-                    declared.hidden |= mask;
+                    declared.hidden = declared.hidden.union(mask);
                 }
             }
             return Ok(declared);
@@ -553,7 +553,7 @@ impl<'source> Ancestry<'source> {
         let inherited = self
             .policy(declaration, meter)
             .map_err(|cause| at_declaration(declaration, cause))?;
-        declared.hidden |= inherited.hidden;
+        declared.hidden = declared.hidden.union(inherited.hidden);
         let (disabled, no_std) = inherited.flags();
         Ok(declared.with_flags(disabled, no_std))
     }

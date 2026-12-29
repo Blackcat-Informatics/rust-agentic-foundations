@@ -3,7 +3,7 @@
 
 //! A declared language profile, never an observed compiler or sysroot identity.
 
-use raf_source::{SourceFile, Workspace};
+use raf_source::{SourceFile, StandardMacros, Workspace};
 
 use super::names;
 use super::resource::{Meter, Refusal};
@@ -16,7 +16,7 @@ pub(super) struct Prelude {
     disabled: bool,
     no_std: bool,
     /// Standard statement macros that an ancestor can replace textually.
-    pub(super) hidden: u64,
+    pub(super) hidden: StandardMacros,
 }
 
 impl Prelude {
@@ -52,7 +52,7 @@ impl Prelude {
                 edition,
                 disabled: false,
                 no_std: false,
-                hidden: 0,
+                hidden: StandardMacros::NONE,
             };
             if selected.is_some_and(|known| known != profile) {
                 return Err(Refusal::Unsupported(

@@ -1150,6 +1150,34 @@ impl Workspace {
         Ok((proved, meter.usage()))
     }
 
+    /// What a call of the macro `name` in `file` adds to its scope, when the definition that
+    /// the call names is proved.
+    ///
+    /// `reach` is one way that a module tree reaches the file, and `scope` states where the
+    /// name is looked up. A condition, a macro or an attribute that can add or remove a
+    /// definition between the found one and the call leaves the answer empty. So do an import
+    /// by another route, a second definition of an imported or exported name, and a definition
+    /// whose own effect is unknown.
+    ///
+    /// # Errors
+    /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] on resource refusal.
+    pub fn called_macro(
+        &self,
+        file: &SourceFile,
+        reach: &Reach,
+        name: &str,
+        scope: crate::MacroScope<'_>,
+    ) -> Result<(Option<&crate::MacroEffect<String>>, Usage), ResolveError> {
+        let meter = Meter::query(&self.options);
+        let effect = match self.files.get(&file.path) {
+            Some(file) => self
+                .index
+                .called_macro(&self.files, file, reach, name, scope, &meter)?,
+            None => None,
+        };
+        Ok((effect, meter.usage()))
+    }
+
     /// Whether a path in the module `module` of `target` that starts at `name` can only start
     /// at a crate or a tool that the toolchain supplies, such as `core` or `rustfmt`.
     ///
