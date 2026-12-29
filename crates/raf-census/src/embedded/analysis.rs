@@ -92,6 +92,8 @@ pub(super) struct Analysis<'source> {
     pub(super) left_out: Vec<super::workspace::LeftOut<'source>>,
     /// The input of each macro in item position. The source does not show what it declares.
     pub(super) unexpanded: Vec<super::workspace::LeftOut<'source>>,
+    /// A macro can load a module under a name unrelated to its file.
+    pub(super) macro_path: bool,
     /// Each item that is neither a function nor a module nor a block of functions, and each
     /// associated constant. A value in it can hold a function that is not listed. The type of
     /// an associated type and the header of a function or a block count when they hold a block.
@@ -245,6 +247,7 @@ impl<'source> Analysis<'source> {
             excesses: Vec::new(),
             left_out: Vec::new(),
             unexpanded: Vec::new(),
+            macro_path: false,
             values: Vec::new(),
             workspace: None,
             registered: 0,
