@@ -1524,8 +1524,11 @@ remain unequal even when displayed paths agree.
 to one `LockedPackageId`. `LockedPackage` retains name, version, optional source,
 checksum and outgoing rows. `LockedSource` retains source kind, repository and
 precise revision or registry identity; `LockedGitReference` preserves reference
-kind and native decoded identity. Ambiguous abbreviated references, omitted Git
-precision, malformed checksums, unknown fields and stale edges refuse beside
+kind and native decoded identity. A Git package row requires a full commit
+fragment. An outgoing Git reference can omit the fragment only when its
+decoded `rev` names the full commit of a unique matching row. The repository
+and requested reference must still match exactly. Ambiguous abbreviated
+references, malformed checksums, unknown fields and stale edges refuse beside
 valid profile neighbors. Storage and comparison work use the original supplied
 allowances. A selected catalog row is not itself a source Tree admission.
 

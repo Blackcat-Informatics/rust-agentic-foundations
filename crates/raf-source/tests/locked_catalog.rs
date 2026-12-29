@@ -84,16 +84,27 @@ fn same_name_version_sources_require_unique_complete_selection_in_either_row_ord
 )]
 fn omitted_git_precision_is_not_a_wildcard_beside_the_full_revision() {
     let partial = format!("helper 1.0.0 (git+https://example.test/second?rev={REV_B})");
-    let error =
-        load(&graph(&partial, false), &LoadOptions::default()).expect_err("precision required");
-    assert!(
-        error
-            .to_string()
-            .contains("selects no complete locked package"),
-        "{error}"
-    );
-    let complete = format!("helper 1.0.0 (git+https://example.test/second?rev={REV_B}#{REV_B})");
-    load(&graph(&complete, false), &LoadOptions::default()).expect("full neighboring identity");
+    for reverse in [false, true] {
+        let text = graph(&partial, reverse).replacen(
+            &format!("git+https://example.test/first?rev={REV_A}#{REV_A}"),
+            "registry+https://example.test/index",
+            1,
+        );
+        let catalog = load(&text, &LoadOptions::default()).expect("full rev query");
+        let app = catalog.packages().find(|p| p.name() == "app").expect("app");
+        let helper = catalog.package(app.dependencies()[0]).expect("helper");
+        let source = helper.source().expect("Git source");
+        assert_eq!(source.repository(), "https://example.test/second");
+        assert_eq!(source.revision(), Some(REV_B));
+        for invalid in [
+            text.replace(&format!("#{REV_B}"), ""),
+            text.replace(&format!("#{REV_B}"), &format!("#{REV_A}")),
+            text.replace(&format!("rev={REV_B}"), "rev=bbbbbbb"),
+            text.replace(&format!("rev={REV_B}"), &format!("branch={REV_B}")),
+        ] {
+            load(&invalid, &LoadOptions::default()).expect_err("no matching precise commit");
+        }
+    }
 }
 
 #[test]
