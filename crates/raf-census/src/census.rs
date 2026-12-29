@@ -35,6 +35,8 @@ pub struct Census {
     pub(crate) reference_raw_units: Vec<Unit>,
     pub(crate) reference_units: Vec<crate::IndexUnit>,
     pub(crate) reference_sources: Vec<crate::ReferenceSource>,
+    /// Every selected reference package with its number of comparable units.
+    pub(crate) reference_providers: Vec<(crate::ReferenceSource, usize)>,
     pub(crate) reference_witnesses: Vec<crate::ReferenceWitness>,
     pub(crate) reference_constants: Vec<group::CrossConstant>,
     options: CensusOptions,
@@ -157,6 +159,7 @@ impl Census {
             reference_raw_units: Vec::new(),
             reference_units: Vec::new(),
             reference_sources: Vec::new(),
+            reference_providers: Vec::new(),
             reference_witnesses: Vec::new(),
             reference_constants: Vec::new(),
             options: options.clone(),

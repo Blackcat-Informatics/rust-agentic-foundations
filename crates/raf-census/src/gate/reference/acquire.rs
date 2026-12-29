@@ -5,13 +5,13 @@
 
 mod namespace;
 
-use super::refusal;
+use super::{refusal, unloaded};
 use crate::{Error, Ledger};
 use purrdf_lex::allocation::{Memory, OrderedTable, Resident};
 use raf_source::{
-    CommittedGitTree, DependencyDeclaration, DiskTree, LoadOptions, LockedCatalog, LockedPackageId,
-    LockedSourceKind, PackageId, ReferenceObservation, ReferenceRequest, RegistryIndex, RelPath,
-    Tree, Workspace,
+    Budget, CommittedGitTree, DependencyDeclaration, DiskTree, LoadError, LoadOptions,
+    LockedCatalog, LockedPackageId, LockedSourceKind, PackageId, ReferenceObservation,
+    ReferenceRequest, RegistryIndex, RelPath, Tree, Workspace,
 };
 use std::path::{Path, PathBuf};
 
@@ -60,6 +60,7 @@ pub(crate) struct Acquired {
     pub(crate) namespace: Option<namespace::Namespace>,
     origins: OrderedTable<LockedPackageId, Origin>,
     edges: Vec<NamespaceEdge>,
+    configured: LoadOptions,
     remaining: LoadOptions,
 }
 
@@ -141,33 +142,42 @@ fn charge(options: &mut LoadOptions, input: &ReferenceObservation) -> Result<(),
 }
 
 fn charge_usage(options: &mut LoadOptions, usage: raf_source::Usage) -> Result<(), Error> {
-    for (remaining, used, name) in [
+    for (remaining, used, budget) in [
         (
             &mut options.max_total_bytes,
             usage.total_bytes,
-            "source bytes",
+            Budget::TotalBytes,
         ),
-        (&mut options.max_item_bytes, usage.item_bytes, "item bytes"),
-        (&mut options.max_fact_bytes, usage.fact_bytes, "fact bytes"),
+        (
+            &mut options.max_item_bytes,
+            usage.item_bytes,
+            Budget::ItemBytes,
+        ),
+        (
+            &mut options.max_fact_bytes,
+            usage.fact_bytes,
+            Budget::FactBytes,
+        ),
         (
             &mut options.max_glob_bytes,
             usage.glob_bytes,
-            "resolver bytes",
+            Budget::GlobBytes,
         ),
-        (&mut options.max_work, usage.work, "work"),
+        (&mut options.max_work, usage.work, Budget::Work),
     ] {
-        *remaining = remaining.checked_sub(used).ok_or_else(|| {
-            refusal(format!(
-                "cumulative reference acquisition exceeds its {name} allowance"
-            ))
-        })?;
+        *remaining = remaining
+            .checked_sub(used)
+            .ok_or_else(|| unloaded(SHARED_TOTAL, LoadError::exhausted(budget, *remaining)))?;
     }
     Ok(())
 }
 
 fn work(options: &mut LoadOptions, amount: usize) -> Result<(), Error> {
     options.max_work = options.max_work.checked_sub(amount).ok_or_else(|| {
-        refusal("reference dependency planning exceeds the cumulative work allowance")
+        unloaded(
+            "reference dependency planning",
+            LoadError::exhausted(Budget::Work, options.max_work),
+        )
     })?;
     Ok(())
 }
@@ -711,12 +721,7 @@ impl<'a> Inputs<'a, '_> {
             request = request.registry(RegistryIndex::new(registry.as_deref(), index));
         }
         let (row, selection) = request.select_with_usage(options)?;
-        options.max_work = options
-            .max_work
-            .checked_sub(selection.work)
-            .ok_or_else(|| {
-                refusal("reference lock-row preselection exceeds the cumulative work allowance")
-            })?;
+        work(options, selection.work)?;
         Ok((request, row, locator))
     }
 
@@ -860,6 +865,10 @@ impl<'a> Inputs<'a, '_> {
     }
 }
 
+/// The loads that acquire the references of one ledger draw on one total of each budget.
+const SHARED_TOTAL: &str = "cumulative reference acquisition";
+
+/// Acquires the references of one check, drawing every load on the limits of `options`.
 pub(crate) fn acquire(
     ledger: &Ledger,
     workspace: &Workspace,
@@ -867,12 +876,100 @@ pub(crate) fn acquire(
     host: Option<&Path>,
     roots: &[ReferenceRoot],
     supplied: &[ReferenceObservation],
+    options: LoadOptions,
 ) -> Result<Acquired, Error> {
-    let mut options = LoadOptions::default();
+    let configured = options.clone();
+    acquire_within(ledger, workspace, tree, host, roots, supplied, options)
+        .map_err(|error| report_configured_total(error, &configured))
+}
+
+/// Reports an exhausted shared total with the limit the caller set. Each load runs under
+/// what the earlier loads left, so its own refusal names that remainder.
+pub(in crate::gate) fn report_configured_total(error: Error, configured: &LoadOptions) -> Error {
+    match error {
+        Error::Reference { reference, source } => Error::Reference {
+            reference,
+            source: Box::new(source.with_configured_limit(configured)),
+        },
+        Error::Load(source) => Error::Load(source.with_configured_limit(configured)),
+        Error::CodePath {
+            pattern,
+            file,
+            line,
+            source,
+        } => Error::CodePath {
+            pattern,
+            file,
+            line,
+            source: Box::new(source.with_configured_limit(configured)),
+        },
+        Error::DetectorCall(refusal) => {
+            let crate::error::DetectorCallRefusal {
+                rule,
+                file,
+                line,
+                call,
+                owner,
+                candidates,
+                source,
+            } = *refusal;
+            Error::DetectorCall(Box::new(crate::error::DetectorCallRefusal {
+                rule,
+                file,
+                line,
+                call,
+                owner,
+                candidates,
+                source: source.with_configured_limit(configured),
+            }))
+        }
+        Error::ProviderPath {
+            job,
+            file,
+            line,
+            path,
+            source,
+        } => Error::ProviderPath {
+            job,
+            file,
+            line,
+            path,
+            source: Box::new(source.with_configured_limit(configured)),
+        },
+        Error::Visibility(crate::error::VisibilityError::Export { manifest, source }) => {
+            Error::Visibility(crate::error::VisibilityError::Export {
+                manifest,
+                source: Box::new(source.with_configured_limit(configured)),
+            })
+        }
+        Error::Visibility(crate::error::VisibilityError::Path {
+            file,
+            line,
+            path,
+            source,
+        }) => Error::Visibility(crate::error::VisibilityError::Path {
+            file,
+            line,
+            path,
+            source: Box::new(source.with_configured_limit(configured)),
+        }),
+        other => other,
+    }
+}
+
+fn acquire_within(
+    ledger: &Ledger,
+    workspace: &Workspace,
+    tree: &dyn Tree,
+    host: Option<&Path>,
+    roots: &[ReferenceRoot],
+    supplied: &[ReferenceObservation],
+    mut options: LoadOptions,
+) -> Result<Acquired, Error> {
+    let configured = options.clone();
     let mut resident = Resident;
     let mut memory = Memory::new(&mut resident);
     let storage = |source| Error::SourceIndexStorage { source };
-    options.max_file_bytes = ledger.options().max_file_bytes;
     let catalog = LockedCatalog::load(tree, &reference_path("Cargo.lock")?, &options)?;
     work(&mut options, catalog.usage().work)?;
     let inputs = Inputs {
@@ -939,6 +1036,7 @@ pub(crate) fn acquire(
         namespace: None,
         origins: sources.origins,
         edges: sources.edges,
+        configured,
         remaining: options,
     })
 }

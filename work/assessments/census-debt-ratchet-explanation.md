@@ -40,7 +40,7 @@ inputs:
     digest: 57710d01b243fe79234cfd79cd29bc0454c829e4101fe398e05cad605add2519
   - kind: symbol
     name: raf_census::gate::Gate::evaluate_locked
-    digest: 57d01d7e08b846bf21bfcd3317c3faf83a548b77aeb8175bc4846a87e74aac97
+    digest: c1c5e82e200faea58962e65450ea1d76edfdbaf4aa3717db05ed2a5212367e3f
   - kind: symbol
     name: raf_census::gate::Gate::write_debt_with
     digest: cc3320f0acdf6398ea6ecb2e75be7a907ae578cfd63c2023370041617718c93c

@@ -593,6 +593,51 @@ fn native_selected_index_is_read_only_and_committed_grants_remain_exact() {
     let mut no_work = normal;
     no_work.max_work = 0;
     assert!(CommittedGitTree::open(&catalog, row, objects.path(), &no_work).is_err());
+    an_object_above_the_item_limit_exhausts_that_budget_and_a_missing_one_does_not();
+}
+
+/// The reader refuses an object above the item limit before it allocates, and the
+/// refusal is that budget with its limit. A missing object keeps its own cause
+/// under the same limit, so the message never advises a larger one.
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn an_object_above_the_item_limit_exhausts_that_budget_and_a_missing_one_does_not() {
+    const LIMIT: usize = 64 * 1024;
+    let mut objects = Objects::default();
+    let root = objects.insert(GitObjectKind::Tree, Vec::new());
+    let commit = |message: &str| {
+        format!("tree {root}\nauthor Example <example@example.test> 0 +0000\ncommitter Example <example@example.test> 0 +0000\n\n{message}\n").into_bytes()
+    };
+    let large = objects.insert(GitObjectKind::Commit, commit(&"x".repeat(LIMIT)));
+    let small = objects.insert(GitObjectKind::Commit, commit("fixture"));
+    let missing = objects.insert(GitObjectKind::Commit, commit("removed"));
+    remove_object(&objects, missing);
+    let mut options = LoadOptions::default();
+    options.max_item_bytes = LIMIT;
+    let open = |id: GitObjectId| PinnedGitTree::open(objects.path(), &id.to_string(), &options);
+    open(small).expect("a small object within the limit");
+    let Err(refused) = open(large) else {
+        unreachable!("an object above the limit is refused")
+    };
+    assert!(
+        matches!(
+            refused.kind,
+            LoadErrorKind::Budget {
+                budget: raf_source::Budget::ItemBytes,
+                limit: LIMIT,
+            }
+        ),
+        "{refused}"
+    );
+    let Err(absent) = open(missing) else {
+        unreachable!("a missing object is refused")
+    };
+    assert!(
+        matches!(absent.kind, LoadErrorKind::GitIo { .. }) && absent.budget().is_none(),
+        "{absent}"
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! Explicitly trusted production lint capture for the installed command.
 
 use raf_census::{Error, Gate, MAX_LEDGER_BYTES, PRODUCTION_CLIPPY_ARGS, ProductionLintRun};
-use raf_source::{DiskTree, RelPath};
+use raf_source::{DiskTree, LoadOptions, RelPath};
 use rustix::{
     event::{PollFd, PollFlags, poll},
     fs::{AtFlags, Mode, OFlags, RenameFlags, openat, renameat_with, statat, unlinkat},
@@ -28,6 +28,7 @@ const CLIPPY: &str = "cargo-clippy";
 pub(crate) fn capture(
     workspace: &Path,
     out: &Path,
+    options: &LoadOptions,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, Error> {
     let root = Gate::workspace(workspace).root()?;
@@ -46,7 +47,7 @@ pub(crate) fn capture(
             )));
         }
     }
-    let before = super::inputs_at(&root)?;
+    let before = super::inputs_at(&root, options)?;
     let args = before.clippy_args();
     let build = if args == PRODUCTION_CLIPPY_ARGS {
         None
@@ -73,7 +74,7 @@ pub(crate) fn capture(
             file: "<stderr>".into(),
             source,
         })?;
-    let mut after = super::inputs_at(&root)?;
+    let mut after = super::inputs_at(&root, options)?;
     if status == 0
         && let Some(path) = build
     {

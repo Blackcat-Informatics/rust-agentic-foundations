@@ -163,6 +163,7 @@ pub struct Gate {
     module_paths_in_package: bool,
     extensions: Vec<Box<dyn LedgerExtension>>,
     matching_limits: MatchLimits,
+    max_item_bytes: usize,
 }
 
 impl fmt::Debug for Gate {
@@ -196,8 +197,15 @@ impl Gate {
         self
     }
 
-    fn finish_check(&self, tree: &impl Tree, report: GateReport) -> Result<GateReport, Error> {
-        Ok(check_debt(tree, report)?.with_findings(self.production_lints.findings(tree)?))
+    /// Finish a check with its debt comparison and production-lint findings. The lint inputs
+    /// are read under `options`, which a locked check sets from the ledger.
+    fn finish_check(
+        &self,
+        tree: &impl Tree,
+        report: GateReport,
+        options: &LoadOptions,
+    ) -> Result<GateReport, Error> {
+        Ok(check_debt(tree, report)?.with_findings(self.production_lints.findings(tree, options)?))
     }
 
     /// Discover the actual workspace root used by this gate's disk operations.
@@ -268,6 +276,7 @@ impl Gate {
             module_paths_in_package: false,
             extensions: Vec::new(),
             matching_limits: MatchLimits::default(),
+            max_item_bytes: raf_source::Budget::ItemBytes.limit(),
         }
     }
 
@@ -305,6 +314,29 @@ impl Gate {
     pub const fn matching_limits(mut self, limits: MatchLimits) -> Self {
         self.matching_limits = limits;
         self
+    }
+
+    /// Set the most bytes of index records that one source load may charge, as
+    /// [`LoadOptions::max_item_bytes`] states. The default is the limit of
+    /// [`Budget::ItemBytes`](raf_source::Budget::ItemBytes).
+    ///
+    /// The limit applies to each load of the evaluation, also to the load of the
+    /// production lint inputs. With registry options, the workspace, its path references
+    /// and its sealed packages share one load. Without them, the references that a ledger
+    /// selects share one total of their own. Memory grows with the sources, not with this
+    /// limit. A load that passes the limit is an error, and no finding is reported.
+    #[must_use]
+    pub const fn max_item_bytes(mut self, bytes: usize) -> Self {
+        self.max_item_bytes = bytes;
+        self
+    }
+
+    /// The limits of each source load of this Gate.
+    #[must_use]
+    pub fn load_options(&self) -> LoadOptions {
+        let mut options = LoadOptions::default();
+        options.max_item_bytes = self.max_item_bytes;
+        options
     }
 
     /// Register executable repository rules and their admission fixtures.
@@ -395,6 +427,7 @@ impl Gate {
         self.finish_check(
             &tree,
             self.evaluate_reference_tree(&tree, Some(&root), &[])?,
+            &self.load_options(),
         )
     }
 
@@ -405,7 +438,7 @@ impl Gate {
     /// # Errors
     /// The ledger, source, rules and debt failures of [`Self::check`].
     pub fn check_tree(&self, tree: &impl Tree) -> Result<GateReport, Error> {
-        self.finish_check(tree, self.evaluate_tree(tree)?)
+        self.finish_check(tree, self.evaluate_tree(tree)?, &self.load_options())
     }
 
     /// Evaluate caller-owned reference observations through the ordinary Gate.
@@ -419,7 +452,11 @@ impl Gate {
         tree: &impl Tree,
         references: &[ReferenceObservation],
     ) -> Result<GateReport, Error> {
-        self.finish_check(tree, self.evaluate_reference_tree(tree, None, references)?)
+        self.finish_check(
+            tree,
+            self.evaluate_reference_tree(tree, None, references)?,
+            &self.load_options(),
+        )
     }
 
     /// Check the ledger's complete first-party roots with supplied locked sources.
@@ -443,6 +480,7 @@ impl Gate {
         self.finish_check(
             tree,
             self.evaluate_locked(tree, None, &[], catalog, local, sources)?,
+            &self.load_options(),
         )
     }
 
@@ -606,8 +644,25 @@ impl Gate {
         local: &[LockedManifest<'_>],
         sources: &[LockedPackageRoots<'_>],
     ) -> Result<GateReport, Error> {
+        self.evaluate_locked_within(tree, host, sealed, catalog, local, sources)
+            .map_err(|error| {
+                reference::acquire::report_configured_total(error, &self.load_options())
+            })
+    }
+
+    /// The locked evaluation under the options that the shared reference total reduces. A
+    /// refusal that leaves this function is restated by [`Self::evaluate_locked`].
+    fn evaluate_locked_within(
+        &self,
+        tree: &impl Tree,
+        host: Option<&Path>,
+        sealed: &[String],
+        catalog: &LockedCatalog,
+        local: &[LockedManifest<'_>],
+        sources: &[LockedPackageRoots<'_>],
+    ) -> Result<GateReport, Error> {
         let ledger = read_ledger(tree)?.with_reference_selectors(sealed);
-        let mut options = LoadOptions::default();
+        let mut options = self.load_options();
         options.max_file_bytes = ledger.options().max_file_bytes;
         let roots = ledger
             .roots()
@@ -672,9 +727,11 @@ impl Gate {
         host: Option<&Path>,
         ledger: &Ledger,
     ) -> Result<Vec<reference::external::ExternalTree>, Error> {
+        let mut options = self.load_options();
+        options.max_file_bytes = ledger.options().max_file_bytes;
         self.external_references
             .iter()
-            .map(|declared| reference::external::load(declared, tree, host, ledger))
+            .map(|declared| reference::external::load(declared, tree, host, &options))
             .collect()
     }
 
@@ -688,8 +745,22 @@ impl Gate {
         host: Option<&Path>,
         supplied: &[ReferenceObservation],
     ) -> Result<GateReport, Error> {
+        self.evaluate_reference_within(tree, host, supplied)
+            .map_err(|error| {
+                reference::acquire::report_configured_total(error, &self.load_options())
+            })
+    }
+
+    /// The evaluation under the options that the shared reference total reduces. A refusal
+    /// that leaves this function is restated by [`Self::evaluate_reference_tree`].
+    fn evaluate_reference_within(
+        &self,
+        tree: &impl Tree,
+        host: Option<&Path>,
+        supplied: &[ReferenceObservation],
+    ) -> Result<GateReport, Error> {
         let ledger = read_ledger(tree)?;
-        let mut options = LoadOptions::default();
+        let mut options = self.load_options();
         options.max_file_bytes = ledger.options().max_file_bytes;
         let roots: Vec<_> = ledger.roots().iter().map(String::as_str).collect();
         let workspace = Workspace::load_with(tree, &roots, &options)?;
@@ -703,6 +774,7 @@ impl Gate {
                 host,
                 &self.reference_roots,
                 supplied,
+                options,
             )?)
         };
         let enum_inventory = self

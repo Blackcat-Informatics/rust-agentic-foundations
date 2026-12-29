@@ -22,7 +22,43 @@ pub struct Error {
     source: Box<dyn std::error::Error + Send + Sync>,
 }
 
+/// The size of an object that passes the per-allocation grant of its repository.
+#[cfg(any(unix, windows))]
+#[derive(Debug)]
+struct OverAllocation {
+    size: u64,
+    limit: usize,
+}
+
+#[cfg(any(unix, windows))]
+impl std::fmt::Display for OverAllocation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "an object of {} bytes exceeds the allocation limit of {} bytes",
+            self.size, self.limit
+        )
+    }
+}
+
+#[cfg(any(unix, windows))]
+impl std::error::Error for OverAllocation {}
+
 impl Error {
+    /// The allocation limit that refused an object for its size, when one did.
+    #[cfg(any(unix, windows))]
+    pub(crate) fn allocation_limit(&self) -> Option<usize> {
+        self.source
+            .downcast_ref::<OverAllocation>()
+            .map(|refused| refused.limit)
+    }
+
+    /// The allocation limit that refused an object for its size, when one did.
+    #[cfg(not(any(unix, windows)))]
+    pub(crate) fn allocation_limit(&self) -> Option<usize> {
+        None
+    }
+
     pub(crate) fn storage(&self) -> Option<StorageError> {
         self.source.downcast_ref::<StorageError>().copied()
     }
@@ -130,6 +166,8 @@ pub struct Repository {
     inner: gix::Repository,
     #[cfg(not(any(unix, windows)))]
     inner: std::convert::Infallible,
+    #[cfg(any(unix, windows))]
+    allocation_limit: usize,
     directory: PathBuf,
     selected_index: Option<PathBuf>,
 }
@@ -174,6 +212,7 @@ impl Repository {
         ) {
             Ok(inner) => Ok(Some(Self {
                 inner,
+                allocation_limit,
                 directory,
                 selected_index: None,
             })),
@@ -331,6 +370,15 @@ impl Repository {
             .inner
             .find_header(id)
             .map_err(|e| Error::native("object header", e))?;
+        if header.size() > self.allocation_limit as u64 {
+            return Err(Error::native(
+                "object size",
+                OverAllocation {
+                    size: header.size(),
+                    limit: self.allocation_limit,
+                },
+            ));
+        }
         if header.size() > max as u64 {
             return Err(Error::invalid(
                 "object size",

@@ -463,13 +463,15 @@ fn source_calls(
                         .join(", "),
                     _ => String::new(),
                 };
-                refused(
-                    hit.rule,
-                    &format!(
-                        "{file}:{}: call {path:?} from {}: {error}; candidates {candidates}",
-                        hit.line, owner.path
-                    ),
-                )
+                Error::DetectorCall(Box::new(crate::error::DetectorCallRefusal {
+                    rule: hit.rule.to_owned(),
+                    file: file.to_string(),
+                    line: hit.line,
+                    call: format!("{path:?}"),
+                    owner: owner.path.to_string(),
+                    candidates,
+                    source: error,
+                }))
             })?;
             if !sites.is_empty() {
                 proven.push(sites);

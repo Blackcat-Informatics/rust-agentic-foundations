@@ -234,6 +234,69 @@ pub(super) fn nf(graph: &Graph, kind: &str) -> Result<u32, E> {
     }
     Ok(nf)
 }
+/// Whether a value meets the object type that its shape row names. A link to another
+/// node records the node as referenced.
+fn valid_object(
+    graph: &Graph,
+    value: Value<'_>,
+    object: &str,
+    nf: u32,
+    referenced: &mut BTreeSet<String>,
+) -> Result<bool, E> {
+    Ok(match object {
+        "string" => is_string(value),
+        "integer" | "u32" | "report version" => integer_value(value).is_some(),
+        "positive integer" => integer_value(value).is_some_and(|v| v > 0),
+        "large integer" => integer_value(value).is_some_and(|v| v > 0xffff),
+        "package count" => integer_value(value).is_some_and(|v| v >= 2),
+        "boolean" => boolean_value(value).is_some(),
+        "site key" => value.literal().is_some_and(|(text, datatype)| {
+            datatype == raf_rdf::vocab::STRING && super::SiteKey::from_hex(text).is_some()
+        }),
+        "unit" => {
+            let unit = target(value)?;
+            member(graph, unit)?;
+            referenced.insert(unit.to_owned());
+            true
+        }
+        "unit or source item" => {
+            let place = target(value)?;
+            matched(graph, place)?;
+            referenced.insert(place.to_owned());
+            true
+        }
+        "match finding" => class_link(graph, value, "MatchFinding", referenced)?,
+        "job" => class_link(graph, value, "Job", referenced)?,
+        "reference source" => class_link(graph, value, "ReferenceSource", referenced)?,
+        "reference provider" => class_link(graph, value, "ReferenceProvider", referenced)?,
+        "reference witness" => class_link(graph, value, "ReferenceWitness", referenced)?,
+        "reference match role" => class_link(graph, value, "ReferenceMatchRole", referenced)?,
+        "reference fingerprint" => {
+            fp(value, nf, GroupKind::Body).or_else(|_| fp(value, nf, GroupKind::Shim))?;
+            true
+        }
+        "multiplicity" => class_link(graph, value, "MemberMultiplicity", referenced)?,
+        "body fingerprint" => {
+            fp(value, nf, GroupKind::Body)?;
+            true
+        }
+        "shim fingerprint" => {
+            fp(value, nf, GroupKind::Shim)?;
+            true
+        }
+        "table" => value.iri().is_some_and(|v| {
+            v == format!("{}hex-lower", vocab::TABLE) || v == format!("{}hex-upper", vocab::TABLE)
+        }),
+        "match class" => value.iri().is_some_and(|v| {
+            ["Home", "Variant", "Copy"]
+                .iter()
+                .any(|c| v == format!("{}{c}", vocab::CENSUS))
+        }),
+        "triple term" => quoted(value).is_ok(),
+        _ => false,
+    })
+}
+
 fn validate_properties(
     graph: &Graph,
     id: &str,
@@ -271,60 +334,7 @@ fn validate_properties(
             return Err(E::Repeated(format!("{id}: census:{key}")));
         }
         for value in node.values(predicate) {
-            let valid = match row.object {
-                "string" => is_string(value),
-                "integer" | "u32" | "report version" => integer_value(value).is_some(),
-                "positive integer" => integer_value(value).is_some_and(|v| v > 0),
-                "large integer" => integer_value(value).is_some_and(|v| v > 0xffff),
-                "package count" => integer_value(value).is_some_and(|v| v >= 2),
-                "boolean" => boolean_value(value).is_some(),
-                "site key" => value.literal().is_some_and(|(text, datatype)| {
-                    datatype == raf_rdf::vocab::STRING && super::SiteKey::from_hex(text).is_some()
-                }),
-                "unit" => {
-                    let unit = target(value)?;
-                    member(graph, unit)?;
-                    referenced.insert(unit.to_owned());
-                    true
-                }
-                "unit or source item" => {
-                    let place = target(value)?;
-                    matched(graph, place)?;
-                    referenced.insert(place.to_owned());
-                    true
-                }
-                "match finding" => class_link(graph, value, "MatchFinding", referenced)?,
-                "job" => class_link(graph, value, "Job", referenced)?,
-                "reference source" => class_link(graph, value, "ReferenceSource", referenced)?,
-                "reference witness" => class_link(graph, value, "ReferenceWitness", referenced)?,
-                "reference match role" => {
-                    class_link(graph, value, "ReferenceMatchRole", referenced)?
-                }
-                "reference fingerprint" => {
-                    fp(value, nf, GroupKind::Body).or_else(|_| fp(value, nf, GroupKind::Shim))?;
-                    true
-                }
-                "multiplicity" => class_link(graph, value, "MemberMultiplicity", referenced)?,
-                "body fingerprint" => {
-                    fp(value, nf, GroupKind::Body)?;
-                    true
-                }
-                "shim fingerprint" => {
-                    fp(value, nf, GroupKind::Shim)?;
-                    true
-                }
-                "table" => value.iri().is_some_and(|v| {
-                    v == format!("{}hex-lower", vocab::TABLE)
-                        || v == format!("{}hex-upper", vocab::TABLE)
-                }),
-                "match class" => value.iri().is_some_and(|v| {
-                    ["Home", "Variant", "Copy"]
-                        .iter()
-                        .any(|c| v == format!("{}{c}", vocab::CENSUS))
-                }),
-                "triple term" => quoted(value).is_ok(),
-                _ => false,
-            };
+            let valid = valid_object(graph, value, row.object, nf, referenced)?;
             if !valid {
                 return Err(E::Value(format!(
                     "{id}: census:{key}: {} expected",
@@ -380,7 +390,7 @@ pub(super) fn validate(graph: &Graph, report: &str, nf: u32) -> Result<(), E> {
         validate_properties(graph, &id, &node, report, nf, &mut referenced)?;
         match class {
             "Baseline" | "Index" | "JobQuery" | "CountQuery" | "FingerprintQuery"
-            | "ReferenceMatches"
+            | "ReferenceMatches" | "ReferenceProviders"
                 if !id.is_empty() =>
             {
                 return Err(E::Name(id.clone()));
@@ -393,6 +403,11 @@ pub(super) fn validate(graph: &Graph, report: &str, nf: u32) -> Result<(), E> {
                 if node.values(&property("holds")).next().is_some() || report == "index" {
                     referenced.insert(id.clone());
                 }
+            }
+            "ReferenceProvider" => {
+                let receipt = target(one(&node, "referenceSource")?)?;
+                super::reference::provider_named(&id, receipt)?;
+                used_receipts.insert(receipt);
             }
             "BodyGroup" | "ShimGroup" => {
                 let kind = if class == "BodyGroup" {
@@ -470,7 +485,7 @@ fn validate_references(
         if (rooted_reference
             || matches!(
                 class,
-                "Unit" | "MemberMultiplicity" | "SourceItem" | "MatchFinding"
+                "Unit" | "MemberMultiplicity" | "SourceItem" | "MatchFinding" | "ReferenceProvider"
             ))
             && !referenced.contains(&id)
         {

@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: cda6305046971740e2f6d7223f124411cc85667a36a291ec5cd28f93bf969459
+    digest: 2e765c59bbc10187c3fc127843fab7542c16c0091eaeb636c52fb1177b1c39f2
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -496,7 +496,7 @@ inputs:
     digest: a9f208ca5d3128541cfeb6e44036130de7596532225af3cc093dd92c4e30084b
   - kind: symbol
     name: raf_source::tree
-    digest: c1d15fb26bc051c9b183d9fa3b01e432c50cd65e22c8381235f9091ae9366d04
+    digest: de24f9281a1a8eea342d1806907631ff4d085322082ed730121d6c00c1424f6b
   - kind: symbol
     name: raf_source::visit_pattern_bindings
     digest: 27019e74a30a0147f477718f5c4d7d4fd9cd0c9ed93f86efddf4718b98e98fcf

@@ -12,6 +12,7 @@ pub(crate) use features::destination;
 use purrdf_lex::allocation::Memory;
 use purrdf_lex::walk::{WorkList, try_equal_range_by, try_sort_unstable_by};
 use std::collections::BTreeMap;
+use std::fmt;
 use syn::ext::IdentExt as _;
 use syn::parse::Parser as _;
 pub(crate) use syntax::filter;
@@ -383,15 +384,9 @@ pub(crate) fn evaluate(
                     }
                     Some(contains(&selected.predicates, "test", meter, path)?)
                 }
-                Frame::Node(CfgExpr::Other(text)) => Some(atom(
-                    text,
-                    cfg,
-                    selected,
-                    dependency,
-                    meter,
-                    path,
-                    &mut memory,
-                )?),
+                Frame::Node(CfgExpr::Other(text)) => {
+                    Some(atom(text, cfg, selected, dependency, meter, path)?)
+                }
                 Frame::Node(CfgExpr::Not(inner)) => {
                     pending
                         .try_push_admitted(Frame::Not, &mut memory)
@@ -450,14 +445,13 @@ pub(crate) fn evaluate(
     })();
     result.map_err(|error| recover(error, &mut admission))
 }
-fn atom<S: purrdf_lex::allocation::Admission + ?Sized>(
+fn atom(
     text: &str,
     cfg: &ActiveConfiguration,
     selected: &CfgSelection,
     dependency: bool,
     meter: &Meter,
     path: &RelPath,
-    memory: &mut Memory<'_, S>,
 ) -> Result<bool, LoadError> {
     let key = text.split_once(" = ").map_or(text, |(key, _)| key);
     if key.contains("::") {
@@ -473,18 +467,30 @@ fn atom<S: purrdf_lex::allocation::Admission + ?Sized>(
         ));
     }
     let mut found = contains(&selected.predicates, text, meter, path)?;
-    for feature in &cfg.features {
-        let predicate = memory
-            .format(&format_args!("feature = {feature:?}"))
-            .map_err(native)?;
-        meter.work(
-            predicate.len().saturating_add(text.len()).saturating_add(1),
-            path,
-            None,
-        )?;
-        found |= predicate == text;
+    if let Some(value) = text.strip_prefix("feature = ") {
+        for feature in &cfg.features {
+            meter.work(
+                feature.len().saturating_add(value.len()).saturating_add(1),
+                path,
+                None,
+            )?;
+            found |= is_quoted(value, feature);
+        }
     }
     Ok(found)
+}
+/// Whether `text` is `name` as a quoted literal. The literal is compared while it is
+/// written, so no temporary text is charged.
+fn is_quoted(text: &str, name: &str) -> bool {
+    struct Rest<'a>(&'a str);
+    impl fmt::Write for Rest<'_> {
+        fn write_str(&mut self, part: &str) -> fmt::Result {
+            self.0 = self.0.strip_prefix(part).ok_or(fmt::Error)?;
+            Ok(())
+        }
+    }
+    let mut rest = Rest(text);
+    fmt::write(&mut rest, format_args!("{name:?}")).is_ok() && rest.0.is_empty()
 }
 pub(crate) fn failure(path: &RelPath, message: &str) -> LoadError {
     LoadError::new(

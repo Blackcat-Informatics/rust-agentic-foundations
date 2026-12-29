@@ -34,7 +34,7 @@ inputs:
     digest: 620a9a9df0171d6398c862e126dc7e1ae0a0ce1741530b10f07095fd7c60aa86
   - kind: symbol
     name: raf_census::Gate::workspace
-    digest: 0503ad24db1afab83d45d098775da0f6d1304ee95c9a905293ccd91d1b73bbd5
+    digest: 414b49315e0b567820bd6f4f427530088c261a5a1dab4dc57253fefe594433ed
   - kind: symbol
     name: raf_census::PRODUCTION_CLIPPY_ARGS
     digest: cada9bb2eaa7eb61ee8ab541538aea42fac4c9d9e33b737d62611753f9179b1b
@@ -46,7 +46,7 @@ inputs:
     digest: f2b1e0236c5f75b53c54a1f5b96f24c84643ca8e0fa8600395121079ef9bd6fe
   - kind: symbol
     name: raf_census::ProductionInputs::read
-    digest: 4f283c2d5a6165a0609661558930b5170258a6612c4b45e93a3051d01ffedefa
+    digest: c8ca61a89bbbd62e7b71e19cbfeb0f7b0eadc52414046b5d2f9523d3813976a4
   - kind: symbol
     name: raf_census::ProductionInputs::verify_bindings
     digest: f513066dd9437389109a51cff91d02514ad56eec29ceb681da6defd077bca5a3
@@ -64,7 +64,7 @@ inputs:
     digest: 5384a39232763d4731c9ccafc2c716062887cdd601df42dd382fcfcc455bd733
   - kind: symbol
     name: raf_census::gate::rules
-    digest: 153f17dbfbe06cdfc0e667fe48c390a7db006b55acd823b4c5d0c8f2404be7a0
+    digest: 59c9854a939962bf9143ed905a919a1d2e1ab6de95d99ecc4bc371c0daac35c8
   - kind: symbol
     name: raf_census::rule
     digest: cd623ae43036600b4791b82d9442d7f6305472d959d8329aef8eeeeb80d67c3c

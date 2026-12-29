@@ -13,13 +13,13 @@ inputs:
     digest: 311c08fb6e81e3c5fab51fa00e901b82571f509110ebf5694df21829a0549107
   - kind: symbol
     name: raf_census::Gate::check
-    digest: 6842c6d0e43e130b46d2d4a920a36aceed6066507c15fd04b5522c0f229b2d74
+    digest: 2114c17e58604509989f1947f66c32ae9d80ec962b877d974905d16250f8591f
   - kind: symbol
     name: raf_census::Gate::check_locked
-    digest: ce909f37a05708cfef5daaa76233bc63be371354d4a6dbd1d7e41807648ec1ad
+    digest: 3be1f915101541adfb3a6c91a2b7a2140854bff5812b5e00bcf5f90a2a98d1b9
   - kind: symbol
     name: raf_census::Gate::check_tree
-    digest: 7f0be8102776e749f22c8f133a2d80ac348d61c57ac3da79befbd42a1dae1009
+    digest: 0f4f89b1a39b906b47e94694e31bd71c2b3e9b5387c82d075d025c157e80aff1
   - kind: symbol
     name: raf_census::Gate::extensions
     digest: f4325ff16655a45eb8216b2658b9c48879346d2934b729c2f1d4922854c1acf1
