@@ -4302,6 +4302,12 @@ inputs. Companion-bearing paths retain exact reconstruction and carrier proofs;
 their visited work and storage remain subject to the configured grants.
 <!-- raf:tested-by raf_source::glob_scope::settling::a_companion_hub_bounds_delivery_and_carrier_graph_growth_together,raf_source::glob_scope::ranked::tests::proof_scratch_and_work_refuse_one_less_than_the_actual_original_grant -->
 
+Only Unix and Windows builds include the native Git reader. On other targets,
+including `wasm32-unknown-unknown`, repository discovery and opening a repository
+or a committed tree report that on-disk Git access requires a Unix or Windows
+host. Discovery reserves `Ok(None)` for a successful search that found no
+repository. A caller can supply an in-memory tree without opening a repository.
+
 Native Git object decoding has an explicit per-allocation limit in addition to
 the caller's retained-data and semantic-work grants. These are distinct bounds;
 the portable meters do not account for every internal decoder allocation.
