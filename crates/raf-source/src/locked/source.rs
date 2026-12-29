@@ -52,6 +52,21 @@ pub struct LockedSource {
 }
 
 impl LockedSource {
+    /// Cargo can omit a dependency edge's fragment when its requested revision
+    /// already names the full commit. Only package rows prove that commit.
+    pub(super) fn selects(&self, package: &Self) -> bool {
+        self == package
+            || (self.revision.is_none()
+                && self.kind == package.kind
+                && self.repository == package.repository
+                && self.reference == package.reference
+                && matches!(
+                    (self.reference(), package.revision()),
+                    (Some(LockedGitReference::Revision(request)), Some(commit))
+                        if request.eq_ignore_ascii_case(commit)
+                ))
+    }
+
     pub(crate) fn retained<S: Admission + ?Sized>(
         &self,
         memory: &mut Memory<'_, S>,
