@@ -7,13 +7,13 @@ subject: cap:census-embedded-clones#contract
 inputs:
   - kind: section
     name: cap:census-embedded-clones#contract
-    digest: e4a12fd46e2d15af2e2a89259da5853d3e91af55e19e067d280ea371c6eee74f
+    digest: 673fe0017ffdc0a300bc217340bc79e4be0e4cb3af00d82de785ba6894233d5f
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: e64da1ed7065cdd8669187eb3cfc978403e835b1a056965c88ed23b56513e947
+    digest: fab1dc5f56e92eb6f96d2d93e12916a138dbbd3d216d2c59bb136a6d4eaaf67e
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: a471830c2f5ace785f7a24356ce57f5b082b177288b9b636f2903f0ec1c3fffe

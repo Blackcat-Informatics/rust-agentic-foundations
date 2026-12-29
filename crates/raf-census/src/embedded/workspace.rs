@@ -694,7 +694,11 @@ impl BlockModules<'_, '_, '_> {
         if self.in_module {
             self.scopes.presence(attrs)
         } else {
-            attributes::list(attrs, self.coordinates)
+            // The names of a block are not entered, so nothing shows that the tool is the
+            // built-in one.
+            attributes::list_with(attrs, self.coordinates, &|path, inert| {
+                Ok(inert && !attributes::is_rustfmt_skip(path))
+            })
         }
     }
 

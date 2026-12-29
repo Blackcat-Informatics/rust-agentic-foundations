@@ -627,6 +627,9 @@ fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
         ("#[test] fn f() { Q }", Compared),
         ("use other::test; #[test] fn f() { Q }", Unproved),
         ("fn f() { mod m { #[test] fn g() { Q } } }", Compared),
+        ("#[rustfmt::skip] fn f() { Q }", Compared),
+        ("fn f() { #[rustfmt::skip] fn g() { Q } }", Unproved),
+        ("fn f() { #[inline] fn g() { Q } }", Compared),
         // A condition that cannot be decided counts only around the declaration.
         ("fn f() { #[cfg(version(\"1.90\"))] { Q } }", Unproved),
         (
@@ -708,4 +711,36 @@ fn a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path() {
         .map(|function| function.origin.source().unwrap().0.path.as_str())
         .collect::<Vec<_>>();
     assert_eq!(files, ["src/x.rs", "src/y.rs"]);
+}
+
+/// Two declarations can give one file the same module path. The files below it are there when
+/// either declaration is selected, whichever comes first, and are left out when neither is.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected() {
+    const OUT: &str = "#[cfg(any())] #[path = \"x.rs\"] mod a;";
+    const IN: &str = "#[path = \"x.rs\"] mod a;";
+    for (root, expected) in [
+        ([OUT, IN], &["src/x.rs", "src/y.rs"][..]),
+        ([IN, OUT], &["src/x.rs", "src/y.rs"]),
+        ([OUT, OUT], &[]),
+    ] {
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.concat().as_str()),
+            ("src/x.rs", "#[path = \"y.rs\"] mod c; fn x() {}"),
+            ("src/y.rs", "fn y() {}"),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        let files = analysis
+            .functions()
+            .iter()
+            .map(|function| function.origin.source().unwrap().0.path.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(files, expected, "{root:?}");
+    }
 }

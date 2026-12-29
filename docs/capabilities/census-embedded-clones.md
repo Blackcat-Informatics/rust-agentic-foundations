@@ -108,6 +108,7 @@ bindings:
     - raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence
     - raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor
     - raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink
+    - raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares
     - raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases
     - raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse
     - raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow
@@ -147,6 +148,7 @@ bindings:
     - raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant
     - raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
     - raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path
+    - raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
     - raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse
     - raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length
@@ -372,9 +374,10 @@ The attributes of the code around the declaration decide about that file as they
 body in the same place. When the configuration removes any of that code, the file is left out on
 that module path. When an attribute there is not expanded, or its condition cannot be decided,
 each body in the file, and in the files that it declares, is unproved. On an item of a block,
-`test` and `global_allocator` also count as not expanded. Code beside the
+`test`, `global_allocator` and `rustfmt::skip` also count as not expanded. Code beside the
 declaration decides nothing about the file. When several selected module paths lead to one file,
-the path that its collection uses decides whether its bodies are unproved.
+the path that its collection uses decides whether its bodies are unproved. When two declarations
+give a file one module path, the files below it are there when either declaration is selected.
 The file inherits the prelude flags of the enclosing module and applies the declaration's
 attributes. Inline
 ancestry follows lexical modules; outline ancestry follows Source's loaded
@@ -395,7 +398,7 @@ collected. Files can therefore declare each other through different targets. The
 collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files,raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared,raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path -->
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files,raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared,raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path,raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -901,13 +904,14 @@ symbol, self type, trait path, native trait key and any indexed trait-definition
 target. Different trait implementations and generic self types cannot share an
 allowance merely because their displayed method paths agree.
 
-Debt descriptors omit byte and line positions and whole-file digests. Unrelated
+Debt descriptors omit byte and line positions and whole-file digests. The module path of a file
+that a block declares has no position there either. Unrelated
 line shifts and surrounding locals preserve the allowance. These are exact
 counts under the declared descriptors, not persistent identities of individual
 physical occurrences. Equivalent replacements under the same descriptors may
 consume the same allowance. Reaches through multiple targets remain one physical
 endpoint with its full owner set; they do not multiply occurrence counts.
-<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases -->
+<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases -->
 
 **Observed external sources.** The first-party root is the caller's explicit local scope. Other roots require
 an actual checked native source binding. Descriptors retain its configured or
@@ -2218,6 +2222,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
@@ -2227,6 +2232,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare` | test | [Contract](#contract) |

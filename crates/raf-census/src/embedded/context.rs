@@ -446,8 +446,9 @@ impl<'source> Ancestry<'source> {
     ) -> Result<Step, Refusal> {
         let file = self.file_index(declaration.0, meter)?;
         // The file can be on several paths that lead here, such as one that is left out. The
-        // longest is the nearest.
-        let mut nearest: Option<(usize, usize)> = None;
+        // longest is the nearest. Two declarations can give one path, and then the file is
+        // there when either is selected: an undecided one goes first, then a selected one.
+        let mut nearest: Option<(usize, (usize, u8))> = None;
         for (index, parent) in self.files[file].file.reached.iter().enumerate() {
             meter.work(parent.module_path.len().saturating_add(1))?;
             if parent.target == reach.target
@@ -455,9 +456,17 @@ impl<'source> Ancestry<'source> {
                     .module_path
                     .strip_prefix(parent.module_path.as_str())
                     .is_some_and(|rest| rest.starts_with("::"))
-                && nearest.is_none_or(|(_, length)| length < parent.module_path.len())
             {
-                nearest = Some((index, parent.module_path.len()));
+                let decision = self.decision(Step { file, reach: index });
+                let rank = match decision {
+                    Decision::Open => 2,
+                    Decision::Selected => 1,
+                    Decision::LeftOut => 0,
+                };
+                let found = (parent.module_path.len(), rank);
+                if nearest.is_none_or(|(_, best)| best < found) {
+                    nearest = Some((index, found));
+                }
             }
         }
         let (reach, _) = nearest.ok_or(Refusal::Invariant(
