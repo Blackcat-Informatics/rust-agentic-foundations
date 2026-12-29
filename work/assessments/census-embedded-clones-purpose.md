@@ -13,10 +13,10 @@ inputs:
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: 646a6c5873e00b299866a05ba2a28cef369a0b53c54b0f04fde6783efbb6f42a
+    digest: 076503ea6f31ed0de0f709e31030bc0e01d37af0776975868033cb9f0fc1be3c
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
-    digest: 59875f62fe2802a86058630769feb88cfd35d98fe306cd54ac4cb85eee2a6389
+    digest: a471830c2f5ace785f7a24356ce57f5b082b177288b9b636f2903f0ec1c3fffe
   - kind: symbol
     name: raf_census::embedded::analysis::SyntaxExcess
     digest: bce9c0e2d4e524fb5e67d32dbd6cbe947931e515a794e81495fdb1fbe20f43b6
@@ -88,7 +88,7 @@ inputs:
     digest: a01da73d72de3fd7921973f43325bc316791cb95c4b5805566b39e477a5d4d34
   - kind: symbol
     name: raf_census::embedded::workspace::collect_with
-    digest: 237970d09689164c98821d92aae5a782083499600104621746a3cc89addb8984
+    digest: f111121dd1a26cce1a8394741c86721f48cb3be25d8d71a08ea35e791d212f6a
   - kind: symbol
     name: raf_source::syntax_storage::SYNTAX_NODE_SIZES
     digest: 4f326d0dfb8ddc8dce53e9844012db5e53527c89378f2641fe1511f0205942e8
