@@ -1334,3 +1334,34 @@ fn debt_requires_the_selected_run_and_import_restores_exact_comparison() {
     let imported = in_run(&record, &second);
     assert_eq!(imported.compare(&second).unwrap(), Comparison::default());
 }
+
+/// Generic self types that differ only in a const-argument binding are different owners, so a
+/// copy that moves from one to the other is growth. The unchanged neighbour is accepted.
+#[test]
+#[cfg_attr(
+    test,
+    expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )
+)]
+fn const_argument_bindings_keep_generic_self_types_apart() {
+    let make = |value: u32| {
+        load(&format!(
+            "#![no_implicit_prelude]\nstruct F<const N:usize>;\nfn other(input:i32) {{ {CORE} }} impl F<{{ match 1usize {{ _n @ 1 => {value}, _ => 0 }} }}> {{ fn helper(input:i32) {{ {CORE} }} }}"
+        ))
+    };
+    let (before_workspace, moved_workspace, unchanged_workspace) = (make(7), make(8), make(7));
+    let before = analyze(&before_workspace);
+    let record = Record::adopt(&before).unwrap();
+    let moved = analyze(&moved_workspace);
+    assert!(matches!(
+        in_run(&record, &moved).compare(&moved),
+        Err(Failure::Growth { .. })
+    ));
+    let unchanged = analyze(&unchanged_workspace);
+    assert_eq!(
+        in_run(&record, &unchanged).compare(&unchanged).unwrap(),
+        Comparison::default()
+    );
+}

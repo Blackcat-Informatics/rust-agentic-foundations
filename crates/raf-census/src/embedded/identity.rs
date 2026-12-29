@@ -230,20 +230,47 @@ fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>>
 fn stable_path<'m>(meter: &'m Meter, path: &str) -> Result<Text<'m>, Refusal> {
     meter.work(path.len())?;
     Text::build(meter, |memory| {
-        let mut stable = memory.string(path)?;
-        let mut position = false;
-        let mut block = false;
-        stable.retain(|character| {
-            match character {
-                '{' => block = true,
-                '@' if block => position = true,
-                '}' => (block, position) = (false, false),
-                _ => {}
-            }
-            !position
-        });
+        let stable = memory.string(&without_block_positions(path))?;
         Ok(stable)
     })
+}
+
+/// The path with the byte position removed from each exact `{name@byte}` segment. Any other
+/// brace or `@` is written unchanged, so written type text such as a const argument keeps the
+/// bindings that tell two generic self types apart.
+fn without_block_positions(path: &str) -> String {
+    let mut stable = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some((before, after)) = rest.split_once('{') {
+        stable.push_str(before);
+        match after.split_once('}') {
+            Some((segment, tail)) if is_named_position(segment) => {
+                stable.push('{');
+                stable.push_str(segment.split_once('@').map_or("", |(name, _)| name));
+                stable.push('}');
+                rest = tail;
+            }
+            _ => {
+                stable.push('{');
+                rest = after;
+            }
+        }
+    }
+    stable.push_str(rest);
+    stable
+}
+
+/// Whether a segment body has the shape `name@byte` of a block-declared module.
+fn is_named_position(segment: &str) -> bool {
+    let Some((name, byte)) = segment.split_once('@') else {
+        return false;
+    };
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_alphanumeric() || character == '_')
+        && !byte.is_empty()
+        && byte.chars().all(|character| character.is_ascii_digit())
 }
 
 fn descriptor<'m>(
