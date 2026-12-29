@@ -193,16 +193,23 @@ fn optional<'m>(meter: &'m Meter, value: Option<&str>) -> Result<Text<'m>, Failu
 fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>> {
     match item.trait_key.as_deref() {
         None => key(meter, "absent", []),
-        Some(TraitKey::Canonical(text)) => key(meter, "canonical", [text.as_str()]),
+        Some(TraitKey::Canonical(text)) => {
+            let text = stable_path(meter, text)?;
+            key(meter, "canonical", [&*text])
+        }
         Some(TraitKey::Unresolved {
             written,
             candidates,
         }) => {
             meter.work(candidates.len())?;
+            let mut stable = Scratch::new(meter);
+            for candidate in candidates {
+                stable.push(stable_path(meter, candidate)?)?;
+            }
             key(
                 meter,
                 "unresolved",
-                std::iter::once(written.as_str()).chain(candidates.iter().map(String::as_str)),
+                std::iter::once(written.as_str()).chain(stable.iter().map(|text| &**text)),
             )
         }
         Some(_) => Err(Failure::report(
@@ -211,6 +218,42 @@ fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>>
             &"unmodeled native trait identity",
         )),
     }
+}
+
+/// A path of an owner without the byte positions that keep two blocks apart. A module that
+/// a block declares is one whole segment `{name@byte}` of the path, and an unrelated edit
+/// above it moves the byte. The file of the endpoint keeps the two files of two blocks apart.
+/// Only a path that the source index composes is given here: written source text can hold the
+/// same characters, for example in a macro argument, and there they tell two types apart.
+fn stable_path<'m>(meter: &'m Meter, path: &str) -> Result<Text<'m>, Refusal> {
+    meter.work(path.len())?;
+    Text::build(meter, |memory| {
+        // The result is never longer than the path, so it stays in the admitted storage.
+        let mut stable = memory.string(path)?;
+        stable.clear();
+        for (index, segment) in path.split("::").enumerate() {
+            if index > 0 {
+                stable.push_str("::");
+            }
+            if let Some(name) = block_name(segment) {
+                stable.push('{');
+                stable.push_str(name);
+                stable.push('}');
+            } else {
+                stable.push_str(segment);
+            }
+        }
+        Ok(stable)
+    })
+}
+
+/// The module name in a path segment `{name@byte}`, or nothing for any other segment.
+fn block_name(segment: &str) -> Option<&str> {
+    let (name, byte) = segment
+        .strip_prefix('{')?
+        .strip_suffix('}')?
+        .rsplit_once('@')?;
+    (!byte.is_empty() && byte.bytes().all(|digit| digit.is_ascii_digit())).then_some(name)
 }
 
 fn descriptor<'m>(
@@ -254,13 +297,14 @@ fn descriptor<'m>(
     let self_type = optional(meter, item.self_type.as_deref())?;
     let trait_path = optional(meter, item.trait_path.as_deref())?;
     let trait_key = trait_key(meter, item)?;
+    let path = stable_path(meter, &item.path)?;
     key(
         meter,
         "owner-v1",
         [
             &*target,
             kind,
-            item.path.as_str(),
+            &path,
             &self_type,
             &trait_path,
             &trait_key,

@@ -108,6 +108,7 @@ bindings:
     - raf_census::embedded::report::tests::imported_claims_refuse_unknown_profiles_impossible_ranges_and_invalid_support_beside_valid_evidence
     - raf_census::embedded::report::tests::reminted_claims_cannot_alias_native_paths_exceed_the_source_or_bypass_the_match_floor
     - raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink
+    - raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares
     - raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases
     - raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse
     - raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow
@@ -145,6 +146,14 @@ bindings:
     - raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern
     - raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own
     - raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant
+    - raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
+    - raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare
+    - raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it
+    - raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present
+    - raf_census::embedded::context::tests::an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report
+    - raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it
+    - raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path
+    - raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected
     - raf_census::embedded::report::tests::a_report_states_the_configuration_and_the_places_that_it_leaves_out
     - raf_census::embedded::report::tests::unproved_places_are_stated_for_each_function_and_reason_and_differing_totals_refuse
     - raf_census::embedded::analysis::tests::the_storage_of_a_file_before_lexing_follows_its_nodes_and_not_its_length
@@ -241,7 +250,6 @@ The collector decides each form that can declare a name in a body:
 The last row is the default. Syntax without a model never counts as proved, and it leaves the
 bodies of other functions compared. A file that the pinned parser cannot read, such as one with
 `super let`, stops the report, and the message names the file, the line and the column.
-A module in a block whose body is another file also stops the report.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning -->
 
 Code can be unproved as well as a name. An attribute that is neither inert nor decided
@@ -255,13 +263,17 @@ language reads it as an attribute. One in a local item, in the input of a macro 
 already unproved or left out adds no place. An ordinary comment is no part of the compared code.
 
 The report compares function bodies only. An expression outside every function body, such as the
-value of a constant or a static, is not compared. The report lists a function there only when the
-source index does: in a module inside the value of a constant, a static or an associated
-constant, or inside a const argument of the trait of an impl. Its whole body is then unproved,
-also when a condition inside the expression or on an associated constant removes it, and it has
-the prelude flags of the module that holds the expression. A predicate there that the source
-index cannot read refuses the load. A function in any other place outside every function body,
-such as one written in a value directly or in the length of an array type, is not counted.
+value of a constant or a static, is not compared. The report lists an indexed function
+in an inline module inside the value of a constant, a static or an associated
+constant. It also lists one inside an array length or a const argument in the type of such a
+value, in the parameters or the result of a function, in the header of an impl or a trait, or in
+an associated type of an impl or a trait. Its whole
+body is then unproved, also when a condition inside the expression, on a parameter, on an
+associated constant or type, or on a trait method without a body removes it, and it has the prelude flags of the module that holds the
+expression. A predicate there that the source index cannot read refuses the load. A function in
+any other place outside every function body is not counted, for example one written directly in
+a value or in an array length, or one in a generic parameter list, in a `where` clause or in the
+type of a field.
 <!-- raf:tested-by raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant,raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
 
 The report states the number of unproved places for each function and for each reason, and
@@ -350,7 +362,8 @@ An attribute that is neither built in nor declared has one of these results:
 | Associated constant or type, method without a body, and `where` predicate | none, because it declares no value name of a body |
 | Module or file, and `prelude_import` or `macro_use` on an item of a module | the report refuses |
 
-Inside a body the last row does not refuse: the names of the block are unproved.
+Inside a body the last row refuses only for a module that is, or that holds, the declaration of a
+loaded file. For any other module there, the names of the block are unproved.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning,raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body -->
 
 An undeclared derive, a derive that another declaration can shadow and an undeclared attribute on
@@ -361,8 +374,25 @@ attribute on a module or a file can replace everything in it. `macro_use` on an
 report at the attribute's original byte position.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
-**File context.** File context joins actual indexed module declarations, their exact original
-syntax spans and the unique body files reached by the actual target. Inline
+**File context.** Each reach of a module file identifies its declaration by the
+declaring file and the byte offset of the module name. A declaration inside a
+block has no item in the enclosing module's namespace. Its body file is
+compared like any other selected module file, including when the block is in
+a function, constant or static, or in a type or a pattern of one.
+The attributes of the code around the declaration decide about that file as they decide about a
+body in the same place. When the configuration removes any of that code, the file is left out on
+that module path. When an attribute there is not expanded, or its condition cannot be decided,
+each body in the file, and in the files that it declares, is unproved, except that an undecidable
+condition on an item or a member of an impl or a trait refuses the report instead (see the table
+below). On an item of a block,
+or of a module inside a block, `test`, `global_allocator` and `rustfmt::skip` also count as not
+expanded. On a module in a block, `rustfmt::skip` leaves the file unproved, and any other
+attribute that can replace the module refuses the report. Code beside the
+declaration decides nothing about the file. When several selected module paths lead to one file,
+the path that its collection uses decides whether its bodies are unproved. When two declarations
+give a file one module path, the files below it are there when either declaration is selected.
+The file inherits the prelude flags of the enclosing module and applies the declaration's
+attributes. Inline
 ancestry follows lexical modules; outline ancestry follows Source's loaded
 reaches. Literal path attributes are admitted only on module
 declarations. Every selected reach of a shared file must independently agree on its edition,
@@ -381,7 +411,25 @@ collected. Files can therefore declare each other through different targets. The
 collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files -->
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files,raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared,raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path,raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected -->
+
+A position with attributes of its own decides about each declaration inside it:
+
+| Position | A false condition | An attribute that is not expanded |
+|---|---|---|
+| Item, member of an impl or a trait, statement, expression, match arm and field of a value | the file is left out | the file is unproved |
+| Parameter of a function or a method, `self` and a named C-variadic parameter included | a file in the parameter is left out, and one in the body is not affected | each file in the function is unproved |
+| Parameter of a closure, argument of a function pointer type and field of a struct pattern | the file is left out | the file is unproved |
+
+A condition that cannot be decided has the result of the last column, except on an item or a
+member of an impl or a trait, where the report refuses instead. A condition on one argument
+of a function pointer type decides nothing about a file in another argument. A false condition
+on the `..` of a struct pattern leaves each file in that pattern unproved. A conditional path of a
+module in a block refuses the report, unless a false condition around the module
+leaves the file out. The source index does not follow a declaration in a generic
+parameter list, in a `where` clause, in the tokens of a macro invocation, or in a struct, union,
+enum, type alias or `extern` block, so the report has neither its file nor a count of it.
+<!-- raf:tested-by raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it,raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present,raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -887,13 +935,16 @@ symbol, self type, trait path, native trait key and any indexed trait-definition
 target. Different trait implementations and generic self types cannot share an
 allowance merely because their displayed method paths agree.
 
-Debt descriptors omit byte and line positions and whole-file digests. Unrelated
+Debt descriptors omit byte and line positions and whole-file digests. The module path of a file
+that a block declares has no position there either: its segment `{name@offset}` is written `{name}`.
+The self type and the trait path stay as written, without spaces, so arguments that differ only in
+a binding or in the input of a macro, such as `n @ 1` and `n @ 2`, keep separate allowances. Unrelated
 line shifts and surrounding locals preserve the allowance. These are exact
 counts under the declared descriptors, not persistent identities of individual
 physical occurrences. Equivalent replacements under the same descriptors may
 consume the same allowance. Reaches through multiple targets remain one physical
 endpoint with its full owner set; they do not multiply occurrence counts.
-<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases -->
+<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases -->
 
 **Observed external sources.** The first-party root is the caller's explicit local scope. Other roots require
 an actual checked native source binding. Descriptors retain its configured or
@@ -2203,14 +2254,23 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_file_that_another_target_can_reach` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_function_in_a_value_or_behind_comments` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare` | test | [Contract](#contract) |

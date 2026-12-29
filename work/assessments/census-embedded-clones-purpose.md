@@ -13,7 +13,7 @@ inputs:
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: 076503ea6f31ed0de0f709e31030bc0e01d37af0776975868033cb9f0fc1be3c
+    digest: 4ddd289fad4ff72467008f57c3a96031f6489a20d648dc98e07bcdd645d973ed
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: a471830c2f5ace785f7a24356ce57f5b082b177288b9b636f2903f0ec1c3fffe
@@ -25,7 +25,7 @@ inputs:
     digest: d1ffecd2a096370d97fb9e8b9e9a50e74f90ee55dc32bf7c1a90855ee5bafb39
   - kind: symbol
     name: raf_census::embedded::context::Ancestry
-    digest: 91cc06bbbea41cde42d0bcf50a8087d92a0e1a7e1a67e682d74ed457aa0dff9f
+    digest: 2f676033f9aa5ca87d8e175775591ba5b42ad13968858b20b8b991eda9d07df5
   - kind: symbol
     name: raf_census::embedded::coordinates::Coordinates
     digest: be92ba7fbf2454d097904b52f6252bfe9161c61b99df4c5350dfefd642f53a7f
@@ -88,7 +88,7 @@ inputs:
     digest: a01da73d72de3fd7921973f43325bc316791cb95c4b5805566b39e477a5d4d34
   - kind: symbol
     name: raf_census::embedded::workspace::collect_with
-    digest: f111121dd1a26cce1a8394741c86721f48cb3be25d8d71a08ea35e791d212f6a
+    digest: 30fa8b90bf151adb787cd72be9c590e2c89302bb68ef61be7fe374924ae612d5
   - kind: symbol
     name: raf_source::syntax_storage::SYNTAX_NODE_SIZES
     digest: 4f326d0dfb8ddc8dce53e9844012db5e53527c89378f2641fe1511f0205942e8

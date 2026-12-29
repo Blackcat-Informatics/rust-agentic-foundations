@@ -236,6 +236,13 @@ pub(super) fn generic(parameter: &syn::GenericParam) -> &[syn::Attribute] {
     }
 }
 
+pub(super) fn argument(argument: &syn::FnArg) -> &[syn::Attribute] {
+    match argument {
+        syn::FnArg::Typed(argument) => &argument.attrs,
+        syn::FnArg::Receiver(receiver) => &receiver.attrs,
+    }
+}
+
 /// A statement is removed as a whole. The parser keeps its attributes on the leftmost
 /// operand, so `#[cfg(a)] x = y;` holds them on `x`.
 pub(super) fn statement(

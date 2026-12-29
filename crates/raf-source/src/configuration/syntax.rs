@@ -259,16 +259,21 @@ impl BlockSelection<'_> {
 }
 
 impl BlockSelection<'_> {
-    /// Select the elements of a comma separated list of expressions.
-    fn select_list<P: Default>(&mut self, list: &mut syn::punctuated::Punctuated<syn::Expr, P>) {
+    /// Select the elements of a comma separated list, such as the arguments of
+    /// a call or the parameters of a function.
+    fn select_list<T, P: Default>(
+        &mut self,
+        list: &mut syn::punctuated::Punctuated<T, P>,
+        get: fn(&mut T) -> Option<&mut Vec<Attribute>>,
+    ) {
         if list
             .iter_mut()
-            .all(|value| expr_attrs(value).is_none_or(|attrs| attrs.is_empty()))
+            .all(|value| get(value).is_none_or(|attrs| attrs.is_empty()))
         {
             return;
         }
         let mut values: Vec<_> = std::mem::take(list).into_iter().collect();
-        self.select(&mut values, expr_attrs);
+        self.select(&mut values, get);
         *list = values.into_iter().collect();
     }
 }
@@ -316,34 +321,84 @@ impl VisitMut for BlockSelection<'_> {
     }
 
     fn visit_expr_array_mut(&mut self, expression: &mut syn::ExprArray) {
-        self.select_list(&mut expression.elems);
+        self.select_list(&mut expression.elems, expr_attrs);
         syn::visit_mut::visit_expr_array_mut(self, expression);
     }
 
     fn visit_expr_call_mut(&mut self, expression: &mut syn::ExprCall) {
-        self.select_list(&mut expression.args);
+        self.select_list(&mut expression.args, expr_attrs);
         syn::visit_mut::visit_expr_call_mut(self, expression);
     }
 
     fn visit_expr_method_call_mut(&mut self, expression: &mut syn::ExprMethodCall) {
-        self.select_list(&mut expression.args);
+        self.select_list(&mut expression.args, expr_attrs);
         syn::visit_mut::visit_expr_method_call_mut(self, expression);
     }
 
     fn visit_expr_tuple_mut(&mut self, expression: &mut syn::ExprTuple) {
-        self.select_list(&mut expression.elems);
+        self.select_list(&mut expression.elems, expr_attrs);
         syn::visit_mut::visit_expr_tuple_mut(self, expression);
     }
 
     fn visit_expr_struct_mut(&mut self, expression: &mut syn::ExprStruct) {
-        if expression.fields.iter().all(|field| field.attrs.is_empty()) {
-            syn::visit_mut::visit_expr_struct_mut(self, expression);
-            return;
-        }
-        let mut fields: Vec<_> = std::mem::take(&mut expression.fields).into_iter().collect();
-        self.select(&mut fields, |field| Some(&mut field.attrs));
-        expression.fields = fields.into_iter().collect();
+        self.select_list(&mut expression.fields, |field| Some(&mut field.attrs));
         syn::visit_mut::visit_expr_struct_mut(self, expression);
+    }
+
+    fn visit_signature_mut(&mut self, signature: &mut syn::Signature) {
+        self.select_list(&mut signature.inputs, |argument| {
+            Some(match argument {
+                syn::FnArg::Typed(argument) => &mut argument.attrs,
+                syn::FnArg::Receiver(receiver) => &mut receiver.attrs,
+            })
+        });
+        // The named C-variadic parameter is held apart from the inputs.
+        if let Some(variadic) = signature.variadic.take() {
+            let mut values = vec![variadic];
+            self.select(&mut values, |variadic| Some(&mut variadic.attrs));
+            signature.variadic = values.pop();
+        }
+        syn::visit_mut::visit_signature_mut(self, signature);
+    }
+
+    fn visit_expr_closure_mut(&mut self, closure: &mut syn::ExprClosure) {
+        self.select_list(&mut closure.inputs, pat_attrs);
+        syn::visit_mut::visit_expr_closure_mut(self, closure);
+    }
+
+    fn visit_type_fn_ptr_mut(&mut self, pointer: &mut syn::TypeFnPtr) {
+        self.select_list(&mut pointer.inputs, |argument| Some(&mut argument.attrs));
+        syn::visit_mut::visit_type_fn_ptr_mut(self, pointer);
+    }
+
+    fn visit_pat_struct_mut(&mut self, pattern: &mut syn::PatStruct) {
+        self.select_list(&mut pattern.fields, |field| Some(&mut field.attrs));
+        syn::visit_mut::visit_pat_struct_mut(self, pattern);
+    }
+}
+
+/// The attributes of a closure parameter, the only pattern that carries its own.
+fn pat_attrs(pattern: &mut syn::Pat) -> Option<&mut Vec<Attribute>> {
+    use syn::Pat;
+    match pattern {
+        Pat::Const(p) => Some(&mut p.attrs),
+        Pat::Guard(p) => Some(&mut p.attrs),
+        Pat::Ident(p) => Some(&mut p.attrs),
+        Pat::Lit(p) => Some(&mut p.attrs),
+        Pat::Macro(p) => Some(&mut p.attrs),
+        Pat::Or(p) => Some(&mut p.attrs),
+        Pat::Paren(p) => Some(&mut p.attrs),
+        Pat::Path(p) => Some(&mut p.attrs),
+        Pat::Range(p) => Some(&mut p.attrs),
+        Pat::Reference(p) => Some(&mut p.attrs),
+        Pat::Rest(p) => Some(&mut p.attrs),
+        Pat::Slice(p) => Some(&mut p.attrs),
+        Pat::Struct(p) => Some(&mut p.attrs),
+        Pat::Tuple(p) => Some(&mut p.attrs),
+        Pat::TupleStruct(p) => Some(&mut p.attrs),
+        Pat::Type(p) => Some(&mut p.attrs),
+        Pat::Wild(p) => Some(&mut p.attrs),
+        _ => None,
     }
 }
 
