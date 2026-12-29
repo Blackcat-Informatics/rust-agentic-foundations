@@ -233,11 +233,19 @@ fn generated_bindings(
         ("override", "cannot override OUT_DIR"),
         ("arguments", "sets CLIPPY_ARGS, a name that"),
         ("configuration", "sets CARGO_MANIFEST_DIR, a name that"),
-        // The compiler expands such an argument to the lines of a file.
-        ("argument-file", "gives the compiler @args, which names"),
+        // The compiler expands the first form to the lines of a file, and Clippy reads the
+        // last one as its own option.
+        (
+            "argument-option",
+            "gives the compiler --cap-lints=allow, which it can read",
+        ),
+        (
+            "argument-file",
+            "gives the compiler @args, which it can read",
+        ),
         (
             "expected-argument-file",
-            "gives the compiler @args, which names",
+            "gives the compiler @args, which it can read",
         ),
         ("duplicate", "duplicate Cargo target kinds"),
         ("outside", "build evidence outside"),
@@ -357,6 +365,11 @@ fn compiler_reads(
     )
     .unwrap();
     accept("earlier-script");
+    let hidden = capture(receipt, true, "earlier-argument-file");
+    assert!(
+        String::from_utf8_lossy(&hidden.stderr).contains("gives the compiler @args"),
+        "{hidden:?}"
+    );
     fs::remove_file(root.join("src/main.rs")).unwrap();
     accept("printed");
     let library = root.join("src/lib.rs");
@@ -482,7 +495,7 @@ test -z "${CARGO+x}"
 printf '%s\n' "$PWD" "$CARGO_TARGET_DIR" "$@" > "$RAF_TEST_ARGS"
 printf '%s\n' 'fixture compiler result' >&2
 case "$RAF_TEST_OUTCOME" in
-    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|argument-file|expected-argument-file|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|second|second-elsewhere|second-output|script|earlier-script|script-elsewhere|hyphen|bin)
+    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|argument-file|argument-option|expected-argument-file|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|second|second-elsewhere|second-output|script|earlier-script|earlier-argument-file|script-elsewhere|hyphen|bin)
         test "$2" = --message-format=json-render-diagnostics
         build="$CARGO_BUILD_BUILD_DIR/build"
         package=demo
@@ -493,6 +506,7 @@ case "$RAF_TEST_OUTCOME" in
         read="$out/bindings.rs"
         kinds='"rlib","cdylib"'
         cfgs='"generated"'
+        paths='"native=@args"'
         printed="$build/run/stdout"
         checked='cargo::rustc-check-cfg=cfg(generated)'
         script=build_script_build
@@ -509,7 +523,15 @@ case "$RAF_TEST_OUTCOME" in
             configuration) inputs="$inputs,[\"CARGO_MANIFEST_DIR\",\"/usr\"]" ;;
             argument-file) cfgs='"@args"' ;;
             expected-argument-file) checked=' cargo:rustc-check-cfg=@args' ;;
-            earlier-script) out="$build/earlier/out"; read="$out/bindings.rs"; printed="$build/earlier/output"; script=build-script-build; record=build_script_build-0a1b ;;
+            argument-option) paths='"--cap-lints=allow"' ;;
+            earlier-script|earlier-argument-file)
+                out="$build/earlier/out"
+                read="$out/bindings.rs"
+                printed="$build/earlier/output"
+                script=build-script-build
+                record=build_script_build-0a1b
+                test "$RAF_TEST_OUTCOME" = earlier-script || checked='cargo::rustc-check-cfg=@args'
+                ;;
             nested-configuration) reads="$PWD/src/clippy.toml:" ;;
             spelled) reads='src/../shared/x.rs:
 src/a\ b.rs:
@@ -525,7 +547,7 @@ src/a\ b.rs:
         printf '%s\n' "$checked" > "$printed"
         artifact() {
             printf '%s: src/%s.rs %s\n\nsrc/%s.rs:\n%s:\n\n%s\n\n# env-dep:OUT_DIR=%s\n' "$build/$1.d" "$source" "$2" "$source" "$2" "$reads" "$out" > "$build/$1.d"
-            printf '{"reason":"build-script-executed","package_id":"%s","linked_libs":[],"linked_paths":["native=@args"],"cfgs":[%s],"out_dir":"%s","env":[%s]}\n' "$package" "$cfgs" "$out" "$inputs"
+            printf '{"reason":"build-script-executed","package_id":"%s","linked_libs":[],"linked_paths":[%s],"cfgs":[%s],"out_dir":"%s","env":[%s]}\n' "$package" "$paths" "$cfgs" "$out" "$inputs"
             printf '{"reason":"compiler-artifact","package_id":"demo","manifest_path":"%s/Cargo.toml","target":{"name":"%s","kind":[%s],"src_path":"%s/src/%s.rs"},"filenames":["%s/lib%s.rmeta"]}\n' "$PWD" "$target" "$kinds" "$PWD" "$source" "$build" "$1"
         }
         artifact demo "$read"

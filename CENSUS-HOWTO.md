@@ -94,7 +94,8 @@ refuses one that read a file other than the recorded inputs and a Clippy
 configuration for the package. Only the declared target may read the output.
 The script cannot set a variable that steers the compiler,
 such as `CLIPPY_ARGS` or `CARGO_MANIFEST_DIR`. It cannot give the compiler an
-argument that starts with `@`, which names a file of more arguments. The captured Cargo messages
+argument that starts with `@` or `-`, which can hold lint options. Print a
+search path as `native=PATH`. The captured Cargo messages
 count toward the 1 MiB limit of a receipt.
 
 For a library named `demo` with the lint settings above, put `7` in a file

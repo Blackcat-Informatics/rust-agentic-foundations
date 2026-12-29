@@ -7,7 +7,7 @@ subject: cap:census-rule-api#contract
 inputs:
   - kind: section
     name: cap:census-rule-api#contract
-    digest: c37298da5d2bcd6945f01a2d0582fc3e612fe97e77e93db79170ad7208de5fc9
+    digest: c94f6a2524c445d92d2af5c6e4086d7951c6f62cbceab24765802c3412d167a5
   - kind: symbol
     name: raf_census::Gate::assert_clean
     digest: 311c08fb6e81e3c5fab51fa00e901b82571f509110ebf5694df21829a0549107

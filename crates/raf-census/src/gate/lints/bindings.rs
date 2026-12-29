@@ -431,15 +431,24 @@ impl Build<'_> {
         Ok((path, text))
     }
 
-    /// The compiler replaces an argument that starts with `@` with the lines of the
-    /// file it names, and those can change the lint levels. Cargo reports each such
-    /// value except the expected configurations, which only its copy of the script
-    /// output holds: `run/stdout` beside the output directory, or `output` in its
-    /// earlier layout.
+    /// Cargo gives the compiler each of these values as an argument of its own. The
+    /// compiler replaces one that starts with `@` with the lines of the file it names,
+    /// and Clippy reads one that starts with `-` as an option. Either can change the
+    /// lint levels. Cargo reports each value except the expected configurations, which
+    /// only its copy of the script output holds: `run/stdout` beside the output
+    /// directory, or `output` in its earlier layout. A script can write the other file.
     fn check_arguments(&mut self, binding: &Binding, script: &Script) -> Result<(), Error> {
         let run = Path::new(&script.out).with_file_name("run").join("stdout");
         let earlier = Path::new(&script.out).with_file_name("output");
-        let (_, printed) = self.read_first(&run, &earlier)?;
+        let mut printed = if self.present(&run)? {
+            self.read(&run)?.1
+        } else {
+            String::new()
+        };
+        if printed.is_empty() || self.present(&earlier)? {
+            printed.push('\n');
+            printed.push_str(&self.read(&earlier)?.1);
+        }
         let expected = printed.lines().filter_map(|line| {
             let line = line.trim();
             line.strip_prefix("cargo::")
@@ -447,29 +456,28 @@ impl Build<'_> {
                 .strip_prefix("rustc-check-cfg=")
         });
         let mut arguments = script.arguments.iter().map(String::as_str).chain(expected);
-        if let Some(argument) = arguments.find(|argument| argument.starts_with('@')) {
+        if let Some(argument) = arguments.find(|argument| argument.starts_with(['@', '-'])) {
             return Err(Error::Options(format!(
-                "{}: the build script gives the compiler {argument}, which names a file of more arguments; write the arguments themselves",
+                "{}: the build script gives the compiler {argument}, which it can read as an option or a file of options; print a plain value, such as native=PATH for a search path",
                 binding.manifest
             )));
         }
         Ok(())
     }
 
-    /// Reads `path`, or `other` when nothing is at `path`.
-    fn read_first(&mut self, path: &Path, other: &Path) -> Result<(RelPath, String), Error> {
-        let present = path
+    /// Whether the build directory holds `path`.
+    fn present(&self, path: &Path) -> Result<bool, Error> {
+        let Some(path) = path
             .strip_prefix(self.dir)
             .ok()
             .and_then(Path::to_str)
             .filter(|path| relative(path))
-            .map(|path| join(&RelPath::root(), path))
-            .transpose()?
-            .map(|path| self.tree.entry(&path).map_err(|e| file_error(&path, e)))
-            .transpose()?
-            .flatten()
-            .is_some();
-        self.read(if present { path } else { other })
+        else {
+            return Ok(false);
+        };
+        let path = join(&RelPath::root(), path)?;
+        let entry = self.tree.entry(&path).map_err(|e| file_error(&path, e))?;
+        Ok(entry.is_some())
     }
 
     /// The absolute path of a generated file that has the declared contents.
@@ -514,7 +522,8 @@ impl Build<'_> {
             .and_then(|directory| directory.rsplit_once('-'))
             .map_or("", |(_, hash)| hash);
         let hashed = file.with_file_name(format!("{}-{hash}.d", name.replace('-', "_")));
-        let (_, text) = self.read_first(&record, &hashed)?;
+        let earlier = !self.present(&record)? && self.present(&hashed)?;
+        let (_, text) = self.read(if earlier { &hashed } else { &record })?;
         let mut included = false;
         for read in dependencies(&text) {
             let read = Path::new(&read);

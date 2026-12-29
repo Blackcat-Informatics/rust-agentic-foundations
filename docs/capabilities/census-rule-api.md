@@ -125,8 +125,9 @@ report the declared file set once through `RAF_LINT_INPUTS`. It may not
 override `OUT_DIR` or set a variable that steers the compiler. Those are
 `SYSROOT`, `PATH`, `HOME`, `TMPDIR` and each name that starts with `CLIPPY_`,
 `CARGO`, `RUST`, `LD_` or `DYLD_`. It may not give the compiler an argument
-that starts with `@`, because the compiler replaces such an argument with the
-lines of the file it names. The rule covers the configuration names, the linked
+that starts with `@` or `-`. The compiler replaces the first with the lines of the
+file it names, and Clippy reads the second as an option, such as
+`--cap-lints=allow`. The rule covers the configuration names, the linked
 libraries and search paths, and the expected configurations, which only Cargo's
 copy of the script output holds. The spelling of an inclusion does not prove which file it
 opens, because source can replace `env!` or `concat!`. The dependency record
