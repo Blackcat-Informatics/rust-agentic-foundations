@@ -445,6 +445,9 @@ impl<'source> Ancestry<'source> {
         meter: &Meter,
     ) -> Result<Step, Refusal> {
         let file = self.file_index(declaration.0, meter)?;
+        // The file can be on several paths that lead here, such as one that is left out. The
+        // longest is the nearest.
+        let mut nearest: Option<(usize, usize)> = None;
         for (index, parent) in self.files[file].file.reached.iter().enumerate() {
             meter.work(parent.module_path.len().saturating_add(1))?;
             if parent.target == reach.target
@@ -452,13 +455,15 @@ impl<'source> Ancestry<'source> {
                     .module_path
                     .strip_prefix(parent.module_path.as_str())
                     .is_some_and(|rest| rest.starts_with("::"))
+                && nearest.is_none_or(|(_, length)| length < parent.module_path.len())
             {
-                return Ok(Step { file, reach: index });
+                nearest = Some((index, parent.module_path.len()));
             }
         }
-        Err(Refusal::Invariant(
+        let (reach, _) = nearest.ok_or(Refusal::Invariant(
             "a declaring source file is not on the module path that it declares",
-        ))
+        ))?;
+        Ok(Step { file, reach })
     }
 
     /// The outline declaration that led to a file, or nothing for a crate root.

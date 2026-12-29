@@ -2153,6 +2153,9 @@ impl<'ast> Visit<'ast> for BlockMods<'_, '_, '_> {
 
     fn visit_generics(&mut self, _: &'ast syn::Generics) {}
 
+    // The value of an attribute is input of that attribute and declares nothing.
+    fn visit_attribute(&mut self, _: &'ast Attribute) {}
+
     fn visit_item(&mut self, item: &'ast Item) {
         if matches!(
             item,

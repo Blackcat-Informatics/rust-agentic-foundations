@@ -637,6 +637,11 @@ fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
         ("trait T { type A: B<{ Q 0 }>; }", Compared),
         ("trait T { #[cfg(any())] type A: B<{ Q 0 }>; }", LeftOut),
         ("struct S; impl B<{ Q 0 }> for S {}", Compared),
+        // The value of an attribute declares no module.
+        (
+            "fn f() { #[cfg(any())] #[x = { mod other; 1 }] { } Q }",
+            Compared,
+        ),
     ] {
         // A block in a named module of the declaring block reads another directory.
         let path = if root.contains("mod m {") {
@@ -675,4 +680,32 @@ fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
             assert_eq!(actual, expected, "{name} {root}");
         }
     }
+}
+
+/// INVARIANT: a file on several module paths of one target gives each file below it the
+/// decision of the nearest path, even when a shorter one that is left out also leads there.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path() {
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        (
+            "src/lib.rs",
+            "#[cfg(any())] #[path = \"x.rs\"] mod a; #[path = \"w.rs\"] mod a;",
+        ),
+        ("src/w.rs", "#[path = \"x.rs\"] mod b;"),
+        ("src/x.rs", "#[path = \"y.rs\"] mod c; fn x() {}"),
+        ("src/y.rs", "fn y() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let files = analysis
+        .functions()
+        .iter()
+        .map(|function| function.origin.source().unwrap().0.path.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(files, ["src/x.rs", "src/y.rs"]);
 }

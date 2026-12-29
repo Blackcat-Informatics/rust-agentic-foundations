@@ -369,7 +369,8 @@ a function, constant or static.
 The attributes of the code around the declaration decide about that file as they decide about a
 body in the same place. When the configuration removes any of that code, the file is left out on
 that module path. When an attribute there is not expanded, or its condition cannot be decided,
-each body in the file, and in the files that it declares, is unproved. Code beside the
+each body in the file, and in the files that it declares, is unproved. On an item of a block,
+`test` and `global_allocator` also count as not expanded. Code beside the
 declaration decides nothing about the file. When several selected module paths lead to one file,
 the path that its collection uses decides whether its bodies are unproved.
 The file inherits the prelude flags of the enclosing module and applies the declaration's
@@ -392,7 +393,7 @@ collected. Files can therefore declare each other through different targets. The
 collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
-<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files,raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared -->
+<!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files,raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared,raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
