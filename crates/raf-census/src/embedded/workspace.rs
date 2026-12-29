@@ -11,7 +11,7 @@ use syn::visit::{self, Visit};
 use super::analysis::{Analysis, Function, Origin, SourceFailure};
 use super::attributes::{self, Presence};
 use super::collect::{self, Failure};
-use super::context::{Ancestry, Records, Site};
+use super::context::{Ancestry, Policy, Records, Site};
 use super::coordinates::Coordinates;
 use super::derives::Derives;
 use super::names;
@@ -55,7 +55,7 @@ pub(super) fn collect_with(
     analysis.workspace = Some(workspace);
     let mut ancestry = Ancestry::new(workspace, &analysis.meter)?;
     while let Some(ready) = ancestry.next(&analysis.meter)? {
-        let (file, profile) = (ready.file, ready.profile);
+        let (file, profile, enclosing) = (ready.file, ready.profile, ready.enclosing);
         let Records { sites, left_out } = ancestry.records(&ready);
         let own;
         (analysis, own) =
@@ -121,6 +121,7 @@ pub(super) fn collect_with(
                         values: &mut analysis.values,
                         sites,
                         modules: Scratch::new(&analysis.meter),
+                        enclosing,
                         left_out,
                         meter: &analysis.meter,
                         original: original.as_slice(),
@@ -180,6 +181,8 @@ struct Walk<'source, 'borrow> {
     sites: &'borrow mut [Site],
     /// The prelude policy of each inline module, an outer one before the ones inside it.
     modules: Scratch<'borrow, Inline>,
+    /// What the code around the declaration of this file decides about every body in it.
+    enclosing: Presence,
     /// The items that the declared configuration leaves out, in source order.
     left_out: &'borrow mut Vec<LeftOut<'source>>,
     meter: &'borrow Meter,
@@ -216,7 +219,8 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                         sites: self.sites,
                         coordinates: self.coordinates,
                         scopes,
-                        present: true,
+                        presence: self.enclosing,
+                        in_module: true,
                         failure: None,
                     };
                     nested.visit_item(item);
@@ -248,7 +252,8 @@ impl<'source, 'meter> Walk<'source, 'meter> {
                             self.items(items, scopes)?;
                         } else {
                             let byte = self.coordinates.range(module.ident.span())?.start;
-                            Site::record(self.sites, self.meter, byte, Some(profile))?;
+                            let policy = Policy::Selected(profile, self.enclosing);
+                            Site::record(self.sites, self.meter, byte, policy)?;
                         }
                         scopes.leave()?;
                     }
@@ -440,7 +445,7 @@ impl<'source, 'meter> Walk<'source, 'meter> {
         let span = self.coordinates.between(native_span.0, native_span.1)?;
         let presence = scopes
             .presence(attrs)
-            .map(|own| own.and(enclosing))
+            .map(|own| own.and(enclosing).and(self.enclosing))
             .inspect_err(|&cause| {
                 self.failure.get_or_insert(Failure {
                     byte: span.start,
@@ -640,66 +645,110 @@ impl<'source, 'meter> Walk<'source, 'meter> {
     }
 }
 
-/// Follow only the syntax of an item that holds an actual file declaration.
-/// The enclosing function already accounts for its local items. Here we need
-/// only the configuration and the module frames inherited by the body file.
+/// Find each file declaration in the blocks of an item, by the path that Source took to it.
+/// The enclosing function already accounts for its local items. Here we need only what the
+/// code around a declaration decides about the file, and the module frames it inherits.
 struct BlockModules<'walk, 'source, 'meter> {
     sites: &'walk mut [Site],
     coordinates: &'walk Coordinates<'source, 'meter>,
     scopes: &'walk mut Scopes<'source, 'meter>,
-    present: bool,
+    /// What the attributes of all enclosing code decide.
+    presence: Presence,
+    /// Whether an item here is directly in a module. The names of a block are not entered,
+    /// so only a module can show that its source does not replace an attribute.
+    in_module: bool,
     failure: Option<Refusal>,
 }
 
 impl BlockModules<'_, '_, '_> {
-    fn within(&mut self, attrs: &[syn::Attribute], visit: impl FnOnce(&mut Self)) {
+    /// Visit code that `judged` decides about. A condition that cannot be decided leaves the
+    /// code unproved, as it does in a body.
+    fn within(
+        &mut self,
+        judged: impl FnOnce(&Self) -> Result<Presence, Refusal>,
+        visit: impl FnOnce(&mut Self),
+    ) {
         if self.failure.is_some() {
             return;
         }
-        let parent = self.present;
-        let result = self.coordinates.work(1).and_then(|()| {
-            Ok(parent && attributes::list(attrs, self.coordinates)? != Presence::LeftOut)
-        });
-        match result {
-            Ok(active) => {
-                self.present = active;
-                visit(self);
-                self.present = parent;
+        let own = match self.coordinates.work(1).and_then(|()| judged(self)) {
+            Ok(own) => own,
+            Err(Refusal::Unsupported(reason)) => Presence::Unproved(reason),
+            Err(cause) => {
+                self.failure = Some(cause);
+                return;
             }
-            Err(cause) => self.failure = Some(cause),
+        };
+        let outer = self.presence;
+        self.presence = outer.and(own);
+        visit(self);
+        self.presence = outer;
+    }
+
+    /// What the attributes of an item, or of a member of one, decide.
+    fn item(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
+        if self.in_module {
+            self.scopes.presence(attrs)
+        } else {
+            attributes::list(attrs, self.coordinates)
         }
     }
 
+    fn function(
+        &self,
+        attrs: &[syn::Attribute],
+        signature: &syn::Signature,
+    ) -> Result<Presence, Refusal> {
+        Ok(self.item(attrs)?.and(self.scopes.parameters(signature)?))
+    }
+
+    fn block(
+        &self,
+        attrs: &[syn::Attribute],
+        generics: &syn::Generics,
+    ) -> Result<Presence, Refusal> {
+        Ok(self
+            .item(attrs)?
+            .and(self.scopes.generic_parameters(generics)?))
+    }
+
     fn module(&mut self, module: &syn::ItemMod) -> Result<(), Refusal> {
-        // A neighbouring inline module with no file contributes no inherited policy.
-        if module.content.is_some() {
-            let (first, last) = native_spans::module(module, self.coordinates.meter())?;
-            let span = self.coordinates.between(first, last)?;
-            if !Site::within(
-                self.sites,
-                self.coordinates.meter(),
-                collect::Span {
-                    start: span.start,
-                    end: span.end,
-                },
-            )? {
-                return Ok(());
-            }
+        let ends = if module.content.is_some() {
+            native_spans::module(module, self.coordinates.meter())?
+        } else {
+            (module.ident.span(), module.ident.span())
+        };
+        let span = self.coordinates.between(ends.0, ends.1)?;
+        let span = collect::Span {
+            start: span.start,
+            end: span.end,
+        };
+        // Only a module that leads to a loaded file has a policy to record.
+        if !Site::within(self.sites, self.coordinates.meter(), span)? {
+            return Ok(());
         }
-        if self.present {
-            self.scopes.enter_declared_module(module)?;
+        let outer = (self.presence, self.in_module);
+        let entered = outer.0 != Presence::LeftOut;
+        if entered {
+            if !self.scopes.enter_declared_module(module)? {
+                self.presence = Presence::LeftOut;
+            }
             self.scopes.descendant_prelude()?;
         }
         if let Some((_, items)) = &module.content {
+            self.in_module = true;
             for item in items {
                 self.visit_item(item);
             }
         } else {
-            let byte = self.coordinates.range(module.ident.span())?.start;
-            let profile = self.present.then(|| self.scopes.profile()).transpose()?;
-            Site::record(self.sites, self.coordinates.meter(), byte, profile)?;
+            let policy = match self.presence {
+                Presence::LeftOut => Policy::LeftOut,
+                presence => Policy::Selected(self.scopes.profile()?, presence),
+            };
+            Site::record(self.sites, self.coordinates.meter(), span.start, policy)?;
         }
-        if self.present {
+        (self.presence, self.in_module) = outer;
+        if entered {
             self.scopes.leave()?;
         }
         Ok(())
@@ -714,57 +763,87 @@ impl<'ast> Visit<'ast> for BlockModules<'_, '_, '_> {
     fn visit_attribute(&mut self, _: &'ast syn::Attribute) {}
 
     fn visit_item(&mut self, item: &'ast syn::Item) {
-        self.within(item_attributes(item), |this| match item {
+        if self.failure.is_some() {
+            return;
+        }
+        match item {
             syn::Item::Mod(module) => {
-                if let Err(cause) = this.module(module) {
-                    this.failure = Some(cause);
+                if let Err(cause) = self.module(module) {
+                    self.failure.get_or_insert(cause);
                 }
             }
-            syn::Item::Fn(_)
-            | syn::Item::Const(_)
-            | syn::Item::Static(_)
-            | syn::Item::Impl(_)
-            | syn::Item::Trait(_) => visit::visit_item(this, item),
+            syn::Item::Fn(n) => self.within(
+                |this| this.function(&n.attrs, &n.sig),
+                |this| visit::visit_item_fn(this, n),
+            ),
+            syn::Item::Impl(n) => self.within(
+                |this| this.block(&n.attrs, &n.generics),
+                |this| visit::visit_item_impl(this, n),
+            ),
+            syn::Item::Trait(n) => self.within(
+                |this| this.block(&n.attrs, &n.generics),
+                |this| visit::visit_item_trait(this, n),
+            ),
+            syn::Item::Const(_) | syn::Item::Static(_) => self.within(
+                |this| this.item(item_attributes(item)),
+                |this| visit::visit_item(this, item),
+            ),
             _ => {}
-        });
+        }
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-        let attrs = match item {
-            syn::ImplItem::Fn(n) => &n.attrs,
-            syn::ImplItem::Const(n) => &n.attrs,
-            _ => return,
-        };
-        self.within(attrs, |this| visit::visit_impl_item(this, item));
+        self.within(
+            |this| match item {
+                syn::ImplItem::Fn(n) => this.function(&n.attrs, &n.sig),
+                syn::ImplItem::Const(n) => this.item(&n.attrs),
+                syn::ImplItem::Type(n) => this.item(&n.attrs),
+                _ => Ok(Presence::Present),
+            },
+            |this| visit::visit_impl_item(this, item),
+        );
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
-        let attrs = match item {
-            syn::TraitItem::Fn(n) => &n.attrs,
-            syn::TraitItem::Const(n) => &n.attrs,
-            _ => return,
-        };
-        self.within(attrs, |this| visit::visit_trait_item(this, item));
+        self.within(
+            |this| match item {
+                syn::TraitItem::Fn(n) => this.function(&n.attrs, &n.sig),
+                syn::TraitItem::Const(n) => this.item(&n.attrs),
+                syn::TraitItem::Type(n) => this.item(&n.attrs),
+                _ => Ok(Presence::Present),
+            },
+            |this| visit::visit_trait_item(this, item),
+        );
     }
 
-    fn visit_local(&mut self, local: &'ast syn::Local) {
-        self.within(&local.attrs, |this| visit::visit_local(this, local));
+    fn visit_stmt(&mut self, statement: &'ast syn::Stmt) {
+        let in_module = std::mem::replace(&mut self.in_module, false);
+        self.within(
+            |this| attributes::statement(statement, this.coordinates),
+            |this| visit::visit_stmt(this, statement),
+        );
+        self.in_module = in_module;
     }
 
-    fn visit_expr(&mut self, expr: &'ast syn::Expr) {
-        let Some(attrs) = crate::syntax::expression_attributes(expr) else {
-            self.failure = Some(Refusal::Invariant("unknown expression containing a module"));
-            return;
-        };
-        self.within(attrs, |this| visit::visit_expr(this, expr));
+    fn visit_expr(&mut self, expression: &'ast syn::Expr) {
+        self.within(
+            |this| attributes::expression(expression, this.coordinates),
+            |this| visit::visit_expr(this, expression),
+        );
     }
 
     fn visit_arm(&mut self, arm: &'ast syn::Arm) {
-        self.within(&arm.attrs, |this| visit::visit_arm(this, arm));
+        self.within(
+            |this| attributes::list(&arm.attrs, this.coordinates),
+            |this| visit::visit_arm(this, arm),
+        );
     }
 
     fn visit_field_value(&mut self, field: &'ast syn::FieldValue) {
-        self.within(&field.attrs, |this| visit::visit_field_value(this, field));
+        self.within(
+            |this| attributes::list(&field.attrs, this.coordinates),
+            |this| visit::visit_field_value(this, field),
+        );
     }
 }
 

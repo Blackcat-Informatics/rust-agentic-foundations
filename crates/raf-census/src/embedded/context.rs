@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 use raf_source::{Reach, RelPath, SourceFile, Workspace};
 
 use super::analysis::SourceFailure;
+use super::attributes::Presence;
 use super::collect::{Failure, Span};
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal};
@@ -43,10 +44,12 @@ pub(super) struct Site {
     policy: Policy,
 }
 
+/// What the place of a declaration decides about the file that it names.
 #[derive(Clone, Copy)]
-enum Policy {
+pub(super) enum Policy {
     Pending,
-    Selected(Prelude),
+    /// The prelude profile, and what the code around the declaration decides about the bodies.
+    Selected(Prelude, Presence),
     LeftOut,
 }
 
@@ -78,10 +81,10 @@ impl Site {
         sites: &mut [Self],
         meter: &Meter,
         byte: usize,
-        profile: Option<Prelude>,
+        policy: Policy,
     ) -> Result<(), Refusal> {
         if let Some(at) = Self::find(sites, meter, byte)? {
-            sites[at].policy = profile.map_or(Policy::LeftOut, Policy::Selected);
+            sites[at].policy = policy;
         }
         Ok(())
     }
@@ -149,6 +152,8 @@ pub(super) struct Ready<'source> {
     first_left_out: usize,
     pub(super) file: &'source SourceFile,
     pub(super) profile: Prelude,
+    /// What the code around the declaration decides about every body of the file.
+    pub(super) enclosing: Presence,
 }
 
 impl<'source> Ancestry<'source> {
@@ -326,12 +331,13 @@ impl<'source> Ancestry<'source> {
                 )));
             }
             if waiting {
-                let profile = self.inherited(file, declaration, meter)?;
+                let (profile, enclosing) = self.inherited(file, declaration, meter)?;
                 return Ok(Some(Ready {
                     step,
                     first_left_out: self.left_out.len(),
                     file,
                     profile,
+                    enclosing,
                 }));
             }
         }
@@ -367,7 +373,7 @@ impl<'source> Ancestry<'source> {
             return Ok(Decision::LeftOut);
         }
         match self.policy(declaration, meter)? {
-            Policy::Selected(_) => Ok(Decision::Selected),
+            Policy::Selected(..) => Ok(Decision::Selected),
             Policy::LeftOut => Ok(Decision::LeftOut),
             Policy::Pending => Err(Refusal::Invariant(
                 "a selected reach has no parsed module policy",
@@ -525,7 +531,7 @@ impl<'source> Ancestry<'source> {
                         "a file with a crate-root attribute is also a selected module",
                     )));
                 }
-                let inherited = self.inherited(file, declaration, meter)?;
+                let (inherited, _) = self.inherited(file, declaration, meter)?;
                 if inherited.closed_by(own.closed) != *profile {
                     return Err(at_file(Refusal::Unsupported(
                         "source reaches disagree on their effective prelude policy",
@@ -536,19 +542,19 @@ impl<'source> Ancestry<'source> {
         Ok(())
     }
 
-    /// The profile that a file inherits through one declaration, or as a crate root.
+    /// The policy that a file inherits through one declaration, or as a crate root.
     fn inherited(
         &self,
         file: &'source SourceFile,
         declaration: Option<Declaration<'source>>,
         meter: &Meter,
-    ) -> Result<Prelude, SourceFailure<'source>> {
+    ) -> Result<(Prelude, Presence), SourceFailure<'source>> {
         let declared = Prelude::declared_for_file(self.workspace, file, meter)
             .map_err(|cause| located(&file.path, 0, cause))?;
         let Some(declaration) = declaration else {
-            return Ok(declared);
+            return Ok((declared, Presence::Present));
         };
-        let Policy::Selected(profile) = self
+        let Policy::Selected(profile, enclosing) = self
             .policy(declaration, meter)
             .map_err(|cause| at_declaration(declaration, cause))?
         else {
@@ -558,7 +564,7 @@ impl<'source> Ancestry<'source> {
             ));
         };
         let (disabled, no_std) = profile.flags();
-        Ok(declared.with_flags(disabled, no_std))
+        Ok((declared.with_flags(disabled, no_std), enclosing))
     }
 
     fn policy(&self, (file, byte): Declaration<'_>, meter: &Meter) -> Result<Policy, Refusal> {

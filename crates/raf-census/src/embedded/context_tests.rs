@@ -579,3 +579,100 @@ fn f() { #[cfg(any())] #[path = \"removed.rs\"] mod removed; }";
         ]
     );
 }
+
+/// INVARIANT: the code around a declaration in a block decides about the file as it decides
+/// about a body in the same place. A file is compared only when all of that code is compiled
+/// as written, and code beside the declaration decides nothing about it.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture loading and collection must succeed"
+)]
+fn the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared() {
+    #[derive(Debug, PartialEq)]
+    enum File {
+        Compared,
+        Unproved,
+        LeftOut,
+    }
+    use File::{Compared, LeftOut, Unproved};
+    const DECLARED: &str = "#[path = \"child.rs\"] mod child;";
+    for (root, expected) in [
+        // The parser keeps the attribute of a statement on its leftmost operand.
+        ("fn f() { #[cfg(any())] x = { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(any())] x += { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(any())] x + { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(any())] ({ Q 1 }) as u8; }", LeftOut),
+        ("fn f() { #[cfg(any())] let x = { Q 1 }; }", LeftOut),
+        ("fn f() { #[cfg(all())] x = { Q 1 }; }", Compared),
+        ("fn f() { x = { Q 1 }; #[cfg(any())] y = 1; }", Compared),
+        (
+            "fn f() { match x { #[cfg(any())] _ => { Q } _ => {} } }",
+            LeftOut,
+        ),
+        ("#[unknown] fn f() { Q }", Unproved),
+        ("fn f(#[unknown] x: u8) { Q }", Unproved),
+        ("fn f<#[unknown] T>() { Q }", Unproved),
+        ("fn f(#[cfg(any())] x: u8) { Q }", Compared),
+        ("fn f() { #[unknown] { Q } }", Unproved),
+        ("fn f() { #[unknown] x = { Q 1 }; }", Unproved),
+        ("fn f() { #[unknown] fn g() { Q } }", Unproved),
+        ("fn f() { #[unknown] #[cfg(any())] { Q } }", LeftOut),
+        ("#[unknown] const X: () = { Q };", Unproved),
+        ("struct S; #[unknown] impl S { fn f() { Q } }", Unproved),
+        ("struct S; impl S { #[unknown] fn f() { Q } }", Unproved),
+        ("struct S; impl S { fn f() { Q } }", Compared),
+        ("trait T { #[unknown] fn f() { Q } }", Unproved),
+        ("trait T { fn f() { Q } }", Compared),
+        ("#[test] fn f() { Q }", Compared),
+        ("use other::test; #[test] fn f() { Q }", Unproved),
+        ("fn f() { mod m { #[test] fn g() { Q } } }", Compared),
+        // A condition that cannot be decided counts only around the declaration.
+        ("fn f() { #[cfg(version(\"1.90\"))] { Q } }", Unproved),
+        (
+            "fn f() { #[cfg(version(\"1.90\"))] x = 1; { Q } }",
+            Compared,
+        ),
+        ("fn f() { #[unknown] mod n {} Q }", Compared),
+        ("trait T { type A: B<{ Q 0 }>; }", Compared),
+        ("trait T { #[cfg(any())] type A: B<{ Q 0 }>; }", LeftOut),
+        ("struct S; impl B<{ Q 0 }> for S {}", Compared),
+    ] {
+        // A block in a named module of the declaring block reads another directory.
+        let path = if root.contains("mod m {") {
+            "src/m/child.rs"
+        } else {
+            "src/child.rs"
+        };
+        let text = root.replace('Q', DECLARED);
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", text.as_str()),
+            (path, "#[path = \"below.rs\"] mod below; fn helper() {}"),
+            (
+                if path == "src/child.rs" {
+                    "src/below.rs"
+                } else {
+                    "src/m/below.rs"
+                },
+                "fn below() {}",
+            ),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis =
+            collected(&workspace).unwrap_or_else(|_| unreachable!("the report refuses {root}"));
+        // A file below the declared file has the same decision.
+        for name in ["child.rs", "below.rs"] {
+            let found = analysis
+                .functions()
+                .iter()
+                .find(|f| f.origin.source().unwrap().0.path.as_str().ends_with(name));
+            let actual = match found {
+                None => LeftOut,
+                Some(function) if function.facts.unproved.is_empty() => Compared,
+                Some(_) => Unproved,
+            };
+            assert_eq!(actual, expected, "{name} {root}");
+        }
+    }
+}
