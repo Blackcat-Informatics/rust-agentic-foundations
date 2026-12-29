@@ -110,6 +110,7 @@ bindings:
     - raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink
     - raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares
     - raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases
+    - raf_census::embedded::debt::tests::const_argument_bindings_keep_generic_self_types_apart
     - raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse
     - raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow
     - raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage
@@ -425,7 +426,8 @@ of a function pointer type decides nothing about a file in another argument. A f
 on the `..` of a struct pattern leaves each file in that pattern unproved. A conditional path of a
 module in a block refuses the report, unless a false condition around the module
 leaves the file out. The source index does not follow a declaration in a generic
-parameter list or in a `where` clause, so the report has neither its file nor a count of it.
+parameter list, in a `where` clause, in the tokens of a macro invocation, or in a struct, union,
+enum, type alias or `extern` block, so the report has neither its file nor a count of it.
 <!-- raf:tested-by raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it,raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present,raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
@@ -933,13 +935,15 @@ target. Different trait implementations and generic self types cannot share an
 allowance merely because their displayed method paths agree.
 
 Debt descriptors omit byte and line positions and whole-file digests. The module path of a file
-that a block declares has no position there either. Unrelated
+that a block declares has no position there either: `{name@offset}` is written `{name}`. All other
+text of a self type stays as written, so const arguments that differ only in a binding such as
+`_n @ 1` keep separate allowances. Unrelated
 line shifts and surrounding locals preserve the allowance. These are exact
 counts under the declared descriptors, not persistent identities of individual
 physical occurrences. Equivalent replacements under the same descriptors may
 consume the same allowance. Reaches through multiple targets remain one physical
 endpoint with its full owner set; they do not multiply occurrence counts.
-<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases -->
+<!-- raf:tested-by raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink,raf_census::embedded::debt::tests::a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares,raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases,raf_census::embedded::debt::tests::const_argument_bindings_keep_generic_self_types_apart -->
 
 **Observed external sources.** The first-party root is the caller's explicit local scope. Other roots require
 an actual checked native source binding. Descriptors retain its configured or
@@ -2274,6 +2278,7 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::debt::tests::adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exact_shrink` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::checked_external_sources_survive_catalog_reordering_while_unbound_roots_refuse` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::complete_owner_descriptors_separate_traits_generic_self_types_and_physical_aliases` | test | [Contract](#contract) |
+| `raf_census::embedded::debt::tests::const_argument_bindings_keep_generic_self_types_apart` | test | [Contract](#contract) |
 | `raf_census::embedded::debt::tests::debt_requires_the_selected_run_and_import_restores_exact_comparison` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::descriptors_and_debt_tables_share_exact_grants_and_release_failed_projection_storage` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::embedded::debt::tests::imported_allowances_refuse_unknown_policy_zero_counts_orphans_and_total_overflow` | test | [Contract](#contract) |
