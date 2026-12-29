@@ -20,7 +20,7 @@ use super::analysis::SourceFailure;
 use super::collect::{Failure, Span};
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal};
-use super::scopes::FilePolicy;
+use super::scopes::{FilePolicy, possible_exports};
 use super::workspace::LeftOut;
 
 fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
@@ -85,6 +85,8 @@ pub(super) struct Ancestry<'source> {
     files: Vec<Entry<'source>>,
     /// The decision for each module path of each file, in file order.
     decisions: Vec<Decision>,
+    /// Exported macros are visible at the crate root even outside their textual scope.
+    exports: Vec<(raf_source::TargetId, u64)>,
     /// Every module declaration, ordered by file and position. Crate roots have none.
     modules: Vec<&'source Item>,
     /// The policies of each file are consecutive and ordered by position.
@@ -122,6 +124,7 @@ impl<'source> Ancestry<'source> {
             workspace,
             files: Vec::new(),
             decisions: Vec::new(),
+            exports: Vec::new(),
             modules: Vec::new(),
             policies: Vec::new(),
             left_out: Vec::new(),
@@ -138,7 +141,13 @@ impl<'source> Ancestry<'source> {
             meter
                 .push_retained(&mut ancestry.files, entry)
                 .map_err(at_file)?;
-            for _ in &file.reached {
+            let mask = possible_exports(&file.text, meter).map_err(at_file)?;
+            for reach in &file.reached {
+                if mask != 0 {
+                    meter
+                        .push_retained(&mut ancestry.exports, (reach.target, mask))
+                        .map_err(at_file)?;
+                }
                 meter
                     .push_retained(&mut ancestry.decisions, Decision::Open)
                     .map_err(at_file)?;
@@ -357,6 +366,7 @@ impl<'source> Ancestry<'source> {
     pub(super) fn release(self, meter: &Meter) -> Vec<LeftOut<'source>> {
         meter.release_buffer(self.files);
         meter.release_buffer(self.decisions);
+        meter.release_buffer(self.exports);
         meter.release_buffer(self.modules);
         meter.release_buffer(self.policies);
         meter.release_buffer(self.open);
@@ -520,15 +530,31 @@ impl<'source> Ancestry<'source> {
         declaration: Option<&'source Item>,
         meter: &Meter,
     ) -> Result<Prelude, SourceFailure<'source>> {
-        let declared = Prelude::declared_for_file(self.workspace, file, meter)
+        let mut declared = Prelude::declared_for_file(self.workspace, file, meter)
             .map_err(|cause| located(&file.path, 0, cause))?;
+        // Collection starts at the first selected path. Another parent may
+        // still be waiting for this file to declare it, so its textual macros
+        // are unknown. Keep all calls conservative on every path without
+        // weakening the separate agreement on edition and prelude flags.
+        if file.reached.len() > 1 {
+            declared.hidden = u64::MAX;
+        }
         let Some(declaration) = declaration else {
+            for &(target, mask) in &self.exports {
+                meter
+                    .work(file.reached.len())
+                    .map_err(|cause| located(&file.path, 0, cause))?;
+                if file.reached.iter().any(|reach| reach.target == target) {
+                    declared.hidden |= mask;
+                }
+            }
             return Ok(declared);
         };
-        let (disabled, no_std) = self
+        let inherited = self
             .policy(declaration, meter)
-            .map_err(|cause| at_declaration(declaration, cause))?
-            .flags();
+            .map_err(|cause| at_declaration(declaration, cause))?;
+        declared.hidden |= inherited.hidden;
+        let (disabled, no_std) = inherited.flags();
         Ok(declared.with_flags(disabled, no_std))
     }
 

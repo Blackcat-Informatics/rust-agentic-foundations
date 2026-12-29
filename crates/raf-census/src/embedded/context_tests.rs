@@ -163,6 +163,23 @@ fn a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant(
 )]
 fn shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags() {
     const CLOSED: &str = "#[no_implicit_prelude]";
+    // A textual macro of one path leaves the call open on both. It does
+    // not invalidate the common edition or the rest of the report.
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", "mod shared;"),
+        (
+            "src/main.rs",
+            "macro_rules! assert { ($x:ident) => { let $x = 1; } } mod shared; fn main() {}",
+        ),
+        ("src/shared.rs", "fn helper(x: u8) { assert!(x); x }"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let (function, profile) = in_file(&analysis, "src/shared.rs");
+    assert_eq!(profile.flags(), (false, false));
+    assert_eq!(function.facts.unproved.len(), 1);
+
     for (first_flag, second_flag, own_flag, admitted) in [
         (CLOSED, "", "", false),
         ("", CLOSED, "", false),

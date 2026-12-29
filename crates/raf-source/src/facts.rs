@@ -27,6 +27,8 @@ use crate::meter::FactAllowance;
 use crate::verbatim::{self, Bodiless, Verbatim};
 use crate::work::{self, Work};
 
+mod implementation;
+
 /// A region of the file in lines and bytes.
 ///
 /// Line ranges are 1-based and half-open, as in `raf_okf::Span`: an item on
@@ -192,6 +194,8 @@ pub(crate) fn can_replace_item(attrs: &[AttrFact]) -> bool {
 /// item, shared by every record of the item.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct ItemDetail {
+    /// Every arm emits implementations or redirects to itself for restricted input.
+    pub(crate) implementation_macro: bool,
     /// The names the parameters bind, in signature order, with `self` first
     /// for a receiver.
     pub(crate) bindings: Vec<String>,
@@ -518,6 +522,10 @@ fn unconditional_self(block: &syn::ItemImpl) -> bool {
 /// One item-producing macro invocation observed on the parse worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UnexpandedFact {
+    /// A member call can add associated items only.
+    pub(crate) associated: bool,
+    /// The arguments cannot supply syntax for a module declaration.
+    pub(crate) restricted_input: bool,
     pub(crate) invoked: String,
     pub(crate) span: SpanFact,
     pub(crate) test: TestRole,
@@ -1452,6 +1460,7 @@ impl Extractor<'_> {
                     &invocation.mac,
                     member.span(),
                     inside,
+                    true,
                 )?),
                 syn::TraitItem::Verbatim(tokens) if verbatim::definitely_disabled(tokens) => {
                     self.record_disabled(member.span(), body)?;
@@ -1567,6 +1576,46 @@ impl Extractor<'_> {
         Ok(Some(fact))
     }
 
+    fn macro_item(
+        &self,
+        m: &syn::ItemMacro,
+        whole: proc_macro2::Span,
+        inherited: TestRole,
+        body: &mut ModBody,
+    ) -> Found<()> {
+        if let Some(ident) = &m.ident {
+            let mut fact = self.item(
+                ident,
+                ItemKind::MacroRules,
+                &Visibility::Inherited,
+                &m.attrs,
+                whole,
+                Some(m.mac.delimiter.span().join()),
+                inherited,
+                Vec::new(),
+            )?;
+            if fact.macro_export
+                && m.mac.path.is_ident("macro_rules")
+                && fact
+                    .attrs
+                    .iter()
+                    .all(|attr| matches!(attr.path.as_str(), "doc" | "macro_export" | "allow"))
+                && implementation::definition(ident, &m.mac.tokens)
+            {
+                self.meter.charge(size_of::<ItemDetail>(), fact.name_line)?;
+                fact.detail = Some(Arc::new(ItemDetail {
+                    implementation_macro: true,
+                    ..ItemDetail::default()
+                }));
+            }
+            body.items.push(fact);
+        } else {
+            body.unexpanded
+                .push(self.unexpanded(&m.attrs, &m.mac, whole, inherited, false)?);
+        }
+        Ok(())
+    }
+
     fn one(&self, item: &Item, inherited: TestRole, body: &mut ModBody) -> Found<()> {
         self.blocks(item, inherited, &mut body.blocks)?;
         if let Some(fact) = self.named(item, inherited, body)? {
@@ -1575,23 +1624,7 @@ impl Extractor<'_> {
         }
         let whole = whole_item(item);
         match item {
-            Item::Macro(m) => {
-                if let Some(ident) = &m.ident {
-                    body.items.push(self.item(
-                        ident,
-                        ItemKind::MacroRules,
-                        &Visibility::Inherited,
-                        &m.attrs,
-                        whole,
-                        Some(m.mac.delimiter.span().join()),
-                        inherited,
-                        Vec::new(),
-                    )?);
-                } else {
-                    body.unexpanded
-                        .push(self.unexpanded(&m.attrs, &m.mac, whole, inherited)?);
-                }
-            }
+            Item::Macro(m) => self.macro_item(m, whole, inherited, body)?,
             Item::ExternCrate(e) => {
                 let mut fact = self.item(
                     e.rename.as_ref().map_or(&e.ident, |(_, alias)| alias),
@@ -1683,6 +1716,7 @@ impl Extractor<'_> {
         invocation: &syn::Macro,
         whole: proc_macro2::Span,
         inherited: TestRole,
+        associated: bool,
     ) -> Found<UnexpandedFact> {
         let line = whole.start().line;
         let summary = summarize(attrs, &FactMeter::scratch())?;
@@ -1721,6 +1755,10 @@ impl Extractor<'_> {
         }
         self.meter.charge(slack(&mut identifiers), line)?;
         Ok(UnexpandedFact {
+            associated,
+            restricted_input: !associated
+                && attrs.is_empty()
+                && implementation::input(&invocation.tokens),
             invoked,
             span: self.positions.span(whole)?,
             test: role(summary.own_test, inherited),
@@ -1833,12 +1871,15 @@ impl Extractor<'_> {
                 inherited,
                 Vec::new(),
             )?),
-            syn::ForeignItem::Macro(invocation) => body.unexpanded.push(self.unexpanded(
-                &invocation.attrs,
-                &invocation.mac,
-                whole,
-                inherited,
-            )?),
+            syn::ForeignItem::Macro(invocation) => {
+                body.unexpanded.push(self.unexpanded(
+                    &invocation.attrs,
+                    &invocation.mac,
+                    whole,
+                    inherited,
+                    false,
+                )?);
+            }
             other => return Err(unsupported(other)),
         }
         Ok(())
@@ -1973,6 +2014,7 @@ impl Extractor<'_> {
                     &invocation.mac,
                     member.span(),
                     test,
+                    true,
                 )?);
             } else if let Some(fact) = self.impl_member(member, test, body)? {
                 items.push(fact);

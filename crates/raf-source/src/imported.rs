@@ -43,6 +43,7 @@ impl Index {
         target: TargetId,
         module: &str,
         name: &str,
+        exclude_macro: bool,
         meter: &Meter,
     ) -> Result<ImportedValue, ResolveError> {
         let Some(&root) = self.target_roots.get(target.index()) else {
@@ -73,9 +74,30 @@ impl Index {
             segs,
         };
         let path = format!("self::{name}");
+        // A positive answer needs both a closed home below and absence in the
+        // macro namespace. The same import can supply a function and a macro.
+        if exclude_macro {
+            let heads = Heads::Use {
+                test: true,
+                own: None,
+            };
+            match self.resolve_at(
+                from,
+                &path,
+                Some(Namespace::Macro),
+                heads,
+                Steps::Query(meter),
+            ) {
+                Err(ResolveError::NotFound(_)) => {}
+                Err(error @ (ResolveError::Budget { .. } | ResolveError::Storage { .. })) => {
+                    return Err(error);
+                }
+                _ => return Ok(ImportedValue::Open),
+            }
+        }
         for namespace in [Namespace::Value, Namespace::Type] {
             let heads = Heads::Use {
-                test: false,
+                test: exclude_macro,
                 own: None,
             };
             match self.resolve_at(from, &path, Some(namespace), heads, Steps::Query(meter)) {
@@ -278,7 +300,7 @@ impl Index {
 
     /// Whether the crate root `root` shows that no crate and no unstable feature gives the
     /// crate another macro with the name of a built-in one.
-    fn only_known_macros(
+    pub(crate) fn only_known_macros(
         &self,
         files: &BTreeMap<RelPath, SourceFile>,
         root: usize,
@@ -306,12 +328,96 @@ impl Index {
         // `feature` and `cfg_attr` count as attributes that can expand.
         Ok(!crate::facts::has_expansion_attributes(&facts.attrs)
             && !facts.body.expansion_attributes
-            && facts.body.unexpanded.is_empty()
+            && self.root_calls(root, file, meter)?
             && !crates().any(|fact| {
                 fact.attrs
                     .iter()
                     .any(|attr| matches!(attr.path.as_str(), "macro_use" | "cfg_attr"))
             }))
+    }
+
+    /// A direct external crate path must have one loaded dependency and
+    /// no local spelling. Its macro must be an unconditional export, with
+    /// no intervening import or indirect expansion to choose the callee.
+    fn root_calls(
+        &self,
+        root: usize,
+        file: &SourceFile,
+        meter: &Meter,
+    ) -> Result<bool, ResolveError> {
+        let body = &file.facts.body;
+        if body.unexpanded.is_empty() {
+            return Ok(true);
+        }
+        if self.edition(root) == 2015
+            || !self.globs_of(root).is_empty()
+            || self.modules[root].normalized_names
+        {
+            return Ok(false);
+        }
+        for call in &body.unexpanded {
+            meter
+                .work(call.invoked.len() + 1, &file.path, None)
+                .map_err(ResolveError::storage)?;
+            if call.associated {
+                continue;
+            }
+            let Some((package, name)) = call.invoked.split_once("::") else {
+                return Ok(false);
+            };
+            if !call.restricted_input
+                || !call.invoked.is_ascii()
+                || !self.imports_of(root, package).is_empty()
+                || self.scopes[root]
+                    .get(package)
+                    .is_some_and(|scope| !scope.defs[slot(Namespace::Type)].is_empty())
+            {
+                return Ok(false);
+            }
+            let Some(entry) = self.extern_name(root, package, true) else {
+                return Ok(false);
+            };
+            if entry.unbound {
+                return Ok(false);
+            }
+            let &[(dependency, true)] = entry.roots.as_slice() else {
+                return Ok(false);
+            };
+            let Some(scope) = self.scopes[dependency].get(name) else {
+                return Ok(false);
+            };
+            let mut ids = scope.defs[slot(Namespace::Macro)].keys();
+            let (Some(&id), None) = (ids.next(), ids.next()) else {
+                return Ok(false);
+            };
+            let item = &self.items[id.index()];
+            if !item.macro_export
+                || !item
+                    .detail
+                    .as_ref()
+                    .is_some_and(|detail| detail.implementation_macro)
+                || !self.imports_of(dependency, name).is_empty()
+            {
+                return Ok(false);
+            }
+            let mut at = self.macro_modules.get(&id).copied().unwrap_or(dependency);
+            loop {
+                meter
+                    .work(1, &file.path, None)
+                    .map_err(ResolveError::storage)?;
+                let module = &self.modules[at];
+                if module.configuration != ConfigurationDependence::Unconditional
+                    || module.replaceable
+                    || module.bodies != Bodies::One
+                    || module.normalized_names
+                {
+                    return Ok(false);
+                }
+                let Some(parent) = module.parent else { break };
+                at = parent;
+            }
+        }
+        Ok(true)
     }
 
     /// Whether the written items of the module that holds `site` are all the values that can
@@ -345,7 +451,7 @@ impl Index {
         let Some((expanding, body)) = written_body(file, item, path, meter)? else {
             return Ok(false);
         };
-        let read = body.items.len() + body.mods.len() + 1;
+        let read = body.items.len() + body.mods.len() + body.unexpanded.len() + 1;
         meter
             .work(read, &item.file, None)
             .map_err(ResolveError::storage)?;
@@ -381,7 +487,7 @@ impl Index {
         Ok(!expanding
             && !body.expansion_attributes
             && !body.conditional_foreign
-            && body.unexpanded.is_empty()
+            && body.unexpanded.iter().all(|call| call.associated)
             && !every().any(|attrs| declares(attrs, &standard))
             && named
                 .map(|attrs| ConfigurationDependence::of(attrs))

@@ -23,6 +23,9 @@ use super::names;
 use super::prelude::Prelude;
 use super::resource::{Grant, Meter, Refusal, Scratch, Text};
 
+mod macros;
+pub(super) use macros::possible_exports;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PatternMeaning {
     Binding,
@@ -43,7 +46,7 @@ pub(super) enum ValueMeaning {
 }
 
 #[derive(Clone, Copy)]
-enum Kind {
+enum Kind<'source> {
     Local(usize),
     Fixed,
     Other,
@@ -51,8 +54,13 @@ enum Kind {
     /// Whether the written path names a macro that adds implementations only.
     Import {
         declared: bool,
+        excludes_macro: bool,
     },
-    Macro,
+    Macro {
+        byte: usize,
+        effect: macros::Effect<'source>,
+    },
+    MacroUse,
     /// A bare name in a derive list.
     Derive,
     /// A bare attribute of an item, and whether a declared macro reads its name.
@@ -82,7 +90,7 @@ pub(super) struct FilePolicy {
 #[derive(Clone, Copy)]
 struct Entry<'source> {
     name: &'source str,
-    kind: Kind,
+    kind: Kind<'source>,
 }
 
 #[derive(Clone, Copy)]
@@ -134,6 +142,20 @@ enum Meaning {
 const UNMODELED_ATTRIBUTE: &str = "an unmodeled item attribute may introduce value declarations";
 const UNMODELED_DERIVE: &str = "derive contains an unmodeled macro that may declare values";
 const OPEN_IMPORT: &str = "an explicit import cannot establish whether this pattern binds a local";
+const OPEN_GLOB: &str = "an unresolved glob may introduce values";
+
+fn import_error(error: &ResolveError) -> Refusal {
+    match error {
+        ResolveError::Budget { limit, .. } => Refusal::Count {
+            resource: "steps of one import query",
+            limit: *limit,
+        },
+        ResolveError::Storage { .. } => {
+            Refusal::Storage(purrdf_lex::allocation::StorageError::AllocationFailed)
+        }
+        _ => Refusal::Invariant("an import query failed without a resource refusal"),
+    }
+}
 
 /// The path of the innermost inline module below the module of a file.
 struct Module<'a>(&'a str, &'a [Frame<'a>]);
@@ -209,10 +231,13 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     /// Preserve actual declared policy at a function's lexical module, even
     /// when impl or trait generic-value frames sit above that module.
     pub(super) fn profile(&self) -> Result<Prelude, Refusal> {
-        let declared = self.standard.ok_or(Refusal::Invariant(
+        let mut declared = self.standard.ok_or(Refusal::Invariant(
             "source provenance requires an actual declared edition profile",
         ))?;
         let (disabled, no_std) = self.inherited_prelude()?;
+        if self.in_module() {
+            declared.hidden |= self.inherited_macros()?;
+        }
         Ok(declared.with_flags(disabled, no_std))
     }
 
@@ -303,15 +328,18 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             Position::File
         };
         self.attributes(attrs, position)?;
+        let mut calls = Scratch::new(self.meter);
         for item in items {
-            self.item(item)?;
+            self.item(item, &mut calls)?;
         }
+        self.check_calls(calls.as_slice(), false)?;
         self.check_macros()?;
         Ok(true)
     }
 
     pub(super) fn enter_block(&mut self, block: &syn::Block) -> Result<(), Refusal> {
         self.enter_values()?;
+        let mut calls = Scratch::new(self.meter);
         for statement in &block.stmts {
             self.meter.work(1)?;
             match attributes::statement(statement, self.coordinates)? {
@@ -320,13 +348,12 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 Presence::Present => {}
             }
             match statement {
-                syn::Stmt::Item(item) => self.item(item)?,
-                syn::Stmt::Macro(_) => {
-                    self.open("an unexpanded block macro may introduce lexical values")?;
-                }
+                syn::Stmt::Item(item) => self.item(item, &mut calls)?,
+                syn::Stmt::Macro(call) => calls.push(&call.mac)?,
                 syn::Stmt::Local(_) | syn::Stmt::Expr(_, _) => {}
             }
         }
+        self.check_calls(calls.as_slice(), true)?;
         self.check_macros()
     }
 
@@ -444,16 +471,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
             let (value, usage) = workspace
                 .imported_value(reach.target, &module, name)
-                .map_err(|error| match error {
-                    ResolveError::Budget { limit, .. } => Refusal::Count {
-                        resource: "steps of one import query",
-                        limit,
-                    },
-                    ResolveError::Storage { .. } => {
-                        Refusal::Storage(purrdf_lex::allocation::StorageError::AllocationFailed)
-                    }
-                    _ => Refusal::Invariant("an import query failed without a resource refusal"),
-                })?;
+                .map_err(|error| import_error(&error))?;
             self.meter.work(usage.work)?;
             let meaning = match value {
                 ImportedValue::Function => PatternMeaning::Binding,
@@ -474,6 +492,24 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             }
         }
         Ok(agreed.unwrap_or(OPEN))
+    }
+
+    fn import_excludes_macro(&self, name: &str) -> Result<bool, Refusal> {
+        let Some((workspace, file)) = self.origin.filter(|_| self.in_module()) else {
+            return Ok(false);
+        };
+        for reach in &file.reached {
+            self.meter.work(1)?;
+            let module = Text::display(self.meter, &Module(&reach.module_path, &self.frames))?;
+            let (absent, usage) = workspace
+                .import_excludes_macro(reach.target, &module, name)
+                .map_err(|error| import_error(&error))?;
+            self.meter.work(usage.work)?;
+            if !absent {
+                return Ok(false);
+            }
+        }
+        Ok(!file.reached.is_empty())
     }
 
     /// Resolve the imports of `file` through the workspace that loaded it.
@@ -573,7 +609,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         Ok((frame.closed_prelude, frame.no_std))
     }
 
-    fn entry(&mut self, name: &'source str, kind: Kind) -> Result<(), Refusal> {
+    fn entry(&mut self, name: &'source str, kind: Kind<'source>) -> Result<(), Refusal> {
         if self.frames.as_slice().is_empty() {
             return Err(Refusal::Invariant("a lexical entry requires a frame"));
         }
@@ -634,7 +670,8 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                         uncertain |= imported;
                         imported = true;
                     }
-                    Kind::Macro | Kind::Derive | Kind::Attribute { .. } => {}
+                    Kind::Macro { .. } | Kind::MacroUse | Kind::Derive | Kind::Attribute { .. } => {
+                    }
                     // A newer binding of the same scope shadows a name that is not proved.
                     Kind::Unproved(_) if local.is_some() => {}
                     Kind::Unproved(reason) => return Ok(Meaning::Unproved(reason)),
@@ -724,8 +761,13 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             self.meter.work(1)?;
             for entry in &self.entries.as_slice()[frame.start..end] {
                 self.meter.work(1)?;
-                if matches!(entry.kind, Kind::Import { declared: false })
-                    && self.same_name(entry.name, name)?
+                if matches!(
+                    entry.kind,
+                    Kind::Import {
+                        declared: false,
+                        excludes_macro: false
+                    }
+                ) && self.same_name(entry.name, name)?
                 {
                     return Ok(true);
                 }
@@ -964,8 +1006,9 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
     }
 
     /// An attribute that names a module's file, or keeps its `macro_rules!` names in scope.
-    fn module_attribute(&self, meta: &syn::Meta) -> Result<bool, Refusal> {
+    fn module_attribute(&mut self, meta: &syn::Meta) -> Result<bool, Refusal> {
         if self.attribute_named(meta, "macro_use")? {
+            self.entry("", Kind::MacroUse)?;
             return Ok(true);
         }
         Ok(self.attribute_named(meta, "path")?
@@ -1100,8 +1143,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             for entry in &self.entries.as_slice()[frame.start..end] {
                 self.meter.work(1)?;
                 let declared = match entry.kind {
-                    Kind::Import { declared } => declared,
-                    Kind::Macro => false,
+                    Kind::Import {
+                        declared,
+                        excludes_macro: false,
+                    } => declared,
+                    Kind::Macro { .. } => false,
                     Kind::Open { .. } => {
                         open = true;
                         continue;
@@ -1170,8 +1216,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
             for candidate in entries {
                 self.meter.work(1)?;
                 let declared = match candidate.kind {
-                    Kind::Import { declared } => declared,
-                    Kind::Macro => false,
+                    Kind::Import {
+                        declared,
+                        excludes_macro: false,
+                    } => declared,
+                    Kind::Macro { .. } => false,
                     _ => continue,
                 };
                 if self.same_name(candidate.name, entry.name)? {
@@ -1188,12 +1237,16 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         open.map_or(Ok(()), |reason| self.open(reason))
     }
 
-    fn named(&mut self, name: &syn::Ident, kind: Kind) -> Result<(), Refusal> {
+    fn named(&mut self, name: &syn::Ident, kind: Kind<'source>) -> Result<(), Refusal> {
         let name = self.ident(name)?;
         self.entry(name, kind)
     }
 
-    fn item(&mut self, item: &syn::Item) -> Result<(), Refusal> {
+    fn item<'ast>(
+        &mut self,
+        item: &'ast syn::Item,
+        calls: &mut Scratch<'meter, &'ast syn::Macro>,
+    ) -> Result<(), Refusal> {
         self.meter.work(1)?;
         let position = match item {
             syn::Item::Mod(_) => Position::Module,
@@ -1245,10 +1298,11 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 if let Some(name) = &item.ident
                     && item.mac.path.is_ident("macro_rules")
                 {
-                    self.named(name, Kind::Macro)
+                    let byte = self.range(name.span())?.start;
+                    let effect = self.effect(&item.mac)?;
+                    self.named(name, Kind::Macro { byte, effect })
                 } else {
-                    // A module below this one inherits neither value names nor attributes.
-                    self.open("an unexpanded item macro may introduce value declarations")
+                    calls.push(&item.mac)
                 }
             }
             syn::Item::Enum(_)
@@ -1291,7 +1345,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     (self.ident(&rename.ident)?, self.ident(&rename.rename)?)
                 }
                 syn::UseTree::Glob(_) => {
-                    self.open("an unresolved glob may introduce values")?;
+                    self.open(OPEN_GLOB)?;
                     continue;
                 }
             };
@@ -1311,7 +1365,16 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                 let path = std::iter::once(written).chain(above.map(|at| prefixes[at].1));
                 let declared = self.implements_only(&path)?;
                 self.claim(name);
-                self.entry(name, Kind::Import { declared })?;
+                let excludes_macro = !declared
+                    && (attributes::REPLACEABLE.contains(&name) || derives::built_in(name))
+                    && self.import_excludes_macro(name)?;
+                self.entry(
+                    name,
+                    Kind::Import {
+                        declared,
+                        excludes_macro,
+                    },
+                )?;
             }
         }
         Ok(())

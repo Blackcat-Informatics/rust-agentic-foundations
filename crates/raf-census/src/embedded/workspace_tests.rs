@@ -284,6 +284,172 @@ fn decided(source: &str) -> Decided {
     }
 }
 
+/// INVARIANT: a call preserves bindings only when the macro's identity
+/// and every possible output establish its effect in the caller.
+#[test]
+fn a_macro_keeps_only_the_names_that_its_definition_proves() {
+    use Decided::{Local, Unproved, Written};
+    for (source, expected) in [
+        ("fn f(x: u8) { assert_eq!(x, 1); s(x); }", Local),
+        (
+            "fn f(x: u8) { assert_eq!(x, { make!(); x }); s(x); }",
+            Local,
+        ),
+        (
+            "fn f(x: u8) { assert_eq!(x, 1); use other::assert_eq; s(x); }",
+            Unproved,
+        ),
+        (
+            "use other::assert_eq; fn f(x: u8) { assert_eq!(x, 1); s(x); }",
+            Unproved,
+        ),
+        (
+            "use other::*; fn f(x: u8) { assert_eq!(x, 1); s(x); }",
+            Unproved,
+        ),
+        (
+            "fn f(x: u8) { macro_rules! assert_eq { () => {} } assert_eq!(); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! assert { () => {} } mod child { fn f(x: u8) { assert!(); s(x); } }",
+            Unproved,
+        ),
+        (
+            "#![no_implicit_prelude] fn f(x: u8) { assert!(true); s(x); }",
+            Unproved,
+        ),
+        ("#![no_std] fn f(x: u8) { println!(); s(x); }", Unproved),
+        (
+            "#![no_std] fn f(x: u8) { debug_assert!(true); s(x); }",
+            Local,
+        ),
+        ("fn f(x: u8) { assert!(true); m!(); s(x); }", Unproved),
+        (
+            "macro_rules! trace { ($a:expr) => {{ let x = $a; }} } fn f(x: u8) { trace!(x); s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! trace { ($a:ident) => { let ($a); } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! trace { () => {}; ($a:ident) => { let $a = 1; } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! methods { ($t:ty) => { impl $t { fn foo() {} } } } methods!(S); fn f(x: u8) { s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! create { ($name:ident) => { fn $name() {} } } create!(x); fn f() { s(x); }",
+            Written,
+        ),
+        (
+            "macro_rules! create { () => { const x: u8 = 1; } } create!(); fn f() { let x = 1; s(x); }",
+            Written,
+        ),
+        (
+            "macro_rules! create { ($item:item) => { $item } } create!(fn g() {}); fn f(x: u8) { s(x); }",
+            Unproved,
+        ),
+        (
+            "mod provider { #[macro_export] macro_rules! assert { () => {} } } fn f(x: u8) { assert!(); s(x); }",
+            Unproved,
+        ),
+        (
+            "fn install() { #[macro_export] macro_rules! assert_eq { ($x:ident) => { let $x = 1; } } } fn f(x: u8) { assert_eq!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "mod m { #[cfg_attr(all(), macro_export)] macro_rules! assert_eq { () => {} } } fn f(x: u8) { assert_eq!(); s(x); }",
+            Unproved,
+        ),
+        (
+            "mod m { #[macro_export] macro_rules! other { () => {} } } fn f(x: u8) { assert_eq!(x, 1); s(x); }",
+            Local,
+        ),
+        (
+            "#[macro_use] mod provider { macro_rules! assert { () => {} } } fn f(x: u8) { assert!(); s(x); }",
+            Unproved,
+        ),
+    ] {
+        assert_eq!(decided(source), expected, "{source}");
+    }
+}
+
+/// INVARIANT: the only expansion at the root can forward its input to
+/// another arm without changing the macros or values seen by the tests.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixture must load and collect")]
+fn only_a_proved_dependency_export_preserves_a_sibling_derive_import() {
+    const PROVIDER: &str = r"
+        mod exports {
+            #[macro_export]
+            macro_rules! make {
+                ($t:ty) => { $crate::make!(@write $t); };
+                (@write $t:ty) => { impl $t { fn generated() {} } };
+            }
+        }";
+    let manifest = format!("{MANIFEST}[dependencies]\nlocal-provider = {{ path = '../provider' }}");
+    let mixed = format!(
+        "{MANIFEST}[target.'cfg(unix)'.dependencies]\nlocal-provider = {{ path = '../provider' }}\n[target.'cfg(windows)'.dependencies]\nprovider = '1'"
+    );
+    for (definition, call, proved, manifest) in [
+        (PROVIDER, "provider::make!(S);", true),
+        (PROVIDER, "provider::make!(m!());", false),
+        (
+            "#[macro_export] macro_rules! make { ($t:ty) => { impl $t { fn f() { #[macro_export] macro_rules! assert_eq { () => {} } } } } }",
+            "provider::make!(S);",
+            false,
+        ),
+        (
+            PROVIDER,
+            "use other as provider; provider::make!(S);",
+            false,
+        ),
+        (
+            "#[macro_export] macro_rules! make { ($t:ty) => { impl $t {} fn added() {} } }",
+            "provider::make!(S);",
+            false,
+        ),
+        (
+            "#[macro_export] macro_rules! make { ($t:ty) => { $crate::other!($t); }; () => { impl S {} } }",
+            "provider::make!(S);",
+            false,
+        ),
+    ].into_iter().map(|(definition,call,proved)| (definition,call,proved,manifest.as_str()))
+        .chain([(PROVIDER,"provider::make!(S);",false,mixed.as_str())]) {
+        let code = format!(
+            "{call} struct S; impl S {{ methods!(); }}
+            mod clause {{ #[derive(Debug)] pub struct Head; pub fn derive() {{}} }}
+            #[cfg(test)] mod tests {{
+                use crate::clause::{{Head, derive}};
+                #[derive(Clone)] struct Input;
+                fn run(x: u8) {{ assert_eq!(x, 1); sink(x); }}
+            }}"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", "[workspace]\nmembers=['app','provider']"),
+            ("app/Cargo.toml", manifest),
+            ("app/src/lib.rs", code.as_str()),
+            (
+                "provider/Cargo.toml",
+                "[package]\nname='local-provider'\nversion='0.1.0'\nedition='2024'\n[lib]\nname='provider'",
+            ),
+            ("provider/src/lib.rs", definition),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = analysis.functions().last().unwrap();
+        assert_eq!(
+            function.facts.unproved.is_empty(),
+            proved,
+            "{definition} {call}"
+        );
+    }
+}
+
 /// INVARIANT: each form that can declare a name in a body is a local, a fixed name or unproved,
 /// and a form that the collector does not model leaves its body unproved.
 #[test]
@@ -723,6 +889,26 @@ fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
         ),
         ("#[global_allocator] static A: u8 = 1;", &[], true),
         ("use other::derive; #[derive(Clone)] struct S;", &[], false),
+        (
+            "mod m { pub fn derive() {} } use m::derive; #[derive(Clone)] struct S;",
+            &[],
+            true,
+        ),
+        (
+            "mod m { pub fn test() {} } use m::test; #[test] fn a() {}",
+            &[],
+            true,
+        ),
+        (
+            "mod m { pub fn test() {} pub use external::test; } use m::test; #[test] fn a() {}",
+            &[],
+            false,
+        ),
+        (
+            "mod m { pub fn derive() {} pub use external::derive; } use m::derive; #[derive(Clone)] struct S;",
+            &[],
+            false,
+        ),
         // A macro of the crate root can supply another `std` where the compiler supplies none.
         (
             "#![no_std] #[derive(std::fmt::Debug)] struct S;",
@@ -749,6 +935,12 @@ fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
     ] {
         assert_eq!(names_are_proved(items, declarations), proved, "{items}");
     }
+    assert_eq!(
+        decided(
+            "mod clause { pub fn derive() {} } #[cfg(test)] mod tests { use crate::clause::derive; #[derive(Clone)] struct S; #[test] fn f(x: u8) { s(x) } }"
+        ),
+        Decided::Local
+    );
 }
 
 /// Collect the last function of `items` and a body that holds `statements` before a proved

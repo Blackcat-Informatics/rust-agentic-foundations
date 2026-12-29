@@ -15,6 +15,8 @@ pub(super) struct Prelude {
     edition: u16,
     disabled: bool,
     no_std: bool,
+    /// Standard statement macros that an ancestor can replace textually.
+    pub(super) hidden: u64,
 }
 
 impl Prelude {
@@ -50,6 +52,7 @@ impl Prelude {
                 edition,
                 disabled: false,
                 no_std: false,
+                hidden: 0,
             };
             if selected.is_some_and(|known| known != profile) {
                 return Err(Refusal::Unsupported(

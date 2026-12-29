@@ -249,6 +249,8 @@ pub(crate) struct DependencyInfo {
 /// A crate name in the extern prelude of a target.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ExternName {
+    /// At least one candidate has no loaded library root.
+    pub(crate) unbound: bool,
     /// True when every code of the target can name it; false when only its
     /// test code can (a dev-dependency of a library or a binary).
     pub(crate) everywhere: bool,
@@ -1993,6 +1995,7 @@ impl Builder<'_> {
                         None,
                     )?;
                     let entry = names.entry(name.to_owned()).or_default();
+                    entry.unbound |= root.is_none();
                     entry.everywhere |= everywhere;
                     if let Some(root) = root {
                         match entry.roots.iter_mut().find(|(known, _)| *known == root) {

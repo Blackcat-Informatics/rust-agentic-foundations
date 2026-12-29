@@ -1147,6 +1147,14 @@ fn an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditi
             ImportedValue::Open,
         ),
         (
+            "struct T; impl T { methods!(); } mod m { #[derive(Debug)] struct S; trait V { methods!(); } pub fn n() {} } use m::n;",
+            ImportedValue::Function,
+        ),
+        (
+            "mod m { unsafe extern \"C\" { declarations!(); } pub fn n() {} } use m::n;",
+            ImportedValue::Open,
+        ),
+        (
             "make!(); mod m { pub fn n() {} } use m::n;",
             ImportedValue::Function,
         ),
