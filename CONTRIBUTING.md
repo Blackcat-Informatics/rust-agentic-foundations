@@ -268,8 +268,8 @@ A release has these steps:
    [dependency snapshot](raf-deps-snapshot.ttl) in the version change.
    List the guidance of each workspace with the freshly built checker. The
    root workspace and the fuzz workspace each have their own approval policy
-   and their own installed copies, so each is listed with its own grants. The
-   fuzz grants are those that [fuzz/README.md](fuzz/README.md) gives for its sync.
+   and their own installed copies. The root listing needs no grants; the fuzz
+   listing takes the grants that [fuzz/README.md](fuzz/README.md) gives for its sync.
 
    ```sh
    "${CARGO_TARGET_DIR:-target}/debug/cargo-raf-census" discovery-skills --dependency raf-census
@@ -278,13 +278,14 @@ A release has these steps:
      --dependency raf-census
    ```
 
-   The version is part of each approval digest. Review the new `raf-enable`
-   entry of each workspace with the same command and `--open DIGEST`, using
-   the grants of that workspace. Replace its digest in
-   [raf-skills.ttl](raf-skills.ttl) and in [fuzz/raf-skills.ttl](fuzz/raf-skills.ttl).
-   Run `make skills` twice, and run the fuzz sync from [fuzz/README.md](fuzz/README.md)
-   twice; each second run must change nothing. Include both policies and any
-   changed copies in the version change.
+   The version is part of each approval digest, and the two digests differ.
+   Review the new `raf-enable` entry of each listing with the same command and
+   `--open DIGEST`, using that workspace's grants. Put the digest of the root
+   listing in [raf-skills.ttl](raf-skills.ttl) and the digest of the fuzz listing
+   in [fuzz/raf-skills.ttl](fuzz/raf-skills.ttl). Run `make skills` twice, and run
+   the fuzz sync from [fuzz/README.md](fuzz/README.md) twice. A second run that
+   changes nothing prints no `installed` or `retired` line. Include both policies
+   and any changed copies in the version change.
 2. Merge the version change, and wait for the push run of CI on that commit of `main`.
    It must succeed without a skipped job. A commit that changes documents alone skips
    the jobs that compile and test, so do not tag one.
