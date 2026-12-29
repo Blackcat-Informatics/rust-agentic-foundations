@@ -153,6 +153,40 @@ fn a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant(
     }
 }
 
+/// A module file inherits the textual macros of its parents, so a definition
+/// there can bind a name in the child that the standard macro would not.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixtures must load and collect")]
+fn a_textual_macro_of_a_parent_file_shadows_the_standard_macro_in_its_module_files() {
+    const SHADOW: &str = "macro_rules! assert { ($x:ident) => { let $x = 1; } }";
+    const OTHER: &str = "macro_rules! other { ($x:ident) => { let $x = 1; } }";
+    for (root, sibling, proved) in [
+        ("mod a;".to_owned(), "", true),
+        (format!("{OTHER} mod a;"), "", true),
+        (format!("{SHADOW} mod a;"), "", false),
+        ("#[macro_use] mod m; mod a;".to_owned(), SHADOW, false),
+        ("mod m; mod a;".to_owned(), SHADOW, true),
+    ] {
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/m.rs", sibling),
+            ("src/a.rs", "mod b; fn helper(x: u8) { assert!(x); x }"),
+            ("src/a/b.rs", "fn helper(x: u8) { assert!(x); x }"),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        for file in ["src/a.rs", "src/a/b.rs"] {
+            let (function, _) = in_file(&analysis, file);
+            assert_eq!(
+                function.facts.unproved.is_empty(),
+                proved,
+                "{file} below {root} beside {sibling}"
+            );
+        }
+    }
+}
+
 #[test]
 #[cfg_attr(
     test,
