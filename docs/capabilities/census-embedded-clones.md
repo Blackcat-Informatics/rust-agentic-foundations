@@ -382,7 +382,9 @@ a function, constant or static, or in a type or a pattern of one.
 The attributes of the code around the declaration decide about that file as they decide about a
 body in the same place. When the configuration removes any of that code, the file is left out on
 that module path. When an attribute there is not expanded, or its condition cannot be decided,
-each body in the file, and in the files that it declares, is unproved. On an item of a block,
+each body in the file, and in the files that it declares, is unproved, except that an undecidable
+condition on an item or a member of an impl or a trait refuses the report instead (see the table
+below). On an item of a block,
 or of a module inside a block, `test`, `global_allocator` and `rustfmt::skip` also count as not
 expanded. On a module in a block, `rustfmt::skip` leaves the file unproved, and any other
 attribute that can replace the module refuses the report. Code beside the

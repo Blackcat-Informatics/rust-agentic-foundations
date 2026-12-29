@@ -7,7 +7,7 @@ subject: cap:census-embedded-clones#contract
 inputs:
   - kind: section
     name: cap:census-embedded-clones#contract
-    digest: 0c28507bbd0b179f80d6e4b0c28e62c2c2c7f8030056eb36ddc60a32ed2c6ad9
+    digest: 9e852242fceabe361c4a9bb059e1133e4fb10828f583d6ad1eee3e8b713d7ae8
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
