@@ -714,7 +714,99 @@ fn blocks_in_items_types_and_patterns_decide_the_file_that_they_declare() {
         ("#[rustfmt::skip] fn f() { Q }", Compared),
         ("fn f() { #[rustfmt::skip] fn g() { Q } }", Unproved),
         ("fn f() { #[inline] fn g() { Q } }", Compared),
+        // The attributes of a module in a block have the same rule as those of its other items.
+        ("#[rustfmt::skip] Q", Compared),
+        ("fn f() { #[rustfmt::skip] Q }", Unproved),
+        (
+            "fn f() { use other as rustfmt; #[rustfmt::skip] Q }",
+            Unproved,
+        ),
+        ("fn f() { #[rustfmt::skip] mod m { Q } }", Unproved),
+        ("fn f() { #[rustfmt::skip] #[cfg(any())] Q }", LeftOut),
+        ("fn f() { #[allow(dead_code)] #[macro_use] Q }", Compared),
     ]);
+}
+
+/// Each root has the attribute of a parameter or of a pattern field where `@` stands, and a
+/// declaration inside that position where `Q` stands.
+const ATTRIBUTED: [&str; 7] = [
+    "fn f(@ _x: [u8; { Q 1 }]) {}",
+    "struct S; impl S { fn f(@ self: P<{ Q 1 }>) {} }",
+    "trait T { fn f(@ _x: [u8; { Q 1 }]); }",
+    "fn f() { fn g(@ _x: [u8; { Q 1 }]) {} }",
+    "fn f() { let _c = |@ _x: [u8; { Q 1 }]| (); }",
+    "fn f() { let _c: fn(@ [u8; { Q 1 }]) = g; }",
+    "fn f() { match s { S { @ a: <[u8; { Q 1 }] as T>::C, b: _ } => {} } }",
+];
+
+/// INVARIANT: the attribute of a parameter, of an argument of a function pointer type or of a
+/// field of a struct pattern decides about a file declared inside that position, and the
+/// condition of the position beside it does not.
+#[test]
+fn an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it() {
+    use File::{Compared, LeftOut, Unproved};
+    for position in ATTRIBUTED {
+        for (attribute, expected) in [
+            ("", Compared),
+            ("#[cfg(all())]", Compared),
+            ("#[cfg(any())]", LeftOut),
+            ("#[unknown]", Unproved),
+            ("#[unknown] #[cfg(any())]", LeftOut),
+            ("#[cfg(version(\"1.90\"))]", Unproved),
+        ] {
+            declared_files_are_decided(&[(&position.replace('@', attribute), expected)]);
+        }
+    }
+    declared_files_are_decided(&[
+        ("fn f(#[cfg(any())] _y: u8, _x: [u8; { Q 1 }]) {}", Compared),
+        (
+            "fn f() { let _c = |#[cfg(any())] _y: u8, _x: [u8; { Q 1 }]| (); }",
+            Compared,
+        ),
+        (
+            "fn f() { let _c: fn(#[cfg(any())] u8, [u8; { Q 1 }]) = g; }",
+            Compared,
+        ),
+        (
+            "fn f() { match s { S { #[cfg(any())] b: _, a: <[u8; { Q 1 }] as T>::C } => {} } }",
+            Compared,
+        ),
+        (
+            "fn f() { match s { S { a: <[u8; { Q 1 }] as T>::C, #[cfg(any())] .. } => {} } }",
+            Unproved,
+        ),
+        // The source index follows no declaration in a bound.
+        ("fn f() where [u8; { Q 1 }]: Copy {}", LeftOut),
+    ]);
+}
+
+/// INVARIANT: a conditional path of a module in a parameter or a pattern field refuses as it
+/// does in a body, and a position that the configuration removes selects no path.
+#[test]
+#[expect(clippy::unwrap_used, reason = "fixture loading must succeed")]
+fn a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present() {
+    const REFUSED: &str = "a module file named by a conditional path has no admitted selection";
+    for position in ATTRIBUTED {
+        for (attribute, refused) in [("#[cfg(all())]", true), ("#[cfg(any())]", false)] {
+            let root = position
+                .replace('@', attribute)
+                .replace('Q', "#[cfg_attr(test, path = \"child.rs\")] mod child;");
+            let tree = MemoryTree::from([
+                ("Cargo.toml", MANIFEST),
+                ("src/lib.rs", root.as_str()),
+                ("src/child.rs", "fn helper() {}"),
+            ]);
+            let workspace = Workspace::load(&tree, &["."]).unwrap();
+            match collected(&workspace) {
+                Ok(_) => assert!(!refused, "{root}"),
+                Err(SourceFailure::Located { cause, .. }) => {
+                    assert!(refused, "{root}");
+                    assert_eq!(cause.cause, Refusal::Unsupported(REFUSED), "{root}");
+                }
+                Err(_) => unreachable!("the refusal has a place: {root}"),
+            }
+        }
+    }
 }
 
 /// INVARIANT: a file on several module paths of one target gives each file below it the

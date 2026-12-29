@@ -1019,6 +1019,7 @@ bindings:
     - raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one
     - raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one
     - raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed
+    - raf_source::test_crate::configured_sources::modules_inside_inactive_parameters_and_pattern_fields_are_not_followed
     - raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load
     - raf_source::test_crate::module_tree::a_block_module_keeps_its_path_when_its_body_changes_and_moves_with_an_edit_above
     - raf_source::test_crate::reachability::block_modules_at_one_offset_in_two_alternative_files_each_keep_their_containment
@@ -2390,7 +2391,7 @@ named by a `path` attribute is treated like a `mod.rs` for its own children. Two
 `path` attributes that apply unconditionally are an error.
 
 ### Module declarations inside blocks
-<!-- raf:tested-by raf_source::test_crate::module_tree::a_path_module_declared_in_a_block_is_followed_and_indexed_apart_from_the_module_scope,raf_source::test_crate::module_tree::a_block_local_path_attribute_is_relative_to_the_declaring_files_directory,raf_source::test_crate::module_tree::a_plain_block_local_module_is_found_beside_the_declaring_file_not_in_its_module_directory,raf_source::test_crate::module_tree::an_inline_module_in_a_block_resolves_its_children_without_the_files_module_directory,raf_source::test_crate::module_tree::a_block_local_module_in_a_test_function_or_constant_is_tagged_test_beside_plain_ones,raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one,raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed,raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load,raf_source::test_crate::module_tree::a_block_module_keeps_its_path_when_its_body_changes_and_moves_with_an_edit_above,raf_source::test_crate::reachability::block_modules_at_one_offset_in_two_alternative_files_each_keep_their_containment,raf_source::test_crate::module_tree::the_platform_guard_of_an_item_in_a_block_local_module_is_unknown_beside_a_decided_one,raf_source::test_crate::module_tree::test_fns_list_a_test_of_the_module_list_and_not_one_inside_a_block,raf_source::test_crate::module_tree::a_path_on_an_inline_module_in_a_block_names_a_directory_beside_the_declaring_file,raf_source::test_crate::reachability::code_in_a_block_local_module_is_reached_with_the_function_that_declares_it,raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one -->
+<!-- raf:tested-by raf_source::test_crate::module_tree::a_path_module_declared_in_a_block_is_followed_and_indexed_apart_from_the_module_scope,raf_source::test_crate::module_tree::a_block_local_path_attribute_is_relative_to_the_declaring_files_directory,raf_source::test_crate::module_tree::a_plain_block_local_module_is_found_beside_the_declaring_file_not_in_its_module_directory,raf_source::test_crate::module_tree::an_inline_module_in_a_block_resolves_its_children_without_the_files_module_directory,raf_source::test_crate::module_tree::a_block_local_module_in_a_test_function_or_constant_is_tagged_test_beside_plain_ones,raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one,raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed,raf_source::test_crate::configured_sources::modules_inside_inactive_parameters_and_pattern_fields_are_not_followed,raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load,raf_source::test_crate::module_tree::a_block_module_keeps_its_path_when_its_body_changes_and_moves_with_an_edit_above,raf_source::test_crate::reachability::block_modules_at_one_offset_in_two_alternative_files_each_keep_their_containment,raf_source::test_crate::module_tree::the_platform_guard_of_an_item_in_a_block_local_module_is_unknown_beside_a_decided_one,raf_source::test_crate::module_tree::test_fns_list_a_test_of_the_module_list_and_not_one_inside_a_block,raf_source::test_crate::module_tree::a_path_on_an_inline_module_in_a_block_names_a_directory_beside_the_declaring_file,raf_source::test_crate::reachability::code_in_a_block_local_module_is_reached_with_the_function_that_declares_it,raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one -->
 
 A module declared inside a block is recorded as a module fact with its attributes
 and followed by the walk, once for each target and module path that reaches the
@@ -2432,8 +2433,9 @@ so a consumer that reads the role, such as a coverage check, still sees a test t
 no binding can name. A configured load selects the declaration by its
 `cfg` and `cfg_attr` attributes as it selects one of an item list, and drops an
 inactive `let`, expression or macro statement, match arm, struct field, array element,
-call argument, method-call argument and tuple element before it reads the modules
-inside it, so an inactive one is not followed. These are the positions that can hold a
+call argument, method-call argument, tuple element, parameter of a function, a method or
+a closure, argument of a function pointer type and field of a struct pattern before it
+reads the modules inside it, so an inactive one is not followed. These are the positions that can hold a
 module and that the selection reaches.
 
 The test role of the item that holds the block applies to the module, and so do the
@@ -2442,9 +2444,11 @@ constant and method inside the block that encloses the declaration; the role of 
 enclosing item is restored after each. A test attribute on a statement, such as a
 `#[cfg(test)]` block or `let`, does not make the modules inside it test modules. Only functions, constants, statics, impl blocks,
 traits and modules are read, at any depth of the blocks inside them, with the types and
-patterns in them, such as an array length or a match guard. No generic parameter list is
+patterns in them, such as an array length in the type of a parameter or a match guard. No
+generic parameter list and no `where` clause is
 read. Not followed: a declaration inside the tokens of a macro invocation, one inside a
-generic parameter list, and one inside a struct, union, enum, type alias or `extern` block. The fact scan skips these, so the configured selection above does
+generic parameter list or a `where` clause, because these state bounds and hold no code of
+the item, and one inside a struct, union, enum, type alias or `extern` block. The fact scan skips these, so the configured selection above does
 not have to select the positions inside them. The format-macro identification of
 reachability does not read the attributes `macro_use` and `no_implicit_prelude` of an
 inline module in a block.
@@ -5885,6 +5889,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::modules_inside_inactive_parameters_and_pattern_fields_are_not_followed` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::nested_cfg_attr_boolean_guards_escaped_values_and_test_builds_select_actual_declarations` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::raw_cfg_identifiers_have_one_logical_identity_and_cannot_bypass_feature_separation` | test | [Contract](#contract) |

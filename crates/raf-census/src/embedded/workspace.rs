@@ -738,9 +738,12 @@ impl BlockModules<'_, '_, '_> {
         let outer = (self.presence, self.in_module);
         let entered = outer.0 != Presence::LeftOut;
         if entered {
-            if !self.scopes.enter_declared_module(module)? {
-                self.presence = Presence::LeftOut;
-            }
+            let own = if self.scopes.enter_declared_module(module)? {
+                self.declaration(&module.attrs)?
+            } else {
+                Presence::LeftOut
+            };
+            self.presence = outer.0.and(own);
             self.scopes.descendant_prelude()?;
         }
         // A module inside a block is named after the block in the index, so its names are
@@ -761,6 +764,15 @@ impl BlockModules<'_, '_, '_> {
             self.scopes.leave()?;
         }
         Ok(())
+    }
+
+    /// What the attributes of a module in a block decide beyond the module frame, which
+    /// refuses each one that it does not know. The frame leaves the tool to the scope around
+    /// the module, and a block shows no more about it here than in [`Self::item`].
+    fn declaration(&self, attrs: &[syn::Attribute]) -> Result<Presence, Refusal> {
+        attributes::list_with(attrs, self.coordinates, &|path, _| {
+            Ok(!attributes::is_rustfmt_skip(path))
+        })
     }
 }
 
@@ -850,6 +862,36 @@ impl<'ast> Visit<'ast> for BlockModules<'_, '_, '_> {
         self.within(
             |this| attributes::list(&field.attrs, this.coordinates),
             |this| visit::visit_field_value(this, field),
+        );
+    }
+
+    // The function around a parameter judges only whether the parameter can change the body.
+    // The condition of the parameter decides about the parameter itself.
+    fn visit_fn_arg(&mut self, argument: &'ast syn::FnArg) {
+        self.within(
+            |this| this.scopes.presence(attributes::argument(argument)),
+            |this| visit::visit_fn_arg(this, argument),
+        );
+    }
+
+    fn visit_named_arg(&mut self, argument: &'ast syn::NamedArg) {
+        self.within(
+            |this| attributes::list(&argument.attrs, this.coordinates),
+            |this| visit::visit_named_arg(this, argument),
+        );
+    }
+
+    fn visit_pat(&mut self, pattern: &'ast syn::Pat) {
+        self.within(
+            |this| this.scopes.pattern_presence(pattern),
+            |this| visit::visit_pat(this, pattern),
+        );
+    }
+
+    fn visit_field_pat(&mut self, field: &'ast syn::FieldPat) {
+        self.within(
+            |this| this.scopes.presence(&field.attrs),
+            |this| visit::visit_field_pat(this, field),
         );
     }
 }

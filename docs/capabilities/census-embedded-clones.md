@@ -148,6 +148,8 @@ bindings:
     - raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant
     - raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared
     - raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare
+    - raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it
+    - raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present
     - raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it
     - raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path
     - raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected
@@ -262,11 +264,14 @@ already unproved or left out adds no place. An ordinary comment is no part of th
 The report compares function bodies only. An expression outside every function body, such as the
 value of a constant or a static, is not compared. The report lists an indexed function
 in an inline module inside the value of a constant, a static or an associated
-constant, or inside a const argument of the trait of an impl. Its whole body is then unproved,
-also when a condition inside the expression or on an associated constant removes it, and it has
-the prelude flags of the module that holds the expression. A predicate there that the source
-index cannot read refuses the load. A function in any other place outside every function body,
-such as one written in a value directly or in the length of an array type, is not counted.
+constant. It also lists one inside an array length or a const argument in the type of such a
+value, in the parameters or the result of a function, or in the header of an impl. Its whole
+body is then unproved, also when a condition inside the expression, on a parameter or on an
+associated constant removes it, and it has the prelude flags of the module that holds the
+expression. A predicate there that the source index cannot read refuses the load. A function in
+any other place outside every function body is not counted, for example one written directly in
+a value or in an array length, or one in a generic parameter list, in a `where` clause or in the
+type of a field.
 <!-- raf:tested-by raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant,raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared -->
 
 The report states the number of unproved places for each function and for each reason, and
@@ -371,13 +376,14 @@ report at the attribute's original byte position.
 declaring file and the byte offset of the module name. A declaration inside a
 block has no item in the enclosing module's namespace. Its body file is
 compared like any other selected module file, including when the block is in
-a function, constant or static.
+a function, constant or static, or in a type or a pattern of one.
 The attributes of the code around the declaration decide about that file as they decide about a
 body in the same place. When the configuration removes any of that code, the file is left out on
 that module path. When an attribute there is not expanded, or its condition cannot be decided,
 each body in the file, and in the files that it declares, is unproved. On an item of a block,
 or of a module inside a block, `test`, `global_allocator` and `rustfmt::skip` also count as not
-expanded. Code beside the
+expanded. On a module in a block, `rustfmt::skip` leaves the file unproved, and any other
+attribute that can replace the module refuses the report. Code beside the
 declaration decides nothing about the file. When several selected module paths lead to one file,
 the path that its collection uses decides whether its bodies are unproved. When two declarations
 give a file one module path, the files below it are there when either declaration is selected.
@@ -402,6 +408,22 @@ collection of a file records the prelude profile at each of its
 outline declarations for the file that the declaration reaches. The collected
 functions keep the path order of their files.
 <!-- raf:tested-by raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation,raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order,raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree,raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files,raf_census::embedded::context::tests::the_code_around_a_declaration_in_a_block_decides_whether_its_file_is_compared,raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path,raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected -->
+
+A position with attributes of its own decides about each declaration inside it:
+
+| Position | A false condition | An attribute that is not expanded |
+|---|---|---|
+| Item, member of an impl or a trait, statement, expression, match arm and field of a value | the file is left out | the file is unproved |
+| Parameter of a function or a method, `self` included | a file in the parameter is left out, and one in the body is not affected | each file in the function is unproved |
+| Parameter of a closure, argument of a function pointer type and field of a struct pattern | the file is left out | the file is unproved |
+
+A condition that cannot be decided has the result of the last column. A condition on one argument
+of a function pointer type decides nothing about a file in another argument. A false condition
+on the `..` of a struct pattern leaves each file in that pattern unproved. A conditional path of a
+module in a block refuses the report, unless a false condition around the module
+leaves the file out. The source index does not follow a declaration in a generic
+parameter list or in a `where` clause, so the report has neither its file nor a count of it.
+<!-- raf:tested-by raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it,raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present,raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare -->
 
 **Account ownership.** An owning analysis retains function facts and lexical output together with the
 original resource account. Each operation consumes that owner; failure discards
@@ -2224,14 +2246,16 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::collect::tests::or_patterns_share_declarations_with_their_guard_and_refuse_different_alternative_names` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::return_targets_and_shadowed_block_labels_keep_their_actual_control_destinations` | test | [Contract](#contract) |
 | `raf_census::embedded::collect::tests::shorthand_fields_keep_fixed_names_and_unadmitted_attributes_or_boundaries_refuse` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation` | test | [Contract](#contract), [Constraints](#constraints) |
-| `raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare` | test | [Verification](#verification) |
+| `raf_census::embedded::context::tests::blocks_in_items_types_and_patterns_decide_the_file_that_they_declare` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::each_module_path_is_selected_or_left_out_on_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::files_that_declare_each_other_through_two_targets_are_collected_when_their_paths_agree` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files` | test | [Contract](#contract) |
