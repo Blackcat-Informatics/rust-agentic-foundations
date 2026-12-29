@@ -42,8 +42,11 @@ pub(crate) const COVERAGE: &str = "work/coverage/default.md";
 pub(crate) const OPEN_COVERAGE: &str =
     "---\ntype: Coverage\nid: coverage:default\nscope: []\nexclusions: []\n---\n";
 
-/// A unique directory under the system temporary directory, removed on drop.
-pub(crate) struct Scratch(thin_rust_testkit::TempDir, thin_rust_testkit::TempDir);
+/// A private root holds the fixture and its separate Cargo output.
+pub(crate) struct Scratch {
+    workspace: thin_rust_testkit::TempDir,
+    root: thin_rust_testkit::TempDir,
+}
 
 impl Scratch {
     #[expect(
@@ -51,7 +54,7 @@ impl Scratch {
         reason = "fixture prerequisites and required observations carry their assertion messages"
     )]
     pub(crate) fn new(tag: &str) -> Self {
-        let parent = std::env::temp_dir();
+        let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
         // A Unix temporary directory may be reached through a link (macOS), and
         // root discovery returns the canonical path. On Windows the
         // canonical form is a verbatim path that not every program takes.
@@ -65,22 +68,16 @@ impl Scratch {
         reason = "the assertion reports the unexpected outcome and terminates the test"
     )]
     fn in_dir(parent: &Path, tag: &str) -> Self {
-        let directory = || {
-            thin_rust_testkit::TempDir::new_in(parent)
-                .unwrap_or_else(|error| panic!("create {tag} fixture directory: {error}"))
-        };
-        Self(directory(), directory())
+        let root = thin_rust_testkit::TempDir::new_in(parent)
+            .unwrap_or_else(|error| panic!("create {tag} fixture root: {error}"));
+        let workspace = root
+            .child_dir()
+            .unwrap_or_else(|error| panic!("create {tag} workspace: {error}"));
+        Self { workspace, root }
     }
 
     pub(crate) fn path(&self) -> &Path {
-        self.0.path()
-    }
-
-    /// The directory a real `cargo` run in this scratch directory builds into:
-    /// a sibling of it, so that the build writes nothing below the tree that is
-    /// run against and snapshotted, and removed with it.
-    pub(crate) fn target(&self) -> PathBuf {
-        self.1.path().to_path_buf()
+        self.workspace.path()
     }
 
     /// The text of a `.cargo/config.toml` that gives this scratch directory
@@ -89,7 +86,7 @@ impl Scratch {
     /// build fingerprint, so a shared directory lets one fixture's `cargo`
     /// rewrite, lock or run an executable another one is using.
     pub(crate) fn cargo_config(&self) -> String {
-        let target = self.target();
+        let target = self.root.path().join("target");
         format!(
             "[build]\ntarget-dir = '{0}'\nbuild-dir = '{0}'\n",
             target.display()
@@ -517,8 +514,8 @@ pub(crate) fn finish(command: &mut Command) -> Run {
     let output = command.output().expect("the binary runs");
     Run {
         code: output.status.code().expect("an exit code, not a signal"),
-        stdout: thin_rust_testkit::text::stdout_utf8(&output),
-        stderr: thin_rust_testkit::text::stderr_utf8(&output),
+        stdout: String::from_utf8(output.stdout).expect("UTF-8 stdout"),
+        stderr: String::from_utf8(output.stderr).expect("UTF-8 stderr"),
     }
 }
 
@@ -741,8 +738,11 @@ pub(crate) fn git_with(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Strin
         String::from_utf8_lossy(&output.stderr)
     );
     fixture_signing::after_git(args, |args| git(dir, args));
-    let text = thin_rust_testkit::text::stdout_utf8(&output);
-    text.strip_suffix('\n').unwrap_or(&text).to_string()
+    let mut text = thin_rust_testkit::text::into_stdout_utf8(output).expect("UTF-8 git stdout");
+    if text.ends_with('\n') {
+        text.pop();
+    }
+    text
 }
 
 /// A library with a test that passes and one that fails, an example that
