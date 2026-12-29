@@ -221,7 +221,7 @@ When a later one of these loads exhausts the total, the refusal names the config
 limit and not the amount that was left. In the locked check, a path reference inside
 the workspace is part of the one source load. A Git
 object larger than the item limit is refused before it is read, with the same budget
-and limit. A Git object that is missing or damaged is refused by its own cause. The registry route takes its per-file byte limit from the ledger for the lock-file read, the workspace load, the archives and the production-lint inputs. The remaining limits of
+and limit. A Git object that is missing or damaged is refused by its own cause. Reference-tree and external reference loads take their per-file byte limit from the ledger, and so does the registry route for the lock-file read, the workspace load, the archives and the production-lint inputs. The remaining limits of
 `LoadOptions` keep their defaults.
 <!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory,raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit -->
 
