@@ -96,6 +96,8 @@ pub enum Error {
         /// The original reading-context or resolver refusal.
         source: Box<raf_source::CodeResolveError>,
     },
+    /// A detector's call proof refused a call in a shipping item.
+    DetectorCall(Box<DetectorCallRefusal>),
     /// Native provider storage refused an allocation or layout.
     ProviderStorage {
         /// The functionality job whose native storage failed.
@@ -230,6 +232,36 @@ impl StdError for VisibilityError {
     }
 }
 
+/// A call that a detector's proof refused in a shipping item. Its text names the rule, the
+/// hit, the owning item and any ambiguous candidates beside the resolver's own refusal.
+#[derive(Debug)]
+pub struct DetectorCallRefusal {
+    /// The detector rule that requires the proof.
+    pub rule: String,
+    /// The source file of the detected hit.
+    pub file: String,
+    /// The one-based line of the detected hit.
+    pub line: usize,
+    /// The path the detector wrote for the call, as its debug text.
+    pub call: String,
+    /// The path of the item that owns the call.
+    pub owner: String,
+    /// The candidate items of an ambiguous path, or empty.
+    pub candidates: String,
+    /// The original resolver refusal.
+    pub source: raf_source::CodeResolveError,
+}
+
+impl fmt::Display for DetectorCallRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "rule:{}:1: {}:{}: call {} from {}: {}; candidates {}",
+            self.rule, self.file, self.line, self.call, self.owner, self.source, self.candidates
+        )
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -290,6 +322,7 @@ impl fmt::Display for Error {
                 line,
                 source,
             } => write!(f, "{file}:{line}: pattern {pattern:?}: {source}"),
+            Self::DetectorCall(refusal) => write!(f, "{refusal}"),
             Self::ProviderStorage { job, source } => {
                 write!(f, "job {job:?}: cannot reserve provider storage: {source}")
             }
@@ -353,6 +386,7 @@ impl StdError for Error {
             Self::CodePath { source, .. } | Self::ProviderPath { source, .. } => {
                 Some(source.as_ref())
             }
+            Self::DetectorCall(refusal) => Some(&refusal.source),
             Self::Tree { source, .. } => Some(source),
             Self::Io { source, .. } => Some(source),
             Self::Published { source, .. }

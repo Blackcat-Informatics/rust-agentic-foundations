@@ -272,7 +272,7 @@ impl Gate {
             tree,
             registry,
             &self.load_options(),
-            |catalog, local, sources| {
+            |catalog, local, sources, options| {
                 self.finish_check(
                     tree,
                     self.evaluate_locked(
@@ -283,6 +283,7 @@ impl Gate {
                         local,
                         sources,
                     )?,
+                    options,
                 )
             },
         )
@@ -302,7 +303,7 @@ impl Gate {
             &tree,
             registry,
             &self.load_options(),
-            |catalog, local, sources| {
+            |catalog, local, sources, options| {
                 self.finish_check(
                     &tree,
                     self.evaluate_locked(
@@ -313,6 +314,7 @@ impl Gate {
                         local,
                         sources,
                     )?,
+                    options,
                 )
             },
         )
@@ -335,7 +337,7 @@ impl Gate {
             &tree,
             registry,
             &self.load_options(),
-            |catalog, local, sources| {
+            |catalog, local, sources, _options| {
                 self.write_debt_with(|tree| {
                     self.evaluate_locked(
                         tree,
@@ -657,6 +659,7 @@ fn with_registry<T>(
         &LockedCatalog,
         &[LockedManifest<'_>],
         &[LockedPackageRoots<'_>],
+        &LoadOptions,
     ) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let ledger = read_ledger(tree)?;
@@ -755,7 +758,7 @@ fn with_registry<T>(
         .zip(&manifests)
         .map(|(tree, manifest)| LockedPackageRoots::new(LockedTree::Registry(tree), manifest))
         .collect();
-    action(&catalog, &local, &sources)
+    action(&catalog, &local, &sources, options)
 }
 
 /// A feature declaration for a package that is not sealed is a misspelt

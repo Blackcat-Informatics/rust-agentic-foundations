@@ -16,13 +16,13 @@ inputs:
     digest: dff9ba21af812a6448881bf2fda85215d82d533591e85489c9f8e454bc9ba7ce
   - kind: symbol
     name: raf_census::Gate::check_locked_registry
-    digest: 18e567345b54ab6eb659d1b79f54e0ceca2a8c00039567bcd1030a2cb845a3cf
+    digest: b5443582bc889b868f88d05cc4d80fa6ae3cfc4ee1f8c02eb201b6749b17ed5a
   - kind: symbol
     name: raf_census::Gate::check_registry
-    digest: 05eb63c9aea832829651a47e4007ab6dfed7e1562a6e52f3a0b275b97fd7d10e
+    digest: b2ac81bbf58b26a9290678a69fffd56c12b97eebccfa9c2823ef391df39d1213
   - kind: symbol
     name: raf_census::Gate::check_tree_with_references
-    digest: f3326842d33589a53ec2f00346d0a7ae9018d5839ae14e28f3b3c4246635a85f
+    digest: d776d6fa00b6276620c9891daed22400fa342c95661541500fe60a011197b190
   - kind: symbol
     name: raf_census::Gate::external_references
     digest: 203e097a440d87e226a19737629540596262176ef6dba84291ce2bcd060f3adb
@@ -31,7 +31,7 @@ inputs:
     digest: fb7552389a703dcbb4da65f26224530d5b67448fa60350c87a0f9f48e66a93b5
   - kind: symbol
     name: raf_census::Gate::write_debt_registry
-    digest: 02be942181adcc80b5a9e7a9d68101387978172640cd74a209a53fd8676d83ce
+    digest: 2674947890dd89bd5f9fa0453bb2db22de57774b288b22a0b96b65b29d77423b
   - kind: symbol
     name: raf_census::GateReport::reference_matches
     digest: 6579a818276d968cf0797cd0c96dd6b3a9bb8da898936df6740f8c92a991c2e6
@@ -67,7 +67,7 @@ inputs:
     digest: 55603830a676968fe8ea92f0bfc3e1ad9cd0d40eceaaff2f4059bd91e0342102
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 776903a9f4a910417f2be6eaa654f3b287d4fb8fd9fe508967a6ef1755180413
+    digest: df113cbdc26581763260ae8217000b5fe9532ed62bb94690e9ac9bca9a7adfbf
   - kind: symbol
     name: raf_census::gate::reference::external
     digest: d6faa85048c70b024a9b94261c2e9f4525cc316eec3ddf11dbf78d74263ec76d

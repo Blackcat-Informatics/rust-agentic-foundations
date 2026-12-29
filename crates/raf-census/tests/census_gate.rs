@@ -7412,3 +7412,43 @@ fn reference_witness_spend_never_shrinks_the_grant_a_tokens_file_is_normalized_w
         .collect();
     assert_eq!(symbols, ["demo::big::b"], "{:?}", report.findings());
 }
+
+/// A shared reference total that runs out on the detector's call route names the configured
+/// limit at every boundary the search reaches. The amount that was left is never named, and the
+/// search reaches the call refusal at least once.
+#[test]
+fn an_exhausted_total_on_the_detector_call_route_names_the_configured_limit_at_each_boundary() {
+    let [_, (_, walk_home, walk_entries, _, delegators)] = detector_fixtures::STRUCTURE;
+    let filler: String = (0..3000)
+        .map(|n| format!("pub const C{n}: u32 = {n};\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let tree = detector_fixture(
+        structure_ledger("rdf-list-walk", walk_entries),
+        walk_home,
+        &format!("{}\n{filler}", delegators[0]),
+    );
+    let gate = |limit: usize| fixture_gate(".").max_item_bytes(limit);
+    let mut accepted = raf_source::LoadOptions::default().max_item_bytes;
+    assert!(gate(accepted).check_tree(&tree).is_ok());
+    let mut refused = 0_usize;
+    let mut call_refusals = 0_usize;
+    while accepted - refused > 1 {
+        let limit = refused + (accepted - refused) / 2;
+        match gate(limit).check_tree(&tree) {
+            Ok(_) => accepted = limit,
+            Err(error) => {
+                let text = error.to_string();
+                assert!(
+                    text.contains(&limit.to_string()),
+                    "a refusal at {limit} must name that limit: {text}"
+                );
+                if text.contains(": call ") {
+                    call_refusals += 1;
+                }
+                refused = limit;
+            }
+        }
+    }
+    assert!(call_refusals > 0, "the search never reached a call refusal");
+}

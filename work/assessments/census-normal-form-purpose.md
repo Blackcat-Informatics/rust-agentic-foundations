@@ -109,7 +109,7 @@ inputs:
     digest: ed26a671fea5e33a046208e05e5c69d72cf3b995dc2c615d9188ce290b332211
   - kind: symbol
     name: raf_census::Error
-    digest: 68ed13967d6d5a34f940b8cf9f018b317dde510368d9a530331b9d1415148c4e
+    digest: 935e170620507f5b2b54a7a6be39a648dd1431b93375cbf6808390bd9253f601
   - kind: symbol
     name: raf_census::FileCtx
     digest: dc820cd4bb1dfd693cf6cb0f66493c8438837ee5177cc381ba2cc9a94be75afe

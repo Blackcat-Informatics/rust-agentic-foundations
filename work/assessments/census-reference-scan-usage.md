@@ -10,10 +10,10 @@ inputs:
     digest: fcb85e63ad8e8e58c9c9c42bee05f608e1c537fb8b67838d86dff5201bfc5fbb
   - kind: symbol
     name: raf_census::Gate::check_registry
-    digest: 05eb63c9aea832829651a47e4007ab6dfed7e1562a6e52f3a0b275b97fd7d10e
+    digest: b2ac81bbf58b26a9290678a69fffd56c12b97eebccfa9c2823ef391df39d1213
   - kind: symbol
     name: raf_census::Gate::check_tree_with_references
-    digest: f3326842d33589a53ec2f00346d0a7ae9018d5839ae14e28f3b3c4246635a85f
+    digest: d776d6fa00b6276620c9891daed22400fa342c95661541500fe60a011197b190
   - kind: symbol
     name: raf_census::Gate::external_references
     digest: 203e097a440d87e226a19737629540596262176ef6dba84291ce2bcd060f3adb
@@ -25,7 +25,7 @@ inputs:
     digest: f50014664e55ffdfd954c1ab91db21e18c7ed61f0d875dd7b1e8d0c1327e5b8e
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 776903a9f4a910417f2be6eaa654f3b287d4fb8fd9fe508967a6ef1755180413
+    digest: df113cbdc26581763260ae8217000b5fe9532ed62bb94690e9ac9bca9a7adfbf
   - kind: symbol
     name: raf_census::report::reference
     digest: f64e78fa519027afedad69e5b1c38e44377e1048af8bb94bfab2f0ff16be893c

@@ -10,7 +10,7 @@ inputs:
     digest: 2f5915eefe29381eaa7e31df6dc0d683294139b7b2997498450de4c005c6318d
   - kind: symbol
     name: raf_census::Gate::check_locked
-    digest: ce909f37a05708cfef5daaa76233bc63be371354d4a6dbd1d7e41807648ec1ad
+    digest: 3be1f915101541adfb3a6c91a2b7a2140854bff5812b5e00bcf5f90a2a98d1b9
   - kind: symbol
     name: raf_census::Gate::root
     digest: 33267fbb7491b78a5b2d9c396f48befa48ab7a2eed51b24f687c72a9e55ed19d

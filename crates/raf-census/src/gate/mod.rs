@@ -197,9 +197,15 @@ impl Gate {
         self
     }
 
-    fn finish_check(&self, tree: &impl Tree, report: GateReport) -> Result<GateReport, Error> {
-        Ok(check_debt(tree, report)?
-            .with_findings(self.production_lints.findings(tree, &self.load_options())?))
+    /// Finish a check with its debt comparison and production-lint findings. The lint inputs
+    /// are read under `options`, which a locked check sets from the ledger.
+    fn finish_check(
+        &self,
+        tree: &impl Tree,
+        report: GateReport,
+        options: &LoadOptions,
+    ) -> Result<GateReport, Error> {
+        Ok(check_debt(tree, report)?.with_findings(self.production_lints.findings(tree, options)?))
     }
 
     /// Discover the actual workspace root used by this gate's disk operations.
@@ -421,6 +427,7 @@ impl Gate {
         self.finish_check(
             &tree,
             self.evaluate_reference_tree(&tree, Some(&root), &[])?,
+            &self.load_options(),
         )
     }
 
@@ -431,7 +438,7 @@ impl Gate {
     /// # Errors
     /// The ledger, source, rules and debt failures of [`Self::check`].
     pub fn check_tree(&self, tree: &impl Tree) -> Result<GateReport, Error> {
-        self.finish_check(tree, self.evaluate_tree(tree)?)
+        self.finish_check(tree, self.evaluate_tree(tree)?, &self.load_options())
     }
 
     /// Evaluate caller-owned reference observations through the ordinary Gate.
@@ -445,7 +452,11 @@ impl Gate {
         tree: &impl Tree,
         references: &[ReferenceObservation],
     ) -> Result<GateReport, Error> {
-        self.finish_check(tree, self.evaluate_reference_tree(tree, None, references)?)
+        self.finish_check(
+            tree,
+            self.evaluate_reference_tree(tree, None, references)?,
+            &self.load_options(),
+        )
     }
 
     /// Check the ledger's complete first-party roots with supplied locked sources.
@@ -469,6 +480,7 @@ impl Gate {
         self.finish_check(
             tree,
             self.evaluate_locked(tree, None, &[], catalog, local, sources)?,
+            &self.load_options(),
         )
     }
 

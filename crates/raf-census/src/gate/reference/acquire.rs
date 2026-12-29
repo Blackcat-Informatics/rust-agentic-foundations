@@ -903,6 +903,26 @@ pub(in crate::gate) fn report_configured_total(error: Error, configured: &LoadOp
             line,
             source: Box::new(source.with_configured_limit(configured)),
         },
+        Error::DetectorCall(refusal) => {
+            let crate::error::DetectorCallRefusal {
+                rule,
+                file,
+                line,
+                call,
+                owner,
+                candidates,
+                source,
+            } = *refusal;
+            Error::DetectorCall(Box::new(crate::error::DetectorCallRefusal {
+                rule,
+                file,
+                line,
+                call,
+                owner,
+                candidates,
+                source: source.with_configured_limit(configured),
+            }))
+        }
         Error::ProviderPath {
             job,
             file,

@@ -496,11 +496,16 @@ fn migrate_historical_reference_provenance(current: &Graph) {
 
 /// A ledger that declares the given `reference` selectors and no job, so no
 /// reference unit has a home.
+fn unhomed_ledger(selectors: &[&str]) -> String {
+    unhomed_ledger_with(selectors, None)
+}
+
+/// [`unhomed_ledger`] with the ledger's per-file byte limit when one is given.
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
 )]
-fn unhomed_ledger(selectors: &[&str]) -> String {
+fn unhomed_ledger_with(selectors: &[&str], max_file_bytes: Option<u32>) -> String {
     use raf_rdf::TermValue as Term;
     let mut ledger = Builder::new();
     let property = |name: &str| Term::iri(format!("{}{name}", vocab::REPORT));
@@ -520,7 +525,9 @@ fn unhomed_ledger(selectors: &[&str]) -> String {
         selectors
             .iter()
             .map(|selector| (property("reference"), Term::simple_literal(*selector))),
-    ) {
+    )
+    .chain(max_file_bytes.map(|limit| (property("maxFileBytes"), integer(limit))))
+    {
         ledger
             .insert(Triple {
                 subject: Term::iri(""),
@@ -1835,15 +1842,26 @@ const PROVIDED: &str = "pub fn provided(input:u32)->u32 { let result=input*2; re
 /// directory below the test target area. Returns the consumer tree and the
 /// cache; `archive` is what the cache holds, and the lock names the checksum of
 /// `locked`, the archive that Cargo would have stored.
-#[expect(
-    clippy::unwrap_used,
-    reason = "a failed fixture operation is a test failure at the point of use"
-)]
 fn registry_consumer(
     selector: &str,
     source: &str,
     locked: &[u8],
     archive: Option<&[u8]>,
+) -> (raf_source::MemoryTree, thin_rust_testkit::TempDir) {
+    registry_consumer_limited(selector, source, locked, archive, None)
+}
+
+/// [`registry_consumer`] whose ledger sets the per-file byte limit when one is given.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn registry_consumer_limited(
+    selector: &str,
+    source: &str,
+    locked: &[u8],
+    archive: Option<&[u8]>,
+    max_file_bytes: Option<u32>,
 ) -> (raf_source::MemoryTree, thin_rust_testkit::TempDir) {
     let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     if let Some(archive) = archive {
@@ -1859,7 +1877,7 @@ fn registry_consumer(
         "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='registry+https://github.com/rust-lang/crates.io-index'\nchecksum='{}'\n",
         raf_fixtures::registry::checksum(locked)
     );
-    let ledger = unhomed_ledger(&[selector]);
+    let ledger = unhomed_ledger_with(&[selector], max_file_bytes);
     let tree = raf_source::MemoryTree::from([
         (
             "Cargo.toml",
@@ -2839,4 +2857,27 @@ fn enum_catch_alls_prove_variants_from_a_selected_dependency() {
         "{:?}",
         stale.findings()
     );
+}
+
+/// The ledger's per-file byte limit bounds the locked check's read of `Cargo.lock`: a limit
+/// below the lock file refuses it by name, and the same tree is accepted under a limit above
+/// it. The manifest stays under the refused limit so that only the lock file decides.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_neighbour() {
+    let archive = acme_core(PROVIDED);
+    let (tree, cache) =
+        registry_consumer_limited("acme-core", COPIED, &archive, Some(&archive), Some(200));
+    let message = registry_check(&tree, &cache).unwrap_err().to_string();
+    assert!(
+        message.contains("Cargo.lock") && message.contains("200"),
+        "{message}"
+    );
+    let (tree, cache) =
+        registry_consumer_limited("acme-core", COPIED, &archive, Some(&archive), Some(1 << 20));
+    let found = registry_check(&tree, &cache).unwrap();
+    assert_eq!(found.findings().len(), 1, "{:?}", found.findings());
 }
