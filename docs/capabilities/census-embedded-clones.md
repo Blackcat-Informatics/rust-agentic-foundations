@@ -241,7 +241,6 @@ The collector decides each form that can declare a name in a body:
 The last row is the default. Syntax without a model never counts as proved, and it leaves the
 bodies of other functions compared. A file that the pinned parser cannot read, such as one with
 `super let`, stops the report, and the message names the file, the line and the column.
-A module in a block whose body is another file also stops the report.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning -->
 
 Code can be unproved as well as a name. An attribute that is neither inert nor decided
@@ -255,8 +254,8 @@ language reads it as an attribute. One in a local item, in the input of a macro 
 already unproved or left out adds no place. An ordinary comment is no part of the compared code.
 
 The report compares function bodies only. An expression outside every function body, such as the
-value of a constant or a static, is not compared. The report lists a function there only when the
-source index does: in a module inside the value of a constant, a static or an associated
+value of a constant or a static, is not compared. The report lists an indexed function
+in an inline module inside the value of a constant, a static or an associated
 constant, or inside a const argument of the trait of an impl. Its whole body is then unproved,
 also when a condition inside the expression or on an associated constant removes it, and it has
 the prelude flags of the module that holds the expression. A predicate there that the source
@@ -361,8 +360,13 @@ attribute on a module or a file can replace everything in it. `macro_use` on an
 report at the attribute's original byte position.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion,raf_census::embedded::scopes::tests::imports_conditionals_and_unexpanded_attributes_never_prove_binding_absence,cargo_raf_census::test_crate::delivery::an_embedded_report_counts_what_it_did_not_compare_and_refuses_an_unknown_module_attribute,cargo_raf_census::test_crate::delivery::embedded_report_uses_static_source_and_requires_existing_exact_debt -->
 
-**File context.** File context joins actual indexed module declarations, their exact original
-syntax spans and the unique body files reached by the actual target. Inline
+**File context.** Each reach of a module file identifies its declaration by the
+declaring file and the byte offset of the module name. A declaration inside a
+block has no item in the enclosing module's namespace. Its body file is
+compared like any other selected module file, including when the block is in
+a function, constant or static. The declaration and its enclosing code must
+be present under the declared configuration. The file inherits the prelude
+flags of the enclosing module and applies the declaration's attributes. Inline
 ancestry follows lexical modules; outline ancestry follows Source's loaded
 reaches. Literal path attributes are admitted only on module
 declarations. Every selected reach of a shared file must independently agree on its edition,

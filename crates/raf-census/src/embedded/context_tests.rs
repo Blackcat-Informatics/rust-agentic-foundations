@@ -67,6 +67,21 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
             true,
         ),
         (
+            "fn f() { #[path = \"block.rs\"] mod child; } fn sibling() {}",
+            "src/block.rs",
+            false,
+        ),
+        (
+            "const _: () = { #[no_implicit_prelude] #[path = \"block.rs\"] mod child; };",
+            "src/block.rs",
+            true,
+        ),
+        (
+            "#![no_implicit_prelude]\nstatic X: () = { #[path = \"block.rs\"] mod child; };",
+            "src/block.rs",
+            true,
+        ),
+        (
             "mod values { pub const None: i32 = 0; }\nuse values::*;\nmod child;",
             "src/child.rs",
             false,
@@ -83,6 +98,16 @@ fn actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bi
         let (function, profile) = in_file(&analysis, child_path);
         assert_eq!(profile.flags(), (disabled, false));
         assert_eq!(profile.edition(), 2024);
+        if root.starts_with("fn f()") {
+            // The declaration does not remove its containing function or its sibling.
+            assert_eq!(analysis.functions().len(), 3);
+            assert!(
+                analysis
+                    .functions()
+                    .iter()
+                    .all(|f| f.facts.unproved.is_empty())
+            );
+        }
         if child_path == "src/other.rs" {
             let (work, bytes) = analysis.meter().usage();
             assert!(collect(&workspace, work, bytes).is_ok());
@@ -243,6 +268,10 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
         // An attribute on the module itself can replace it.
         ("#[unknown] mod child;", false),
         ("#[cfg_attr(test, unknown)] mod child;", false),
+        (
+            "fn f() { #[unknown] #[path = \"child.rs\"] mod child; }",
+            false,
+        ),
         ("#[cfg_attr(any(), unknown)] struct Host; mod child;", true),
         ("#![no_core]\nmod child;", false),
         ("#![path = \"other.rs\"]\nmod child;", false),
@@ -280,6 +309,28 @@ fn ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_docum
             }
         }
     }
+    // A conditional path still has no admitted selection inside a block.
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        (
+            "src/lib.rs",
+            "fn f() { #[cfg_attr(test, path = \"child.rs\")] mod child; }",
+        ),
+        ("src/child.rs", "fn helper() {}"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    assert!(matches!(
+        collected(&workspace),
+        Err(SourceFailure::Located {
+            cause: Failure {
+                cause: Refusal::Unsupported(
+                    "a module file named by a conditional path has no admitted selection"
+                ),
+                ..
+            },
+            ..
+        })
+    ));
     for (root, child_path, child) in [
         ("#[no_std] mod child;", "src/child.rs", "fn helper() {}"),
         ("mod child;", "src/child.rs", "#![no_std]\nfn helper() {}"),
@@ -461,7 +512,8 @@ fn each_module_path_is_selected_or_left_out_on_its_own() {
 #[cfg(any())] #[no_implicit_prelude] #[path = \"shared.rs\"] mod first;
 #[path = \"shared.rs\"] mod second;
 #[cfg(any())] mod gone { mod inner; }
-mod closed;";
+mod closed;
+fn f() { #[cfg(any())] #[path = \"removed.rs\"] mod removed; }";
     let tree = MemoryTree::from([
         ("Cargo.toml", MANIFEST),
         ("src/lib.rs", root),
@@ -475,6 +527,7 @@ mod closed;";
             "#![cfg(not(test))]\nmod under; fn closed() {}",
         ),
         ("src/closed/under.rs", "fn under() {}"),
+        ("src/removed.rs", "fn removed() {}"),
     ]);
     let workspace = Workspace::load(&tree, &["."]).unwrap();
     let analysis = collected(&workspace).unwrap();
@@ -483,7 +536,8 @@ mod closed;";
         .iter()
         .map(|function| function.origin.source().unwrap().0.path.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(files, ["src/shared.rs", "src/unix.rs"]);
+    assert_eq!(files, ["src/lib.rs", "src/shared.rs", "src/unix.rs"]);
+    assert_eq!(in_file(&analysis, "src/lib.rs").0.facts.unproved, []);
     assert_eq!(
         in_file(&analysis, "src/shared.rs").1.flags(),
         (false, false)
@@ -521,6 +575,7 @@ mod closed;";
             ),
             ("src/lib.rs", "#[cfg(any())] mod gone { mod inner; }"),
             ("src/other.rs", "whole"),
+            ("src/removed.rs", "whole"),
         ]
     );
 }

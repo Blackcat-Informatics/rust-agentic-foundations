@@ -12,9 +12,8 @@
 //! paths are all left out is not collected.
 
 use std::cmp::Ordering;
-use std::ops::Range;
 
-use raf_source::{Item, Reach, RelPath, SourceFile, SymbolKind, Workspace};
+use raf_source::{Reach, RelPath, SourceFile, Workspace};
 
 use super::analysis::SourceFailure;
 use super::collect::{Failure, Span};
@@ -30,15 +29,62 @@ fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
     }
 }
 
-fn at_declaration(declaration: &Item, cause: Refusal) -> SourceFailure<'_> {
-    located(&declaration.file, declaration.span.start_byte, cause)
+/// Source identifies an outline declaration by its file and the first byte of its name.
+/// This holds also for modules in blocks, which have no item in a module namespace.
+type Declaration<'source> = (&'source RelPath, usize);
+
+fn at_declaration((file, byte): Declaration<'_>, cause: Refusal) -> SourceFailure<'_> {
+    located(file, byte, cause)
 }
 
-/// The prelude policy that one outline declaration passes to its body file.
+/// One entry per distinct declaration in a file, sorted by the name offset.
+pub(super) struct Site {
+    byte: usize,
+    policy: Policy,
+}
+
 #[derive(Clone, Copy)]
-pub(super) struct Policy {
-    pub(super) declaration: Span,
-    pub(super) profile: Prelude,
+enum Policy {
+    Pending,
+    Selected(Prelude),
+    LeftOut,
+}
+
+impl Site {
+    fn find(sites: &[Self], meter: &Meter, byte: usize) -> Result<Option<usize>, Refusal> {
+        search(sites, |site| {
+            meter.work(1)?;
+            Ok(site.byte.cmp(&byte))
+        })
+    }
+
+    /// Whether an item holds an actual file module declaration.
+    pub(super) fn within(sites: &[Self], meter: &Meter, span: Span) -> Result<bool, Refusal> {
+        Ok(search(sites, |site| {
+            meter.work(1)?;
+            Ok(if site.byte < span.start {
+                Ordering::Less
+            } else if site.byte >= span.end {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            })
+        })?
+        .is_some())
+    }
+
+    /// A syntactic declaration can have no actual body file in this workspace.
+    pub(super) fn record(
+        sites: &mut [Self],
+        meter: &Meter,
+        byte: usize,
+        profile: Option<Prelude>,
+    ) -> Result<(), Refusal> {
+        if let Some(at) = Self::find(sites, meter, byte)? {
+            sites[at].policy = profile.map_or(Policy::LeftOut, Policy::Selected);
+        }
+        Ok(())
+    }
 }
 
 /// What the configuration decides about one module path of a file.
@@ -52,14 +98,10 @@ enum Decision {
 enum State {
     /// Not collected: no selected module path is known.
     Waiting,
-    /// Collected under its effective profile, with the range of its declarations in the
-    /// policy list.
     Collected {
         profile: Prelude,
         own: FilePolicy,
-        policies: Range<usize>,
-        /// Its items in the list of left-out code.
-        left_out: Range<usize>,
+        left_out: std::ops::Range<usize>,
     },
 }
 
@@ -68,6 +110,7 @@ struct Entry<'source> {
     /// The place of its first module path in the list of decisions.
     first_reach: usize,
     state: State,
+    sites: Vec<Site>,
 }
 
 /// One module path of a file: the indexes of the file and of its reach.
@@ -85,10 +128,6 @@ pub(super) struct Ancestry<'source> {
     files: Vec<Entry<'source>>,
     /// The decision for each module path of each file, in file order.
     decisions: Vec<Decision>,
-    /// Every module declaration, ordered by file and position. Crate roots have none.
-    modules: Vec<&'source Item>,
-    /// The policies of each file are consecutive and ordered by position.
-    policies: Vec<Policy>,
     /// The left-out items of each file are consecutive and ordered by position.
     left_out: Vec<LeftOut<'source>>,
     /// The module path from a requested file towards its crate root. Each step declares the
@@ -98,16 +137,15 @@ pub(super) struct Ancestry<'source> {
     requested: Step,
 }
 
-/// The lists that the collection of a ready file extends in source order.
+/// The declarations and omitted code that collection fills for a ready file.
 pub(super) struct Records<'borrow, 'source> {
-    pub(super) policies: &'borrow mut Vec<Policy>,
+    pub(super) sites: &'borrow mut [Site],
     pub(super) left_out: &'borrow mut Vec<LeftOut<'source>>,
 }
 
 /// One file that is ready to collect.
 pub(super) struct Ready<'source> {
     step: Step,
-    first_policy: usize,
     first_left_out: usize,
     pub(super) file: &'source SourceFile,
     pub(super) profile: Prelude,
@@ -122,8 +160,6 @@ impl<'source> Ancestry<'source> {
             workspace,
             files: Vec::new(),
             decisions: Vec::new(),
-            modules: Vec::new(),
-            policies: Vec::new(),
             left_out: Vec::new(),
             open: Vec::new(),
             requested: Step { file: 0, reach: 0 },
@@ -133,6 +169,7 @@ impl<'source> Ancestry<'source> {
                 file,
                 first_reach: ancestry.decisions.len(),
                 state: State::Waiting,
+                sites: Vec::new(),
             };
             let at_file = |cause| located(&file.path, 0, cause);
             meter
@@ -144,32 +181,31 @@ impl<'source> Ancestry<'source> {
                     .map_err(at_file)?;
             }
         }
-        for item in workspace.items() {
-            let at_item = |cause| located(&item.file, item.span.start_byte, cause);
-            meter.work(1).map_err(at_item)?;
-            if item.kind != SymbolKind::Mod {
-                continue;
-            }
-            // The module of a crate root has no declaration and spans its whole file.
-            let target = workspace
-                .target(item.target)
-                .ok_or_else(|| at_item(Refusal::Invariant("a module lost its actual target")))?;
-            meter
-                .work(item.path.len().max(target.crate_path.len()))
-                .map_err(at_item)?;
-            if item.path.as_str() != target.crate_path {
+        for file in workspace.files() {
+            for reach in &file.reached {
+                let Some((path, byte)) = reach.declaration() else {
+                    continue;
+                };
+                let at_site = |cause| located(path, byte, cause);
+                let index = ancestry.file_index(path, meter).map_err(at_site)?;
                 meter
-                    .push_retained(&mut ancestry.modules, item)
-                    .map_err(at_item)?;
+                    .push_retained(
+                        &mut ancestry.files[index].sites,
+                        Site {
+                            byte,
+                            policy: Policy::Pending,
+                        },
+                    )
+                    .map_err(at_site)?;
             }
         }
-        if let Some(first) = ancestry.modules.first().copied() {
+        for entry in &mut ancestry.files {
+            let at_file = |cause| located(&entry.file.path, 0, cause);
             meter
-                .sort(&mut ancestry.modules, |a, b| {
-                    meter.work(a.file.as_str().len().max(b.file.as_str().len()))?;
-                    Ok((&a.file, a.span.start_byte).cmp(&(&b.file, b.span.start_byte)))
-                })
-                .map_err(|cause| located(&first.file, first.span.start_byte, cause))?;
+                .sort(&mut entry.sites, |a, b| Ok(a.byte.cmp(&b.byte)))
+                .map_err(at_file)?;
+            meter.work(entry.sites.len()).map_err(at_file)?;
+            entry.sites.dedup_by_key(|site| site.byte);
         }
         Ok(ancestry)
     }
@@ -293,7 +329,6 @@ impl<'source> Ancestry<'source> {
                 let profile = self.inherited(file, declaration, meter)?;
                 return Ok(Some(Ready {
                     step,
-                    first_policy: self.policies.len(),
                     first_left_out: self.left_out.len(),
                     file,
                     profile,
@@ -310,7 +345,7 @@ impl<'source> Ancestry<'source> {
     fn declared(
         &self,
         parent: Step,
-        declaration: &Item,
+        declaration: Declaration<'_>,
         meter: &Meter,
     ) -> Result<Decision, Refusal> {
         let State::Collected { left_out, .. } = &self.files[parent.file].state else {
@@ -320,45 +355,49 @@ impl<'source> Ancestry<'source> {
         };
         let removed = search(&self.left_out[left_out.clone()], |removed| {
             meter.work(1)?;
-            Ok(if removed.span.end <= declaration.span.start_byte {
+            Ok(if removed.span.end <= declaration.1 {
                 Ordering::Less
-            } else if removed.span.start > declaration.span.start_byte {
+            } else if removed.span.start > declaration.1 {
                 Ordering::Greater
             } else {
                 Ordering::Equal
             })
         })?;
-        Ok(if removed.is_some() {
-            Decision::LeftOut
-        } else {
-            Decision::Selected
-        })
+        if removed.is_some() {
+            return Ok(Decision::LeftOut);
+        }
+        match self.policy(declaration, meter)? {
+            Policy::Selected(_) => Ok(Decision::Selected),
+            Policy::LeftOut => Ok(Decision::LeftOut),
+            Policy::Pending => Err(Refusal::Invariant(
+                "a selected reach has no parsed module policy",
+            )),
+        }
     }
 
-    pub(super) const fn records(&mut self) -> Records<'_, 'source> {
+    pub(super) fn records(&mut self, ready: &Ready<'source>) -> Records<'_, 'source> {
         Records {
-            policies: &mut self.policies,
+            sites: &mut self.files[ready.step.file].sites,
             left_out: &mut self.left_out,
         }
     }
 
-    /// Close the policy range of a file after its collection succeeded. `own` is what the
-    /// attributes of the file decide.
+    /// Record the file's own attributes and the range of items they leave out.
     pub(super) fn collected(&mut self, ready: &Ready<'source>, own: FilePolicy) {
         self.files[ready.step.file].state = State::Collected {
             profile: ready.profile.closed_by(own.closed),
             own,
-            policies: ready.first_policy..self.policies.len(),
             left_out: ready.first_left_out..self.left_out.len(),
         };
     }
 
     /// Release the traversal and keep the list of left-out code.
-    pub(super) fn release(self, meter: &Meter) -> Vec<LeftOut<'source>> {
+    pub(super) fn release(mut self, meter: &Meter) -> Vec<LeftOut<'source>> {
+        for entry in &mut self.files {
+            meter.release_buffer(std::mem::take(&mut entry.sites));
+        }
         meter.release_buffer(self.files);
         meter.release_buffer(self.decisions);
-        meter.release_buffer(self.modules);
-        meter.release_buffer(self.policies);
         meter.release_buffer(self.open);
         self.left_out
     }
@@ -396,10 +435,10 @@ impl<'source> Ancestry<'source> {
     fn declaring_step(
         &self,
         reach: &Reach,
-        declaration: &Item,
+        declaration: Declaration<'_>,
         meter: &Meter,
     ) -> Result<Step, Refusal> {
-        let file = self.file_index(&declaration.file, meter)?;
+        let file = self.file_index(declaration.0, meter)?;
         for (index, parent) in self.files[file].file.reached.iter().enumerate() {
             meter.work(parent.module_path.len().saturating_add(1))?;
             if parent.target == reach.target
@@ -417,7 +456,11 @@ impl<'source> Ancestry<'source> {
     }
 
     /// The outline declaration that led to a file, or nothing for a crate root.
-    fn declaration(&self, reach: &Reach, meter: &Meter) -> Result<Option<&'source Item>, Refusal> {
+    fn declaration(
+        &self,
+        reach: &'source Reach,
+        meter: &Meter,
+    ) -> Result<Option<Declaration<'source>>, Refusal> {
         let target = self
             .workspace
             .target(reach.target)
@@ -432,28 +475,7 @@ impl<'source> Ancestry<'source> {
                 ))
             };
         };
-        // An outline declaration holds no other one, so the last start before the name is
-        // its own. The same declaration can be indexed for several targets.
-        let at = search(&self.modules, |module| {
-            let known = module.file.as_str().len().max(file.as_str().len());
-            meter.work(known.saturating_add(1))?;
-            Ok(module.file.cmp(file).then_with(|| {
-                if module.span.end_byte <= byte {
-                    Ordering::Less
-                } else if module.span.start_byte > byte {
-                    Ordering::Greater
-                } else if module.body.is_some() {
-                    // An inline module around the declaration starts before it.
-                    Ordering::Less
-                } else {
-                    Ordering::Equal
-                }
-            }))
-        })?
-        .ok_or(Refusal::Invariant(
-            "an actual module reach has no indexed declaration",
-        ))?;
-        Ok(Some(self.modules[at]))
+        Ok(Some((file, byte)))
     }
 
     fn file_index(&self, path: &RelPath, meter: &Meter) -> Result<usize, Refusal> {
@@ -480,6 +502,7 @@ impl<'source> Ancestry<'source> {
             file,
             first_reach,
             state,
+            ..
         } in &self.files
         {
             let at_file = |cause| located(&file.path, 0, cause);
@@ -517,7 +540,7 @@ impl<'source> Ancestry<'source> {
     fn inherited(
         &self,
         file: &'source SourceFile,
-        declaration: Option<&'source Item>,
+        declaration: Option<Declaration<'source>>,
         meter: &Meter,
     ) -> Result<Prelude, SourceFailure<'source>> {
         let declared = Prelude::declared_for_file(self.workspace, file, meter)
@@ -525,32 +548,27 @@ impl<'source> Ancestry<'source> {
         let Some(declaration) = declaration else {
             return Ok(declared);
         };
-        let (disabled, no_std) = self
+        let Policy::Selected(profile) = self
             .policy(declaration, meter)
             .map_err(|cause| at_declaration(declaration, cause))?
-            .flags();
+        else {
+            return Err(at_declaration(
+                declaration,
+                Refusal::Invariant("selected reach lost its prelude"),
+            ));
+        };
+        let (disabled, no_std) = profile.flags();
         Ok(declared.with_flags(disabled, no_std))
     }
 
-    /// The policy that the parsed declaration with this exact indexed span left.
-    fn policy(&self, declaration: &Item, meter: &Meter) -> Result<Prelude, Refusal> {
-        let parent = self.file_index(&declaration.file, meter)?;
-        let State::Collected { policies, .. } = &self.files[parent].state else {
-            return Err(Refusal::Invariant(
-                "a module was read before the file that declares it",
-            ));
-        };
-        let policies = &self.policies[policies.clone()];
-        search(policies, |policy| {
-            meter.work(1)?;
-            Ok(policy.declaration.start.cmp(&declaration.span.start_byte))
-        })?
-        .map(|at| policies[at])
-        .filter(|policy| policy.declaration.end == declaration.span.end_byte)
-        .map(|policy| policy.profile)
-        .ok_or(Refusal::Invariant(
-            "parsed module and indexed declaration spans disagree",
-        ))
+    fn policy(&self, (file, byte): Declaration<'_>, meter: &Meter) -> Result<Policy, Refusal> {
+        let parent = self.file_index(file, meter)?;
+        let sites = &self.files[parent].sites;
+        Site::find(sites, meter, byte)?
+            .map(|at| sites[at].policy)
+            .ok_or(Refusal::Invariant(
+                "module declaration has no recorded site",
+            ))
     }
 }
 
