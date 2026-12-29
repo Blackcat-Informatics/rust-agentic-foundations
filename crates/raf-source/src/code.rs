@@ -717,14 +717,14 @@ impl CodeResolveError {
         match &mut self {
             Self::Resolve(ResolveError::Budget { budget, limit, .. }) => {
                 if let Some(configured_limit) =
-                    crate::error::configured_budget_limit(*budget, configured)
+                    crate::error::configured_query_limit(*budget, configured)
                 {
                     *limit = configured_limit;
                 }
             }
-            Self::Query(error) | Self::ConfiguredSyntax(error) => {
-                error.set_configured_limit(configured);
-            }
+            Self::Query(error) => error.set_configured_query_limit(configured),
+            Self::ConfiguredSyntax(error) => error.set_configured_limit(configured),
+            Self::Exports(error) => error.set_configured_limit(configured),
             _ => {}
         }
         self

@@ -651,6 +651,12 @@ fn alias_members_preserve_definition_chains_cycles_and_original_query_grants() {
         Some(Budget::Work),
         "{query_failure}"
     );
+    // The refusal names the query-work limit that was configured (zero here), not the load limit.
+    let named = query_failure.with_configured_limit(&query_options);
+    assert!(
+        matches!(named, CodeResolveError::Query(ref error) if matches!(error.kind, LoadErrorKind::Budget { limit: 0, .. })),
+        "{named}"
+    );
     for (source, cyclic) in [
         ("pub type A=B; pub type B=A; pub fn reader(){}", true),
         (

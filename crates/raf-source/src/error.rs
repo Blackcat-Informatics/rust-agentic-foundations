@@ -659,10 +659,25 @@ impl LoadError {
         self
     }
 
+    /// Replace the limit of each budget refusal with the load limit that the options configure.
     pub(crate) fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
+        self.rewrite_limit(configured, configured_budget_limit);
+    }
+
+    /// Replace the limit of each budget refusal of a query, whose work is bounded by
+    /// `max_query_work` rather than `max_work`.
+    pub(crate) fn set_configured_query_limit(&mut self, configured: &crate::LoadOptions) {
+        self.rewrite_limit(configured, configured_query_limit);
+    }
+
+    fn rewrite_limit(
+        &mut self,
+        configured: &crate::LoadOptions,
+        limit_of: fn(Budget, &crate::LoadOptions) -> Option<usize>,
+    ) {
         match &mut self.kind {
             LoadErrorKind::Budget { budget, limit } => {
-                if let Some(configured_limit) = configured_budget_limit(*budget, configured) {
+                if let Some(configured_limit) = limit_of(*budget, configured) {
                     *limit = configured_limit;
                 }
             }
@@ -670,7 +685,7 @@ impl LoadError {
                 if let TreeError::RegistrySource { source, .. }
                 | TreeError::GitSource { source, .. } = error.as_mut()
                 {
-                    source.set_configured_limit(configured);
+                    source.rewrite_limit(configured, limit_of);
                 }
             }
             _ => {}
@@ -728,6 +743,18 @@ pub(crate) const fn configured_budget_limit(
         Budget::GlobBytes => Some(configured.max_glob_bytes),
         Budget::Work => Some(configured.max_work),
         _ => None,
+    }
+}
+
+/// The configured limit of a query's refusal: query work is bounded by `max_query_work`, and
+/// every other budget reports the limit of [`configured_budget_limit`].
+pub(crate) const fn configured_query_limit(
+    budget: Budget,
+    configured: &crate::LoadOptions,
+) -> Option<usize> {
+    match budget {
+        Budget::Work => Some(configured.max_query_work),
+        _ => configured_budget_limit(budget, configured),
     }
 }
 

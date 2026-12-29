@@ -1779,13 +1779,20 @@ impl ExportError {
     /// the amount that was left.
     #[must_use]
     pub fn with_configured_limit(mut self, configured: &crate::LoadOptions) -> Self {
-        match &mut self {
+        self.set_configured_limit(configured);
+        self
+    }
+
+    /// Replace the limit of each budget refusal in place. Load budgets take the load limit;
+    /// a resolver's query work takes `max_query_work`.
+    pub(crate) fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
+        match self {
             Self::Budget(error) | Self::Storage(error) | Self::CarryBudget { error, .. } => {
                 error.set_configured_limit(configured);
             }
             Self::Resolve(ResolveError::Budget { budget, limit, .. }) => {
                 if let Some(configured_limit) =
-                    crate::error::configured_budget_limit(*budget, configured)
+                    crate::error::configured_query_limit(*budget, configured)
                 {
                     *limit = configured_limit;
                 }
@@ -1793,7 +1800,6 @@ impl ExportError {
             Self::NotLibraryOrBinary(_) | Self::AmbiguousStandardType { .. } | Self::Resolve(_) => {
             }
         }
-        self
     }
 }
 
