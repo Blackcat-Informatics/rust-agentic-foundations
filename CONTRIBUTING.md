@@ -266,17 +266,25 @@ A release has these steps:
 1. Update the workspace version and both lockfiles. On Linux, run
    `make deps-refresh` and `make deps deps-age`. Include the reviewed
    [dependency snapshot](raf-deps-snapshot.ttl) in the version change.
-   List the crate's guidance with the freshly built checker.
+   List the guidance of each workspace with the freshly built checker. The
+   root workspace and the fuzz workspace each have their own approval policy
+   and their own installed copies, so each is listed with its own grants. The
+   fuzz grants are those that [fuzz/README.md](fuzz/README.md) gives for its sync.
 
    ```sh
    "${CARGO_TARGET_DIR:-target}/debug/cargo-raf-census" discovery-skills --dependency raf-census
+   "${CARGO_TARGET_DIR:-target}/debug/cargo-raf-census" discovery-skills --workspace fuzz \
+     --local raf-okf=. --local raf-source=. --local raf-census=. --local raf-fixtures=. \
+     --dependency raf-census
    ```
 
-   The version is part of the approval digest. Review the new `raf-enable`
-   entry with the same command and `--open DIGEST`. Replace its digest in
-   [raf-skills.ttl](raf-skills.ttl), run `make skills` twice and confirm the
-   second run changes nothing. Include the policy and any changed copies in
-   the version change.
+   The version is part of each approval digest. Review the new `raf-enable`
+   entry of each workspace with the same command and `--open DIGEST`, using
+   the grants of that workspace. Replace its digest in
+   [raf-skills.ttl](raf-skills.ttl) and in [fuzz/raf-skills.ttl](fuzz/raf-skills.ttl).
+   Run `make skills` twice, and run the fuzz sync from [fuzz/README.md](fuzz/README.md)
+   twice; each second run must change nothing. Include both policies and any
+   changed copies in the version change.
 2. Merge the version change, and wait for the push run of CI on that commit of `main`.
    It must succeed without a skipped job. A commit that changes documents alone skips
    the jobs that compile and test, so do not tag one.
