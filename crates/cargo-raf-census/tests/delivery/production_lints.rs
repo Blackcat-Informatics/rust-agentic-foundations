@@ -261,6 +261,7 @@ fn generated_bindings(
     fs::write(&declaration, bindings).unwrap();
     fs::write(&output, "pub fn home() -> u32 { 7 }").unwrap();
     compiler_reads(root, &generated, &capture);
+    declared_targets(root, &generated, &capture);
     let result = capture(&generated, true, "generated");
     assert!(result.status.success(), "{result:?}");
     let run = ProductionLintRun::read_external(root, &generated).unwrap();
@@ -355,6 +356,27 @@ fn compiler_reads(
         "{unrecorded:?}"
     );
 
+    fs::remove_dir_all(root.join("shared")).unwrap();
+}
+
+// The declaration names one target by its Cargo name and admits only canonical
+// distinct inputs and a Rust output.
+#[expect(
+    clippy::unwrap_used,
+    reason = "fixture inputs and observations must hold at the point of use"
+)]
+fn declared_targets(
+    root: &Path,
+    receipt: &Path,
+    capture: &impl Fn(&Path, bool, &str) -> std::process::Output,
+) {
+    let accept = |mode: &str| {
+        let result = capture(receipt, true, mode);
+        assert!(result.status.success(), "{result:?}");
+        fs::remove_file(receipt).unwrap();
+    };
+    let library = root.join("src/lib.rs");
+    let include = fs::read_to_string(&library).unwrap();
     let manifest = root.join("Cargo.toml");
     let declaration = root.join("raf-lint-bindings.json");
     let bindings = fs::read_to_string(&declaration).unwrap();
