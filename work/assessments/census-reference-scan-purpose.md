@@ -64,10 +64,10 @@ inputs:
     digest: b2c06ca3ba1b22ec1504d2ff6838f1b7052f833014f4fb8932dd2d1068bc8e10
   - kind: symbol
     name: raf_census::gate::Gate::evaluate_reference_tree
-    digest: 4a2a046287782fc46ab2ba50ce4505e106ec0029d8b69a777f30ea90643b73b8
+    digest: 55603830a676968fe8ea92f0bfc3e1ad9cd0d40eceaaff2f4059bd91e0342102
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 876d728ae7aea30c159ed9c9d6ac2a5baee7d4b51d239809604ff07eb1479b65
+    digest: 776903a9f4a910417f2be6eaa654f3b287d4fb8fd9fe508967a6ef1755180413
   - kind: symbol
     name: raf_census::gate::reference::external
     digest: d6faa85048c70b024a9b94261c2e9f4525cc316eec3ddf11dbf78d74263ec76d

@@ -980,6 +980,17 @@ fn over_item_limit(error: &Error) -> bool {
         error
             .downcast_ref::<raf_source::LoadError>()
             .is_some_and(|error| error.budget() == Some(raf_source::Budget::ItemBytes))
+            || error
+                .downcast_ref::<raf_source::ResolveError>()
+                .is_some_and(|error| {
+                    matches!(
+                        error,
+                        raf_source::ResolveError::Budget {
+                            budget: raf_source::Budget::ItemBytes,
+                            ..
+                        }
+                    )
+                })
     })
 }
 

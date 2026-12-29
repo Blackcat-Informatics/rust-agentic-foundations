@@ -39,6 +39,7 @@ bindings:
     - raf_source::git::Repository::main_work_dir
   tests:
     - raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit
+    - raf_census::test_crate::reference_scan::an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary
     - raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count
     - raf_census::test_crate::reference_scan::reference_shim_matches_keep_every_witness_without_duplicate_copy_counts
     - raf_census::test_crate::reference_scan::explicit_path_roots_require_the_actual_owning_manifest_locator
@@ -633,6 +634,7 @@ refusal with a valid commit or pin key.
 | `raf_census::test_crate::reference_scan::a_transitive_row_of_the_same_name_is_not_sealed` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::absent_mismatching_and_oversized_registry_archives_refuse` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit` | test | [Contract](#contract) |
+| `raf_census::test_crate::reference_scan::an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary` | test | [Verification](#verification) |
 | `raf_census::test_crate::reference_scan::an_existing_debt_record_does_not_hold_a_reference_copy` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::an_index_without_a_reference_has_no_reference_constant_rows` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::an_outside_path_reference_is_refused_by_the_registry_route_beside_a_clean_registry_neighbour` | test | [Contract](#contract) |

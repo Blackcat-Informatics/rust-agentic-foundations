@@ -885,13 +885,54 @@ pub(crate) fn acquire(
 
 /// Reports an exhausted shared total with the limit the caller set. Each load runs under
 /// what the earlier loads left, so its own refusal names that remainder.
-fn report_configured_total(error: Error, configured: &LoadOptions) -> Error {
+pub(in crate::gate) fn report_configured_total(error: Error, configured: &LoadOptions) -> Error {
     match error {
         Error::Reference { reference, source } => Error::Reference {
             reference,
             source: Box::new(source.with_configured_limit(configured)),
         },
         Error::Load(source) => Error::Load(source.with_configured_limit(configured)),
+        Error::CodePath {
+            pattern,
+            file,
+            line,
+            source,
+        } => Error::CodePath {
+            pattern,
+            file,
+            line,
+            source: Box::new(source.with_configured_limit(configured)),
+        },
+        Error::ProviderPath {
+            job,
+            file,
+            line,
+            path,
+            source,
+        } => Error::ProviderPath {
+            job,
+            file,
+            line,
+            path,
+            source: Box::new(source.with_configured_limit(configured)),
+        },
+        Error::Visibility(crate::error::VisibilityError::Export { manifest, source }) => {
+            Error::Visibility(crate::error::VisibilityError::Export {
+                manifest,
+                source: Box::new(source.with_configured_limit(configured)),
+            })
+        }
+        Error::Visibility(crate::error::VisibilityError::Path {
+            file,
+            line,
+            path,
+            source,
+        }) => Error::Visibility(crate::error::VisibilityError::Path {
+            file,
+            line,
+            path,
+            source: Box::new(source.with_configured_limit(configured)),
+        }),
         other => other,
     }
 }

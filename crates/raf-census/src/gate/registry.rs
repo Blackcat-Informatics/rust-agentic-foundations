@@ -660,6 +660,10 @@ fn with_registry<T>(
     ) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let ledger = read_ledger(tree)?;
+    // The ledger's per-file limit governs every source load of the locked check.
+    let mut options = options.clone();
+    options.max_file_bytes = ledger.options().max_file_bytes;
+    let options = &options;
     let selectors: Vec<&str> = ledger
         .reference()
         .iter()

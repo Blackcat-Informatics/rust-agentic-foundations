@@ -632,6 +632,23 @@ impl Gate {
         local: &[LockedManifest<'_>],
         sources: &[LockedPackageRoots<'_>],
     ) -> Result<GateReport, Error> {
+        self.evaluate_locked_within(tree, host, sealed, catalog, local, sources)
+            .map_err(|error| {
+                reference::acquire::report_configured_total(error, &self.load_options())
+            })
+    }
+
+    /// The locked evaluation under the options that the shared reference total reduces. A
+    /// refusal that leaves this function is restated by [`Self::evaluate_locked`].
+    fn evaluate_locked_within(
+        &self,
+        tree: &impl Tree,
+        host: Option<&Path>,
+        sealed: &[String],
+        catalog: &LockedCatalog,
+        local: &[LockedManifest<'_>],
+        sources: &[LockedPackageRoots<'_>],
+    ) -> Result<GateReport, Error> {
         let ledger = read_ledger(tree)?.with_reference_selectors(sealed);
         let mut options = self.load_options();
         options.max_file_bytes = ledger.options().max_file_bytes;
@@ -711,6 +728,20 @@ impl Gate {
     }
 
     fn evaluate_reference_tree(
+        &self,
+        tree: &impl Tree,
+        host: Option<&Path>,
+        supplied: &[ReferenceObservation],
+    ) -> Result<GateReport, Error> {
+        self.evaluate_reference_within(tree, host, supplied)
+            .map_err(|error| {
+                reference::acquire::report_configured_total(error, &self.load_options())
+            })
+    }
+
+    /// The evaluation under the options that the shared reference total reduces. A refusal
+    /// that leaves this function is restated by [`Self::evaluate_reference_tree`].
+    fn evaluate_reference_within(
         &self,
         tree: &impl Tree,
         host: Option<&Path>,

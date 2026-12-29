@@ -2004,6 +2004,43 @@ fn an_exhausted_reference_total_names_the_configured_limit() {
     );
 }
 
+/// A shared reference total that runs out on the namespace route names the configured limit at
+/// every boundary that the search reaches. The amount that was left is never named.
+#[test]
+fn an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary() {
+    let constants: String = (0..3000)
+        .map(|n| format!("pub const C{n}: u32 = {n};\n"))
+        .collect();
+    let tree = fixture(
+        &format!("{COPIED}\n{constants}"),
+        &format!("pub mod api {{ {PROVIDED} }}"),
+    );
+    let gate = |limit: usize| {
+        fixture_gate(".")
+            .require_rules(["enum-catch-all"])
+            .max_item_bytes(limit)
+    };
+    let mut accepted = raf_source::LoadOptions::default().max_item_bytes;
+    assert!(gate(accepted).check_tree(&tree).is_ok());
+    let mut refused = 0_usize;
+    let mut refusals = 0_usize;
+    while accepted - refused > 1 {
+        let limit = refused + (accepted - refused) / 2;
+        match gate(limit).check_tree(&tree) {
+            Ok(_) => accepted = limit,
+            Err(error) => {
+                refusals += 1;
+                assert!(
+                    error.to_string().contains(&limit.to_string()),
+                    "a refusal at {limit} must name that limit: {error}"
+                );
+                refused = limit;
+            }
+        }
+    }
+    assert!(refusals > 0, "the search never reached a refusal");
+}
+
 /// An archive absent from the cache, a cached archive that is not the locked
 /// bytes and an oversized one each refuse by name and never pass silently.
 #[test]

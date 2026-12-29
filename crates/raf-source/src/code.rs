@@ -707,3 +707,26 @@ fn reading_heads(test: bool, import: bool) -> Heads {
         Heads::Code { test }
     }
 }
+
+impl CodeResolveError {
+    /// Replace the limit of each budget refusal in this error with the limit that the load
+    /// options configure. A refusal names the configured limit, never the amount left of a
+    /// shared total, so an error from a shared load reports the limit the caller set.
+    #[must_use]
+    pub fn with_configured_limit(mut self, configured: &LoadOptions) -> Self {
+        match &mut self {
+            Self::Resolve(ResolveError::Budget { budget, limit, .. }) => {
+                if let Some(configured_limit) =
+                    crate::error::configured_budget_limit(*budget, configured)
+                {
+                    *limit = configured_limit;
+                }
+            }
+            Self::Query(error) | Self::ConfiguredSyntax(error) => {
+                error.set_configured_limit(configured);
+            }
+            _ => {}
+        }
+        self
+    }
+}

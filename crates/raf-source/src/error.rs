@@ -659,17 +659,12 @@ impl LoadError {
         self
     }
 
-    fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
+    pub(crate) fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
         match &mut self.kind {
             LoadErrorKind::Budget { budget, limit } => {
-                *limit = match budget {
-                    Budget::TotalBytes => configured.max_total_bytes,
-                    Budget::ItemBytes => configured.max_item_bytes,
-                    Budget::FactBytes => configured.max_fact_bytes,
-                    Budget::GlobBytes => configured.max_glob_bytes,
-                    Budget::Work => configured.max_work,
-                    _ => *limit,
-                };
+                if let Some(configured_limit) = configured_budget_limit(*budget, configured) {
+                    *limit = configured_limit;
+                }
             }
             LoadErrorKind::Tree(error) => {
                 if let TreeError::RegistrySource { source, .. }
@@ -901,5 +896,21 @@ mod tests {
         assert!(text.contains("cannot start the parse thread"), "{text}");
         let source = error.source().expect("a spawn error has a cause");
         assert_eq!(source.to_string(), "no threads left");
+    }
+}
+
+/// The configured limit that a budget refusal reports, or `None` for a budget that the load
+/// options do not configure.
+pub(crate) const fn configured_budget_limit(
+    budget: Budget,
+    configured: &crate::LoadOptions,
+) -> Option<usize> {
+    match budget {
+        Budget::TotalBytes => Some(configured.max_total_bytes),
+        Budget::ItemBytes => Some(configured.max_item_bytes),
+        Budget::FactBytes => Some(configured.max_fact_bytes),
+        Budget::GlobBytes => Some(configured.max_glob_bytes),
+        Budget::Work => Some(configured.max_work),
+        _ => None,
     }
 }
