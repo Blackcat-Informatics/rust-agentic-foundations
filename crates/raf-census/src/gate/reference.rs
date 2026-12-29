@@ -468,6 +468,17 @@ impl<'a> References<'a> {
         let storage = |source| Error::SourceIndexStorage { source };
         let mut by_print = OrderedTable::<&Fingerprint, Vec<&Unit>>::default();
         for package in &self.packages {
+            let comparable = package
+                .units
+                .iter()
+                .filter(|unit| prints(unit).next().is_some())
+                .count();
+            memory
+                .push(
+                    &mut census.reference_providers,
+                    (package.source.clone(), comparable),
+                )
+                .map_err(storage)?;
             if package.units.is_empty() {
                 continue;
             }

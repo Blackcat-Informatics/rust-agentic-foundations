@@ -4325,6 +4325,12 @@ repository. A caller can supply an in-memory tree without opening a repository.
 Native Git object decoding has an explicit per-allocation limit in addition to
 the caller's retained-data and semantic-work grants. These are distinct bounds;
 the portable meters do not account for every internal decoder allocation.
+A committed or pinned Git tree uses its item-bytes limit as that per-allocation
+limit. It refuses an object above the limit before it reads the object, as an
+item-bytes budget with that limit; a missing or damaged object keeps its own
+cause. Loads that share one total run under what the earlier loads left, and
+`LoadError::with_configured_limit` states their budget refusal with the limit
+the caller set.
 <!-- raf:tested-by raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 - Unexpanded occurrence metadata is a syntax inventory, including associated and
@@ -4744,7 +4750,9 @@ The committed Git fixtures check exact binary reads through both tree
 entry points, refusal as text and the caller's byte ceiling. The
 committed blob remains authoritative beside a different working file.
 A substituted object with the same length refuses identity verification.
-<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion,raf_source::test_crate::git_tree::missing_or_substituted_blob_is_a_hard_failure_even_when_seen_would_skip_text -->
+An object above the item-bytes limit of a pinned tree exhausts that budget, and
+a missing object is refused without a budget.
+<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion,raf_source::test_crate::git_tree::missing_or_substituted_blob_is_a_hard_failure_even_when_seen_would_skip_text,raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 
 Prepared-source fixtures compare the declared native-node ceiling with the

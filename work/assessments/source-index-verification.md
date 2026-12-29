@@ -7,7 +7,7 @@ subject: cap:source-index#verification
 inputs:
   - kind: section
     name: cap:source-index#verification
-    digest: 019ba7fd71450b185d7ca30da3c9f40e71ddf1d88b9b900164d1814d5edd68ce
+    digest: ee137b5ea37ff70e757914ad2c8d9c2216622e6b1c9ad2dd9c8675d36b6560b2
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -115,7 +115,7 @@ inputs:
     digest: 04c986311e34ff54a39b5aeadb8e96edc42c6e8032ab98e18ab92d91eb82cbcf
   - kind: symbol
     name: raf_source::tree
-    digest: 291910ad20a202aa0c5da64050b72a6fd048e8ca347d6e0261377912e048786d
+    digest: de24f9281a1a8eea342d1806907631ff4d085322082ed730121d6c00c1424f6b
 verdict: accepted
 by: agent
 ---

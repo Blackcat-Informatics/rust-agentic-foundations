@@ -207,6 +207,7 @@ fn the_page_states_the_closed_shape_of_every_report() {
                 || line.starts_with("| count-query |")
                 || line.starts_with("| fingerprint-query |")
                 || line.starts_with("| reference-matches |")
+                || line.starts_with("| reference-providers |")
         })
         .collect::<Vec<_>>();
     assert_eq!(actual, expected);

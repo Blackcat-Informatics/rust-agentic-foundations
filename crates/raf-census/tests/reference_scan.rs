@@ -1969,6 +1969,41 @@ fn a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the
     assert!(found.findings()[0].starts_with("REFERENCE-COPY src/lib.rs:1 app::copy"));
 }
 
+/// The loads that acquire a ledger's references share one total, so a later load
+/// runs under what the earlier ones left. Whichever load exhausts it, the refusal
+/// names the limit the caller set and never that remainder.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_exhausted_reference_total_names_the_configured_limit() {
+    let tree = fixture(COPIED, &format!("pub mod api {{ {PROVIDED} }}"));
+    let alone = raf_source::Workspace::load(&tree, &["app", "helper"]).unwrap();
+    let mut limit = alone.usage().item_bytes;
+    let mut refused = 0;
+    while let Err(error) = fixture_gate(".").max_item_bytes(limit).check_tree(&tree) {
+        let causes = std::iter::successors(
+            Some(&error as &(dyn std::error::Error + 'static)),
+            |error| error.source(),
+        );
+        let limits: Vec<_> = causes
+            .filter_map(|cause| cause.downcast_ref::<raf_source::LoadError>())
+            .map(|cause| match cause.kind {
+                raf_source::LoadErrorKind::Budget { limit, .. } => limit,
+                _ => 0,
+            })
+            .collect();
+        assert_eq!(limits, [limit], "{error}");
+        refused += 1;
+        limit += limit / 16;
+    }
+    assert!(
+        refused > 1,
+        "the shared total never ran out at a later load"
+    );
+}
+
 /// An archive absent from the cache, a cached archive that is not the locked
 /// bytes and an oversized one each refuse by name and never pass silently.
 #[test]

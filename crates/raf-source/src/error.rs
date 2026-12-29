@@ -647,6 +647,41 @@ impl LoadError {
         )
     }
 
+    /// The same refusal with the limit that `configured` sets for its budget.
+    ///
+    /// Loads that share one total each run under what the earlier ones left. A
+    /// refusal then names that remainder, which is not a limit the caller chose.
+    /// Only the budgets that a load totals change; any other error is returned as
+    /// it is.
+    #[must_use]
+    pub fn with_configured_limit(mut self, configured: &crate::LoadOptions) -> Self {
+        self.set_configured_limit(configured);
+        self
+    }
+
+    fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
+        match &mut self.kind {
+            LoadErrorKind::Budget { budget, limit } => {
+                *limit = match budget {
+                    Budget::TotalBytes => configured.max_total_bytes,
+                    Budget::ItemBytes => configured.max_item_bytes,
+                    Budget::FactBytes => configured.max_fact_bytes,
+                    Budget::GlobBytes => configured.max_glob_bytes,
+                    Budget::Work => configured.max_work,
+                    _ => *limit,
+                };
+            }
+            LoadErrorKind::Tree(error) => {
+                if let TreeError::RegistrySource { source, .. }
+                | TreeError::GitSource { source, .. } = error.as_mut()
+                {
+                    source.set_configured_limit(configured);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// The budget that stopped the load, also when a sealed archive or a Git tree
     /// reached it while the load read a file.
     #[must_use]

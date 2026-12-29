@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#contract
 inputs:
   - kind: section
     name: cap:census-reference-scan#contract
-    digest: 758173e015508e18f54a4aef3fe5db62d57f7584ff098f76994e10d721019139
+    digest: 5824486afb5e72ccea8b29c3ec71d9dfa5eb2aa4e40b2c67108ca39a06d84db0
   - kind: symbol
     name: raf_census::ExternalReference
     digest: dff9ba21af812a6448881bf2fda85215d82d533591e85489c9f8e454bc9ba7ce
@@ -27,6 +27,9 @@ inputs:
     name: raf_census::GateReport::reference_matches
     digest: 6579a818276d968cf0797cd0c96dd6b3a9bb8da898936df6740f8c92a991c2e6
   - kind: symbol
+    name: raf_census::GateReport::reference_providers
+    digest: 31aeba0dc98c66ee6ef10b2762074ac16d73e8a43fec2ba8b5cf7b8a4d4a9b60
+  - kind: symbol
     name: raf_census::Index::reference_matches
     digest: cb3006e0d8d897422f5c20977fc98970f35b7f89011655150c516906034eedf3
   - kind: symbol
@@ -40,10 +43,10 @@ inputs:
     digest: 8630d9bb28400275a0144c776f012de16a769e9ccbbefd679b69bbd488654563
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 686e9954a8a3e1aa69f1879e5ddd2659f1f5f1e5a0bad8bf031513fc2fab576d
+    digest: 876d728ae7aea30c159ed9c9d6ac2a5baee7d4b51d239809604ff07eb1479b65
   - kind: symbol
     name: raf_census::report::reference
-    digest: 401bbb0126d969a3f2102ed029b1430e6c3b2350886d6924e64ae132a30cf652
+    digest: f64e78fa519027afedad69e5b1c38e44377e1048af8bb94bfab2f0ff16be893c
   - kind: symbol
     name: raf_source::PinnedGitTree
     digest: 3a9d76397494b37297a9f0e1c973cc8a7a1421636e4bf290901c060972d80038

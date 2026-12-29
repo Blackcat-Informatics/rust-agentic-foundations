@@ -353,6 +353,10 @@ The closed ReferenceMatches root links only witnesses with committed Git
 receipts and job roles of their physical endpoints. It retains the native
 Unit, ReferenceWitness and ReferenceSource identities from the full index.
 It is an additional root class within report form 6.
+So is the closed ReferenceProviders root. It links one ReferenceProvider for
+every reference package that an evaluation selected, and each provider links its
+source receipt and states `comparableUnits`, also when the count is 0. The Index
+keeps its bytes: it carries a receipt only for a package with a collected unit.
 There are no blank nodes or named graphs. The census vocabulary is
 `https://blackcatinformatics.ca/raf/report/1#` (called `census:` in the shape table).
 Body and shim fingerprint IRIs
@@ -401,6 +405,8 @@ The `reference-matches` carrier also uses the Index shape rows for
 `Unit`, `ReferenceWitness` and `ReferenceSource`, including the Unit rows
 shared with Baseline. Each unit is a witness endpoint, and each source
 describes a committed Git observation.
+The `reference-providers` carrier also uses the `ReferenceSource` rows. Each
+source is the receipt of a provider, and each provider is linked from the root.
 A Baseline, Index or DebtRecord states its grouping scope with excludeTestItems,
 written only as true, and one excludeDir for each excluded directory name. A
 complete scope writes neither, so a report or record computed without an
@@ -440,6 +446,11 @@ detectors still see it, and a job copy inside an excluded file still counts.
 | reference-matches | `census:ReferenceMatchRole` | `census:jobId` | 1..1 | string |
 | reference-matches | `census:ReferenceMatchRole` | `census:member` | 1..1 | unit |
 | reference-matches | `census:ReferenceMatchRole` | `census:matchClass` | 1..1 | match class |
+| reference-providers | `census:ReferenceProviders` | `census:normalForm` | 1..1 | u32 |
+| reference-providers | `census:ReferenceProviders` | `census:reportForm` | 1..1 | report version |
+| reference-providers | `census:ReferenceProviders` | `census:provider` | 0..unbounded | reference provider |
+| reference-providers | `census:ReferenceProvider` | `census:referenceSource` | 1..1 | reference source |
+| reference-providers | `census:ReferenceProvider` | `census:comparableUnits` | 1..1 | integer |
 | both | `census:BodyGroup` | `census:fingerprint` | 1..1 | body fingerprint |
 | both | `census:BodyGroup` | `census:member` | 2..unbounded | unit |
 | both | `census:BodyGroup` | `census:tokens` | 1..1 | integer |

@@ -6169,6 +6169,133 @@ fn a_sealed_registry_selector_is_a_reference_without_a_ledger_entry() {
     }
 }
 
+/// One `check` writes the receipt and the comparable-unit count of every
+/// selected package beside its verdict. A package that only re-exports another
+/// is stated with the count 0, whatever the verdict is. A selected package whose
+/// archive is absent, or whose feature set is withheld, refuses by name and
+/// writes no report, so the count 0 never stands for a missing input.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn check_states_a_re_export_only_provider_and_refuses_a_missing_or_withheld_one() {
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let core = acme_core_archive(ACME_CORE);
+    let (root, cache) = registry_workspace(scratch.path(), &core);
+    let facade = raf_fixtures::registry::crate_archive(
+        "acme-facade",
+        "1.0.0",
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname='acme-facade'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nacme-core='1'\n",
+            ),
+            ("src/lib.rs", "pub use acme_core::*;\n"),
+        ],
+    );
+    let lock = format!(
+        "version=4\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='{CRATES_IO}'\nchecksum='{}'\n[[package]]\nname='acme-facade'\nversion='1.0.0'\nsource='{CRATES_IO}'\nchecksum='{}'\ndependencies=['acme-core']\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core','acme-facade']\n",
+        raf_fixtures::registry::checksum(&core),
+        raf_fixtures::registry::checksum(&facade)
+    );
+    files::write(
+        &root,
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname='app'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nacme-core='1'\nacme-facade='1'\n[workspace]\n",
+            ),
+            ("Cargo.lock", lock.as_str()),
+        ],
+    );
+    write_ledger(&root, &[]);
+    let check = |out: &str, features: &[&str]| {
+        let mut words = vec![
+            "check",
+            "--no-production-lints",
+            "--reference-providers",
+            out,
+        ];
+        words.extend(["--registry-cache", cache.to_str().unwrap()]);
+        words.extend(["--seal-registry", "acme-*"]);
+        for declared in features {
+            words.extend(["--registry-features", declared]);
+        }
+        run(&root, &words)
+    };
+    let complete = ["acme-core=", "acme-facade="];
+    raf_fixtures::registry::place(&cache, "index.crates.io-0", "acme-core", "1.0.0", &core);
+    write_consumer(&root, &scaled(2, 8), "");
+
+    let missing = check("missing.nt", &complete);
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        stderr.contains("acme-facade-1.0.0.crate is not in"),
+        "{stderr}"
+    );
+    raf_fixtures::registry::place(&cache, "index.crates.io-0", "acme-facade", "1.0.0", &facade);
+    let withheld = check("withheld.nt", &complete[..1]);
+    assert_eq!(withheld.status.code(), Some(1), "{withheld:?}");
+    let stderr = String::from_utf8_lossy(&withheld.stderr);
+    assert!(
+        stderr.contains("acme-facade 1.0.0") && stderr.contains("no declared feature set"),
+        "{stderr}"
+    );
+    for (refused, file) in [(missing, "missing.nt"), (withheld, "withheld.nt")] {
+        assert_eq!(refused.stdout, Vec::<u8>::new());
+        assert!(!root.join(file).exists(), "{file}");
+    }
+
+    for (addend, file, code) in [(8, "clean.nt", 0), (7, "copied.nt", 1)] {
+        write_consumer(&root, &scaled(2, addend), "");
+        let checked = check(file, &complete);
+        assert_eq!(checked.status.code(), Some(code), "{checked:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&checked.stdout).lines().count(),
+            usize::try_from(code).unwrap()
+        );
+        assert_eq!(
+            provider_counts(&fs::read_to_string(root.join(file)).unwrap()),
+            [("acme-core".into(), 1), ("acme-facade".into(), 0)]
+        );
+    }
+}
+
+/// The package name and comparable-unit count of each provider of a report
+/// that its closed reader accepts, sorted by name.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn provider_counts(text: &str) -> Vec<(String, u32)> {
+    use raf_rdf::vocab::REPORT;
+    let report = raf_census::QueryReport::from_ntriples(text).unwrap();
+    let graph = report.graph();
+    let literal = |id: &str, key: &str| {
+        let node = graph.get(id).unwrap();
+        let value = node.values(&format!("{REPORT}{key}")).next().unwrap();
+        value.literal().unwrap().0.to_owned()
+    };
+    let mut counts = graph
+        .get("")
+        .unwrap()
+        .values(&format!("{REPORT}provider"))
+        .map(|provider| {
+            let id = provider.iri().unwrap();
+            let node = graph.get(id).unwrap();
+            let receipt = node.values(&format!("{REPORT}referenceSource")).next();
+            (
+                literal(receipt.unwrap().iri().unwrap(), "package"),
+                literal(id, "comparableUnits").parse().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    counts.sort();
+    counts
+}
+
 /// A consumer `app` of the registry package `acme-core` and of the Git package
 /// `kit`, both locked, with the registry archive in the cache and a job `number`
 /// homed at `app::home`. The consumer copy has a body no provider holds, so the

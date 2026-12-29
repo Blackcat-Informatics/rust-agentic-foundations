@@ -86,7 +86,9 @@ impl Acquired {
         host: Option<&Path>,
         roots: &[&str],
     ) -> Result<(), Error> {
-        let namespace = self.load_namespace(original, host, roots)?;
+        let namespace = self
+            .load_namespace(original, host, roots)
+            .map_err(|error| super::report_configured_total(error, &self.configured))?;
         // Namespace identities and reference bodies now come from the same
         // fresh load. Earlier acquisition parses must not supply stale bodies.
         self.owners.clear();

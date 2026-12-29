@@ -83,6 +83,36 @@ pub(crate) fn run(
     .map_err(|error| name_item_limit(error, &args.command))
 }
 
+/// Evaluate the policy and print each finding. With `reference_providers`, the same
+/// evaluation also writes its reference packages and their comparable-unit counts to
+/// that new file, whatever the verdict is.
+fn check(
+    gate: Gate,
+    command: &Command,
+    registry: Option<&LockedRegistry>,
+    output: &mut dyn Write,
+) -> Result<u8, crate::error::Error> {
+    let Command::Check {
+        policy,
+        lints,
+        reference_providers,
+    } = command
+    else {
+        unreachable!("INVARIANT: check is dispatched only for the check command")
+    };
+    let reference_providers = reference_providers.as_deref();
+    let gate = crate::lints::configure(policy.apply(gate), lints)?;
+    let report = evaluate(&gate, registry)?;
+    if let Some(out) = reference_providers {
+        let providers = report.reference_providers()?.to_ntriples()?;
+        write_report(&gate.root()?, &providers, Some(out), output)?;
+    }
+    for finding in report.findings() {
+        writeln!(output, "{finding}").map_err(stdout)?;
+    }
+    Ok(u8::from(!report.is_clean()))
+}
+
 /// Names the option in the refusal of a load that stopped at its limit.
 fn name_item_limit(error: crate::error::Error, command: &Command) -> crate::error::Error {
     match error {
@@ -161,14 +191,7 @@ fn run_gate(
             output.write_all(text.as_bytes()).map_err(stdout)?;
             Ok(0)
         }
-        Command::Check { policy, lints } => {
-            let gate = crate::lints::configure(policy.apply(gate), lints)?;
-            let report = evaluate(&gate, registry)?;
-            for finding in report.findings() {
-                writeln!(output, "{finding}").map_err(stdout)?;
-            }
-            Ok(u8::from(!report.is_clean()))
-        }
+        command @ Command::Check { .. } => check(gate, command, registry, output),
 
         Command::Index(target) => index(&gate, registry, target, output),
         Command::ReferenceMatches(target) => {

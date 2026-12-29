@@ -46,7 +46,8 @@ impl Shape {
     /// index, and its Unit rows to the job, fingerprint and reference
     /// projections. The index Unit, `ReferenceSource` and `ReferenceWitness` rows
     /// also apply to those projections, and its Job, Match, `SourceItem` and
-    /// `MatchFinding` rows to the job query.
+    /// `MatchFinding` rows to the job query. The provider report admits the
+    /// `ReferenceSource` rows alone.
     #[must_use]
     pub fn applies_to(&self, report: &str) -> bool {
         let projects_units = matches!(
@@ -60,6 +61,7 @@ impl Shape {
             || (self.report == "index"
                 && ((projects_units
                     && matches!(self.class, "Unit" | "ReferenceSource" | "ReferenceWitness"))
+                    || (self.class == "ReferenceSource" && report == "reference-providers")
                     || (matches!(self.class, "Job" | "Match" | "SourceItem" | "MatchFinding")
                         && report == "job-query")))
     }
@@ -101,6 +103,11 @@ shapes! {
     ("reference-matches","ReferenceMatchRole","jobId",1,1,"string"),
     ("reference-matches","ReferenceMatchRole","member",1,1,"unit"),
     ("reference-matches","ReferenceMatchRole","matchClass",1,1,"match class"),
+    ("reference-providers","ReferenceProviders","normalForm",1,1,"u32"),
+    ("reference-providers","ReferenceProviders","reportForm",1,1,"report version"),
+    ("reference-providers","ReferenceProviders","provider",0,usize::MAX,"reference provider"),
+    ("reference-providers","ReferenceProvider","referenceSource",1,1,"reference source"),
+    ("reference-providers","ReferenceProvider","comparableUnits",1,1,"integer"),
     ("both","BodyGroup","fingerprint",1,1,"body fingerprint"),
     ("both","BodyGroup","member",2,usize::MAX,"unit"),
     ("both","BodyGroup","tokens",1,1,"integer"),

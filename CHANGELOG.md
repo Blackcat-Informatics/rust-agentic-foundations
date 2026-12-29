@@ -13,6 +13,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - `Gate::max_item_bytes` and `--max-item-bytes` set the bytes of index records that
   one source load may charge. The default stays 536870912. `ProductionInputs::read_with`
   takes explicit load limits.
+- `cargo raf-census check --reference-providers FILE` and `GateReport::reference_providers`
+  state the receipt and the number of comparable units of every selected reference
+  package, including a package that only re-exports another and holds none.
 
 ### Fixed
 

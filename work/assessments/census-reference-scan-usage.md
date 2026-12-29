@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#usage
 inputs:
   - kind: section
     name: cap:census-reference-scan#usage
-    digest: d500eee992e6464756dc380c194e1f07b44e57c6768261cc455a549424025e30
+    digest: fcb85e63ad8e8e58c9c9c42bee05f608e1c537fb8b67838d86dff5201bfc5fbb
   - kind: symbol
     name: raf_census::Gate::check_registry
     digest: 05eb63c9aea832829651a47e4007ab6dfed7e1562a6e52f3a0b275b97fd7d10e
@@ -25,10 +25,10 @@ inputs:
     digest: f50014664e55ffdfd954c1ab91db21e18c7ed61f0d875dd7b1e8d0c1327e5b8e
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 686e9954a8a3e1aa69f1879e5ddd2659f1f5f1e5a0bad8bf031513fc2fab576d
+    digest: 876d728ae7aea30c159ed9c9d6ac2a5baee7d4b51d239809604ff07eb1479b65
   - kind: symbol
     name: raf_census::report::reference
-    digest: 401bbb0126d969a3f2102ed029b1430e6c3b2350886d6924e64ae132a30cf652
+    digest: f64e78fa519027afedad69e5b1c38e44377e1048af8bb94bfab2f0ff16be893c
   - kind: symbol
     name: raf_source::workspace::locked::reference
     digest: d13e725f040377eb1f7f5836a0e3ac016456b75977850d2bf3783790b7cf55b0

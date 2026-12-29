@@ -315,9 +315,10 @@ impl Gate {
     /// [`Budget::ItemBytes`](raf_source::Budget::ItemBytes).
     ///
     /// The limit applies to each load of the evaluation, also to the load of the
-    /// production lint inputs. The locked check charges the workspace and every selected
-    /// dependency to one load. Its memory grows with the sources and not with this limit. A load that
-    /// passes the limit is an error, and no finding is reported.
+    /// production lint inputs. With registry options, the workspace, its path references
+    /// and its sealed packages share one load. Without them, the references that a ledger
+    /// selects share one total of their own. Memory grows with the sources, not with this
+    /// limit. A load that passes the limit is an error, and no finding is reported.
     #[must_use]
     pub const fn max_item_bytes(mut self, bytes: usize) -> Self {
         self.max_item_bytes = bytes;
