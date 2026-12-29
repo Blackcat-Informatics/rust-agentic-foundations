@@ -186,10 +186,7 @@ fn target_key<'m>(
 fn optional<'m>(meter: &'m Meter, value: Option<&str>) -> Result<Text<'m>, Failure<'m>> {
     match value {
         None => key(meter, "absent", []),
-        Some(text) => {
-            let text = stable_path(meter, text)?;
-            key(meter, "present", [&*text])
-        }
+        Some(text) => key(meter, "present", [text]),
     }
 }
 
@@ -205,7 +202,6 @@ fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>>
             candidates,
         }) => {
             meter.work(candidates.len())?;
-            let written = stable_path(meter, written)?;
             let mut stable = Scratch::new(meter);
             for candidate in candidates {
                 stable.push(stable_path(meter, candidate)?)?;
@@ -213,7 +209,7 @@ fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>>
             key(
                 meter,
                 "unresolved",
-                std::iter::once(&*written).chain(stable.iter().map(|text| &**text)),
+                std::iter::once(written.as_str()).chain(stable.iter().map(|text| &**text)),
             )
         }
         Some(_) => Err(Failure::report(
@@ -225,52 +221,39 @@ fn trait_key<'m>(meter: &'m Meter, item: &Item) -> Result<Text<'m>, Failure<'m>>
 }
 
 /// A path of an owner without the byte positions that keep two blocks apart. A module that
-/// a block declares has the segment `{name@byte}`, and an unrelated edit above it moves the
-/// byte. The file of the endpoint keeps the two files of two blocks apart.
+/// a block declares is one whole segment `{name@byte}` of the path, and an unrelated edit
+/// above it moves the byte. The file of the endpoint keeps the two files of two blocks apart.
+/// Only a path that the source index composes is given here: written source text can hold the
+/// same characters, for example in a macro argument, and there they tell two types apart.
 fn stable_path<'m>(meter: &'m Meter, path: &str) -> Result<Text<'m>, Refusal> {
     meter.work(path.len())?;
     Text::build(meter, |memory| {
-        let stable = memory.string(&without_block_positions(path))?;
+        // The result is never longer than the path, so it stays in the admitted storage.
+        let mut stable = memory.string(path)?;
+        stable.clear();
+        for (index, segment) in path.split("::").enumerate() {
+            if index > 0 {
+                stable.push_str("::");
+            }
+            if let Some(name) = block_name(segment) {
+                stable.push('{');
+                stable.push_str(name);
+                stable.push('}');
+            } else {
+                stable.push_str(segment);
+            }
+        }
         Ok(stable)
     })
 }
 
-/// The path with the byte position removed from each exact `{name@byte}` segment. Any other
-/// brace or `@` is written unchanged, so written type text such as a const argument keeps the
-/// bindings that tell two generic self types apart.
-fn without_block_positions(path: &str) -> String {
-    let mut stable = String::with_capacity(path.len());
-    let mut rest = path;
-    while let Some((before, after)) = rest.split_once('{') {
-        stable.push_str(before);
-        match after.split_once('}') {
-            Some((segment, tail)) if is_named_position(segment) => {
-                stable.push('{');
-                stable.push_str(segment.split_once('@').map_or("", |(name, _)| name));
-                stable.push('}');
-                rest = tail;
-            }
-            _ => {
-                stable.push('{');
-                rest = after;
-            }
-        }
-    }
-    stable.push_str(rest);
-    stable
-}
-
-/// Whether a segment body has the shape `name@byte` of a block-declared module.
-fn is_named_position(segment: &str) -> bool {
-    let Some((name, byte)) = segment.split_once('@') else {
-        return false;
-    };
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|character| character.is_alphanumeric() || character == '_')
-        && !byte.is_empty()
-        && byte.chars().all(|character| character.is_ascii_digit())
+/// The module name in a path segment `{name@byte}`, or nothing for any other segment.
+fn block_name(segment: &str) -> Option<&str> {
+    let (name, byte) = segment
+        .strip_prefix('{')?
+        .strip_suffix('}')?
+        .rsplit_once('@')?;
+    (!byte.is_empty() && byte.bytes().all(|digit| digit.is_ascii_digit())).then_some(name)
 }
 
 fn descriptor<'m>(
