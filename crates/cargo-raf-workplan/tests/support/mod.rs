@@ -45,7 +45,7 @@ pub(crate) const OPEN_COVERAGE: &str =
 /// A private root holds the fixture and its separate Cargo output.
 pub(crate) struct Scratch {
     workspace: thin_rust_testkit::TempDir,
-    root: thin_rust_testkit::TempDir,
+    _root: thin_rust_testkit::TempDir,
 }
 
 impl Scratch {
@@ -73,24 +73,14 @@ impl Scratch {
         let workspace = root
             .child_dir()
             .unwrap_or_else(|error| panic!("create {tag} workspace: {error}"));
-        Self { workspace, root }
+        Self {
+            workspace,
+            _root: root,
+        }
     }
 
     pub(crate) fn path(&self) -> &Path {
         self.workspace.path()
-    }
-
-    /// The text of a `.cargo/config.toml` that gives this scratch directory
-    /// its own target and build directories. Two fixtures that name the same
-    /// package at the same version and path relative to their root share a
-    /// build fingerprint, so a shared directory lets one fixture's `cargo`
-    /// rewrite, lock or run an executable another one is using.
-    pub(crate) fn cargo_config(&self) -> String {
-        let target = self.root.path().join("target");
-        format!(
-            "[build]\ntarget-dir = '{0}'\nbuild-dir = '{0}'\n",
-            target.display()
-        )
     }
 }
 
@@ -132,9 +122,14 @@ impl Repo {
         repo
     }
 
-    /// Keep real Cargo output in this fixture's separately owned directory.
+    /// Cargo resolves these paths from the workspace containing `.cargo`.
+    /// A sibling keeps builds outside snapshots and inside the private root,
+    /// even when the parent path contains characters special to TOML.
     pub(crate) fn separate_cargo_output(&self) {
-        self.put(".cargo/config.toml", &self.scratch.cargo_config());
+        self.put(
+            ".cargo/config.toml",
+            "[build]\ntarget-dir = '../target'\nbuild-dir = '../target'\n",
+        );
     }
 
     /// The roadmap repository, with its index created by the library.
