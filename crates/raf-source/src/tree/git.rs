@@ -195,8 +195,8 @@ impl<'a> PinnedGitTree<'a> {
     ) -> Result<Self, LoadError> {
         let path = RelPath::root();
         let commit = parse_id(revision, &path)?;
-        let repository = super::disk::canonical_root(repository)
-            .map_err(|source| git_io(&path, "repository", source))?;
+        let repository =
+            repository_root(repository).map_err(|source| git_io(&path, "repository", source))?;
         meter.items(repository.as_os_str().len(), &path, None)?;
         let native = crate::git::Repository::open_with_allocation_limit(
             &repository,
@@ -622,6 +622,16 @@ fn admit_listing(
         Ok(records)
     })();
     result.map_err(|error| recover(error, &mut admission))
+}
+
+#[cfg(any(unix, windows))]
+fn repository_root(repository: &Path) -> std::io::Result<PathBuf> {
+    super::disk::canonical_root(repository)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn repository_root(_repository: &Path) -> std::io::Result<PathBuf> {
+    Err(crate::git::host_error())
 }
 
 fn git_io(path: &RelPath, operation: &'static str, source: std::io::Error) -> LoadError {

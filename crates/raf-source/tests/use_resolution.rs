@@ -793,12 +793,43 @@ fn globs_import_only_the_names_the_importer_can_name() {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn use_with_only_self_is_an_error_and_use_path_self_imports_the_module() {
-    let error = load(&[("src/lib.rs", "pub fn ok() {}\nuse {self};\n")]).expect_err("no path");
-    assert!(
-        matches!(error.kind, LoadErrorKind::UnsupportedItem { .. }),
-        "{error}"
+    // Only a rename can supply the name missing from an unprefixed self import.
+    for source in ["\nuse {self};", "\nuse self;", "\nuse ::self as here;"] {
+        let error = load_in("2024", &[("src/lib.rs", source)]).expect_err("invalid self import");
+        assert!(
+            matches!(error.kind, LoadErrorKind::UnsupportedItem { .. }),
+            "{error}"
+        );
+        assert_eq!((error.file.as_str(), error.line), ("src/lib.rs", Some(2)));
+    }
+    let aliases = lib(
+        "use self as here; use {self as grouped}; use self as _; fn f() {}
+         mod inner { use self as here; use {self as grouped}; fn f() {} }",
     );
-    assert_eq!(error.line, Some(2));
+    for home in ["demo", "demo::inner"] {
+        for name in ["here", "grouped"] {
+            let alias = format!("{home}::{name}");
+            assert_eq!(
+                path_of(&aliases, &format!("{alias}::f")),
+                format!("{home}::f")
+            );
+            for namespace in [Namespace::Value, Namespace::Macro] {
+                assert!(matches!(
+                    aliases.resolve_in(&alias, namespace),
+                    Err(ResolveError::NotFound(_))
+                ));
+            }
+        }
+    }
+    // The anonymous import contributes no binding to the four named aliases.
+    assert_eq!(
+        aliases
+            .code_resolver()
+            .expect("index")
+            .indexed_imports()
+            .count(),
+        4
+    );
     let ws = lib("mod source { pub mod a { pub fn f() {} } pub fn a() {} }\n\
          pub mod b { pub use crate::source::a::{self}; }\n\
          pub mod c { pub use crate::source::a::{self as renamed}; pub use crate::fallback::*; }\n\
