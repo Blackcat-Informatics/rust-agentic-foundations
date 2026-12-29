@@ -109,7 +109,12 @@ enum Origin {
     MacroArgument,
 }
 
-fn paths(path: &RelPath, text: &str, fragment: bool) -> Result<Vec<(RelPath, bool)>, Error> {
+enum Input {
+    Literal(RelPath, bool),
+    Generated(String),
+}
+
+fn paths(path: &RelPath, text: &str, fragment: bool) -> Result<Vec<Input>, Error> {
     if !(text.contains("include") || fragment && text.contains("mod")) {
         return Ok(Vec::new());
     }
@@ -160,6 +165,31 @@ fn literal_path(input: syn::parse::ParseStream<'_>) -> syn::Result<syn::LitStr> 
     Ok(literal)
 }
 
+fn generated_path(input: syn::parse::ParseStream<'_>) -> syn::Result<String> {
+    let concat = input.parse::<Ident>()?;
+    input.parse::<syn::Token![!]>()?;
+    let args;
+    syn::parenthesized!(args in input);
+    let env = args.parse::<Ident>()?;
+    args.parse::<syn::Token![!]>()?;
+    let variable;
+    syn::parenthesized!(variable in args);
+    let key = variable.parse::<syn::LitStr>()?;
+    args.parse::<syn::Token![,]>()?;
+    let suffix = args.parse::<syn::LitStr>()?.value();
+    if concat == "concat"
+        && env == "env"
+        && key.value() == "OUT_DIR"
+        && variable.is_empty()
+        && args.is_empty()
+        && let Some(output) = suffix.strip_prefix('/')
+        && super::bindings::relative(output)
+    {
+        return Ok(output.to_owned());
+    }
+    Err(input.error("expected a declared OUT_DIR Rust binding"))
+}
+
 fn collect(
     (stream, origin): (TokenStream, Origin),
     parent: &RelPath,
@@ -167,7 +197,7 @@ fn collect(
     fragment: bool,
     excluded: &[Range<usize>],
     groups: &mut Vec<(TokenStream, Origin)>,
-    inputs: &mut Vec<(RelPath, bool)>,
+    inputs: &mut Vec<Input>,
 ) -> Result<(), Error> {
     let mut tokens = stream.into_iter().peekable();
     while let Some(token) = tokens.next() {
@@ -227,13 +257,24 @@ fn collect(
                 }
                 tokens.next();
                 let literal = match tokens.next() {
-                    Some(TokenTree::Group(args)) => literal_path.parse2(args.stream()).ok(),
+                    Some(TokenTree::Group(args)) => {
+                        if !fragment && origin == Origin::Source && name == "include"
+                            && let Ok(output) = generated_path.parse2(args.stream())
+                        {
+                            inputs.push(Input::Generated(output));
+                            continue;
+                        }
+                        literal_path.parse2(args.stream()).ok()
+                    }
                     _ => None,
                 }.ok_or_else(|| Error::Options(format!("{path}: cannot attest the input of dynamic {name}!; the build must identify a literal workspace file")))?;
                 let relative = parent
                     .join(&literal.value())
                     .map_err(|e| Error::Options(format!("{path}: {name}! input: {e}")))?;
-                inputs.push((relative, name == "include" || name == "r#include"));
+                inputs.push(Input::Literal(
+                    relative,
+                    name == "include" || name == "r#include",
+                ));
             }
             TokenTree::Ident(name)
                 if matches!(tokens.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '!')
@@ -263,20 +304,40 @@ fn collect(
     Ok(())
 }
 
+pub(super) fn check_binding(path: &RelPath, text: &str) -> Result<(), Error> {
+    if !paths(path, text, true)?.is_empty() {
+        return Err(Error::Options(format!(
+            "{path}: generated bindings must be self-contained"
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn add(
     tree: &impl Tree,
     workspace: &Workspace,
     options: &LoadOptions,
     files: &mut BTreeMap<RelPath, ContentDigest>,
+    bindings: &mut super::bindings::Bindings,
 ) -> Result<(), Error> {
     let mut parsed = BTreeSet::new();
     let mut pending = Vec::new();
     for file in workspace.files().filter(|file| file.shipping) {
         parsed.insert(file.path.clone());
-        pending.extend(paths(&file.path, &file.text, false)?);
+        for input in paths(&file.path, &file.text, false)? {
+            match input {
+                Input::Generated(output) => bindings.consume(workspace, file, &output)?,
+                literal @ Input::Literal(..) => pending.push(literal),
+            }
+        }
     }
     let mut remaining = options.max_total_bytes;
-    while let Some((path, rust)) = pending.pop() {
+    while let Some(input) = pending.pop() {
+        let Input::Literal(path, rust) = input else {
+            return Err(Error::Options(
+                "generated bindings require a direct inclusion".into(),
+            ));
+        };
         if (!rust || parsed.contains(&path)) && files.contains_key(&path) {
             continue;
         }

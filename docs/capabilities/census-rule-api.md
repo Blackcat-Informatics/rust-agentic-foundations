@@ -13,6 +13,8 @@ bindings:
     - raf_source::Workspace::load_shipping_members
     - raf_census::ProductionInputs::read
     - raf_census::ProductionInputs::digest
+    - raf_census::ProductionInputs::clippy_args
+    - raf_census::ProductionInputs::verify_bindings
     - raf_census::ProductionLintRun
     - raf_census::ProductionLintRun::capture
     - raf_census::ProductionLintRun::from_turtle
@@ -38,6 +40,7 @@ bindings:
     - raf_census::Gate::self_test
   tests:
     - cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy
+    - cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts
     - raf_census::test_crate::census_gate::byte_layout_detectors_execute_with_shipping_and_home_package_boundaries
     - raf_census::test_crate::census_gate::module_paths_outside_their_package_are_required_findings_beside_contained_ones
 
@@ -90,8 +93,8 @@ declarations, directly named literal file inclusions, manifests, lockfile, membe
 the receipt. Stale evidence, missing evidence, compiler failure and manifest
 findings fail the check. `Gate::without_production_lints` opts out of both
 the receipt and manifest requirements for structural-only analysis. The
-library reads the inspected repository as data. A first-party build script,
-an unproven feature-dependent target, a renamed or dynamic inclusion or a Cargo
+library reads the inspected repository as data. An undeclared first-party build script,
+an unproven feature-dependent target, a renamed or unrecognized dynamic inclusion or a Cargo
 configuration override that changes the compiler invocation prevents a clean verdict.
 The gate refuses file-inclusion names in declarative macro definitions and names
 forwarded as macro arguments. Rust can resolve their paths at the expansion call
@@ -100,13 +103,28 @@ site. Invoke literal inclusions directly in the consuming source.
 The trusted build reads the workspace with `ProductionInputs::read`. It requires
 `Cargo.lock` and uses `Workspace::load_shipping_members` to select library, binary
 and build-script roots before parsing source. The build
-records `ProductionInputs::digest` before running `PRODUCTION_CLIPPY_ARGS`.
+records `ProductionInputs::digest` before running `ProductionInputs::clippy_args`.
+These are `PRODUCTION_CLIPPY_ARGS` with Cargo JSON messages requested only
+for workspaces with [declared generated bindings](../../CENSUS-HOWTO.md#generated-bindings).
 The arguments select Cargo's host target explicitly, which takes
 precedence over the Cargo `build.target` setting.
 `ProductionLintRun::capture` checks that the arguments and the digest after
 the run match. `ProductionLintRun::to_turtle` and `ProductionLintRun::from_turtle`
 use one canonical receipt and enforce the same serialized byte limit. `ProductionLintRun::read_external` reads that
 receipt from a build-owned path outside the inspected workspace.
+
+For each declaration the source digest covers the declaration, the expected
+output digest and the package-relative input files. The shipping source must
+include the named output directly in the declared target. A successful build
+requires `ProductionInputs::verify_bindings` on the post-build inputs and
+the exact captured messages. It joins the artifact and script by Cargo
+package identity, checks the manifest and target root, and reads the output
+under the caller's build directory. The script must report the declared file
+set once through `RAF_LINT_INPUTS`. It may not override `OUT_DIR`.
+Nested file inclusions and file-backed modules in the output are refused.
+The build is trusted to
+declare all inputs. The static gate needs no build directory.
+<!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts -->
 
 The manifest reader uses `CargoLintManifest::parse`, `CargoLintManifest::inherits`
 and `CargoLintManifest::setting` to resolve package or workspace levels and
@@ -483,6 +501,7 @@ The self-Census exercises the same builder path over the actual snapshot.
 | `cargo_raf_census::test_crate::delivery::debt_command_adopts_refuses_growth_and_records_shrink_through_the_real_gate` | test | [Examples](#examples) |
 | `cargo_raf_census::test_crate::delivery::native_index_never_builds_or_executes_consumer_targets` | test | [Usage](#usage), [Constraints](#constraints) |
 | `cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy` | test | [Contract](#contract) |
+| `cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts` | test | [Contract](#contract) |
 | `cargo_raf_census::test_crate::delivery::registered_code_is_required_explicitly_without_recording_partial_debt` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples) |
 | `raf_census::example_crate::debt` | example target | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints) |
 | `raf_census::example_crate::registered` | example target | [Usage](#usage), [Examples](#examples) |

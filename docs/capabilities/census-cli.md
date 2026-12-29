@@ -170,6 +170,12 @@ reads of the production inputs. It preserves Cargo's target directory for
 cache reuse and applies the production compiler flags. A captured nonzero
 Clippy result with diagnostics produces a failed receipt and returns its status. Changed
 inputs, oversized diagnostics and execution failures refuse publication.
+For [generated bindings](../../CENSUS-HOWTO.md#generated-bindings), use
+`lint-capture` with an absolute `CARGO_TARGET_DIR`. It selects the same path
+for `CARGO_BUILD_BUILD_DIR`, requests Cargo JSON
+messages and validates the consuming target, script inputs and output
+before publishing a passing receipt. The static `lint-receipt` command
+cannot attest generated bindings.
 On oversized diagnostics the command closes the stream and lets the
 Clippy invocation finish before returning the refusal.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts -->

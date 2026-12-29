@@ -40,28 +40,34 @@ inputs:
     digest: cada9bb2eaa7eb61ee8ab541538aea42fac4c9d9e33b737d62611753f9179b1b
   - kind: symbol
     name: raf_census::ProductionInputs
-    digest: 8ecd97ce4eb3d52bd3fad486fae568941c157347c614c84df7e59b312b6e2a62
+    digest: acb2e262fc818003d3771ee5bcd51aa29cd7a169f8a600711f3d80dcef13a917
+  - kind: symbol
+    name: raf_census::ProductionInputs::clippy_args
+    digest: d604b3cd0fa6c6f80e9064e50a2c4ebf219a296e7d53f88d5d27899e1fc066a9
   - kind: symbol
     name: raf_census::ProductionInputs::digest
     digest: f2b1e0236c5f75b53c54a1f5b96f24c84643ca8e0fa8600395121079ef9bd6fe
   - kind: symbol
     name: raf_census::ProductionInputs::read
-    digest: 7f39244f7dc2b4561aa71dd0ec656e132123c0036018e68988ed6d60972bdf19
+    digest: a9149287b4fdea06a2204a10dbf414b6a1140a99befb57a406b5b872ae2b73ed
+  - kind: symbol
+    name: raf_census::ProductionInputs::verify_bindings
+    digest: 2a0551c8865344a09f68e3813d53873a87e68babf91ce170ecc0d84d6468e2a4
   - kind: symbol
     name: raf_census::ProductionLintRun
-    digest: 6761d0070ed689c66286014b4d2869b7685e66ffd85f68276e8b1657908067c2
+    digest: 1a3542f40078943b8bfda5c31ba5733309968c586192f2be119b34ff42a329e4
   - kind: symbol
     name: raf_census::ProductionLintRun::capture
-    digest: 316d728d03febd818b98f51da58d46e37a5515d246b270226f25b0532faf5e93
+    digest: c4bc6624bfcdba5e5d2f8875986cb72d3662dd0ce4665081277bfa12b4e0a696
   - kind: symbol
     name: raf_census::ProductionLintRun::from_turtle
-    digest: 3254c09f44de54e40f201b3112c5a9e1f722d64290a63c410cda6e45f7f9dcec
+    digest: a2261cbab90f6d445e902b693641831022cd37bf8f62ce7d75603b23e1c3fdad
   - kind: symbol
     name: raf_census::ProductionLintRun::read_external
     digest: 4d72a1017a537ff1d52abf5ffb497e21cc02117ff1a8377c41b406d39d61cb38
   - kind: symbol
     name: raf_census::ProductionLintRun::to_turtle
-    digest: af6c9f264b8fe8d5ba6cf1abfdc4f5d0493cfd7ded0d06213554581f933441d2
+    digest: 5384a39232763d4731c9ccafc2c716062887cdd601df42dd382fcfcc455bd733
   - kind: symbol
     name: raf_census::gate::module_paths
     digest: 555ba10ab2f0f84ce48c296b5d50840bb632b0462be969692e8eef99b25b8fc7
