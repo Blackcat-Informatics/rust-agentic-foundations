@@ -89,7 +89,10 @@ for each file so Cargo rebuilds when it changes. Census compares the array
 and output bytes with the declaration. It cannot observe unreported reads,
 other side effects or Cargo's rebuild decisions. Census also reads the
 compiler's dependency record and refuses a build of the target that read a
-file other than the output and the recorded inputs.
+file other than the output, the recorded inputs and a Clippy configuration
+for the package. The script cannot set a variable that steers the compiler,
+such as `CLIPPY_ARGS` or `CARGO_MANIFEST_DIR`. The captured Cargo messages
+count toward the 1 MiB limit of a receipt.
 
 For a library named `demo` with the lint settings above, put `7` in a file
 named `schema` beside `Cargo.toml`. Use this `build.rs`.

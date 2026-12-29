@@ -228,6 +228,8 @@ fn generated_bindings(
         ("silent", "emit exactly one"),
         ("repeated", "duplicate RAF_LINT_INPUTS"),
         ("override", "cannot override OUT_DIR"),
+        ("arguments", "sets CLIPPY_ARGS, which can change"),
+        ("configuration", "sets CARGO_MANIFEST_DIR, which can change"),
         ("duplicate", "duplicate Cargo target kinds"),
         ("outside", "build evidence outside"),
         ("relative", "absolute build-owned CARGO_TARGET_DIR"),
@@ -297,6 +299,10 @@ fn compiler_reads(
         ),
         ("unread", "did not read the generated bindings.rs"),
         (
+            "nested-configuration",
+            "src/clippy.toml, which the production inputs do not record",
+        ),
+        (
             "host-elsewhere",
             "elsewhere/bindings.rs, which the production inputs do not record",
         ),
@@ -314,12 +320,28 @@ fn compiler_reads(
         fs::remove_file(receipt).unwrap();
     };
     accept("host");
+    accept("printed");
+    let library = root.join("src/lib.rs");
+    let include = fs::read_to_string(&library).unwrap();
+    fs::create_dir(root.join("shared")).unwrap();
+    fs::write(root.join("shared/x.rs"), "").unwrap();
+    fs::write(root.join("src/a b.rs"), "").unwrap();
+    fs::write(
+        &library,
+        format!("{include} #[path = \"../shared/x.rs\"] mod x; #[path = \"a b.rs\"] mod b;"),
+    )
+    .unwrap();
+    accept("spelled");
+    fs::write(&library, &include).unwrap();
+    let unrecorded = capture(receipt, true, "spelled");
+    assert!(
+        String::from_utf8_lossy(&unrecorded.stderr).contains("shared/x.rs, which the production"),
+        "{unrecorded:?}"
+    );
 
     let manifest = root.join("Cargo.toml");
     let declaration = root.join("raf-lint-bindings.json");
-    let library = root.join("src/lib.rs");
     let bindings = fs::read_to_string(&declaration).unwrap();
-    let include = fs::read_to_string(&library).unwrap();
     let refused = |expected: &str| {
         let error = ProductionInputs::read(&DiskTree::new(root).unwrap())
             .unwrap_err()
@@ -393,12 +415,13 @@ test -z "${CARGO+x}"
 printf '%s\n' "$PWD" "$CARGO_TARGET_DIR" "$@" > "$RAF_TEST_ARGS"
 printf '%s\n' 'fixture compiler result' >&2
 case "$RAF_TEST_OUTCOME" in
-    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|duplicate|outside|elsewhere|unread|host|host-elsewhere|hyphen|bin)
+    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|hyphen|bin)
         test "$2" = --message-format=json-render-diagnostics
         build="$CARGO_BUILD_BUILD_DIR/build"
         package=demo
         target=demo
         source=lib
+        reads=''
         out="$build/out"
         read="$out/bindings.rs"
         kinds='"rlib","cdylib"'
@@ -410,6 +433,13 @@ case "$RAF_TEST_OUTCOME" in
             silent) inputs='' ;;
             repeated) inputs="$inputs,$inputs" ;;
             override) inputs="$inputs,[\"OUT_DIR\",\"elsewhere\"]" ;;
+            arguments) inputs="$inputs,[\"CLIPPY_ARGS\",\"\"]" ;;
+            configuration) inputs="$inputs,[\"CARGO_MANIFEST_DIR\",\"/usr\"]" ;;
+            nested-configuration) reads="$PWD/src/clippy.toml:" ;;
+            spelled) reads='src/../shared/x.rs:
+src/a\ b.rs:
+'"${PWD%/*}/clippy.toml:" ;;
+            printed) printf '%s\n' '{ printed by a macro }'; inputs="$inputs,[\"SCHEMA_NAME\",\"schema\"]" ;;
             duplicate) kinds='"lib","lib"' ;;
             outside) out="$PWD/src" ;;
             elsewhere) read="$build/elsewhere/bindings.rs" ;;
@@ -418,7 +448,7 @@ case "$RAF_TEST_OUTCOME" in
             bin) source=main; kinds='"bin"' ;;
         esac
         artifact() {
-            printf '%s: src/%s.rs %s\n\nsrc/%s.rs:\n%s:\n\n# env-dep:OUT_DIR=%s\n' "$build/$1.d" "$source" "$2" "$source" "$2" "$out" > "$build/$1.d"
+            printf '%s: src/%s.rs %s\n\nsrc/%s.rs:\n%s:\n\n%s\n\n# env-dep:OUT_DIR=%s\n' "$build/$1.d" "$source" "$2" "$source" "$2" "$reads" "$out" > "$build/$1.d"
             printf '{"reason":"build-script-executed","package_id":"%s","out_dir":"%s","env":[%s]}\n' "$package" "$out" "$inputs"
             printf '{"reason":"compiler-artifact","package_id":"demo","manifest_path":"%s/Cargo.toml","target":{"name":"%s","kind":[%s],"src_path":"%s/src/%s.rs"},"filenames":["%s/lib%s.rmeta"]}\n' "$PWD" "$target" "$kinds" "$PWD" "$source" "$build" "$1"
         }

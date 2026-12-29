@@ -284,7 +284,10 @@ fn shipping_kind(kinds: &[Value]) -> Result<Option<&'static str>, Error> {
 impl Messages {
     fn read(text: &str) -> Result<Self, Error> {
         let mut result = Self::default();
-        for line in text.lines().filter(|line| line.starts_with('{')) {
+        for line in text
+            .lines()
+            .filter(|line| line.starts_with(r#"{"reason":"#))
+        {
             let value = json_value(line)?;
             match string(&value, "reason")?.as_str() {
                 "build-script-executed" => result
@@ -426,7 +429,7 @@ impl Build<'_> {
                 included = true;
             } else if !self.recorded(binding, read) {
                 return Err(Error::Options(format!(
-                    "{}: the compiler read {}, which the production inputs do not record; include {} with the standard include!, concat! and env! macros",
+                    "{}: the compiler read {}, which the production inputs do not record; use recorded sources and include {} with the standard include!, concat! and env! macros",
                     binding.manifest,
                     read.display(),
                     binding.output
@@ -446,13 +449,22 @@ impl Build<'_> {
     /// configuration that it finds in a directory above the package.
     fn recorded(&self, binding: &Binding, read: &Path) -> bool {
         let absolute = self.root.join(read);
-        let source = absolute
-            .strip_prefix(self.root)
-            .ok()
-            .and_then(Path::to_str)
-            .and_then(|path| RelPath::root().join(path).ok())
-            .is_some_and(|path| self.sources.contains(&path));
-        source
+        let source = |path: &Path, root: &Path| {
+            path.strip_prefix(root)
+                .ok()
+                .and_then(Path::to_str)
+                .and_then(|path| RelPath::root().join(path).ok())
+                .is_some_and(|path| self.sources.contains(&path))
+        };
+        // The compiler keeps the `..` of a module path. Only the disk decides
+        // where that leads, because a directory can be a symlink.
+        let resolved = || {
+            let root = self.root.canonicalize().ok()?;
+            let path = absolute.canonicalize().ok()?;
+            Some(source(&path, &root))
+        };
+        source(&absolute, self.root)
+            || resolved().unwrap_or(false)
             || (["clippy.toml", ".clippy.toml"]
                 .iter()
                 .any(|name| absolute.ends_with(name))
@@ -460,6 +472,15 @@ impl Build<'_> {
                     .parent()
                     .is_some_and(|dir| self.root.join(binding.manifest.as_str()).starts_with(dir)))
     }
+}
+
+/// Cargo gives a variable of a build script to the compiler process, where it
+/// could replace the lint arguments or the configuration that a receipt states.
+fn steers_compiler(name: &str) -> bool {
+    ["CLIPPY_", "CARGO", "RUST", "LD_", "DYLD_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+        || matches!(name, "SYSROOT" | "PATH" | "HOME" | "TMPDIR")
 }
 
 /// The files of a compiler dependency record. It repeats each one as a rule
@@ -486,6 +507,12 @@ impl Binding {
                 return Err(Error::Options(
                     "the build script cannot override OUT_DIR".into(),
                 ));
+            }
+            if steers_compiler(name) {
+                return Err(Error::Options(format!(
+                    "{}: the build script sets {name}, which can change the production compiler invocation; use another name",
+                    self.manifest
+                )));
             }
             if name == "RAF_LINT_INPUTS" && declaration.replace(value).is_some() {
                 return Err(Error::Options(

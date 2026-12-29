@@ -122,12 +122,14 @@ package identity, checks the manifest and target root, and reads each output
 under the caller's build directory. Cargo can build a library for the host
 beside the selected target, and every build must hold. Each script run must
 report the declared file set once through `RAF_LINT_INPUTS`. It may not
-override `OUT_DIR`. The spelling of an inclusion does not prove which file it
+override `OUT_DIR` or set a variable that steers the compiler. Those are
+`SYSROOT`, `PATH`, `HOME`, `TMPDIR` and each name that starts with `CLIPPY_`,
+`CARGO`, `RUST`, `LD_` or `DYLD_`. The spelling of an inclusion does not prove which file it
 opens, because source can replace `env!` or `concat!`. The dependency record
 that the compiler writes beside each artifact must therefore name the
 generated output, and every other file in it must be one that the production
-inputs record. A Clippy configuration in a directory above the package is
-the one exception.
+inputs record, compared after the disk resolves `..` and symlinks. A Clippy
+configuration in the directory of the package or above it is the one exception.
 Nested file inclusions and file-backed modules in the output are refused.
 The build is trusted to
 declare all inputs. The static gate needs no build directory.
