@@ -1711,29 +1711,28 @@ fn a_licence_line_a_renewal_adds_follows_the_copyright_line() {
     ignore = "writes through descriptor-relative publication, which only the Linux target provides"
 )]
 fn a_renewal_without_spdx_options_keeps_both_licence_lines_of_a_header() {
-    // A header that carries two licence lines is kept as written when the request
-    // gives no SPDX option: a renewal owns neither line, so both stay byte for byte.
-    let (_fixture, before, after) = renew_edited_record(
-        |text| {
-            text.replacen(
-                concat!("# SPDX-", "License-Identifier: MIT\n"),
-                concat!(
-                    "# SPDX-",
-                    "License-Identifier: MIT\n# SPDX-",
-                    "License-Identifier: CC-BY-4.0\n"
-                ),
-                1,
-            )
-        },
-        RecordOptions::new(),
-    );
+    // Only the first licence belongs to a renewal with SPDX options. Without
+    // those options both lines stay byte for byte.
+    const FIRST: &str = concat!("# SPDX-", "License-Identifier: MIT\n");
+    const SECOND: &str = concat!("#  SPDX-", "License-Identifier:  CC-BY-4.0\n");
+    let two_lines = |text: String| text.replacen(FIRST, &format!("{FIRST}{SECOND}"), 1);
+    let (_, before, after) = renew_edited_record(two_lines, RecordOptions::new());
+    assert!(before.contains(&format!("{FIRST}{SECOND}")));
     assert_eq!(after, before);
+
+    let (_, before, after) = renew_edited_record(
+        two_lines,
+        RecordOptions::new()
+            .copyright("Example Owner <owner@example.invalid>")
+            .licence("Apache-2.0"),
+    );
     assert_eq!(
-        after
-            .matches(concat!("SPDX-", "License-Identifier:"))
-            .count(),
-        2,
-        "{after}"
+        after,
+        before.replacen(
+            FIRST,
+            concat!("# SPDX-", "License-Identifier: Apache-2.0\n"),
+            1
+        )
     );
 }
 
