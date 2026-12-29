@@ -1,7 +1,5 @@
-<!--
-SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
-SPDX-License-Identifier: CC-BY-4.0
--->
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca> -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Fuzz harness
 
@@ -16,7 +14,7 @@ Run the sync from the repository root after building the census CLI:
 
 ```sh
 cargo build --locked -p cargo-raf-census
-target/debug/cargo-raf-census discovery-skills --workspace fuzz \
+"${CARGO_TARGET_DIR:-target}/debug/cargo-raf-census" discovery-skills --workspace fuzz \
   --local raf-okf=. --local raf-source=. --local raf-census=. --local raf-fixtures=. \
   --sync
 ```
