@@ -225,8 +225,8 @@ impl Bindings {
 struct Script {
     out: String,
     env: Value,
-    /// The values that Cargo gives the compiler as arguments of their own.
-    arguments: Vec<String>,
+    /// The search paths that Cargo gives the compiler for this package.
+    paths: Vec<String>,
 }
 
 struct Artifact {
@@ -267,18 +267,37 @@ fn string(value: &Value, key: &str) -> Result<String, Error> {
         .ok_or_else(|| Error::Options(format!("Cargo binding evidence needs a string {key}")))
 }
 
+/// Cargo gives the compiler each value of a build script as an argument of its own. The
+/// compiler replaces one that starts with `@` with the lines of the file it names, and
+/// Clippy reads one that starts with `-` as an option. Either can change the lint levels.
+fn plain_argument(package: &str, argument: &str) -> Result<(), Error> {
+    if argument.starts_with(['@', '-']) {
+        return Err(Error::Options(format!(
+            "{package}: the build script gives the compiler {argument}, which it can read as an option or a file of options; print a plain value, such as native=PATH for a search path"
+        )));
+    }
+    Ok(())
+}
+
 impl Script {
+    /// The search paths of a dependency reach the compiler of the package that uses it,
+    /// so the values of every script must be plain.
     fn read(message: &Value) -> Result<Self, Error> {
-        let mut arguments = Vec::new();
-        for key in ["cfgs", "linked_libs", "linked_paths"] {
+        let package = string(message, "package_id")?;
+        let values = |key| {
             let values = Vec::<String>::from_json(field(message, key)?)
                 .map_err(|e| Error::Options(format!("Cargo script {key}: {e}")))?;
-            arguments.extend(values);
-        }
+            for value in &values {
+                plain_argument(&package, value)?;
+            }
+            Ok::<_, Error>(values)
+        };
+        values("cfgs")?;
+        values("linked_libs")?;
         Ok(Self {
             out: string(message, "out_dir")?,
             env: field(message, "env")?.clone(),
-            arguments,
+            paths: values("linked_paths")?,
         })
     }
 }
@@ -407,6 +426,13 @@ impl Build<'_> {
     }
 
     fn read(&mut self, path: &Path) -> Result<(RelPath, String), Error> {
+        let (path, bytes) = self.read_bytes(path)?;
+        let text = String::from_utf8(bytes)
+            .map_err(|e| Error::Options(format!("{path}: expected UTF-8 build evidence: {e}")))?;
+        Ok((path, text))
+    }
+
+    fn read_bytes(&mut self, path: &Path) -> Result<(RelPath, Vec<u8>), Error> {
         let path = path
             .strip_prefix(self.dir)
             .ok()
@@ -423,46 +449,53 @@ impl Build<'_> {
         let limit = LoadOptions::default()
             .max_file_bytes
             .min(self.remaining as u64);
-        let text = self
+        let bytes = self
             .tree
-            .read(&path, limit)
+            .read_bytes(&path, limit)
             .map_err(|e| file_error(&path, e))?;
-        self.remaining -= text.len();
-        Ok((path, text))
+        self.remaining -= bytes.len();
+        Ok((path, bytes))
     }
 
-    /// Cargo gives the compiler each of these values as an argument of its own. The
-    /// compiler replaces one that starts with `@` with the lines of the file it names,
-    /// and Clippy reads one that starts with `-` as an option. Either can change the
-    /// lint levels. Cargo reports each value except the expected configurations, which
-    /// only its copy of the script output holds: `run/stdout` beside the output
-    /// directory, or `output` in its earlier layout. A script can write the other file.
+    /// The compiler looks for crates in a search path unless its kind is `native` or
+    /// `framework`, and its dependency record does not name a crate that it finds there.
+    ///
+    /// Cargo reports each value that it gives the compiler except the expected
+    /// configurations, which only its copy of the script output holds: `run/stdout`
+    /// beside the output directory, or `output` in its earlier layout. A script can write
+    /// the other file. Cargo skips a line that is not UTF-8.
     fn check_arguments(&mut self, binding: &Binding, script: &Script) -> Result<(), Error> {
-        let run = Path::new(&script.out).with_file_name("run").join("stdout");
-        let earlier = Path::new(&script.out).with_file_name("output");
-        let mut printed = if self.present(&run)? {
-            self.read(&run)?.1
-        } else {
-            String::new()
+        let libraries = |path: &&String| {
+            !["native=", "framework="]
+                .iter()
+                .any(|kind| path.starts_with(kind))
         };
-        if printed.is_empty() || self.present(&earlier)? {
-            printed.push('\n');
-            printed.push_str(&self.read(&earlier)?.1);
-        }
-        let expected = printed.lines().filter_map(|line| {
-            let line = line.trim();
-            line.strip_prefix("cargo::")
-                .or_else(|| line.strip_prefix("cargo:"))?
-                .strip_prefix("rustc-check-cfg=")
-        });
-        let mut arguments = script.arguments.iter().map(String::as_str).chain(expected);
-        if let Some(argument) = arguments.find(|argument| argument.starts_with(['@', '-'])) {
+        if let Some(path) = script.paths.iter().find(libraries) {
             return Err(Error::Options(format!(
-                "{}: the build script gives the compiler {argument}, which it can read as an option or a file of options; print a plain value, such as native=PATH for a search path",
+                "{}: the build script gives the compiler the search path {path}, where it can find a crate that no input records; print native=PATH or framework=PATH",
                 binding.manifest
             )));
         }
-        Ok(())
+        let run = Path::new(&script.out).with_file_name("run").join("stdout");
+        let earlier = Path::new(&script.out).with_file_name("output");
+        let mut printed = if self.present(&run)? {
+            self.read_bytes(&run)?.1
+        } else {
+            Vec::new()
+        };
+        if printed.is_empty() || self.present(&earlier)? {
+            printed.push(b'\n');
+            printed.extend(self.read_bytes(&earlier)?.1);
+        }
+        printed
+            .split(|byte| *byte == b'\n')
+            .filter_map(|line| {
+                let line = std::str::from_utf8(line).ok()?.trim();
+                line.strip_prefix("cargo::")
+                    .or_else(|| line.strip_prefix("cargo:"))?
+                    .strip_prefix("rustc-check-cfg=")
+            })
+            .try_for_each(|expected| plain_argument(binding.manifest.as_str(), expected))
     }
 
     /// Whether the build directory holds `path`.

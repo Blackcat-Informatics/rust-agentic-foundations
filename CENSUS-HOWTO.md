@@ -95,7 +95,8 @@ configuration for the package. Only the declared target may read the output.
 The script cannot set a variable that steers the compiler,
 such as `CLIPPY_ARGS` or `CARGO_MANIFEST_DIR`. It cannot give the compiler an
 argument that starts with `@` or `-`, which can hold lint options. Print a
-search path as `native=PATH`. The captured Cargo messages
+search path as `native=PATH` or `framework=PATH`, because the compiler can load
+an unrecorded crate from a path of any other kind. The captured Cargo messages
 count toward the 1 MiB limit of a receipt.
 
 For a library named `demo` with the lint settings above, put `7` in a file

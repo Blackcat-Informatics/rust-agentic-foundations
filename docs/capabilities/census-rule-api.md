@@ -129,7 +129,11 @@ that starts with `@` or `-`. The compiler replaces the first with the lines of t
 file it names, and Clippy reads the second as an option, such as
 `--cap-lints=allow`. The rule covers the configuration names, the linked
 libraries and search paths, and the expected configurations, which only Cargo's
-copy of the script output holds. The spelling of an inclusion does not prove which file it
+copy of the script output holds. It covers the values of a dependency's build
+script too, because Cargo gives its search paths to the compiler of the package.
+A search path of the package must have the kind `native` or `framework`. The
+compiler looks for crates in every other kind, and its dependency record does not
+name a crate that it finds there. The spelling of an inclusion does not prove which file it
 opens, because source can replace `env!` or `concat!`. The dependency record
 that the compiler writes beside each artifact must therefore name the
 generated output, and every other file in it must be one that the production
@@ -140,7 +144,8 @@ other library and binary of the package meet the same rule for the files that
 the compiler reads for them. None of them may read the generated output.
 Nested file inclusions and file-backed modules in the output are refused.
 The build is trusted to
-declare all inputs. The static gate needs no build directory.
+declare all inputs and to leave the records of Cargo and the compiler as they
+wrote them. A build script can change those files, and no check here shows it. The static gate needs no build directory.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts -->
 
 The manifest reader uses `CargoLintManifest::parse`, `CargoLintManifest::inherits`

@@ -239,6 +239,16 @@ fn generated_bindings(
             "argument-option",
             "gives the compiler --cap-lints=allow, which it can read",
         ),
+        // The search paths of a dependency reach the compiler of this package.
+        (
+            "dependency-option",
+            "dependency: the build script gives the compiler --cap-lints=allow",
+        ),
+        // The compiler can load an unrecorded crate from a path without a kind.
+        (
+            "library-path",
+            "build/out, where it can find a crate that no input records",
+        ),
         (
             "argument-file",
             "gives the compiler @args, which it can read",
@@ -365,6 +375,9 @@ fn compiler_reads(
     )
     .unwrap();
     accept("earlier-script");
+    // The script can write the file of the other layout.
+    fs::create_dir(build.join("earlier/run")).unwrap();
+    fs::write(build.join("earlier/run/stdout"), "cargo::warning=x\n").unwrap();
     let hidden = capture(receipt, true, "earlier-argument-file");
     assert!(
         String::from_utf8_lossy(&hidden.stderr).contains("gives the compiler @args"),
@@ -495,7 +508,7 @@ test -z "${CARGO+x}"
 printf '%s\n' "$PWD" "$CARGO_TARGET_DIR" "$@" > "$RAF_TEST_ARGS"
 printf '%s\n' 'fixture compiler result' >&2
 case "$RAF_TEST_OUTCOME" in
-    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|argument-file|argument-option|expected-argument-file|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|second|second-elsewhere|second-output|script|earlier-script|earlier-argument-file|script-elsewhere|hyphen|bin)
+    generated|wrong-target|wrong-package|undeclared|silent|repeated|override|arguments|configuration|nested-configuration|argument-file|argument-option|dependency-option|library-path|expected-argument-file|spelled|printed|duplicate|outside|elsewhere|unread|host|host-elsewhere|second|second-elsewhere|second-output|script|earlier-script|earlier-argument-file|script-elsewhere|hyphen|bin)
         test "$2" = --message-format=json-render-diagnostics
         build="$CARGO_BUILD_BUILD_DIR/build"
         package=demo
@@ -524,6 +537,8 @@ case "$RAF_TEST_OUTCOME" in
             argument-file) cfgs='"@args"' ;;
             expected-argument-file) checked=' cargo:rustc-check-cfg=@args' ;;
             argument-option) paths='"--cap-lints=allow"' ;;
+            library-path) paths="\"$out\"" ;;
+            dependency-option) printf '%s\n' '{"reason":"build-script-executed","package_id":"dependency","linked_libs":[],"linked_paths":["--cap-lints=allow"],"cfgs":[],"out_dir":"","env":[]}' ;;
             earlier-script|earlier-argument-file)
                 out="$build/earlier/out"
                 read="$out/bindings.rs"
@@ -544,7 +559,8 @@ src/a\ b.rs:
             hyphen) target=demo_gen ;;
             bin) source=main; kinds='"bin"' ;;
         esac
-        printf '%s\n' "$checked" > "$printed"
+        # A tool that the script runs can print text of another encoding.
+        printf '\351\n%s\n' "$checked" > "$printed"
         artifact() {
             printf '%s: src/%s.rs %s\n\nsrc/%s.rs:\n%s:\n\n%s\n\n# env-dep:OUT_DIR=%s\n' "$build/$1.d" "$source" "$2" "$source" "$2" "$reads" "$out" > "$build/$1.d"
             printf '{"reason":"build-script-executed","package_id":"%s","linked_libs":[],"linked_paths":[%s],"cfgs":[%s],"out_dir":"%s","env":[%s]}\n' "$package" "$paths" "$cfgs" "$out" "$inputs"
