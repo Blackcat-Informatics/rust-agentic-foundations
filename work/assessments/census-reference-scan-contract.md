@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#contract
 inputs:
   - kind: section
     name: cap:census-reference-scan#contract
-    digest: fac419a17979d4de99edf1caeba494b4519ae6e830e00add112e2075862254f0
+    digest: ff3041ab6dba4fd6cbb9e2ec27a5f686c0208e167a7ed93e8f15819c2bebdb7d
   - kind: symbol
     name: raf_census::ExternalReference
     digest: dff9ba21af812a6448881bf2fda85215d82d533591e85489c9f8e454bc9ba7ce

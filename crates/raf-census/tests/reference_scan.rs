@@ -2881,3 +2881,61 @@ fn the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_n
     let found = registry_check(&tree, &cache).unwrap();
     assert_eq!(found.findings().len(), 1, "{:?}", found.findings());
 }
+
+/// The locked route reads its production-lint inputs under the ledger's per-file limit. A
+/// configuration file that only the lint read loads (`rust-toolchain.toml`) above the limit is
+/// refused by name and limit, and the same file under the limit is accepted with the ordinary
+/// missing-evidence finding, which proves no Clippy run was needed to decide.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn the_locked_route_refuses_a_lint_input_over_the_ledger_limit_beside_an_accepted_neighbour() {
+    let archive = acme_core(PROVIDED);
+    let cache = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    raf_fixtures::registry::place(
+        cache.path(),
+        "index.crates.io-0000000000000000",
+        "acme-core",
+        "1.0.0",
+        &archive,
+    );
+    let lock = format!(
+        "version=4\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core']\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='registry+https://github.com/rust-lang/crates.io-index'\nchecksum='{}'\n",
+        raf_fixtures::registry::checksum(&archive)
+    );
+    let ledger = unhomed_ledger_with(&["acme-core"], Some(1024));
+    let registry = raf_census::LockedRegistry::new(raf_census::ArchiveCache::at(cache.path()));
+    let oversized = "# padding\n".repeat(300);
+    for (toolchain, refused) in [(oversized.as_str(), true), ("# padding\n", false)] {
+        let tree = raf_source::MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname='app'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nacme-core='1'\n",
+            ),
+            ("src/lib.rs", COPIED),
+            ("Cargo.lock", lock.as_str()),
+            ("helpers-ledger.ttl", ledger.as_str()),
+            ("rust-toolchain.toml", toolchain),
+        ]);
+        let outcome = raf_census::Gate::workspace(".").check_locked_registry(&tree, &registry);
+        if refused {
+            let message = outcome.unwrap_err().to_string();
+            assert!(
+                message.contains("rust-toolchain.toml") && message.contains("1024"),
+                "{message}"
+            );
+        } else {
+            let report = outcome.unwrap();
+            assert!(
+                report
+                    .findings()
+                    .iter()
+                    .any(|finding| finding.contains("missing production lint evidence")),
+                "{:?}",
+                report.findings()
+            );
+        }
+    }
+}

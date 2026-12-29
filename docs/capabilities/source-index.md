@@ -810,6 +810,7 @@ bindings:
     - raf_source::test_crate::exported_items::a_module_reached_by_a_hidden_and_a_shown_glob_carries_its_re_export_shown
     - raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_view_reads_linear_in_its_names
     - raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_walk_steps_linear_in_its_names
+    - raf_source::exports::tests::an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit
     - raf_source::test_crate::exported_items::a_carried_re_export_is_kept_out_exactly_where_every_route_passes_a_module_that_binds_its_name
     - raf_source::test_crate::exported_items::a_carried_standard_type_conflicts_with_an_indexed_type_glob
     - raf_source::test_crate::exported_items::a_renamed_standard_type_is_carried_beside_a_value_and_shadowed_by_a_type
@@ -5706,6 +5707,7 @@ one-byte-short refusal.
 | `raf_source::exports::tests::a_module_of_pub_globs_is_listed_in_view_reads_linear_in_its_names` | test | [Verification](#verification) |
 | `raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_view_reads_linear_in_its_names` | test | [Verification](#verification) |
 | `raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_walk_steps_linear_in_its_names` | test | [Verification](#verification) |
+| `raf_source::exports::tests::an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit` | test | [Verification](#verification) |
 | `raf_source::exports::tests::native_surface_storage_preserves_physical_failure_and_budget_ownership` | test | [Verification](#verification) |
 | `raf_source::exports::tests::readers_of_carried_names_beside_sibling_shadows_list_in_linear_work_and_bounded_bytes` | test | [Verification](#verification) |
 | `raf_source::facts::tests::a_column_is_turned_into_its_byte_offset_on_short_long_and_wide_lines` | test | [Verification](#verification) |

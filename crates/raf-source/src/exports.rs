@@ -1783,12 +1783,12 @@ impl ExportError {
         self
     }
 
-    /// Replace the limit of each budget refusal in place. Load budgets take the load limit;
-    /// a resolver's query work takes `max_query_work`.
+    /// Replace the limit of each budget refusal in place. Export lookups run on a query meter,
+    /// so their work is bounded by `max_query_work`, and a resolver's query work takes the same.
     pub(crate) fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
         match self {
             Self::Budget(error) | Self::Storage(error) | Self::CarryBudget { error, .. } => {
-                error.set_configured_limit(configured);
+                error.set_configured_query_limit(configured);
             }
             Self::Resolve(ResolveError::Budget { budget, limit, .. }) => {
                 if let Some(configured_limit) =

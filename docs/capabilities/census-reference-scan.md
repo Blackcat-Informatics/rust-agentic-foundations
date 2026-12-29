@@ -42,6 +42,7 @@ bindings:
     - raf_census::test_crate::reference_scan::an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary
     - raf_census::test_crate::census_gate::an_exhausted_total_on_the_detector_call_route_names_the_configured_limit_at_each_boundary
     - raf_census::test_crate::reference_scan::the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_neighbour
+    - raf_census::test_crate::reference_scan::the_locked_route_refuses_a_lint_input_over_the_ledger_limit_beside_an_accepted_neighbour
     - raf_census::test_crate::reference_scan::path_references_preserve_all_witnesses_with_one_physical_consumer_count
     - raf_census::test_crate::reference_scan::reference_shim_matches_keep_every_witness_without_duplicate_copy_counts
     - raf_census::test_crate::reference_scan::explicit_path_roots_require_the_actual_owning_manifest_locator
@@ -221,7 +222,7 @@ When a later one of these loads exhausts the total, the refusal names the config
 limit and not the amount that was left. In the locked check, a path reference inside
 the workspace is part of the one source load. A Git
 object larger than the item limit is refused before it is read, with the same budget
-and limit. A Git object that is missing or damaged is refused by its own cause. Reference-tree and external reference loads take their per-file byte limit from the ledger, and so does the registry route for the lock-file read, the workspace load, the archives and the production-lint inputs. The remaining limits of
+and limit. A Git object that is missing or damaged is refused by its own cause. The reference routes take their per-file byte limit from the ledger for the workspace load, the reference-tree loads and the external reference loads. The registry route also applies it to the lock-file read, the archives and the production-lint inputs. The production-lint inputs of the other routes, and the lint commands, keep the default per-file limit. The remaining limits of
 `LoadOptions` keep their defaults.
 <!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory,raf_census::test_crate::reference_scan::an_exhausted_reference_total_names_the_configured_limit -->
 
@@ -668,6 +669,7 @@ refusal with a valid commit or pin key.
 | `raf_census::test_crate::reference_scan::seal_alone_is_not_a_reference_beside_seal_reference` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::the_cached_archive_is_chosen_by_its_checksum_and_the_lock_read_is_bounded` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::the_ledger_per_file_limit_refuses_an_oversized_lock_file_beside_an_accepted_neighbour` | test | [Verification](#verification) |
+| `raf_census::test_crate::reference_scan::the_locked_route_refuses_a_lint_input_over_the_ledger_limit_beside_an_accepted_neighbour` | test | [Verification](#verification) |
 | `raf_census::test_crate::reference_scan::unhomed_reference_bans_shim_and_member_copies_beside_changed_neighbours` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::unhomed_reference_copy_is_a_hard_finding` | test | [Contract](#contract) |
 | `raf_census::test_crate::reference_scan::unpinned_directory_finds_the_same_copies_and_labels_every_receipt` | test | [Contract](#contract) |
