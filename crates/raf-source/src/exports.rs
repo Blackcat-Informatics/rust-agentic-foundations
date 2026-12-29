@@ -1773,9 +1773,6 @@ impl<'a> Surface<'a> {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl ExportError {
     /// Replace the limit of each budget refusal in this error with the limit that the load
     /// options configure, so a refusal from a shared total names the configured limit and not
@@ -1799,3 +1796,6 @@ impl ExportError {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;

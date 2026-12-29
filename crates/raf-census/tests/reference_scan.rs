@@ -2008,9 +2008,10 @@ fn an_exhausted_reference_total_names_the_configured_limit() {
 /// every boundary that the search reaches. The amount that was left is never named.
 #[test]
 fn an_exhausted_total_on_the_namespace_route_names_the_configured_limit_at_each_boundary() {
-    let constants: String = (0..3000)
+    let constants = (0..3000)
         .map(|n| format!("pub const C{n}: u32 = {n};\n"))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     let tree = fixture(
         &format!("{COPIED}\n{constants}"),
         &format!("pub mod api {{ {PROVIDED} }}"),
