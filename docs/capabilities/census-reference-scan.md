@@ -214,7 +214,7 @@ opening of each archive, a declared reference tree, references that a ledger sel
 and the production lint inputs. The workspace load and those reference loads share one
 total of each budget, so an exhausted total names the configured limit, not the amount left.
 A Git object that the reader refuses above the item limit names the limit and the option
-too. The remaining limits of
+too. A locked load takes its per-file byte limit from the ledger. The remaining limits of
 `LoadOptions` keep their defaults.
 <!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory,raf_census::gate::reference::acquire::tests::an_exhausted_shared_total_names_the_configured_limit_not_the_remainder,raf_census::gate::reference::acquire::tests::another_reference_error_is_reported_unchanged -->
 
