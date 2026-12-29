@@ -46,7 +46,7 @@ inputs:
     digest: f2b1e0236c5f75b53c54a1f5b96f24c84643ca8e0fa8600395121079ef9bd6fe
   - kind: symbol
     name: raf_census::ProductionInputs::read
-    digest: 7f39244f7dc2b4561aa71dd0ec656e132123c0036018e68988ed6d60972bdf19
+    digest: c8ca61a89bbbd62e7b71e19cbfeb0f7b0eadc52414046b5d2f9523d3813976a4
   - kind: symbol
     name: raf_census::ProductionLintRun
     digest: 6761d0070ed689c66286014b4d2869b7685e66ffd85f68276e8b1657908067c2

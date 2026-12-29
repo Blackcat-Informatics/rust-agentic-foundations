@@ -198,7 +198,8 @@ impl Gate {
     }
 
     fn finish_check(&self, tree: &impl Tree, report: GateReport) -> Result<GateReport, Error> {
-        Ok(check_debt(tree, report)?.with_findings(self.production_lints.findings(tree)?))
+        Ok(check_debt(tree, report)?
+            .with_findings(self.production_lints.findings(tree, &self.load_options())?))
     }
 
     /// Discover the actual workspace root used by this gate's disk operations.
@@ -313,8 +314,9 @@ impl Gate {
     /// [`LoadOptions::max_item_bytes`] states. The default is the limit of
     /// [`Budget::ItemBytes`](raf_source::Budget::ItemBytes).
     ///
-    /// The locked check charges the workspace and every selected dependency to one
-    /// load. Its memory grows with the sources and not with this limit. A load that
+    /// The limit applies to each load of the evaluation, also to the load of the
+    /// production lint inputs. The locked check charges the workspace and every selected
+    /// dependency to one load. Its memory grows with the sources and not with this limit. A load that
     /// passes the limit is an error, and no finding is reported.
     #[must_use]
     pub const fn max_item_bytes(mut self, bytes: usize) -> Self {
@@ -322,7 +324,9 @@ impl Gate {
         self
     }
 
-    fn load_options(&self) -> LoadOptions {
+    /// The limits of each source load of this Gate.
+    #[must_use]
+    pub fn load_options(&self) -> LoadOptions {
         let mut options = LoadOptions::default();
         options.max_item_bytes = self.max_item_bytes;
         options

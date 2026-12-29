@@ -205,11 +205,13 @@ The first-party packages and every sealed package charge one source load. Its
 bytes of index records, which include the unpacked archives, are bounded by
 `Gate::max_item_bytes`, and `--max-item-bytes` sets it on the command line. The
 default is 536870912 bytes. A load that passes the limit is an error that names the
-limit and the file, and no finding is reported. A larger limit admits more source;
-it reserves no memory. The limit also bounds each other source load of the
-evaluation, such as a declared reference tree. The remaining limits of
+limit and the file, or the whole source tree when no single file passed it, and no
+finding is reported. A larger limit admits more source; it reserves no memory. The
+limit also bounds each other source load of the evaluation: the lock catalog, the
+opening of each archive, a declared reference tree, references that a ledger selects
+and the production lint inputs. The remaining limits of
 `LoadOptions` keep their defaults.
-<!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict -->
+<!-- raf:tested-by raf_census::test_crate::reference_scan::a_sealed_package_past_the_item_limit_refuses_and_a_sufficient_limit_finds_the_copy,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory -->
 
 ### The command-line route
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::registry_reference_ban_fails_check_and_every_command_reads_the_same_sealed_set,cargo_raf_census::test_crate::delivery::registry_options_refuse_by_name_without_a_partial_verdict,cargo_raf_census::test_crate::delivery::a_sealed_registry_selector_is_a_reference_without_a_ledger_entry,cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_the_registry_options_beside_a_clean_registry_neighbour,cargo_raf_census::test_crate::delivery::a_git_reference_is_refused_by_job_count_fingerprint_and_debt_beside_a_clean_registry_neighbour -->
@@ -512,7 +514,7 @@ jsonschema lex markdown model model-derive par rdf regex shapes slice
 sparql-algebra sparql-eval sparql-results stack text toml xsd zstd
 ```
 
-Run `cargo fetch --locked` and `cargo raf-census init`. Then select the family and
+Run `cargo generate-lockfile`, `cargo fetch --locked` and `cargo raf-census init`. Then select the family and
 state the features of each package. Repeat the last option for every name.
 
 ```sh
@@ -522,9 +524,9 @@ cargo raf-census check --no-production-lints \
   --registry-features purrdf-cdt=
 ```
 
-With an otherwise empty consumer and no features, this load charges 355258841
-bytes of index records on 64-bit Linux, so the default limit admits it. Select fewer
-packages or pass `--max-item-bytes` where a larger consumer exceeds the default.
+With an otherwise empty consumer and no features on 64-bit Linux, a limit of 370,000,000 bytes
+admits this check and a limit of 356,000,000 refuses it, so the default limit admits it. Select
+fewer packages or pass `--max-item-bytes` where a larger consumer exceeds the default.
 
 ## Constraints
 

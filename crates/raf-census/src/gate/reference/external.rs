@@ -4,7 +4,7 @@
 //! Caller-declared reference trees, selected by location and commit rather
 //! than through the owning lock graph.
 
-use super::refusal;
+use super::{refusal, unloaded};
 use crate::{Error, ReferenceSource};
 use purrdf_toml::{Bounds, Kind, Profile, Scalar, SourceDocument, Vocabulary};
 use raf_source::{DiskTree, LoadOptions, PackageId, PinnedGitTree, RelPath, Tree, Workspace};
@@ -102,9 +102,10 @@ pub(crate) fn load(
     let tree: Box<dyn Tree> = if let Some(commit) = &revision {
         Box::new(
             PinnedGitTree::open(&location, commit, options).map_err(|error| {
-                refusal(format!(
-                    "pinned reference {spelling:?} at {commit:?}: {error}; the repository and commit must already be present locally, and nothing is fetched"
-                ))
+                unloaded(
+                    format_args!("pinned reference {spelling:?} at {commit:?} (the repository and commit must already be present locally, and nothing is fetched)"),
+                    error,
+                )
             })?,
         )
     } else {
@@ -118,7 +119,7 @@ pub(crate) fn load(
         |commit| format!("{spelling:?} at {commit}"),
     );
     let workspace = Workspace::load_with(tree.as_ref(), &["."], options)
-        .map_err(|error| refusal(format!("reference tree {label}: {error}")))?;
+        .map_err(|error| unloaded(format_args!("reference tree {label}"), error))?;
     let mut packages = Vec::new();
     for package in workspace.package_ids() {
         let info = workspace

@@ -98,7 +98,7 @@ impl fmt::Display for Error {
             Self::Census(error) => error.fmt(f),
             Self::ItemLimit(error) => write!(
                 f,
-                "{error}; nothing was compared: select fewer packages or raise --max-item-bytes"
+                "{error}; the command gives no result: select fewer packages or raise --max-item-bytes"
             ),
             Self::Embedded(error) => error.fmt(f),
             Self::Source(error) => error.fmt(f),

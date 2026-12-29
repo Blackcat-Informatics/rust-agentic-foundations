@@ -230,7 +230,9 @@ impl Error for TreeError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
-            Self::RegistrySource { source, .. } | Self::GitSource { source, .. } => Some(source),
+            Self::RegistrySource { source, .. } | Self::GitSource { source, .. } => {
+                Some(source.as_ref())
+            }
             _ => None,
         }
     }
@@ -618,7 +620,11 @@ impl LoadError {
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", Esc(self.file.as_str()))?;
+        if self.file.as_str().is_empty() {
+            f.write_str("the source tree as a whole")?;
+        } else {
+            write!(f, "{}", Esc(self.file.as_str()))?;
+        }
         if let Some(line) = self.line {
             write!(f, ":{line}")?;
         }
@@ -627,6 +633,34 @@ impl fmt::Display for LoadError {
             write!(f, " (reached by {origin})")?;
         }
         Ok(())
+    }
+}
+
+impl LoadError {
+    /// The refusal of a total that several loads share: `budget` has only `limit` left.
+    #[must_use]
+    pub fn exhausted(budget: Budget, limit: usize) -> Self {
+        Self::new(
+            &RelPath::root(),
+            None,
+            LoadErrorKind::Budget { budget, limit },
+        )
+    }
+
+    /// The budget that stopped the load, also when a sealed archive or a Git tree
+    /// reached it while the load read a file.
+    #[must_use]
+    pub fn budget(&self) -> Option<Budget> {
+        match &self.kind {
+            LoadErrorKind::Budget { budget, .. } => Some(*budget),
+            LoadErrorKind::Tree(error) => match error.as_ref() {
+                TreeError::RegistrySource { source, .. } | TreeError::GitSource { source, .. } => {
+                    source.budget()
+                }
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }
 
@@ -644,7 +678,7 @@ impl Error for LoadError {
             LoadErrorKind::Storage(error) => Some(error),
             LoadErrorKind::GitIo { source, .. } => Some(source),
             LoadErrorKind::Graph(error) => Some(error),
-            LoadErrorKind::Tree(error) => Some(error),
+            LoadErrorKind::Tree(error) => Some(error.as_ref()),
             LoadErrorKind::Spawn(error) => Some(error),
             _ => None,
         }

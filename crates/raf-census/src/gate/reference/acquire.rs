@@ -5,13 +5,13 @@
 
 mod namespace;
 
-use super::refusal;
+use super::{refusal, unloaded};
 use crate::{Error, Ledger};
 use purrdf_lex::allocation::{Memory, OrderedTable, Resident};
 use raf_source::{
-    CommittedGitTree, DependencyDeclaration, DiskTree, LoadOptions, LockedCatalog, LockedPackageId,
-    LockedSourceKind, PackageId, ReferenceObservation, ReferenceRequest, RegistryIndex, RelPath,
-    Tree, Workspace,
+    Budget, CommittedGitTree, DependencyDeclaration, DiskTree, LoadError, LoadOptions,
+    LockedCatalog, LockedPackageId, LockedSourceKind, PackageId, ReferenceObservation,
+    ReferenceRequest, RegistryIndex, RelPath, Tree, Workspace,
 };
 use std::path::{Path, PathBuf};
 
@@ -141,25 +141,34 @@ fn charge(options: &mut LoadOptions, input: &ReferenceObservation) -> Result<(),
 }
 
 fn charge_usage(options: &mut LoadOptions, usage: raf_source::Usage) -> Result<(), Error> {
-    for (remaining, used, name) in [
+    for (remaining, used, budget) in [
         (
             &mut options.max_total_bytes,
             usage.total_bytes,
-            "source bytes",
+            Budget::TotalBytes,
         ),
-        (&mut options.max_item_bytes, usage.item_bytes, "item bytes"),
-        (&mut options.max_fact_bytes, usage.fact_bytes, "fact bytes"),
+        (
+            &mut options.max_item_bytes,
+            usage.item_bytes,
+            Budget::ItemBytes,
+        ),
+        (
+            &mut options.max_fact_bytes,
+            usage.fact_bytes,
+            Budget::FactBytes,
+        ),
         (
             &mut options.max_glob_bytes,
             usage.glob_bytes,
-            "resolver bytes",
+            Budget::GlobBytes,
         ),
-        (&mut options.max_work, usage.work, "work"),
+        (&mut options.max_work, usage.work, Budget::Work),
     ] {
         *remaining = remaining.checked_sub(used).ok_or_else(|| {
-            refusal(format!(
-                "cumulative reference acquisition exceeds its {name} allowance"
-            ))
+            unloaded(
+                "cumulative reference acquisition",
+                LoadError::exhausted(budget, *remaining),
+            )
         })?;
     }
     Ok(())

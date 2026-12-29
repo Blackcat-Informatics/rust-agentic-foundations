@@ -4,7 +4,7 @@
 //! Explicitly trusted production lint capture for the installed command.
 
 use raf_census::{Error, Gate, MAX_LEDGER_BYTES, PRODUCTION_CLIPPY_ARGS, ProductionLintRun};
-use raf_source::{DiskTree, RelPath};
+use raf_source::{DiskTree, LoadOptions, RelPath};
 use rustix::{
     event::{PollFd, PollFlags, poll},
     fs::{AtFlags, Mode, OFlags, RenameFlags, openat, renameat_with, statat, unlinkat},
@@ -28,6 +28,7 @@ const CLIPPY: &str = "cargo-clippy";
 pub(crate) fn capture(
     workspace: &Path,
     out: &Path,
+    options: &LoadOptions,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, Error> {
     let root = Gate::workspace(workspace).root()?;
@@ -46,7 +47,7 @@ pub(crate) fn capture(
             )));
         }
     }
-    let before = super::inputs_at(&root)?.digest().to_hex();
+    let before = super::inputs_at(&root, options)?.digest().to_hex();
     // Use Cargo's Clippy subcommand executable directly. Cargo aliases do not
     // get an opportunity to replace the command identified by the receipt.
     let tool = clippy_executable(&root)?;
@@ -61,7 +62,7 @@ pub(crate) fn capture(
         })?;
     let run = ProductionLintRun::capture(
         &before,
-        &super::inputs_at(&root)?,
+        &super::inputs_at(&root, options)?,
         PRODUCTION_CLIPPY_ARGS,
         format!("{rustc}{clippy}"),
         status,

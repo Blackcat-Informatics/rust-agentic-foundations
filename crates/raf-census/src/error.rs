@@ -166,6 +166,13 @@ pub enum Error {
     },
     /// A visibility report could not establish its source evidence.
     Visibility(VisibilityError),
+    /// The source of a reference could not be loaded.
+    Reference {
+        /// The reference tree, package or total that was refused.
+        reference: String,
+        /// The original load failure.
+        source: Box<LoadError>,
+    },
 }
 
 /// A source query that prevents a whole-workspace visibility report.
@@ -314,6 +321,7 @@ impl fmt::Display for Error {
             }
             Self::Input { file, source } => write!(f, "{}: {source}", file.escape_debug()),
             Self::Visibility(error) => error.fmt(f),
+            Self::Reference { reference, source } => write!(f, "{reference}: {source}"),
             Self::RegistrationRequired { job, component } => write!(
                 f,
                 "job {job:?}: {component}; use the repository's registered Gate and Gate::write_debt"
@@ -353,6 +361,7 @@ impl StdError for Error {
             }
             | Self::Input { source, .. } => Some(source.as_ref()),
             Self::Visibility(error) => Some(error),
+            Self::Reference { source, .. } => Some(source.as_ref()),
             _ => None,
         }
     }

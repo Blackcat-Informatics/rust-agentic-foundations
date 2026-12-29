@@ -16,10 +16,10 @@ inputs:
     digest: b60124be3b9ce65cb4648bb9e9193d6f54dd62f87075b381779af13ae8c2cb4e
   - kind: symbol
     name: cargo_raf_census::command
-    digest: dc6fa754c260e6590d49cb71dd19100be3967ad07ba4afdc08c172adc15cee7b
+    digest: d4ae99bf1172525e3fb5a5d6fb68bfff51dc5b60d78afb5a8f76fde988f20b37
   - kind: symbol
     name: cargo_raf_census::error
-    digest: e4836717058f90372cf21861c9055099b67b7149f4f0b185f4f6298d0f606c21
+    digest: f91f54b3ab1b91535b49362f31f32f0b5977438c3027fcf7e2f062303a509570
   - kind: symbol
     name: cargo_raf_census::run
     digest: fdd3e38b79ad9b8a860af3e8586d2b875f58ca9fe4cfec50ea43654c50b5f52d

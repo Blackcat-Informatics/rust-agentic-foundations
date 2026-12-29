@@ -207,8 +207,15 @@ impl ProductionInputs {
     /// # Errors
     /// Refuses missing inputs and every source discovery, parser or resource failure.
     pub fn read(tree: &impl Tree) -> Result<Self, Error> {
-        let options = LoadOptions::default();
-        let workspace = Workspace::load_shipping_members(tree, &RelPath::root(), &options)?;
+        Self::read_with(tree, &LoadOptions::default())
+    }
+
+    /// [`Self::read`] with explicit limits for the source load.
+    ///
+    /// # Errors
+    /// Refuses missing inputs and every source discovery, parser or resource failure.
+    pub fn read_with(tree: &impl Tree, options: &LoadOptions) -> Result<Self, Error> {
+        let workspace = Workspace::load_shipping_members(tree, &RelPath::root(), options)?;
         let root = RelPath::new("Cargo.toml").map_err(|error| Error::Options(error.to_string()))?;
         let root_text = tree
             .read(&root, options.max_file_bytes)
@@ -233,7 +240,7 @@ impl ProductionInputs {
         for file in workspace.files().filter(|file| file.shipping) {
             files.insert(file.path.clone(), ContentDigest::of(file.text.as_bytes()));
         }
-        includes::add(tree, &workspace, &options, &mut files)?;
+        includes::add(tree, &workspace, options, &mut files)?;
         read_configuration(tree, &workspace, options.max_file_bytes, &mut files)?;
         let mut hash = Sha256::new();
         frame(&mut hash, b"raf-census-production-clippy-v1");
@@ -470,11 +477,15 @@ pub(super) enum Enforcement {
 }
 
 impl Enforcement {
-    pub(super) fn findings(&self, tree: &impl Tree) -> Result<Vec<String>, Error> {
+    pub(super) fn findings(
+        &self,
+        tree: &impl Tree,
+        options: &LoadOptions,
+    ) -> Result<Vec<String>, Error> {
         if matches!(self, Self::Disabled) {
             return Ok(Vec::new());
         }
-        let mut inputs = ProductionInputs::read(tree)?;
+        let mut inputs = ProductionInputs::read_with(tree, options)?;
         match self {
             Self::Supplied(run) if run.inputs != inputs.digest => inputs.findings.push("stale production lint evidence: repeat Clippy on this workspace snapshot".into()),
             Self::Supplied(run) if run.status != 0 => inputs.findings.push(format!("production Clippy failed (exit {}): {}", run.status, run.diagnostics)),

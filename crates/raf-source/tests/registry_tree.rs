@@ -378,6 +378,16 @@ fn locked_registry_load_charges_the_retained_image() {
         error.kind,
         LoadErrorKind::Budget { budget: Budget::ItemBytes, limit: actual } if actual == limit
     ));
+    // The archive also charges each file that the load reads from it. Every refusal
+    // keeps the budget and names a file or the tree.
+    let mut within = 0;
+    for limit in (PAYLOAD_BYTES..workspace.usage().item_bytes).step_by(256) {
+        let error = load(limit).expect_err("the load charges more");
+        assert_eq!(error.budget(), Some(Budget::ItemBytes), "{error}");
+        assert!(!error.to_string().starts_with(':'), "{error}");
+        within += usize::from(matches!(error.kind, LoadErrorKind::Tree(_)));
+    }
+    assert!(within > 0, "some limit must stop inside the archive");
 }
 
 /// A locked configuration names the library target of the root manifest alone:

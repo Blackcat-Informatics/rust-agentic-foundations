@@ -11,12 +11,13 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 ### Added
 
 - `Gate::max_item_bytes` and `--max-item-bytes` set the bytes of index records that
-  one source load may charge. The default stays 536870912.
+  one source load may charge. The default stays 536870912. `ProductionInputs::read_with`
+  takes explicit load limits.
 
 ### Fixed
 
 - A check that seals many registry packages no longer spends its index budget on
-  the parse trees that configuration filters. The 29 packages of the PurRDF family
+  the parse trees that configuration filters or on the features that it compares. The 29 packages of the PurRDF family
   fit the default limit together.
 
 ## [0.12.0] - 2026-12-28

@@ -3,6 +3,7 @@
 
 use raf_census::{Gate, PRODUCTION_CLIPPY_ARGS, ProductionInputs, ProductionLintRun};
 use raf_source::DiskTree;
+use std::fmt::Write as _;
 use std::{fs, path::Path, process::Command};
 
 use std::path::PathBuf;
@@ -478,4 +479,54 @@ fn unverified_inputs(root: &Path, receipt: &Path) {
     fs::write(root.join("src/implementation.rs"), "mod generated;").unwrap();
     let error = ProductionInputs::read(&tree).unwrap_err().to_string();
     assert!(error.contains("file-backed module"), "{error}");
+}
+
+/// The item limit also bounds the load of the production lint inputs, which reads every
+/// member and not only the ledger roots. A refusal gives no part of the verdict.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn the_item_limit_bounds_the_load_of_the_production_lint_inputs() {
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let scratch = thin_rust_testkit::TempDir::new_in(target).unwrap();
+    let root = scratch.path();
+    super::source_fixture(root);
+    let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        manifest.replacen("[workspace]", "[workspace]\nmembers=['large']", 1),
+    )
+    .unwrap();
+    fs::write(root.join("Cargo.lock"), "version = 4\n").unwrap();
+    fs::write(root.join(raf_census::LEDGER_FILE), super::ledger(1)).unwrap();
+    fs::create_dir_all(root.join("large/src")).unwrap();
+    fs::write(
+        root.join("large/Cargo.toml"),
+        "[package]\nname='large'\nversion='1.0.0'\nedition='2024'\n",
+    )
+    .unwrap();
+    let mut library = String::new();
+    for index in 0..2000 {
+        writeln!(library, "pub const LARGE_{index}: u32 = {index};").unwrap();
+    }
+    fs::write(root.join("large/src/lib.rs"), library).unwrap();
+    let tree = DiskTree::new(root).unwrap();
+    let charged = raf_source::Workspace::load(&tree, &["large"])
+        .unwrap()
+        .usage()
+        .item_bytes
+        .to_string();
+    let sufficient = raf_source::Budget::ItemBytes.limit().to_string();
+    for command in ["check", "lint-inputs"] {
+        let run = |limit: &str| super::run(root, &[command, "--max-item-bytes", limit]);
+        let refused = run(&charged);
+        assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+        assert_eq!(refused.stdout, [] as [u8; 0], "{command}");
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert!(message.contains("raise --max-item-bytes"), "{message}");
+        let accepted = run(&sufficient);
+        assert_ne!(accepted.stdout, [] as [u8; 0], "{accepted:?}");
+    }
 }

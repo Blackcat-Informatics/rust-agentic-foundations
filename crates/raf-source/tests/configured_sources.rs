@@ -1350,15 +1350,18 @@ fn a_visitor_decides_written_predicates_and_tells_module_declarations_apart() {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn a_filtered_list_keeps_its_storage_and_charges_no_index_bytes() {
+    const FEATURES: [&str; 4] = ["alpha", "beta", "gamma", "native"];
+    let manifest = format!("{MANIFEST}alpha=[]\nbeta=[]\ngamma=[]\n");
     let charged = |count: usize| {
-        let arms = "#[cfg(unix)] 1 => (), #[cfg(windows)] 2 => (),".repeat(count);
+        let arms =
+            "#[cfg(unix)] 1 => (), #[cfg(any(windows, feature = \"beta\"))] 2 => (),".repeat(count);
         let source = format!(
             "{} pub fn choose(input: u32) {{ match input {{ {arms} _ => () }} }}",
             "#[inline]".repeat(count)
         );
         load(
-            &fixture(MANIFEST, &source),
-            Some(context(&[], "consumer")),
+            &fixture(&manifest, &source),
+            Some(context(&FEATURES, "consumer")),
             Some(context(&[], "provider")),
             "",
             &LoadOptions::default(),

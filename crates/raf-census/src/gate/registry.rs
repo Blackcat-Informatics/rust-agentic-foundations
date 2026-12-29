@@ -647,12 +647,12 @@ fn index_source(kind: LockedSourceKind, repository: &str) -> String {
 
 /// Hand `action` the lock catalog, the first-party manifests with their
 /// declared targets, and the registry sources sealed from archives
-/// authenticated by the lock checksums. `consumer` limits the load of the workspace;
-/// each archive is opened under limits of its own.
+/// authenticated by the lock checksums. `options` limits each load: the catalog, the
+/// workspace and every archive.
 fn with_registry<T>(
     tree: &impl Tree,
     registry: &LockedRegistry,
-    consumer: &LoadOptions,
+    options: &LoadOptions,
     action: impl FnOnce(
         &LockedCatalog,
         &[LockedManifest<'_>],
@@ -673,13 +673,12 @@ fn with_registry<T>(
             "selector {selector:?}: a family selector is a package-name prefix followed by `-*`"
         )));
     }
-    let options = LoadOptions::default();
-    let catalog = load_catalog(tree, registry, &options)?;
+    let catalog = load_catalog(tree, registry, options)?;
     let roots: Vec<&str> = ledger.roots().iter().map(String::as_str).collect();
-    let workspace = Workspace::load_with(tree, &roots, consumer)?;
+    let workspace = Workspace::load_with(tree, &roots, options)?;
 
     let owners = owner_rows(&catalog, &workspace)?;
-    let matched = registry_matches(&catalog, &workspace, &owners, &selectors, &options)?;
+    let matched = registry_matches(&catalog, &workspace, &owners, &selectors, options)?;
     let sealed: BTreeSet<LockedPackageId> =
         matched.iter().flatten().map(|entry| entry.row).collect();
     let natives: Vec<_> = sealed
@@ -715,11 +714,11 @@ fn with_registry<T>(
         );
     }
 
-    let trees = open_trees(&catalog, &natives, registry, &options)?;
+    let trees = open_trees(&catalog, &natives, registry, options)?;
     let names = trees
         .iter()
         .zip(&natives)
-        .map(|(tree, row)| library_name(tree, row.name(), &options))
+        .map(|(tree, row)| library_name(tree, row.name(), options))
         .collect::<Result<Vec<_>, _>>()?;
     let enabled: Vec<Vec<&str>> = natives
         .iter()
@@ -831,11 +830,14 @@ fn open_trees<'c>(
         .zip(&archives)
         .map(|(row, bytes)| {
             RegistryArchiveTree::from_bytes(catalog, row.id(), bytes, options).map_err(|error| {
-                refusal(format!(
-                    "{} {}: the cached archive is not the locked source: {error}",
-                    row.name(),
-                    row.version()
-                ))
+                Error::Reference {
+                    reference: format!(
+                        "registry reference: {} {}: the cached archive did not load",
+                        row.name(),
+                        row.version()
+                    ),
+                    source: Box::new(error),
+                }
             })
         })
         .collect()

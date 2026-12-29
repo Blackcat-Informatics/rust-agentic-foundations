@@ -17,7 +17,7 @@ use raf_census::{
     Ledger, LockedRegistry, MAX_INDEX_BYTES, MAX_LEDGER_BYTES, MigrationInput, ReportError,
     migrate_index, migrate_legacy,
 };
-use raf_source::{DiskTree, RelPath, Tree as _};
+use raf_source::{DiskTree, LoadOptions, RelPath, Tree as _};
 use std::{
     fmt::Display,
     io::Write,
@@ -32,11 +32,15 @@ pub(crate) fn run(
 ) -> Result<u8, crate::error::Error> {
     let external = external(&args.reference)?;
     let registry = registry(&args.registry)?;
-    if (external.is_some() || registry.is_some() || args.max_item_bytes.is_some())
-        && !accepts_external_sources(&args.command)
-    {
+    if (external.is_some() || registry.is_some()) && !accepts_external_sources(&args.command) {
         return Err(Error::Options(
-            "reference options apply only to check, index, reference-matches, job, count, fingerprint and debt, and so do the registry options and --max-item-bytes".into(),
+            "reference options apply only to check, index, reference-matches, job, count, fingerprint and debt, and so do the registry options".into(),
+        )
+        .into());
+    }
+    if args.max_item_bytes.is_some() && !accepts_item_limit(&args.command) {
+        return Err(Error::Options(
+            "--max-item-bytes applies only to check, index, reference-matches, job, count, fingerprint, debt and the lint commands".into(),
         )
         .into());
     }
@@ -44,7 +48,12 @@ pub(crate) fn run(
         return result;
     }
     if let Command::LintCapture { out, .. } = &args.command {
-        return crate::lints::lint_capture(&args.workspace, out, diagnostics);
+        let mut options = LoadOptions::default();
+        if let Some(bytes) = args.max_item_bytes {
+            options.max_item_bytes = bytes;
+        }
+        return crate::lints::lint_capture(&args.workspace, out, &options, diagnostics)
+            .map_err(|error| name_item_limit(error, &args.command));
     }
     if let Some(directory) = &args.reference.unpinned {
         warn_unpinned_reference(directory, diagnostics)?;
@@ -71,14 +80,19 @@ pub(crate) fn run(
         output,
         diagnostics,
     )
-    .map_err(|error| match error {
+    .map_err(|error| name_item_limit(error, &args.command))
+}
+
+/// Names the option in the refusal of a load that stopped at its limit.
+fn name_item_limit(error: crate::error::Error, command: &Command) -> crate::error::Error {
+    match error {
         crate::error::Error::Census(error)
-            if accepts_external_sources(&args.command) && over_item_limit(&error) =>
+            if accepts_item_limit(command) && over_item_limit(&error) =>
         {
             crate::error::Error::ItemLimit(error)
         }
         error => error,
-    })
+    }
 }
 
 fn run_gate(
@@ -935,18 +949,24 @@ fn render_tree_report(
     write_report(root, &text, out, output)
 }
 
-/// Whether a load stopped at the limit that `--max-item-bytes` sets.
+/// Whether a load stopped at the limit that `--max-item-bytes` sets. The load of a
+/// reference or of a sealed archive is a cause further down the chain.
 fn over_item_limit(error: &Error) -> bool {
-    matches!(
-        error,
-        Error::Load(raf_source::LoadError {
-            kind: raf_source::LoadErrorKind::Budget {
-                budget: raf_source::Budget::ItemBytes,
-                ..
-            },
-            ..
-        })
-    )
+    let first: &(dyn std::error::Error + 'static) = error;
+    std::iter::successors(Some(first), |error| error.source()).any(|error| {
+        error
+            .downcast_ref::<raf_source::LoadError>()
+            .is_some_and(|error| error.budget() == Some(raf_source::Budget::ItemBytes))
+    })
+}
+
+/// The commands whose source loads take the limit of `--max-item-bytes`.
+fn accepts_item_limit(command: &Command) -> bool {
+    accepts_external_sources(command)
+        || matches!(
+            command,
+            Command::LintInputs | Command::LintCapture { .. } | Command::LintReceipt { .. }
+        )
 }
 
 fn accepts_external_sources(command: &Command) -> bool {

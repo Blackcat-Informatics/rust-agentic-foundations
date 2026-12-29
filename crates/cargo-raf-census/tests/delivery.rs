@@ -5333,8 +5333,47 @@ fn reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory() {
     ]);
     assert!(committed.contains("\"committed-git\""), "{committed}");
     assert!(!committed.contains("\"unpinned-tree\""));
+    limited_reference_tree(root, &outside.path().join("large"));
     bounded_reference_projections(root, repository, &commit, &committed);
     reference_option_refusals(root, repository, &commit, plain);
+}
+
+/// A declared tree past the item limit refuses with the option that raises the limit,
+/// beside the same tree under a sufficient limit.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn limited_reference_tree(root: &Path, large: &Path) {
+    let mut library = String::new();
+    for index in 0..2000 {
+        writeln!(library, "pub const LARGE_{index}: u32 = {index};").unwrap();
+    }
+    let manifest = "[package]\nname='large'\nversion='1.0.0'\nedition='2024'\n";
+    files::write(
+        large,
+        &[("Cargo.toml", manifest), ("src/lib.rs", library.as_str())],
+    );
+    let tree = DiskTree::new(large).unwrap();
+    let charged = raf_source::Workspace::load(&tree, &["."])
+        .unwrap()
+        .usage()
+        .item_bytes;
+    let check = |limit: usize| {
+        let limit = limit.to_string();
+        let large = large.to_str().unwrap();
+        let mut words = vec!["index"];
+        words.extend(["--reference-unpinned", large, "--max-item-bytes", &limit]);
+        run(root, &words)
+    };
+    let refused = check(charged - 1);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert_eq!(refused.stdout, [] as [u8; 0]);
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(message.contains("reference tree"), "{message}");
+    assert!(message.contains("raise --max-item-bytes"), "{message}");
+    let accepted = check(8 * charged);
+    assert!(accepted.status.success(), "{accepted:?}");
 }
 
 /// The selected carrier's own byte boundary applies before stdout or a file can receive data.
@@ -6060,7 +6099,7 @@ fn registry_options_refuse_by_name_without_a_partial_verdict() {
     );
     let misplaced = run(&root, &["dump-ledger", "--max-item-bytes", "64"]);
     assert!(
-        String::from_utf8_lossy(&misplaced.stderr).contains("apply only to check"),
+        String::from_utf8_lossy(&misplaced.stderr).contains("applies only to check"),
         "{misplaced:?}"
     );
 

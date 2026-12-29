@@ -2020,8 +2020,8 @@ change:
   largest load read 16.9 MB (`linux-raw-sys`), so it is 256 MiB.
 - `max_item_bytes` (`ItemBytes`, 512 MiB) bounds what the index and the module walk
   allocate. The parse tree of a file dies with the file and is not index storage: a
-  configured load filters the lists of that tree in place and charges nothing for them,
-  except the list that a `cfg_attr` expands into.
+  configured load charges nothing for the lists that it filters or for the features that
+  it compares with a predicate. It charges the list that a `cfg_attr` expands into.
   <!-- raf:tested-by raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes -->
   Every charge is an upper bound of the allocations it covers, derived from
   the layout of the containers that hold them and not measured on typical input: a
