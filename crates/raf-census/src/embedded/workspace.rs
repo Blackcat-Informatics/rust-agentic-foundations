@@ -874,6 +874,13 @@ impl<'ast> Visit<'ast> for BlockModules<'_, '_, '_> {
         );
     }
 
+    fn visit_variadic(&mut self, variadic: &'ast syn::Variadic) {
+        self.within(
+            |this| this.scopes.presence(&variadic.attrs),
+            |this| visit::visit_variadic(this, variadic),
+        );
+    }
+
     fn visit_named_arg(&mut self, argument: &'ast syn::NamedArg) {
         self.within(
             |this| attributes::list(&argument.attrs, this.coordinates),

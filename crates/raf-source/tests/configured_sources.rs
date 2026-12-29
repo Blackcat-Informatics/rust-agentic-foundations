@@ -1242,6 +1242,7 @@ fn modules_inside_inactive_parameters_and_pattern_fields_are_not_followed() {
         "pub fn f() { let _c = |@ _x: [u8; { Q 1 }]| (); }",
         "pub fn f() { let _c: fn(@ [u8; { Q 1 }]) = g; }",
         "pub fn f() { match s { S { @ a: <[u8; { Q 1 }] as T>::C, b: _ } => {} } }",
+        "pub unsafe extern \"C\" fn f(@ S { a: <[u8; { Q 1 }] as T>::C }: ...) {}",
     ] {
         let source = |attribute: &str, module: &str| {
             fixture(

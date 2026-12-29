@@ -265,7 +265,8 @@ The report compares function bodies only. An expression outside every function b
 value of a constant or a static, is not compared. The report lists an indexed function
 in an inline module inside the value of a constant, a static or an associated
 constant. It also lists one inside an array length or a const argument in the type of such a
-value, in the parameters or the result of a function, or in the header of an impl. Its whole
+value, in the parameters or the result of a function, in the header of an impl or a trait, or in
+an associated type of an impl or a trait. Its whole
 body is then unproved, also when a condition inside the expression, on a parameter or on an
 associated constant removes it, and it has the prelude flags of the module that holds the
 expression. A predicate there that the source index cannot read refuses the load. A function in
@@ -414,10 +415,11 @@ A position with attributes of its own decides about each declaration inside it:
 | Position | A false condition | An attribute that is not expanded |
 |---|---|---|
 | Item, member of an impl or a trait, statement, expression, match arm and field of a value | the file is left out | the file is unproved |
-| Parameter of a function or a method, `self` included | a file in the parameter is left out, and one in the body is not affected | each file in the function is unproved |
+| Parameter of a function or a method, `self` and a named C-variadic parameter included | a file in the parameter is left out, and one in the body is not affected | each file in the function is unproved |
 | Parameter of a closure, argument of a function pointer type and field of a struct pattern | the file is left out | the file is unproved |
 
-A condition that cannot be decided has the result of the last column. A condition on one argument
+A condition that cannot be decided has the result of the last column, except on an item or a
+member of an impl or a trait, where the report refuses instead. A condition on one argument
 of a function pointer type decides nothing about a file in another argument. A false condition
 on the `..` of a struct pattern leaves each file in that pattern unproved. A conditional path of a
 module in a block refuses the report, unless a false condition around the module

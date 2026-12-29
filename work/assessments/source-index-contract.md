@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: ff8fa24f25620077d16bba7c2350073e44b50486521de7d296906ed40da4d23d
+    digest: ad3e9900ca1fe2220f5768e2a37b377c5120d1b0e421e06dabbccab47892995e
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f

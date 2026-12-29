@@ -729,7 +729,7 @@ fn blocks_in_items_types_and_patterns_decide_the_file_that_they_declare() {
 
 /// Each root has the attribute of a parameter or of a pattern field where `@` stands, and a
 /// declaration inside that position where `Q` stands.
-const ATTRIBUTED: [&str; 7] = [
+const ATTRIBUTED: [&str; 8] = [
     "fn f(@ _x: [u8; { Q 1 }]) {}",
     "struct S; impl S { fn f(@ self: P<{ Q 1 }>) {} }",
     "trait T { fn f(@ _x: [u8; { Q 1 }]); }",
@@ -737,6 +737,7 @@ const ATTRIBUTED: [&str; 7] = [
     "fn f() { let _c = |@ _x: [u8; { Q 1 }]| (); }",
     "fn f() { let _c: fn(@ [u8; { Q 1 }]) = g; }",
     "fn f() { match s { S { @ a: <[u8; { Q 1 }] as T>::C, b: _ } => {} } }",
+    "unsafe extern \"C\" fn f(@ S { a: <[u8; { Q 1 }] as T>::C }: ...) {}",
 ];
 
 /// INVARIANT: the attribute of a parameter, of an argument of a function pointer type or of a

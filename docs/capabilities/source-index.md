@@ -2434,7 +2434,7 @@ no binding can name. A configured load selects the declaration by its
 `cfg` and `cfg_attr` attributes as it selects one of an item list, and drops an
 inactive `let`, expression or macro statement, match arm, struct field, array element,
 call argument, method-call argument, tuple element, parameter of a function, a method or
-a closure, argument of a function pointer type and field of a struct pattern before it
+a closure, a named C-variadic parameter, argument of a function pointer type and field of a struct pattern before it
 reads the modules inside it, so an inactive one is not followed. These are the positions that can hold a
 module and that the selection reaches.
 

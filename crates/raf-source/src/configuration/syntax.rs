@@ -321,6 +321,12 @@ impl VisitMut for BlockSelection<'_> {
                 syn::FnArg::Receiver(receiver) => &mut receiver.attrs,
             })
         });
+        // The named C-variadic parameter is held apart from the inputs.
+        if let Some(variadic) = signature.variadic.take() {
+            let mut values = vec![variadic];
+            self.select(&mut values, |variadic| Some(&mut variadic.attrs));
+            signature.variadic = values.pop();
+        }
         syn::visit_mut::visit_signature_mut(self, signature);
     }
 
