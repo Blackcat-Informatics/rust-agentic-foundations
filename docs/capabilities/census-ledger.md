@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-ledger
 title: "Census ledger"
 description: "Closed RDF policy declarations, exact sanctions, source classification and staleness."
-state: delivered
+state: implementing
 bindings:
   code:
     - raf_census::report::ledger
@@ -112,6 +112,9 @@ justified distinct implementations. Source resolution and staleness checks keep
 those declarations tied to the current workspace rather than remembered counts.
 
 ## Contract
+
+> [!PROPOSED change:ledger-limit]
+> A ledger source and its serialized form are at most 16 MiB.
 
 ### Root-owned locked publication
 <!-- raf:tested-by raf_census::example_crate::debt -->
@@ -550,6 +553,9 @@ executors before a result can be mistaken for a complete evaluation.
 
 ## Verification
 
+> [!PROPOSED change:ledger-limit]
+> The bound cases exercise the neighbours of the 16 MiB ledger limit.
+
 The executable debt example includes configured writing on owned disk roots.
 Its assertions pair structural provider refusal
 with locked adoption, compare exact unchanged and reduced debt, and retain
@@ -648,4 +654,5 @@ the grouping scope and one-MiB boundary neighbours. Actual CLI cases exercise de
 | Depended on by | [census-patterns](./census-patterns.md) |
 | Depended on by | [census-reference-scan](./census-reference-scan.md) |
 | Depended on by | [census-rule-api](./census-rule-api.md) |
+| Changed by | [ledger-limit](../../work/changes/ledger-limit.md) |
 <!-- raf:generated:end -->

@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-rule-api
 title: "Census Rule trait and Gate"
 description: "The Rust Rule trait for repository-specific detectors and the Gate that runs the census as a dev-dependency test."
-state: delivered
+state: implementing
 bindings:
   code:
     - raf_census::PRODUCTION_CLIPPY_ARGS
@@ -28,6 +28,7 @@ bindings:
     - raf_source::CargoLintManifest::production_config_override
     - raf_source::CargoLintManifest::profile_rustflags
     - raf_census::Gate::with_production_lint_run
+    - raf_census::MAX_LINT_BYTES
     - raf_census::Gate::without_production_lints
     - raf_census::rule
     - raf_census::gate::rules
@@ -84,6 +85,9 @@ Configured provider checks apply the same gate to each selected consumer target,
 so a dependency available to one target cannot authorize another target's calls.
 
 ## Contract
+
+> [!PROPOSED change:ledger-limit]
+> A lint receipt and the captured diagnostics are each at most `MAX_LINT_BYTES`, one MiB.
 
 ### Production lint evidence
 

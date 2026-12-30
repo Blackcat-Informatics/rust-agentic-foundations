@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-migration
 title: "Census migration"
 description: "Read-only fingerprint migration and foreign dialect import to one native RDF ledger."
-state: delivered
+state: implementing
 bindings:
   code:
     - raf_census::gate::migrate
@@ -60,6 +60,9 @@ ledger schema. It preserves the original inputs and identifies every row that
 needs a human decision rather than silently dropping policy during adoption.
 
 ## Contract
+
+> [!PROPOSED change:ledger-limit]
+> A foreign TOML ledger, a modern input ledger and the migrated ledger are each at most 16 MiB.
 
 ### Explicit native layout conversion
 <!-- raf:tested-by raf_census::test_crate::reports::native_scalar_readers_preserve_canonical_report_refusals_in_both_formats,raf_census::test_crate::census_gate::ledger_pattern_declarations_are_closed_referenced_and_not_executable_by_presence,raf_census::test_crate::census_gate::extensions_require_one_real_validator_without_loosening_core_fields,raf_census::test_crate::debt::both_native_spellings_round_trip_and_input_order_does_not_change_bytes,cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy -->
@@ -284,6 +287,9 @@ containing an unprojectable timestamp retains all of its sibling proof values.
 
 ## Constraints
 
+> [!PROPOSED change:ledger-limit]
+> The final ledger cap is 16 MiB.
+
 - Explicit layout conversion accepts stored forms 3 through 5 of the named
   kind and applies that kind's byte ceiling to both input and output. Historical
   normal forms remain data; conversion does not execute policy or renew pins.
@@ -373,4 +379,5 @@ validator and CLI, including input and zero-debt preservation.
 | Depends on | [census-normal-form](./census-normal-form.md) |
 | Depends on | [rdf-report-profile](./rdf-report-profile.md) |
 | Depended on by | [census-cli](./census-cli.md) |
+| Changed by | [ledger-limit](../../work/changes/ledger-limit.md) |
 <!-- raf:generated:end -->
