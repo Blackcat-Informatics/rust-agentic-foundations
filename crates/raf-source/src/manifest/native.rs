@@ -213,7 +213,8 @@ impl<'a> CargoLintManifest<'a> {
     /// arguments or additional configuration define the production lint run.
     /// This includes a `target.TRIPLE.LINKS` table, which replaces the build script of a
     /// package and supplies its compiler arguments. Cargo reads no such table below a
-    /// `cfg(...)` selector, and a linker or a runner changes no lint argument.
+    /// `cfg(...)` selector, and a linker or a runner changes no lint argument. Every table
+    /// below `host` is named, because `host.TRIPLE` and `host.LINKS` have one form.
     /// Ordinary cache, networking and registry settings do not change that selection.
     /// Read configuration through [`Self::parse_config`] before checking it.
     #[must_use]
@@ -234,7 +235,12 @@ impl<'a> CargoLintManifest<'a> {
                 return Some(name.to_owned());
             }
         }
-        if let Some(key) = self.target_override().or_else(|| self.profile_rustflags()) {
+        let host = || self.table_override("host", self.lookup(&["host"])?, true);
+        if let Some(key) = self
+            .target_override()
+            .or_else(host)
+            .or_else(|| self.profile_rustflags())
+        {
             return Some(key);
         }
         self.lookup(&["env"]).and_then(table).and_then(|env| {
@@ -264,40 +270,48 @@ impl<'a> CargoLintManifest<'a> {
         entries(&self.0, targets)
             .into_iter()
             .find_map(|(selector, target)| {
+                // Without quotes the dot of `thumbv8m.main-none-eabi` nests the target.
+                if selector == "thumbv8m" {
+                    return entries(&self.0, target)
+                        .into_iter()
+                        .filter(|(_, target)| table(target).is_some())
+                        .find_map(|(rest, target)| {
+                            self.table_override(&format!("target.{selector}.{rest}"), target, true)
+                        });
+                }
                 let replaces = !selector.starts_with("cfg(");
-                entries(&self.0, target)
-                    .into_iter()
-                    .find(|(key, value)| {
-                        *key == "rustflags" || (replaces && table(value).is_some())
-                    })
-                    .map(|(key, _)| format!("target.{selector}.{key}"))
+                self.table_override(&format!("target.{selector}"), target, replaces)
             })
     }
 
-    /// The key of the first profile setting that gives the compiler its own flags, in a
-    /// profile, in its build override or for one of its packages. Cargo adds these flags
-    /// to those of the invocation, so they can change the lint levels.
+    /// The first setting of a target or host table that gives the compiler arguments.
+    fn table_override(&self, path: &str, settings: &Node, replaces: bool) -> Option<String> {
+        entries(&self.0, settings)
+            .into_iter()
+            .find(|(key, value)| *key == "rustflags" || (replaces && table(value).is_some()))
+            .map(|(key, _)| format!("{path}.{key}"))
+    }
+
+    /// The key of the first `rustflags` of the `dev` profile, which the production lint run
+    /// uses, of its build override or of one of its packages. Cargo adds these flags to
+    /// those of the invocation, so they can change the lint levels.
     #[must_use]
     pub fn profile_rustflags(&self) -> Option<String> {
         let own = |path: String, settings: &Node| {
             field(&self.0, settings, "rustflags").map(|_| format!("{path}.rustflags"))
         };
-        let profiles = self.lookup(&["profile"]).and_then(table)?;
-        entries(&self.0, profiles)
-            .into_iter()
-            .find_map(|(name, profile)| {
-                own(format!("profile.{name}"), profile)
-                    .or_else(|| {
-                        let settings = field(&self.0, profile, "build-override")?;
-                        own(format!("profile.{name}.build-override"), settings)
-                    })
-                    .or_else(|| {
-                        let packages = field(&self.0, profile, "package").and_then(table)?;
-                        entries(&self.0, packages)
-                            .into_iter()
-                            .find_map(|(package, settings)| {
-                                own(format!("profile.{name}.package.{package}"), settings)
-                            })
+        let profile = self.lookup(&["profile", "dev"])?;
+        own("profile.dev".to_owned(), profile)
+            .or_else(|| {
+                let settings = field(&self.0, profile, "build-override")?;
+                own("profile.dev.build-override".to_owned(), settings)
+            })
+            .or_else(|| {
+                let packages = field(&self.0, profile, "package").and_then(table)?;
+                entries(&self.0, packages)
+                    .into_iter()
+                    .find_map(|(package, settings)| {
+                        own(format!("profile.dev.package.{package}"), settings)
                     })
             })
     }

@@ -19,9 +19,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
-- The production lint check refuses a `[target.TRIPLE.LINKS]` table in the Cargo configuration
-  and `rustflags` in a profile of the configuration or the root manifest. Each could turn the
-  lints off behind a passing receipt. `CargoLintManifest::production_config_override` returns
+- The production lint check refuses a `[target.TRIPLE.LINKS]` table and a `[host]` table with
+  `rustflags` or a nested table in the Cargo configuration, and `rustflags` in the `dev`
+  profile of the configuration or the root manifest. Each could turn the lints off behind a
+  passing receipt. `lint-capture` refuses the environment variables that set the same flags. `CargoLintManifest::production_config_override` returns
   the full key as a `String`, and `CargoLintManifest::profile_rustflags` is new.
 - `cargo raf-census check` accepts a sealed registry package that is a development
   dependency of a package with only a library target. `DeclaredConfiguration::with_unit_tests`

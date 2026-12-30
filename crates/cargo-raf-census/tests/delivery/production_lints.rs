@@ -120,7 +120,7 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
         fs::write(&tool, script).unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
     }
-    let capture = |target: &Path, trust: bool, outcome: &str| {
+    let started = |target: &Path, trust: bool, outcome: &str, flags: Option<&str>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-raf-census"));
         command
             .current_dir(&root)
@@ -142,11 +142,15 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
             .env("RAF_TEST_OUTCOME", outcome)
             .env("RAF_TEST_RECEIPT", target)
             .arg("lint-capture");
+        if let Some(name) = flags {
+            command.env(name, "--cap-lints=allow");
+        }
         if trust {
             command.arg("--trust-lints");
         }
         super::alone(command.arg("--out").arg(target))
     };
+    let capture = |target: &Path, trust: bool, outcome: &str| started(target, trust, outcome, None);
     let receipt = scratch.path().join("production.ttl");
     let untrusted = capture(&receipt, false, "clean");
     assert_eq!(untrusted.status.code(), Some(2));
@@ -157,6 +161,17 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
         receipt.join("."),
     ] {
         assert_eq!(capture(&invalid, true, "clean").status.code(), Some(1));
+    }
+    for name in [
+        "RUSTFLAGS",
+        "CARGO_HOST_RUSTFLAGS",
+        "CARGO_PROFILE_DEV_RUSTFLAGS",
+    ] {
+        let steered = started(&receipt, true, "clean", Some(name));
+        assert!(
+            String::from_utf8_lossy(&steered.stderr).contains(&format!("remove {name} from")),
+            "{steered:?}"
+        );
     }
     assert!(!launched.exists() && !receipt.exists());
 
@@ -866,8 +881,9 @@ fn unverified_inputs(root: &Path, receipt: &Path) {
     assert!(error.contains("file-backed module"), "{error}");
 }
 
-// Each of these settings can give the compiler `--cap-lints=allow`, and its neighbour with
-// the same shape cannot. A `cfg(...)` table replaces no build script.
+// Each of these settings adds arguments to a compiler run, and its neighbour with the same
+// shape does not. A `cfg(...)` table replaces no build script, and the run uses only the
+// `dev` profile.
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -887,6 +903,8 @@ fn compiler_overrides(root: &Path, receipt: &Path) {
             "rustflags",
             "target.cfg(unix).rustflags",
         ),
+        ("host", "rustflags", "host.rustflags"),
+        ("host.demo", "rustc-link-search", "host.demo"),
         ("profile.dev", "rustflags", "profile.dev.rustflags"),
         (
             "profile.dev.build-override",
@@ -911,10 +929,15 @@ fn compiler_overrides(root: &Path, receipt: &Path) {
     }
     fs::write(
         &configuration,
-        "[target.host]\nlinker = 'cc'\nrunner = ['env']\n[target.'cfg(unix)'.demo]\nrustc-link-search = ['native=lib']\n[profile.dev.package.demo]\nopt-level = 1\n",
+        "[target.host]\nlinker = 'cc'\nrunner = ['env']\n[target.'cfg(unix)'.demo]\nrustc-link-search = ['native=lib']\n[target.thumbv8m.main-none-eabi]\nrunner = 'run'\n[host]\nlinker = 'cc'\n[profile.dev.package.demo]\nopt-level = 1\n",
     )
     .unwrap();
+    let profiles = format!(
+        "cargo-features = ['profile-rustflags']\n{MANIFEST}[profile.dev]\ndebug = 1\n[profile.release]\nrustflags = {flags}\n"
+    );
+    fs::write(root.join("Cargo.toml"), profiles).unwrap();
     assert_verdict(root, receipt, &capture(root, 0, ""), None);
+    fs::write(root.join("Cargo.toml"), MANIFEST).unwrap();
     fs::remove_file(configuration).unwrap();
 }
 

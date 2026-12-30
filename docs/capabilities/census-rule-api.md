@@ -165,10 +165,12 @@ environment and target tables with their source location.
 can change the compiler invocation, and the gate refuses it. This includes a
 `target.TRIPLE.LINKS` table, with which Cargo skips the build script of the package that has
 that `links` value and gives the compiler the arguments of the table. A linker, a runner and a
-table below a `cfg(...)` selector, which Cargo ignores, are accepted.
-`CargoLintManifest::profile_rustflags` names the compiler flags of a profile, of its build
-override or of one of its packages. The gate refuses them in the configuration and in the root
-manifest. It reads the configuration of the workspace root alone. The trusted build
+table below a `cfg(...)` selector, which Cargo ignores, are accepted. The `host` table, which
+configures build scripts and procedural macros, may not set `rustflags` or hold a table.
+`CargoLintManifest::profile_rustflags` names the compiler flags of the `dev` profile, which
+the run uses, of its build override or of one of its packages. The gate refuses them in the
+configuration and in the root manifest. The capture refuses the
+environment variables that hold flags for the host or that profile, as it does `RUSTFLAGS`. It reads the configuration of the workspace root alone. The trusted build
 supplies the configuration of the directories above it and of Cargo's home. With both
 configuration filenames present, Cargo and Census select `.cargo/config`.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy -->
