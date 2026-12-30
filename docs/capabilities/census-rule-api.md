@@ -26,6 +26,7 @@ bindings:
     - raf_source::CargoLintManifest::inherits
     - raf_source::CargoLintManifest::setting
     - raf_source::CargoLintManifest::production_config_override
+    - raf_source::CargoLintManifest::profile_rustflags
     - raf_census::Gate::with_production_lint_run
     - raf_census::Gate::without_production_lints
     - raf_census::rule
@@ -146,6 +147,13 @@ Nested file inclusions and file-backed modules in the output are refused.
 The build is trusted to
 declare all inputs and to leave the records of Cargo and the compiler as they
 wrote them. A build script can change those files, and no check here shows it. The static gate needs no build directory.
+
+A receipt for a workspace without a declaration does not cover the values that build scripts
+give the compiler. The build script of a dependency can then print
+`cargo::rustc-link-search=--cap-lints=allow` and turn the lints off, and neither the capture
+nor the check reports it. Only the Cargo messages and the build directory show these values,
+and the capture reads them only for a declared binding. The trusted build must select
+dependencies whose build scripts give plain values.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::installed_capture_requires_trust_and_writes_only_current_bounded_receipts -->
 
 The manifest reader uses `CargoLintManifest::parse`, `CargoLintManifest::inherits`
@@ -153,8 +161,17 @@ and `CargoLintManifest::setting` to resolve package or workspace levels and
 priorities. A higher-priority Clippy subgroup cannot weaken the required
 `all` group. `CargoLintManifest::parse_config` refuses malformed alias, build,
 environment and target tables with their source location.
-`CargoLintManifest::production_config_override` identifies settings that
-can change the compiler invocation. With both
+`CargoLintManifest::production_config_override` names the setting that
+can change the compiler invocation, and the gate refuses it. This includes a
+`target.TRIPLE.LINKS` table, with which Cargo skips the build script of the package that has
+that `links` value and gives the compiler the arguments of the table. A linker, a runner and a
+table below a `cfg(...)` selector, which Cargo ignores, are accepted. The `host` table, which
+configures build scripts and procedural macros, may not set `rustflags` or hold a table.
+`CargoLintManifest::profile_rustflags` names the compiler flags of the `dev` profile, which
+the run uses, of its build override or of one of its packages. The gate refuses them in the
+configuration and in the root manifest. The capture refuses the
+environment variables that hold flags for the host or that profile, as it does `RUSTFLAGS`. It reads the configuration of the workspace root alone. The trusted build
+supplies the configuration of the directories above it and of Cargo's home. With both
 configuration filenames present, Cargo and Census select `.cargo/config`.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy -->
 
@@ -484,6 +501,8 @@ emitted by a macro refuse a receipt. Changing a directly included file changes
 the input digest. An invalid standalone integration test leaves it unchanged.
 It also checks that an environment array and a scalar target entry are refused.
 An empty effective configuration is accepted beside those refusals.
+The fixture also pairs a table that replaces a build script, target `rustflags` and the
+`rustflags` of a profile with settings of the same shape that are accepted.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy -->
 
 The existing detector Gate case checks required findings with no jobs, valid

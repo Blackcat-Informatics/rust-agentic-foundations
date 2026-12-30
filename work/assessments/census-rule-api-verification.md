@@ -7,7 +7,7 @@ subject: cap:census-rule-api#verification
 inputs:
   - kind: section
     name: cap:census-rule-api#verification
-    digest: 1420a5e29d38c29ec14e1379e3056277ea8e02730aea242ebefefa68b290c3a5
+    digest: a665760d2c7d8a3a59fc3955e5478408447dd8762cdeae07fae30003183eeead
   - kind: symbol
     name: raf_census::Gate::assert_clean
     digest: 311c08fb6e81e3c5fab51fa00e901b82571f509110ebf5694df21829a0549107
@@ -91,7 +91,10 @@ inputs:
     digest: 155838c214ecd8fe09ddca09839cb160fd6babb3ee7485b017206f0fefadd8f4
   - kind: symbol
     name: raf_source::CargoLintManifest::production_config_override
-    digest: dbcb6a9d1b815d0085f440ea7b3e2182db95e6a7a63d227f2f0c0dd023710726
+    digest: 22c82e258d54fd31d6c4c2481fb41fe951c118f507df6e63ec9c30b052a9c474
+  - kind: symbol
+    name: raf_source::CargoLintManifest::profile_rustflags
+    digest: 0710f59af7e7005ea6b8714be9472ea9ed9beb2cc9b743b9fdc58e7d0b0255c2
   - kind: symbol
     name: raf_source::CargoLintManifest::setting
     digest: 96759e3fff87df823709d5553186918929e6d0cbee1ab1058e16e1213c27c6d9

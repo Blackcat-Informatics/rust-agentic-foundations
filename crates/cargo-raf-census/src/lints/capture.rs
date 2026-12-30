@@ -42,10 +42,19 @@ pub(crate) fn capture(
         "CLIPPY_CONF_DIR",
     ] {
         if env::var_os(key).is_some_and(|value| !value.is_empty()) {
-            return Err(Error::Options(format!(
-                "production Clippy needs its declared arguments; remove {key} from this invocation"
-            )));
+            return Err(needless(key));
         }
+    }
+    // Cargo reads these settings of the host and of the profile beside the flags above.
+    if let Some(key) = env::vars_os().find_map(|(key, value)| {
+        let key = key.into_string().ok()?;
+        let steers = ["CARGO_HOST_", "CARGO_PROFILE_DEV_"]
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+            && key.ends_with("_RUSTFLAGS");
+        (steers && !value.is_empty()).then_some(key)
+    }) {
+        return Err(needless(&key));
     }
     let before = super::inputs_at(&root, options)?;
     let args = before.clippy_args();
@@ -90,6 +99,12 @@ pub(crate) fn capture(
     )?;
     target.publish(run.to_turtle()?.as_bytes())?;
     Ok(status)
+}
+
+fn needless(key: &str) -> Error {
+    Error::Options(format!(
+        "production Clippy needs its declared arguments; remove {key} from this invocation"
+    ))
 }
 
 fn clippy_executable(root: &Path) -> Result<PathBuf, Error> {
