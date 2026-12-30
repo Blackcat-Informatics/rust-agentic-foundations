@@ -209,12 +209,15 @@ impl<'a> CargoLintManifest<'a> {
         self.lookup(&["lints", "workspace"]).and_then(boolean) == Some(true)
     }
 
-    /// A local Cargo configuration directive that can change which compiler,
+    /// The key of a local Cargo configuration directive that can change which compiler,
     /// arguments or additional configuration define the production lint run.
+    /// This includes a `target.TRIPLE.LINKS` table, which replaces the build script of a
+    /// package and supplies its compiler arguments. Cargo reads no such table below a
+    /// `cfg(...)` selector, and a linker or a runner changes no lint argument.
     /// Ordinary cache, networking and registry settings do not change that selection.
     /// Read configuration through [`Self::parse_config`] before checking it.
     #[must_use]
-    pub fn production_config_override(&self) -> Option<&str> {
+    pub fn production_config_override(&self) -> Option<String> {
         for (name, keys) in [
             ("include", &["include"][..]),
             ("alias.clippy", &["alias", "clippy"]),
@@ -228,15 +231,11 @@ impl<'a> CargoLintManifest<'a> {
             ),
         ] {
             if self.lookup(keys).is_some() {
-                return Some(name);
+                return Some(name.to_owned());
             }
         }
-        if let Some(targets) = self.lookup(&["target"]).and_then(table) {
-            for (_, target) in entries(&self.0, targets) {
-                if field(&self.0, target, "rustflags").is_some() {
-                    return Some("target rustflags");
-                }
-            }
+        if let Some(key) = self.target_override().or_else(|| self.profile_rustflags()) {
+            return Some(key);
         }
         self.lookup(&["env"]).and_then(table).and_then(|env| {
             entries(&self.0, env)
@@ -256,7 +255,51 @@ impl<'a> CargoLintManifest<'a> {
                             | "CLIPPY_CONF_DIR"
                     ) || (key.starts_with("CARGO_TARGET_") && key.ends_with("_RUSTFLAGS"))
                 })
+                .map(str::to_owned)
         })
+    }
+
+    fn target_override(&self) -> Option<String> {
+        let targets = self.lookup(&["target"]).and_then(table)?;
+        entries(&self.0, targets)
+            .into_iter()
+            .find_map(|(selector, target)| {
+                let replaces = !selector.starts_with("cfg(");
+                entries(&self.0, target)
+                    .into_iter()
+                    .find(|(key, value)| {
+                        *key == "rustflags" || (replaces && table(value).is_some())
+                    })
+                    .map(|(key, _)| format!("target.{selector}.{key}"))
+            })
+    }
+
+    /// The key of the first profile setting that gives the compiler its own flags, in a
+    /// profile, in its build override or for one of its packages. Cargo adds these flags
+    /// to those of the invocation, so they can change the lint levels.
+    #[must_use]
+    pub fn profile_rustflags(&self) -> Option<String> {
+        let own = |path: String, settings: &Node| {
+            field(&self.0, settings, "rustflags").map(|_| format!("{path}.rustflags"))
+        };
+        let profiles = self.lookup(&["profile"]).and_then(table)?;
+        entries(&self.0, profiles)
+            .into_iter()
+            .find_map(|(name, profile)| {
+                own(format!("profile.{name}"), profile)
+                    .or_else(|| {
+                        let settings = field(&self.0, profile, "build-override")?;
+                        own(format!("profile.{name}.build-override"), settings)
+                    })
+                    .or_else(|| {
+                        let packages = field(&self.0, profile, "package").and_then(table)?;
+                        entries(&self.0, packages)
+                            .into_iter()
+                            .find_map(|(package, settings)| {
+                                own(format!("profile.{name}.package.{package}"), settings)
+                            })
+                    })
+            })
     }
 
     /// Look up the effective level and numeric Cargo priority as declared in

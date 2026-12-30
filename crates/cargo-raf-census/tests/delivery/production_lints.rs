@@ -830,6 +830,7 @@ fn unverified_inputs(root: &Path, receipt: &Path) {
         let error = ProductionInputs::read(&tree).unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
     }
+    compiler_overrides(root, receipt);
     fs::write(root.join(".cargo/config"), "").unwrap();
     let effective = capture(root, 0, "");
     assert_verdict(root, receipt, &effective, None);
@@ -863,6 +864,58 @@ fn unverified_inputs(root: &Path, receipt: &Path) {
     fs::write(root.join("src/implementation.rs"), "mod generated;").unwrap();
     let error = ProductionInputs::read(&tree).unwrap_err().to_string();
     assert!(error.contains("file-backed module"), "{error}");
+}
+
+// Each of these settings can give the compiler `--cap-lints=allow`, and its neighbour with
+// the same shape cannot. A `cfg(...)` table replaces no build script.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn compiler_overrides(root: &Path, receipt: &Path) {
+    let tree = DiskTree::new(root).unwrap();
+    let configuration = root.join(".cargo/config.toml");
+    let refused = |key: &str| {
+        let error = ProductionInputs::read(&tree).unwrap_err().to_string();
+        assert!(error.contains(&format!("{key} can change")), "{error}");
+    };
+    let flags = "['--cap-lints=allow']";
+    for (table, setting, key) in [
+        ("target.host.demo", "rustc-link-search", "target.host.demo"),
+        (
+            "target.'cfg(unix)'",
+            "rustflags",
+            "target.cfg(unix).rustflags",
+        ),
+        ("profile.dev", "rustflags", "profile.dev.rustflags"),
+        (
+            "profile.dev.build-override",
+            "rustflags",
+            "profile.dev.build-override.rustflags",
+        ),
+        (
+            "profile.dev.package.demo",
+            "rustflags",
+            "profile.dev.package.demo.rustflags",
+        ),
+    ] {
+        let text = format!("[{table}]\n{setting} = {flags}\n");
+        fs::write(&configuration, &text).unwrap();
+        refused(key);
+        if table.starts_with("profile") {
+            fs::write(&configuration, "").unwrap();
+            fs::write(root.join("Cargo.toml"), format!("{MANIFEST}{text}")).unwrap();
+            refused(key);
+            fs::write(root.join("Cargo.toml"), MANIFEST).unwrap();
+        }
+    }
+    fs::write(
+        &configuration,
+        "[target.host]\nlinker = 'cc'\nrunner = ['env']\n[target.'cfg(unix)'.demo]\nrustc-link-search = ['native=lib']\n[profile.dev.package.demo]\nopt-level = 1\n",
+    )
+    .unwrap();
+    assert_verdict(root, receipt, &capture(root, 0, ""), None);
+    fs::remove_file(configuration).unwrap();
 }
 
 /// The item limit also bounds the load of the production lint inputs, which reads every

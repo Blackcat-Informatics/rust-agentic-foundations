@@ -91,7 +91,10 @@ inputs:
     digest: 155838c214ecd8fe09ddca09839cb160fd6babb3ee7485b017206f0fefadd8f4
   - kind: symbol
     name: raf_source::CargoLintManifest::production_config_override
-    digest: dbcb6a9d1b815d0085f440ea7b3e2182db95e6a7a63d227f2f0c0dd023710726
+    digest: ba89adcc7c7340b9ff5aa57ab4b9c603d392ff12afaf7cdf8c9b0254bffe3223
+  - kind: symbol
+    name: raf_source::CargoLintManifest::profile_rustflags
+    digest: fd06ebd62f36ab149eac49b2c58176a5cc398c7c02ac04c114865484036764e1
   - kind: symbol
     name: raf_source::CargoLintManifest::setting
     digest: 96759e3fff87df823709d5553186918929e6d0cbee1ab1058e16e1213c27c6d9
