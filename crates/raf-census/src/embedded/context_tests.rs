@@ -178,6 +178,91 @@ fn a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant(
     }
 }
 
+/// A module file inherits the textual macros of its parents, so a definition
+/// there can bind a name in the child that the standard macro would not.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixtures must load and collect")]
+fn a_textual_macro_of_a_parent_file_shadows_the_standard_macro_in_its_module_files() {
+    const SHADOW: &str = "macro_rules! assert { ($x:ident) => { let $x = 1; } }";
+    const OTHER: &str = "macro_rules! other { ($x:ident) => { let $x = 1; } }";
+    for (root, sibling, proved) in [
+        ("mod a;".to_owned(), "", true),
+        (format!("{OTHER} mod a;"), "", true),
+        (format!("{SHADOW} mod a;"), "", false),
+        ("#[macro_use] mod m; mod a;".to_owned(), SHADOW, false),
+        ("mod m; mod a;".to_owned(), SHADOW, true),
+    ] {
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/m.rs", sibling),
+            ("src/a.rs", "mod b; fn helper(x: u8) { assert!(x); x }"),
+            ("src/a/b.rs", "fn helper(x: u8) { assert!(x); x }"),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        for file in ["src/a.rs", "src/a/b.rs"] {
+            let (function, _) = in_file(&analysis, file);
+            assert_eq!(
+                function.facts.unproved.is_empty(),
+                proved,
+                "{file} below {root} beside {sibling}"
+            );
+        }
+    }
+}
+
+/// The textual macros of a block reach the file of a module that the block declares, and the
+/// walk does not enter the names of a block. No call of a standard macro in that file, or in
+/// a file below it, is proved.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixtures must load and collect")]
+fn a_file_declared_in_a_block_never_proves_a_standard_macro() {
+    const SHADOW: &str = "macro_rules! assert { ($x:ident) => { let $x = 1; } }";
+    const CHILD: &str = "#[path = \"a.rs\"] mod a;";
+    const CALL: &str = "assert!(x);";
+    for (root, call, proved) in [
+        (CHILD.to_owned(), CALL, true),
+        (format!("fn f() {{ {SHADOW} {CHILD} }}"), CALL, false),
+        (
+            format!("fn f() {{ {SHADOW} mod m {{ {CHILD} }} }}"),
+            CALL,
+            false,
+        ),
+        (format!("fn f() {{ {CHILD} }}"), CALL, false),
+        (format!("fn f() {{ {SHADOW} {CHILD} }}"), "", true),
+        (
+            format!("fn f() {{ macro_rules! own {{ () => {{ 1 }} }} {CHILD} }}"),
+            "own!();",
+            false,
+        ),
+    ] {
+        let text = format!("#[path = \"b.rs\"] mod b; fn helper(x: u8) {{ {call} x }}");
+        let below = format!("fn helper(x: u8) {{ {call} x }}");
+        let files = if root.contains("mod m") {
+            ["src/m/a.rs", "src/m/b.rs"]
+        } else {
+            ["src/a.rs", "src/b.rs"]
+        };
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            (files[0], text.as_str()),
+            (files[1], below.as_str()),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collected(&workspace).unwrap();
+        for file in files {
+            let (function, _) = in_file(&analysis, file);
+            assert_eq!(
+                function.facts.unproved.is_empty(),
+                proved,
+                "{file} below {root} with {call:?}"
+            );
+        }
+    }
+}
+
 #[test]
 #[cfg_attr(
     test,
@@ -188,6 +273,23 @@ fn a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant(
 )]
 fn shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags() {
     const CLOSED: &str = "#[no_implicit_prelude]";
+    // A textual macro of one path leaves the call open on both. It does
+    // not invalidate the common edition or the rest of the report.
+    let tree = MemoryTree::from([
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", "mod shared;"),
+        (
+            "src/main.rs",
+            "macro_rules! assert { ($x:ident) => { let $x = 1; } } mod shared; fn main() {}",
+        ),
+        ("src/shared.rs", "fn helper(x: u8) { assert!(x); x }"),
+    ]);
+    let workspace = Workspace::load(&tree, &["."]).unwrap();
+    let analysis = collected(&workspace).unwrap();
+    let (function, profile) = in_file(&analysis, "src/shared.rs");
+    assert_eq!(profile.flags(), (false, false));
+    assert_eq!(function.facts.unproved.len(), 1);
+
     for (first_flag, second_flag, own_flag, admitted) in [
         (CLOSED, "", "", false),
         ("", CLOSED, "", false),

@@ -111,6 +111,13 @@ bindings:
     - raf_source::Workspace::resolve_from_in
     - raf_source::Workspace::resolve_from_package_id
     - raf_source::Workspace::resolve_from_package_id_in
+    - raf_source::Workspace::import_excludes_macro
+    - raf_source::Workspace::root_calls_only_implement
+    - raf_source::Workspace::called_macro
+    - raf_source::MacroScope
+    - raf_source::MacroEffect
+    - raf_source::StandardMacros
+    - raf_source::macro_effect
     - raf_source::Workspace::imported_value
     - raf_source::Workspace::name_is_unclaimed
     - raf_source::ImportedValue
@@ -228,7 +235,17 @@ bindings:
   tests:
     - raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses
     - raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope
+    - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
+    - raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open
+    - raf_source::test_crate::resolve_paths::a_replaceable_macro_use_module_answers_no_call
+    - raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves
+    - raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved
+    - raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition
+    - raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file
+    - raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved
+    - raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved
     - raf_source::test_crate::resolve_paths::a_name_is_unclaimed_only_when_no_visible_item_import_or_crate_has_it
     - raf_source::test_crate::resolve_paths::a_loaded_crate_claims_its_name_when_no_plain_path_leads_to_it
     - raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module
@@ -3308,7 +3325,8 @@ named import whose written path and home module have one of the forms below. Eve
 - The path reaches the item directly through declared modules. Each of them has one
   declaration, without a condition and without an attribute that can replace it, and no import
   has its name. A module where the path looks up another module holds the items of one body.
-- The home module has one declaration and one body. It has no glob import, no unexpanded macro,
+- The home module has one declaration and one body. It has no glob import, no unexpanded macro
+  in module or foreign item position,
   no expanding attribute, no import of the name, no condition on an item of the name and none
   on an `extern` block. No attribute can replace its file or an inline module around the item.
 - No module of the path, the reading and the home module included, declares or imports a name
@@ -3317,7 +3335,8 @@ named import whose written path and home module have one of the forms below. Eve
 - A derive in the home module is a built-in one, and so is `test`. The home module has no
   import of that name. On a module, an `impl` or `extern` block or an import, `test` always
   counts as an attribute that can expand, because the compiler refuses the built-in one there.
-- The file of the crate root has no unexpanded macro, no attribute of its own that can expand,
+- The file of the crate root has no unproved macro in module or foreign item position,
+  no attribute of its own that can expand,
   `feature` and `cfg_attr` included, and no `extern crate` with `macro_use`. An attribute on a
   function, a type or a module of the root is not counted: the compiler refuses a bare name that
   a macro of the crate root gives a second meaning.
@@ -3327,6 +3346,61 @@ module and an attribute macro on another of its items. The caller judges these. 
 charges the items and the attributes that it reads as work. A query that exhausts its work or
 storage is a `ResolveError`, never `Open`.
 <!-- raf:tested-by raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values,raf_source::test_crate::resolve_paths::an_imported_value_is_open_below_an_expanding_or_conditional_module,raf_source::test_crate::resolve_paths::an_imported_value_is_open_beside_a_replaced_derive_an_equal_name_or_a_conditional_block,raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition,raf_source::test_crate::resolve_paths::an_import_query_charges_the_attributes_that_it_reads -->
+
+`root_calls_only_implement(target)` checks calls in item position at a crate root.
+The query returns its usage and propagates work and storage refusals. The root attribute
+and external crate rules above apply. A macro in an impl or trait declares associated
+items only. Other calls need a direct path of two names in edition 2018 or newer,
+with no glob, local type or import that can change the first name. The dependency
+must have one loaded library, available outside tests, with no unresolved candidate
+under the same name. The proof uses the dependency names in the loaded manifests.
+
+The library exports one unconditional `macro_rules!` definition under the second name.
+An export with `local_inner_macros` gives no proof, because it changes the crate at which
+the calls in the output resolve.
+No import competes with that name. Every module on the route to its definition has
+one unconditional body and no attribute that can replace it. Each arm emits one
+implementation or calls that same macro through `$crate`, once or in a repetition.
+At least one arm emits an implementation. The proof reads no more than twelve nested
+groups in the arguments, forwarded arguments, header and body. A deeper group gives
+no proof. Each of these positions excludes attributes and other macro calls. The
+arguments and header also exclude the keywords that can introduce a named item,
+even inside a group. Captured tokens therefore cannot supply such a declaration
+when substituted into a header. This checks the effect of any successful expansion
+without expanding the call or claiming that it terminates.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import -->
+
+`macro_effect(tokens, work)` states what each call of one `macro_rules!` definition adds
+to its scope, whichever arm it selects: nothing, expressions, implementations, one
+function or one constant. It reads the output of each arm and expands nothing. The answer
+is `Unknown` when an arm can add anything else or when two arms disagree.
+`Expression` names the standard macros that the output calls outside every group. The
+caller must check that each name has its standard meaning at the call. The index records no
+effect for a definition that an attribute can replace, the built-in `test` included, or that
+exports with `local_inner_macros`, because its calls resolve at the defining crate. A module
+with `macro_use` that an attribute or a condition can change leaves a lookup that would use
+it unanswered.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open,raf_source::test_crate::resolve_paths::a_replaceable_macro_use_module_answers_no_call -->
+
+`called_macro(file, reach, name, scope)` finds the definition that a call names and gives
+its effect. `MacroScope` states where the lookup starts: at the crate root, above the file,
+before a byte of the file, or at the import of a module. The answer is empty unless one
+unconditional definition is settled. A definition above the file counts when it stands
+before the module declaration that leads to the file, on the route of `reach`. A
+declaration inside a block on that route leaves the answer empty. A module
+with `macro_use` supplies its last definition. An export needs one definition of the name in the
+crate and an unconditional route to it. An unexpanded macro or an expanding attribute
+between the definition and the call leaves the answer empty. Modules with `macro_use`
+are followed to a depth of 16. The query reports its usage, and a resource refusal is
+an error.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves,raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved,raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition,raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file,raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved,raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved -->
+
+`import_excludes_macro(target, module, name)` proves that a named import brings in no macro
+of that name. A type-only `self` import cannot import a macro. Other imports need both a
+closed answer under the rules for `imported_value` and absence in the macro name space,
+including in test code. The query reports its usage. A resource refusal is an error.
+An import that brings in a function as well as a macro leaves the macro name claimed.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item -->
 
 `name_is_unclaimed(target, module, name)` states whether a path that starts at `name` in a
 module of one target can only start at a crate or a tool that the toolchain supplies, such as
@@ -5685,7 +5759,16 @@ one-byte-short refusal.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::indexed_type_patterns_follow_written_aliases_at_their_uses` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::written_type_alias_hits_share_physical_sites_and_respect_shipping_scope` | test | [Contract](#contract) |
 | `raf_source::Workspace::exported_items` | doctest | [Usage](#usage) |
@@ -6346,6 +6429,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_path_keyword_in_any_position_is_invalid_beside_the_canonical_path` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_ambiguous_in_every_order` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_one_module_still_resolves_in_every_order` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::a_replaceable_macro_use_module_answers_no_call` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_counts_only_what_the_reading_module_can_access` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_is_read_in_one_name_space_or_in_each_in_turn` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition` | test | [Contract](#contract) |

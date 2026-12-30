@@ -1106,8 +1106,76 @@ impl Workspace {
         let meter = Meter::query(&self.options);
         let value = self
             .index
-            .imported_value(&self.files, target, module, name, &meter)?;
+            .imported_value(&self.files, target, module, name, false, &meter)?;
         Ok((value, meter.usage()))
+    }
+
+    /// Whether the unique named import in this module proves that it brings
+    /// in no macro of this name, including in test code. The same restrictions
+    /// on paths and home modules apply as for [`Self::imported_value`].
+    /// An unresolved name alone never establishes absence.
+    ///
+    /// # Errors
+    /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] when
+    /// the query exhausts its work or storage.
+    pub fn import_excludes_macro(
+        &self,
+        target: TargetId,
+        module: &str,
+        name: &str,
+    ) -> Result<(bool, Usage), ResolveError> {
+        let meter = Meter::query(&self.options);
+        let value = self
+            .index
+            .imported_value(&self.files, target, module, name, true, &meter)?;
+        Ok((value != crate::ImportedValue::Open, meter.usage()))
+    }
+
+    /// Whether every call in module item position at this crate root adds
+    /// only implementations. Direct dependency exports require an unconditional
+    /// definition and restricted input. Calls within impls and traits are
+    /// associated items and do not declare names in the enclosing module.
+    ///
+    /// # Errors
+    /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] on resource refusal.
+    pub fn root_calls_only_implement(
+        &self,
+        target: TargetId,
+    ) -> Result<(bool, Usage), ResolveError> {
+        let meter = Meter::query(&self.options);
+        let Some(&root) = self.index.target_roots.get(target.index()) else {
+            return Ok((false, meter.usage()));
+        };
+        let proved = self.index.only_known_macros(&self.files, root, &meter)?;
+        Ok((proved, meter.usage()))
+    }
+
+    /// What a call of the macro `name` in `file` adds to its scope, when the definition that
+    /// the call names is proved.
+    ///
+    /// `reach` is one way that a module tree reaches the file, and `scope` states where the
+    /// name is looked up. A condition, a macro or an attribute that can add or remove a
+    /// definition between the found one and the call leaves the answer empty. So do an import
+    /// by another route, a second definition of an imported or exported name, and a definition
+    /// whose own effect is unknown.
+    ///
+    /// # Errors
+    /// Returns [`ResolveError::Budget`] or [`ResolveError::Storage`] on resource refusal.
+    pub fn called_macro(
+        &self,
+        file: &SourceFile,
+        reach: &Reach,
+        name: &str,
+        scope: crate::MacroScope<'_>,
+    ) -> Result<(Option<&crate::MacroEffect<String>>, Usage), ResolveError> {
+        let meter = Meter::query(&self.options);
+        let effect = match self.files.get(&file.path) {
+            Some(file) => self
+                .index
+                .called_macro(&self.files, file, reach, name, scope, &meter)?,
+            None => None,
+        };
+        Ok((effect, meter.usage()))
     }
 
     /// Whether a path in the module `module` of `target` that starts at `name` can only start

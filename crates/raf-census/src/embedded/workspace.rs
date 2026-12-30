@@ -4,7 +4,7 @@
 //! Source-owned function collection. Every accepted physical body keeps all
 //! of its actual indexed reaches, independently of its presentation symbol.
 
-use raf_source::{Item, SourceFile, SymbolKind, Workspace};
+use raf_source::{Item, SourceFile, StandardMacros, SymbolKind, Workspace};
 use syn::punctuated::Pair;
 use syn::visit::{self, Visit};
 
@@ -755,7 +755,13 @@ impl BlockModules<'_, '_, '_> {
         } else {
             let policy = match self.presence {
                 Presence::LeftOut => Policy::LeftOut,
-                presence => Policy::Selected(self.scopes.profile()?, presence),
+                presence => {
+                    // A block can define a textual macro before the module, and its names are
+                    // not entered.
+                    let mut profile = self.scopes.profile()?;
+                    profile.hidden = StandardMacros::ALL;
+                    Policy::Selected(profile, presence)
+                }
             };
             Site::record(self.sites, self.coordinates.meter(), span.start, policy)?;
         }

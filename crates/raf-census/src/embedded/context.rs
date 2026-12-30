@@ -13,14 +13,14 @@
 
 use std::cmp::Ordering;
 
-use raf_source::{Reach, RelPath, SourceFile, Workspace};
+use raf_source::{Reach, RelPath, SourceFile, StandardMacros, Workspace};
 
 use super::analysis::SourceFailure;
 use super::attributes::Presence;
 use super::collect::{Failure, Span};
 use super::prelude::Prelude;
 use super::resource::{Meter, Refusal};
-use super::scopes::FilePolicy;
+use super::scopes::{FilePolicy, possible_exports};
 use super::workspace::LeftOut;
 
 fn located(file: &RelPath, byte: usize, cause: Refusal) -> SourceFailure<'_> {
@@ -131,6 +131,8 @@ pub(super) struct Ancestry<'source> {
     files: Vec<Entry<'source>>,
     /// The decision for each module path of each file, in file order.
     decisions: Vec<Decision>,
+    /// Exported macros are visible at the crate root even outside their textual scope.
+    exports: Vec<(raf_source::TargetId, StandardMacros)>,
     /// The left-out items of each file are consecutive and ordered by position.
     left_out: Vec<LeftOut<'source>>,
     /// The module path from a requested file towards its crate root. Each step declares the
@@ -165,6 +167,7 @@ impl<'source> Ancestry<'source> {
             workspace,
             files: Vec::new(),
             decisions: Vec::new(),
+            exports: Vec::new(),
             left_out: Vec::new(),
             open: Vec::new(),
             requested: Step { file: 0, reach: 0 },
@@ -180,7 +183,13 @@ impl<'source> Ancestry<'source> {
             meter
                 .push_retained(&mut ancestry.files, entry)
                 .map_err(at_file)?;
-            for _ in &file.reached {
+            let mask = possible_exports(&file.text, meter).map_err(at_file)?;
+            for reach in &file.reached {
+                if !mask.is_empty() {
+                    meter
+                        .push_retained(&mut ancestry.exports, (reach.target, mask))
+                        .map_err(at_file)?;
+                }
                 meter
                     .push_retained(&mut ancestry.decisions, Decision::Open)
                     .map_err(at_file)?;
@@ -404,6 +413,7 @@ impl<'source> Ancestry<'source> {
         }
         meter.release_buffer(self.files);
         meter.release_buffer(self.decisions);
+        meter.release_buffer(self.exports);
         meter.release_buffer(self.open);
         self.left_out
     }
@@ -543,9 +553,24 @@ impl<'source> Ancestry<'source> {
         declaration: Option<Declaration<'source>>,
         meter: &Meter,
     ) -> Result<(Prelude, Presence), SourceFailure<'source>> {
-        let declared = Prelude::declared_for_file(self.workspace, file, meter)
+        let mut declared = Prelude::declared_for_file(self.workspace, file, meter)
             .map_err(|cause| located(&file.path, 0, cause))?;
+        // Collection starts at the first selected path. Another parent may
+        // still be waiting for this file to declare it, so its textual macros
+        // are unknown. Keep all calls conservative on every path without
+        // weakening the separate agreement on edition and prelude flags.
+        if file.reached.len() > 1 {
+            declared.hidden = StandardMacros::ALL;
+        }
         let Some(declaration) = declaration else {
+            for &(target, mask) in &self.exports {
+                meter
+                    .work(file.reached.len())
+                    .map_err(|cause| located(&file.path, 0, cause))?;
+                if file.reached.iter().any(|reach| reach.target == target) {
+                    declared.hidden = declared.hidden.union(mask);
+                }
+            }
             return Ok((declared, Presence::Present));
         };
         let Policy::Selected(profile, enclosing) = self
@@ -557,6 +582,7 @@ impl<'source> Ancestry<'source> {
                 Refusal::Invariant("selected reach lost its prelude"),
             ));
         };
+        declared.hidden = declared.hidden.union(profile.hidden);
         let (disabled, no_std) = profile.flags();
         Ok((declared.with_flags(disabled, no_std), enclosing))
     }

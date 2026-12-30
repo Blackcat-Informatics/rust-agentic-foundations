@@ -77,6 +77,8 @@ bindings:
     - raf_census::embedded::tokens::tests::missing_original_tokens_and_overlapping_or_partial_binding_spans_never_become_witnesses
     - raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings
     - raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags
+    - raf_census::embedded::context::tests::a_file_declared_in_a_block_never_proves_a_standard_macro
+    - raf_census::embedded::context::tests::a_textual_macro_of_a_parent_file_shadows_the_standard_macro_in_its_module_files
     - raf_census::embedded::context::tests::ancestor_expansion_conditionals_and_custom_preludes_refuse_beside_inert_documentation
     - raf_census::embedded::context::tests::root_attributes_are_judged_only_on_selected_module_paths_of_present_files
     - raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order
@@ -139,6 +141,14 @@ bindings:
     - raf_census::embedded::workspace::tests::an_attribute_of_a_function_decides_whether_its_body_is_compared
     - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
     - raf_census::embedded::workspace::tests::an_unknown_attribute_on_a_parameter_leaves_only_its_body_unproved
+    - raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves
+    - raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved
+    - raf_census::embedded::workspace::tests::a_standard_macro_keeps_names_only_while_its_name_has_the_standard_meaning
+    - raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition
+    - raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file
+    - raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved
+    - raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved
+    - raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import
     - raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning
     - raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning
     - raf_census::embedded::workspace::tests::an_attribute_of_a_whole_module_refuses_only_outside_a_body
@@ -227,10 +237,94 @@ derive other than the built-in ones, an attribute that can expand, and a conditi
 item each do that. `self` in an import list names a module in the type name space, so it
 declares no value.
 
-A statement macro leaves open every name of its block that no inner block declares,
+An unproved statement macro leaves open every name of its block that no inner block declares,
 because a macro that receives a name can bind that name again. A macro in a pattern, and a
 pattern form without a model, is one unproved place and leaves open the names of the scope
 that the pattern binds in.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it -->
+
+**Statement and item macros.** A bare statement macro from the standard prelude keeps the
+names of its block proved when it appears in this table. Each produces an expression whose
+bindings stay inside it. A disabled prelude, a named import of the macro name, a glob import,
+a definition of that name or an unknown source of macros defeats the proof. Imports count
+even below the call. A module inherits textual definitions from its ancestors, including
+across a file boundary. A macro exported at the crate root also counts. In a file that
+contains `macro_export`, each written `macro_rules!` name counts as a possible export,
+even inside a block or under a condition. A comment or generated name that obscures the
+definition can rule out all standard statement macros for the target. The report assumes
+no other export is synthesized by a procedural macro or by substitution across files.
+For a file reached through several paths, the collector can visit the file before it
+knows every parent's textual macros. It leaves standard statement calls unproved there
+and in its descendants. Agreement on the edition and prelude flags remains mandatory.
+The collector does not enter the names of a block when it reads a module declaration there.
+The block can define a textual macro above the declaration, so standard statement calls stay
+unproved in the file of that module and in its descendants.
+<!-- raf:tested-by raf_census::embedded::context::tests::a_file_declared_in_a_block_never_proves_a_standard_macro,raf_census::embedded::context::tests::shared_source_reaches_require_independent_agreement_instead_of_pooling_disabled_flags,raf_census::embedded::context::tests::a_textual_macro_of_a_parent_file_shadows_the_standard_macro_in_its_module_files,raf_census::embedded::workspace::tests::a_standard_macro_keeps_names_only_while_its_name_has_the_standard_meaning -->
+
+| Standard macros | Why no binding reaches the caller |
+|---|---|
+| `assert!`, `assert_eq!`, `assert_ne!`, `debug_assert!`, `debug_assert_eq!`, `debug_assert_ne!`, `matches!` | The test and any pattern bindings stay in the expression. |
+| `panic!`, `todo!`, `unimplemented!`, `unreachable!` | A diverging expression introduces no item. |
+| `write!`, `writeln!`, `format_args!` | The formatting arguments and calls introduce no outer name. |
+| `concat!`, `stringify!`, `cfg!`, `column!`, `file!`, `line!`, `module_path!`, `env!`, `option_env!`, `include_bytes!`, `include_str!` | Each supplies data as an expression. |
+| `dbg!`, `print!`, `println!`, `eprint!`, `eprintln!`, `format!`, `vec!` | The output or construction expression keeps any temporaries inside it. These require `std`. |
+
+**Macros that the workspace defines.** The collector reads the output of a `macro_rules!`
+definition and never expands a call. Every arm must have an accepted form, and the forms of
+all arms must agree. An arm with empty output agrees with expressions and with
+implementations. Any other output leaves the names of the block or module open. A region
+that contains the call still needs every proof that its admission requires.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves -->
+
+| Output of every arm | Names that a call declares | Why |
+|---|---|---|
+| Empty | None | Nothing is added. |
+| Expressions and expression statements, also in a repetition inside a group, an `if`, a `match` or a loop | None | A binding inside a group stays in that group after substitution. A `let` is accepted only as the condition of `if` or `while`. |
+| Calls of the standard macros in the table above | None | Each of these names must have its standard meaning where the call stands. A `local_inner_macros` export resolves them at its defining crate instead, so none of its outputs is accepted. |
+| `impl` blocks whose headers hold names, `::`, `$crate` and captures of an identifier, a type or a path | None | An implementation declares no name in its module. |
+| `fn NAME(...) {...}`, also with `pub` | `NAME`, or the identifier that the input starts with when the name is that first capture | The name is written in the definition or at the call. |
+| `const NAME: TYPE = VALUE;` with a type of one name and a literal or a group as the value | `NAME`, as a fixed value | The name is written in the definition. |
+
+An output outside every group can substitute captures of `expr`, `literal` and `block`
+only. A capture of an identifier, a type, a path, a statement, an item or tokens can hold
+a keyword that starts a declaration. A `let` statement, an item keyword, an attribute and
+a call of any other macro refuse the form for the same reason.
+
+The call must lead to one definition. The table states each route that the collector
+follows. A definition of the same name in an enclosing block comes first.
+
+| Call | Definition |
+|---|---|
+| `name!` after a definition in the same file | The one definition of that name before the call |
+| `name!` in a module file | The last definition before the `mod` declaration of the file, in its parent or in a file above it, when no block holds a declaration on that route |
+| `name!` after a module with `#[macro_use]` | The last definition of that module, in the same file or in its own |
+| `crate::name!` | The one definition that the crate exports with `#[macro_export]` |
+| `use` of the name, then `name!` | An export at the crate root, an export of a dependency that the import names directly, or a `use name;` beside its definition in a workspace module |
+
+The collector leaves the names open when the source does not settle the route:
+
+- Another definition of the name can replace the found one, because it follows the found
+  one or because the import and a textual definition differ.
+- An unexpanded macro, or an attribute or a derive that can expand, stands between the
+  definition and the call.
+- A condition applies to the definition, the import or a module on the route.
+- The import passes through a glob, through a second import of a path, or through a crate
+  that the loaded manifests do not settle.
+- The file is reached through several paths and the definitions have different effects.
+- The definition has the name of a standard macro.
+
+A qualified call of a dependency, such as `provider::name!`, is outside these routes in a
+block. The paragraph on crate roots below states where such a call is accepted.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved,raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition,raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file,raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved,raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved -->
+
+The collector does not inventory the exports of a glob import, even from a workspace module.
+
+Qualified item calls at a crate root keep names proved when the
+[source index](source-index.md#contract) proves that all such calls there emit
+only implementations. This includes exported workspace macros that pass restricted
+arguments to another arm of the same definition. Every file path must be a crate
+root for this proof. Other qualified calls leave the names open.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import -->
 
 The collector decides each form that can declare a name in a body:
 
@@ -241,7 +335,8 @@ The collector decides each form that can declare a name in a body:
 | Const parameter of a function, an impl or a trait | fixed |
 | Constant, static, function, type or module of a block | fixed |
 | Named import of a block | fixed in an expression; a pattern with the name is proved only by the source index |
-| Glob import, statement macro, item macro and foreign macro | unproved |
+| Proved statement or item macro | the effect of its definition as described above |
+| Glob import, unproved statement or item macro and foreign macro | unproved |
 | Pattern macro, and a pattern without a modeled form | unproved, with every name of its scope |
 | Label, lifetime and generic type | no value |
 | Function or static of a foreign block in a body | fixed |
@@ -304,9 +399,11 @@ collected when at least one of its paths is selected, and only the selected path
 agree. A file with no selected path is recorded whole as left out. A module path that
 a `cfg_attr` sets refuses.
 
-`#[test]` is the built-in attribute, and the body of a marked function is compared. An import
-named `test` in the scope of the function replaces the built-in, so that body is unproved and
-the names of the module stay open, unless the caller declared the imported macro. The same
+`#[test]` is the built-in attribute, and the body of a marked function is compared. A named
+import of `test` leaves the attribute intact when the source index proves that the import
+brings in no macro in every reach of the file. This includes an import of a function alone.
+Otherwise the body is unproved and the names of the module stay open, unless the caller
+declared the imported macro. The same
 holds for `global_allocator` and `derive`, the other macros that the prelude supplies, and for
 all three in a module with `no_implicit_prelude`.
 A macro named `test` that only a glob import brings in is taken as the built-in, as the
@@ -2257,9 +2354,11 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::context::tests::a_conditional_path_in_a_parameter_or_pattern_field_refuses_only_when_it_is_present` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_a_shared_file_has_the_decision_of_its_nearest_module_path` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_below_two_declarations_of_one_path_is_there_when_either_is_selected` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_file_declared_in_a_block_never_proves_a_standard_macro` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_file_declared_in_an_inline_module_follows_the_reach_that_declares_it` | test | [Verification](#verification) |
 | `raf_census::embedded::context::tests::a_function_in_a_constant_has_the_prelude_flags_of_the_module_of_the_constant` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::a_parent_file_is_read_once_for_all_its_descendants_and_functions_keep_the_file_order` | test | [Contract](#contract) |
+| `raf_census::embedded::context::tests::a_textual_macro_of_a_parent_file_shadows_the_standard_macro_in_its_module_files` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::actual_inline_outline_and_literal_path_ancestors_preserve_disabled_prelude_bindings` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::an_attributed_parameter_or_pattern_field_decides_the_file_declared_inside_it` | test | [Contract](#contract) |
 | `raf_census::embedded::context::tests::an_undecidable_predicate_on_an_associated_type_in_a_block_refuses_the_report` | test | [Verification](#verification) |
@@ -2318,9 +2417,15 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::tokens::tests::syntax_admission_excludes_opaque_interiors_cross_block_sequences_and_partial_utf8` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_derive_is_known_by_the_path_of_its_import_or_its_own` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_documentation_comment_and_a_function_in_a_constant_leave_the_rest_compared` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_name_without_a_proved_meaning_refuses_only_the_regions_that_hold_it` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_receiver_binds_in_a_module_whose_names_are_open` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::a_standard_macro_keeps_names_only_while_its_name_has_the_standard_meaning` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_type_import_does_not_hide_a_prelude_constant_from_a_pattern` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_impl_and_trait_const_generics_remain_fixed_in_method_bodies` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::actual_workspace_collection_keeps_every_reach_and_verifies_checked_embedded_regions` | test | [Contract](#contract) |
@@ -2333,6 +2438,8 @@ retain exact occurrence multiplicity.
 | `raf_census::embedded::workspace::tests::every_form_that_declares_a_name_has_a_decided_meaning` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::every_place_of_an_attribute_has_a_decided_meaning` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::inert_items_preserve_fixed_imports_without_guessing_bindings_or_derive_expansion` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import` | test | [Contract](#contract) |
+| `raf_census::embedded::workspace::tests::the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file` | test | [Contract](#contract) |
 | `raf_census::example_crate::embedded` | example target | [Usage](#usage) |
 | `raf_census::test_crate::embedded::a_neighbouring_operator_change_yields_no_witness` | test | [Contract](#contract) |
 | `raf_census::test_crate::embedded::copied_helper_pairs_with_larger_at_its_verified_spans` | test | [Contract](#contract) |

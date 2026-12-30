@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: 34ef9dbb41b156c5ec658617ede24aa9cf51cc44c285c54f358cf52c57930f4b
+    digest: 90bcbc47dca7d97fd25bf6bcd2bbdf8266830ddef0b3b526adfd8f16e3f88b8f
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -201,6 +201,9 @@ inputs:
     name: raf_source::LockedSource
     digest: 20621757ab2b98e7734ff326160f6a57ef77740f9d52459cfa803dccac5cf0ac
   - kind: symbol
+    name: raf_source::MacroScope
+    digest: 1dbb19da0000ef4a912ff9cc491caaa5452bc8814e77e54d1c8c262d8fff7eda
+  - kind: symbol
     name: raf_source::MemoryTree
     digest: 07a127a9ed66d9c1e464b41940094eecd18bdd384ea6765f43aad698fab6df49
   - kind: symbol
@@ -357,6 +360,9 @@ inputs:
     name: raf_source::Usage
     digest: c86ad8e58151210ec1ffd4f0de601b6f82dd60eeccde1eb0b5d815a28ceec492
   - kind: symbol
+    name: raf_source::Workspace::called_macro
+    digest: 598758118fa75f013ba284b02e98c1742aef091eb0f1634bbe7ee33753e61314
+  - kind: symbol
     name: raf_source::Workspace::code_resolver
     digest: e1b516fb173d981ee22520060699be7f1d8fb140f51a2802c835e50eafa9d88c
   - kind: symbol
@@ -381,8 +387,11 @@ inputs:
     name: raf_source::Workspace::impls
     digest: bcc416debd7ae6ba8ec0973cb5c0567395dba19a04e8974c8b4f58abae34209b
   - kind: symbol
+    name: raf_source::Workspace::import_excludes_macro
+    digest: eac19ee46b25bf23fd55ac4a0e0733465ff6b40afb962de065bac27a884adca6
+  - kind: symbol
     name: raf_source::Workspace::imported_value
-    digest: 9587e9a4b5180c8353ccf8c38bd2d2d31a9728498dc8d579440a21365d86c465
+    digest: 0db11a7c3e05b992dda6c4b87b7fff129238cec90c18cfc21ac9229963c61c3c
   - kind: symbol
     name: raf_source::Workspace::item_count_in
     digest: c3b031e1117a74f2062b94f7a8178bdb4798c238a0600edd642b5b18fa9e2448
@@ -432,6 +441,9 @@ inputs:
     name: raf_source::Workspace::resolve_in_package
     digest: 5b171fdfe124dc8a00540feb4a58eba64528fa2f2e4022dea048fd58dafd227e
   - kind: symbol
+    name: raf_source::Workspace::root_calls_only_implement
+    digest: 250bdf1fa7b0a0f6cef7afb2a870f616a7e16e52df93b4e71155cf9ae141c733
+  - kind: symbol
     name: raf_source::Workspace::target_edition
     digest: aa78fa17542bfd193036e7c81df68f934ae8ba6215040f3d1147c225b5ba557d
   - kind: symbol
@@ -474,6 +486,9 @@ inputs:
     name: raf_source::library_target_name
     digest: e2573ec72c0e8ae40a9c8eae5609e3397bf0df6cfbf286e2a64b8f3404b27794
   - kind: symbol
+    name: raf_source::macro_effect
+    digest: 1722cebfc7d445ff9ea22289dc3b406c89a37f68c4d6a30f799c7b40185197c1
+  - kind: symbol
     name: raf_source::parse_source
     digest: 56820f7a2c8dfe74a54889085db72458faf088b2c522d0292f8e6b1f5940e95a
   - kind: symbol
@@ -500,6 +515,9 @@ inputs:
   - kind: symbol
     name: raf_source::visit_pattern_bindings
     digest: 27019e74a30a0147f477718f5c4d7d4fd9cd0c9ed93f86efddf4718b98e98fcf
+  - kind: symbol
+    name: raf_source::work
+    digest: 5bcc04b9ec9a691236e94c3f3f547ce422610b25b6eccfe9dd5a856439ccaf13
 verdict: accepted
 by: agent
 ---

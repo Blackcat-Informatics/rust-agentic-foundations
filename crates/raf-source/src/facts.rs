@@ -11,6 +11,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::convert::Infallible;
 
 use std::mem::size_of;
 use std::ops::Range;
@@ -23,9 +24,12 @@ use syn::visit::Visit;
 use syn::{Attribute, Expr, ExprLit, Item, Lit, Meta, Visibility};
 
 use crate::cfg::{CfgExpr, parse_list};
+use crate::macro_effect::{MacroEffect, macro_effect};
 use crate::meter::FactAllowance;
 use crate::verbatim::{self, Bodiless, Verbatim};
 use crate::work::{self, Work};
+
+mod implementation;
 
 /// A region of the file in lines and bytes.
 ///
@@ -181,7 +185,8 @@ pub(crate) fn has_expansion_attributes(attrs: &[AttrFact]) -> bool {
     })
 }
 
-/// Whether an attribute on a module, an `impl` or `extern` block or an import can replace it.
+/// Whether an attribute on a module, an `impl` or `extern` block, an import or a macro
+/// definition can replace it.
 /// The built-in `test` marks a function and the compiler refuses it on these, so there it is an
 /// imported macro.
 pub(crate) fn can_replace_item(attrs: &[AttrFact]) -> bool {
@@ -192,6 +197,10 @@ pub(crate) fn can_replace_item(attrs: &[AttrFact]) -> bool {
 /// item, shared by every record of the item.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct ItemDetail {
+    /// Every arm emits implementations or redirects to itself for restricted input.
+    pub(crate) implementation_macro: bool,
+    /// What a call of an unconditional `macro_rules!` definition adds to its scope.
+    pub(crate) macro_effect: MacroEffect<String>,
     /// The names the parameters bind, in signature order, with `self` first
     /// for a receiver.
     pub(crate) bindings: Vec<String>,
@@ -518,6 +527,10 @@ fn unconditional_self(block: &syn::ItemImpl) -> bool {
 /// One item-producing macro invocation observed on the parse worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UnexpandedFact {
+    /// A member call can add associated items only.
+    pub(crate) associated: bool,
+    /// The arguments cannot supply syntax for a module declaration.
+    pub(crate) restricted_input: bool,
     pub(crate) invoked: String,
     pub(crate) span: SpanFact,
     pub(crate) test: TestRole,
@@ -1452,6 +1465,7 @@ impl Extractor<'_> {
                     &invocation.mac,
                     member.span(),
                     inside,
+                    true,
                 )?),
                 syn::TraitItem::Verbatim(tokens) if verbatim::definitely_disabled(tokens) => {
                     self.record_disabled(member.span(), body)?;
@@ -1567,6 +1581,68 @@ impl Extractor<'_> {
         Ok(Some(fact))
     }
 
+    fn macro_item(
+        &self,
+        m: &syn::ItemMacro,
+        whole: proc_macro2::Span,
+        inherited: TestRole,
+        body: &mut ModBody,
+    ) -> Found<()> {
+        if let Some(ident) = &m.ident {
+            let mut fact = self.item(
+                ident,
+                ItemKind::MacroRules,
+                &Visibility::Inherited,
+                &m.attrs,
+                whole,
+                Some(m.mac.delimiter.span().join()),
+                inherited,
+                Vec::new(),
+            )?;
+            if m.mac.path.is_ident("macro_rules")
+                && !can_replace_item(&fact.attrs)
+                && ConfigurationDependence::of(&fact.attrs)
+                    == ConfigurationDependence::Unconditional
+            {
+                let Ok(effect) = macro_effect(&m.mac.tokens, &mut |_| Ok::<_, Infallible>(()))
+                    .and_then(|effect| effect.try_map(|name| Ok(unraw(&name))));
+                // A `local_inner_macros` export resolves the macro calls of its output at the
+                // defining crate, so the effect in the scope of a caller is not known.
+                let local_inner = fact.attrs.iter().any(|attr| {
+                    attr.path == "macro_export" && attr.args.contains("local_inner_macros")
+                });
+                let effect = if local_inner {
+                    MacroEffect::Unknown
+                } else {
+                    effect
+                };
+                let implementation_macro = !local_inner
+                    && fact.macro_export
+                    && implementation::definition(ident, &m.mac.tokens);
+                if implementation_macro || effect != MacroEffect::Unknown {
+                    let name = match &effect {
+                        MacroEffect::Function(name) | MacroEffect::Constant(name) => {
+                            name.capacity()
+                        }
+                        _ => 0,
+                    };
+                    self.meter
+                        .charge(size_of::<ItemDetail>() + name, fact.name_line)?;
+                    fact.detail = Some(Arc::new(ItemDetail {
+                        implementation_macro,
+                        macro_effect: effect,
+                        ..ItemDetail::default()
+                    }));
+                }
+            }
+            body.items.push(fact);
+        } else {
+            body.unexpanded
+                .push(self.unexpanded(&m.attrs, &m.mac, whole, inherited, false)?);
+        }
+        Ok(())
+    }
+
     fn one(&self, item: &Item, inherited: TestRole, body: &mut ModBody) -> Found<()> {
         self.blocks(item, inherited, &mut body.blocks)?;
         if let Some(fact) = self.named(item, inherited, body)? {
@@ -1575,23 +1651,7 @@ impl Extractor<'_> {
         }
         let whole = whole_item(item);
         match item {
-            Item::Macro(m) => {
-                if let Some(ident) = &m.ident {
-                    body.items.push(self.item(
-                        ident,
-                        ItemKind::MacroRules,
-                        &Visibility::Inherited,
-                        &m.attrs,
-                        whole,
-                        Some(m.mac.delimiter.span().join()),
-                        inherited,
-                        Vec::new(),
-                    )?);
-                } else {
-                    body.unexpanded
-                        .push(self.unexpanded(&m.attrs, &m.mac, whole, inherited)?);
-                }
-            }
+            Item::Macro(m) => self.macro_item(m, whole, inherited, body)?,
             Item::ExternCrate(e) => {
                 let mut fact = self.item(
                     e.rename.as_ref().map_or(&e.ident, |(_, alias)| alias),
@@ -1683,6 +1743,7 @@ impl Extractor<'_> {
         invocation: &syn::Macro,
         whole: proc_macro2::Span,
         inherited: TestRole,
+        associated: bool,
     ) -> Found<UnexpandedFact> {
         let line = whole.start().line;
         let summary = summarize(attrs, &FactMeter::scratch())?;
@@ -1721,6 +1782,10 @@ impl Extractor<'_> {
         }
         self.meter.charge(slack(&mut identifiers), line)?;
         Ok(UnexpandedFact {
+            associated,
+            restricted_input: !associated
+                && attrs.is_empty()
+                && implementation::input(&invocation.tokens),
             invoked,
             span: self.positions.span(whole)?,
             test: role(summary.own_test, inherited),
@@ -1833,12 +1898,15 @@ impl Extractor<'_> {
                 inherited,
                 Vec::new(),
             )?),
-            syn::ForeignItem::Macro(invocation) => body.unexpanded.push(self.unexpanded(
-                &invocation.attrs,
-                &invocation.mac,
-                whole,
-                inherited,
-            )?),
+            syn::ForeignItem::Macro(invocation) => {
+                body.unexpanded.push(self.unexpanded(
+                    &invocation.attrs,
+                    &invocation.mac,
+                    whole,
+                    inherited,
+                    false,
+                )?);
+            }
             other => return Err(unsupported(other)),
         }
         Ok(())
@@ -1973,6 +2041,7 @@ impl Extractor<'_> {
                     &invocation.mac,
                     member.span(),
                     test,
+                    true,
                 )?);
             } else if let Some(fact) = self.impl_member(member, test, body)? {
                 items.push(fact);

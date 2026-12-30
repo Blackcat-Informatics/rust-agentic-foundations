@@ -238,14 +238,23 @@ enum Decided {
     Refused,
 }
 
+fn decided(source: &str) -> Decided {
+    decided_among(source, &[("src/lib.rs", source)])
+}
+
+/// [`decided`] for the one function of these files, which `source` declares.
+fn decided_among(source: &str, files: &[(&str, &str)]) -> Decided {
+    let tree = [("Cargo.toml", MANIFEST)].iter().chain(files);
+    decided_in(source, &tree.copied().collect())
+}
+
 #[expect(
     clippy::unwrap_used,
     clippy::panic,
     reason = "a fixture must load, and a resource or invariant failure must fail its test"
 )]
-fn decided(source: &str) -> Decided {
-    let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", source)]);
-    let workspace = Workspace::load(&tree, &["."]).unwrap();
+fn decided_in(source: &str, tree: &MemoryTree) -> Decided {
+    let workspace = Workspace::load(tree, &["."]).unwrap();
     let analysis = match collect(&workspace, 100_000_000, 10_000_000) {
         Ok(analysis) => analysis,
         Err(SourceFailure::Located {
@@ -281,6 +290,468 @@ fn decided(source: &str) -> Decided {
         Decided::Local
     } else {
         Decided::Written
+    }
+}
+
+/// INVARIANT: a call of a standard macro keeps the names of its scope only while nothing in
+/// the source can give the name another meaning at the call.
+#[test]
+fn a_standard_macro_keeps_names_only_while_its_name_has_the_standard_meaning() {
+    use Decided::{Local, Unproved};
+    for (source, expected) in [
+        ("fn f(x: u8) { assert_eq!(x, 1); s(x); }", Local),
+        (
+            "fn f(x: u8) { assert_eq!(x, { make!(); x }); s(x); }",
+            Local,
+        ),
+        (
+            "fn f(x: u8) { assert_eq!(x, 1); use other::assert_eq; s(x); }",
+            Unproved,
+        ),
+        (
+            "use other::assert_eq; fn f(x: u8) { assert_eq!(x, 1); s(x); }",
+            Unproved,
+        ),
+        (
+            "use other::*; fn f(x: u8) { assert_eq!(x, 1); s(x); }",
+            Unproved,
+        ),
+        (
+            "fn f(x: u8) { macro_rules! assert_eq { () => {} } assert_eq!(); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! assert { () => {} } mod child { fn f(x: u8) { assert!(); s(x); } }",
+            Unproved,
+        ),
+        (
+            "#![no_implicit_prelude] fn f(x: u8) { assert!(true); s(x); }",
+            Unproved,
+        ),
+        ("#![no_std] fn f(x: u8) { println!(); s(x); }", Unproved),
+        (
+            "#![no_std] fn f(x: u8) { debug_assert!(true); s(x); }",
+            Local,
+        ),
+        ("fn f(x: u8) { assert!(true); m!(); s(x); }", Unproved),
+        (
+            "mod provider { #[macro_export] macro_rules! assert { () => {} } } fn f(x: u8) { assert!(); s(x); }",
+            Unproved,
+        ),
+        (
+            "fn install() { #[macro_export] macro_rules! assert_eq { ($x:ident) => { let $x = 1; } } } fn f(x: u8) { assert_eq!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "mod m { #[cfg_attr(all(), macro_export)] macro_rules! assert_eq { () => {} } } fn f(x: u8) { assert_eq!(); s(x); }",
+            Unproved,
+        ),
+        (
+            "mod m { #[macro_export] macro_rules! other { () => {} } } fn f(x: u8) { assert_eq!(x, 1); s(x); }",
+            Local,
+        ),
+        (
+            "#[macro_use] mod provider { macro_rules! assert { () => {} } } fn f(x: u8) { assert!(); s(x); }",
+            Unproved,
+        ),
+    ] {
+        assert_eq!(decided(source), expected, "{source}");
+    }
+}
+
+/// INVARIANT: a call of a defined macro keeps the names of its scope only when every arm
+/// establishes the effect of its output in the caller.
+#[test]
+fn a_macro_keeps_only_the_names_that_its_definition_proves() {
+    use Decided::{Local, Unproved, Written};
+    for (source, expected) in [
+        (
+            "macro_rules! trace { ($a:expr) => {{ let x = $a; }} } fn f(x: u8) { trace!(x); s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! trace { ($a:expr) => { if $a > 1 { let x = 2; go(x); } go($a); go($a); } } fn f(x: u8) { trace!(x); s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! trace { () => {}; ($a:expr) => {{ go($a); }} } fn f(x: u8) { trace!(x); s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! trace { ($a:expr) => { while let Some(y) = $a.next() { go(y); } } } fn f(x: u8) { trace!(x); s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! trace { ($a:expr) => { if !$a.is_empty() && $a != 1 { println!(\"{}\", $a); } println!(\"{}\", $a) } } fn f(x: u8) { trace!(x); s(x); }",
+            Local,
+        ),
+        // The output calls the macro of this name in the scope of the call.
+        (
+            "use other::println; macro_rules! trace { ($a:expr) => { println!(\"{}\", $a) } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! trace { ($a:expr) => { helper!($a); go($a) } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! trace { ($a:expr) => { go($a); const x: u8 = 1; } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        // Any keyword can take the place of these captures.
+        (
+            "macro_rules! trace { ($k:ident $a:ident) => { $k $a = 1; } } fn f(x: u8) { trace!(let x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! trace { ($($t:tt)*) => { $($t)* } } fn f(x: u8) { trace!(let x = 1;); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! trace { ($a:ident) => { let ($a); } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! trace { () => {}; ($a:ident) => { let $a = 1; } } fn f(x: u8) { trace!(x); s(x); }",
+            Unproved,
+        ),
+        (
+            "macro_rules! methods { ($t:ty) => { impl $t { fn foo() {} } } } methods!(S); fn f(x: u8) { s(x); }",
+            Local,
+        ),
+        (
+            "macro_rules! create { ($name:ident) => { fn $name() {} } } create!(x); fn f() { s(x); }",
+            Written,
+        ),
+        (
+            "macro_rules! create { () => { const x: u8 = 1; } } create!(); fn f() { let x = 1; s(x); }",
+            Written,
+        ),
+        (
+            "macro_rules! create { ($item:item) => { $item } } create!(fn g() {}); fn f(x: u8) { s(x); }",
+            Unproved,
+        ),
+    ] {
+        assert_eq!(decided(source), expected, "{source}");
+    }
+}
+
+const TRACE: &str = "macro_rules! trace { ($a:expr) => { go($a); go($a); } }";
+const BINDS: &str = "macro_rules! trace { ($a:ident) => { let $a = 1; } }";
+const EXPORT: &str = "#[macro_export] macro_rules! trace { ($a:expr) => { go($a); go($a); } }";
+const CALL: &str = "fn f(x: u8) { trace!(x); s(x); }";
+
+fn imported(path: &str) -> String {
+    format!("use {path}; {CALL}")
+}
+
+/// Decides `source` in the file of the module `a`, beside the module `m`.
+fn decided_below(root: &str, provider: &str, source: &str) -> Decided {
+    decided_among(
+        source,
+        &[
+            ("src/lib.rs", root),
+            ("src/a.rs", source),
+            ("src/m.rs", provider),
+        ],
+    )
+}
+
+/// INVARIANT: a call of a macro that another file defines keeps the names of its scope only
+/// when the source proves which definition it names. The order of the definitions, a
+/// condition, a macro that can define another one and a second route each decide that.
+#[test]
+fn a_macro_of_another_file_keeps_names_when_its_definition_is_proved() {
+    use Decided::{Local, Unproved};
+    const LOCAL_USE: &str = "#[macro_use] mod m; mod a;";
+    const EXPANDS: &str = "macro_rules! trace { ($a:expr) => { go($a); } } make!();";
+    const TWO: &str =
+        "mod p { #[path = \"../a.rs\"] mod a; } mod q { #[path = \"../a.rs\"] mod a; }";
+    for (root, provider, expected) in [
+        (format!("{TRACE} mod a;"), "", Local),
+        (format!("mod a; {TRACE}"), "", Unproved),
+        (format!("{TRACE} {BINDS} mod a;"), "", Unproved),
+        (format!("{BINDS} {TRACE} mod a;"), "", Local),
+        (format!("{TRACE} make!(); mod a;"), "", Unproved),
+        (format!("make!(); {TRACE} mod a;"), "", Local),
+        (format!("{TRACE} #[other] struct S; mod a;"), "", Unproved),
+        (
+            format!("{TRACE} #[derive(Debug)] struct S; mod a;"),
+            "",
+            Local,
+        ),
+        (
+            format!("use other::Debug; {TRACE} #[derive(Debug)] struct S; mod a;"),
+            "",
+            Unproved,
+        ),
+        (
+            format!("use other::test; #[test] {TRACE} mod a;"),
+            "",
+            Unproved,
+        ),
+        (format!("#[cfg(unix)] {TRACE} mod a;"), "", Unproved),
+        // The definitions of a module stay in scope after it only with `macro_use`.
+        (LOCAL_USE.into(), TRACE, Local),
+        ("mod m; mod a;".into(), TRACE, Unproved),
+        ("mod a; #[macro_use] mod m;".into(), TRACE, Unproved),
+        (format!("#[cfg(unix)] {LOCAL_USE}"), TRACE, Unproved),
+        (format!("{TRACE} {LOCAL_USE}"), BINDS, Unproved),
+        (LOCAL_USE.into(), EXPANDS, Unproved),
+        (
+            format!("#[macro_use] mod n {{ {TRACE} }} mod a;"),
+            "",
+            Local,
+        ),
+        // One file has a different macro at each of its two paths.
+        (
+            TWO.replace("mod p {", &format!("mod p {{ {TRACE}"))
+                .replace("mod q {", &format!("mod q {{ {BINDS}")),
+            "",
+            Unproved,
+        ),
+        (format!("{TRACE} {TWO}"), "", Local),
+    ] {
+        let actual = decided_below(&root, provider, CALL);
+        assert_eq!(actual, expected, "{root} {provider}");
+    }
+}
+
+/// INVARIANT: a path or an import keeps the names of the calling scope only when it leads to
+/// one unconditional definition and no textual definition can take the name.
+#[test]
+fn a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition() {
+    use Decided::{Local, Unproved};
+    const PATH_CALL: &str = "fn f(x: u8) { crate::trace!(x); s(x); }";
+    const CONDITION: &str = "mod a; #[cfg(unix)] mod m;";
+    let reexport = format!("{TRACE} pub(crate) use trace;");
+    let above = format!("{BINDS} mod a; mod m;");
+    let [exported, other, module, parent] = [
+        "crate::trace",
+        "other::trace",
+        "crate::m::trace",
+        "super::m::trace",
+    ]
+    .map(imported);
+    for (root, provider, source, expected) in [
+        // An exported macro has a path at the crate root, whatever the order.
+        ("mod a; mod m;", EXPORT, PATH_CALL, Local),
+        ("mod a; mod m;", TRACE, PATH_CALL, Unproved),
+        (CONDITION, EXPORT, PATH_CALL, Unproved),
+        ("mod a; mod m;", EXPORT, &exported, Local),
+        ("mod a; mod m;", EXPORT, &other, Unproved),
+        ("mod a; mod m;", &reexport, &module, Local),
+        ("mod a; mod m;", &reexport, &parent, Local),
+        (CONDITION, &reexport, &module, Unproved),
+        // The definition above the file and the imported one differ.
+        (&above, &reexport, &module, Unproved),
+    ] {
+        let actual = decided_below(root, provider, source);
+        assert_eq!(actual, expected, "{root} {provider} {source}");
+    }
+}
+
+/// INVARIANT: the output of a macro of another file is judged in the calling file, where it
+/// can declare a function and where the macros that it calls are looked up.
+#[test]
+fn the_output_of_a_macro_of_another_file_is_judged_in_the_calling_file() {
+    use Decided::{Local, Unproved, Written};
+    const DECLARES: &str = "macro_rules! trace { ($n:ident) => { fn $n() {} } } mod a;";
+    const PRINTS: &str = "macro_rules! trace { ($a:expr) => { println!(\"{}\", $a); } } mod a;";
+    for (root, source, expected) in [
+        (DECLARES, "trace!(x); fn f() { s(x); }", Written),
+        (PRINTS, CALL, Local),
+        (PRINTS, &imported("other::println"), Unproved),
+    ] {
+        let actual = decided_below(root, "", source);
+        assert_eq!(actual, expected, "{root} {source}");
+    }
+}
+
+/// INVARIANT: a definition is found through each file above the caller and in the library of
+/// a dependency, and a doubt on any of these routes leaves the names open.
+#[test]
+fn a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved() {
+    use Decided::{Local, Unproved};
+    const CONDITION: &str =
+        "#[cfg(unix)] mod m { #[macro_export] macro_rules! trace { ($a:expr) => { go($a); } } }";
+    const RENAMED: &str = "mod b; extern crate other as provider;";
+    let manifest = format!("{MANIFEST}[dependencies]\nprovider = {{ path = '../provider' }}");
+    let above = format!("{TRACE} mod b;");
+    let dependency = imported("provider::trace");
+    for (source, root, middle, provider, expected) in [
+        (CALL, above.as_str(), "mod a;", "", Local),
+        (CALL, &above, "make!(); mod a;", "", Unproved),
+        (&dependency, "mod b;", "mod a;", EXPORT, Local),
+        (&dependency, "mod b;", "mod a;", TRACE, Unproved),
+        (&dependency, "mod b;", "mod a;", CONDITION, Unproved),
+        (&dependency, RENAMED, "mod a;", EXPORT, Unproved),
+    ] {
+        let tree = MemoryTree::from([
+            ("Cargo.toml", "[workspace]\nmembers=['app','provider']"),
+            ("app/Cargo.toml", manifest.as_str()),
+            ("app/src/lib.rs", root),
+            ("app/src/b.rs", middle),
+            ("app/src/b/a.rs", source),
+            (
+                "provider/Cargo.toml",
+                "[package]\nname='provider'\nversion='0.1.0'\nedition='2024'",
+            ),
+            ("provider/src/lib.rs", provider),
+        ]);
+        assert_eq!(
+            decided_in(source, &tree),
+            expected,
+            "{source} {root} {middle} {provider}"
+        );
+    }
+}
+
+/// INVARIANT: inside one file, a call names the nearest earlier definition of a module with
+/// `macro_use`, of its own module or of an enclosing block.
+#[test]
+fn a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved() {
+    use Decided::{Local, Unproved};
+    for (source, expected) in [
+        (format!("#[macro_use] mod m {{ {TRACE} }} {CALL}"), Local),
+        (format!("mod m {{ {TRACE} }} {CALL}"), Unproved),
+        (format!("{CALL} #[macro_use] mod m {{ {TRACE} }}"), Unproved),
+        (
+            format!("{TRACE} #[cfg_attr(test, macro_use)] mod m {{ {BINDS} }} {CALL}"),
+            Unproved,
+        ),
+        (
+            format!("{TRACE} #[cfg_attr(all(), macro_use)] mod m {{ {BINDS} }} {CALL}"),
+            Unproved,
+        ),
+        (format!("{TRACE} pub(crate) use trace; {CALL}"), Local),
+        (
+            format!("{TRACE} pub(crate) use other::trace; {CALL}"),
+            Unproved,
+        ),
+        (
+            format!("{TRACE} fn f(x: u8) {{ {{ {BINDS} trace!(x); }} s(x); }}"),
+            Local,
+        ),
+        (
+            format!("{TRACE} fn f(x: u8) {{ {BINDS} trace!(x); s(x); }}"),
+            Unproved,
+        ),
+    ] {
+        assert_eq!(decided(&source), expected, "{source}");
+    }
+}
+
+/// INVARIANT: a `local_inner_macros` wrapper resolves its calls at the defining crate, so its
+/// output names are not those of the caller's scope. The same wrapper without that argument
+/// resolves them in the caller's scope and keeps the names proved.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixture must load and collect")]
+fn a_local_inner_macros_wrapper_leaves_its_caller_names_open() {
+    const CALLER: &str = "fn f() { crate::wrap!(); s(injected); }";
+    for (attribute, proved) in [
+        ("#[macro_export(local_inner_macros)]", false),
+        ("#[macro_export(r#local_inner_macros)]", false),
+        (
+            "#[cfg_attr(all(), macro_export(local_inner_macros))]",
+            false,
+        ),
+        ("#[macro_export]", true),
+    ] {
+        let root = format!("mod a; {attribute} macro_rules! wrap {{ () => {{ println!(); }} }}");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/a.rs", CALLER),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = analysis.functions().last().unwrap();
+        assert_eq!(function.facts.unproved.is_empty(), proved, "{attribute}");
+        // A call by bare name takes the definition from the tokens of its own file.
+        let same = format!(
+            "{attribute} macro_rules! wrap {{ () => {{ println!(); }} }} \
+             fn f() {{ wrap!(); s(injected); }}"
+        );
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", same.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = analysis.functions().last().unwrap();
+        assert_eq!(function.facts.unproved.is_empty(), proved, "{same}");
+    }
+}
+
+/// INVARIANT: the only expansion at the root can forward its input to
+/// another arm without changing the macros or values seen by the tests.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixture must load and collect")]
+fn only_a_proved_dependency_export_preserves_a_sibling_derive_import() {
+    const PROVIDER: &str = r"
+        mod exports {
+            #[macro_export]
+            macro_rules! make {
+                ($t:ty) => { $crate::make!(@write $t); };
+                (@write $t:ty) => { impl $t { fn generated() {} } };
+            }
+        }";
+    let manifest = format!("{MANIFEST}[dependencies]\nlocal-provider = {{ path = '../provider' }}");
+    let local_inner = PROVIDER.replace("macro_export]", "macro_export(local_inner_macros)]");
+    let mixed = format!(
+        "{MANIFEST}[target.'cfg(unix)'.dependencies]\nlocal-provider = {{ path = '../provider' }}\n[target.'cfg(windows)'.dependencies]\nprovider = '1'"
+    );
+    for (definition, call, proved, manifest) in [
+        (PROVIDER, "provider::make!(S);", true),
+        (PROVIDER, "provider::make!(m!());", false),
+        (&local_inner, "provider::make!(S);", false),
+        (
+            "#[macro_export] macro_rules! make { ($t:ty) => { impl $t { fn f() { #[macro_export] macro_rules! assert_eq { () => {} } } } } }",
+            "provider::make!(S);",
+            false,
+        ),
+        (
+            PROVIDER,
+            "use other as provider; provider::make!(S);",
+            false,
+        ),
+        (
+            "#[macro_export] macro_rules! make { ($t:ty) => { impl $t {} fn added() {} } }",
+            "provider::make!(S);",
+            false,
+        ),
+        (
+            "#[macro_export] macro_rules! make { ($t:ty) => { $crate::other!($t); }; () => { impl S {} } }",
+            "provider::make!(S);",
+            false,
+        ),
+    ].into_iter().map(|(definition,call,proved)| (definition,call,proved,manifest.as_str()))
+        .chain([(PROVIDER,"provider::make!(S);",false,mixed.as_str())]) {
+        let code = format!(
+            "{call} struct S; impl S {{ methods!(); }}
+            mod clause {{ #[derive(Debug)] pub struct Head; pub fn derive() {{}} }}
+            #[cfg(test)] mod tests {{
+                use crate::clause::{{Head, derive}};
+                #[derive(Clone)] struct Input;
+                fn run(x: u8) {{ assert_eq!(x, 1); sink(x); }}
+            }}"
+        );
+        let tree = MemoryTree::from([
+            ("Cargo.toml", "[workspace]\nmembers=['app','provider']"),
+            ("app/Cargo.toml", manifest),
+            ("app/src/lib.rs", code.as_str()),
+            (
+                "provider/Cargo.toml",
+                "[package]\nname='local-provider'\nversion='0.1.0'\nedition='2024'\n[lib]\nname='provider'",
+            ),
+            ("provider/src/lib.rs", definition),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = analysis.functions().last().unwrap();
+        assert_eq!(
+            function.facts.unproved.is_empty(),
+            proved,
+            "{definition} {call}"
+        );
     }
 }
 
@@ -725,6 +1196,26 @@ fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
         ),
         ("#[global_allocator] static A: u8 = 1;", &[], true),
         ("use other::derive; #[derive(Clone)] struct S;", &[], false),
+        (
+            "mod m { pub fn derive() {} } use m::derive; #[derive(Clone)] struct S;",
+            &[],
+            true,
+        ),
+        (
+            "mod m { pub fn test() {} } use m::test; #[test] fn a() {}",
+            &[],
+            true,
+        ),
+        (
+            "mod m { pub fn test() {} pub use external::test; } use m::test; #[test] fn a() {}",
+            &[],
+            false,
+        ),
+        (
+            "mod m { pub fn derive() {} pub use external::derive; } use m::derive; #[derive(Clone)] struct S;",
+            &[],
+            false,
+        ),
         // A macro of the crate root can supply another `std` where the compiler supplies none.
         (
             "#![no_std] #[derive(std::fmt::Debug)] struct S;",
@@ -751,6 +1242,12 @@ fn a_replaced_built_in_macro_leaves_open_the_names_beside_its_item() {
     ] {
         assert_eq!(names_are_proved(items, declarations), proved, "{items}");
     }
+    assert_eq!(
+        decided(
+            "mod clause { pub fn derive() {} } #[cfg(test)] mod tests { use crate::clause::derive; #[derive(Clone)] struct S; #[test] fn f(x: u8) { s(x) } }"
+        ),
+        Decided::Local
+    );
 }
 
 /// Collect the last function of `items` and a body that holds `statements` before a proved

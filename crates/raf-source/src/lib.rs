@@ -176,6 +176,8 @@ mod intern;
 mod item;
 mod keyword;
 mod locked;
+mod macro_effect;
+mod macro_scope;
 mod manifest;
 mod members;
 mod meter;
@@ -215,6 +217,8 @@ pub use locked::{
     LockedCatalog, LockedGitReference, LockedPackage, LockedPackageId, LockedSource,
     LockedSourceKind, RegistryIndex,
 };
+pub use macro_effect::{MacroEffect, StandardMacros, macro_effect};
+pub use macro_scope::MacroScope;
 pub use manifest::native::CargoLintManifest;
 pub use manifest::{
     DependencyDeclaration, DependencyKind, DependencySpec, InheritedDependency, library_target_name,
