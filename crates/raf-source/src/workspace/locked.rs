@@ -961,9 +961,11 @@ fn eligible_targets(
                     .map_err(native)?;
             }
         }
-        // The unit tests of a library give the dependency a use without a target of its own.
+        // The unit tests of a library give a development dependency a use without a target.
         let tested = match &proof.unit_tests {
-            Some(tests) if selected.is_empty() => {
+            Some(tests)
+                if selected.is_empty() && declaration.kind == crate::DependencyKind::Dev =>
+            {
                 eligible(declaration, Some(tests), meter, manifest)?
             }
             _ => false,
@@ -1124,7 +1126,7 @@ pub(super) fn configure(
         let result = (|| {
             let mut memory = Memory::new(&mut admission);
             for input in input.iter() {
-                if let Some(tests) = input.unit_tests(&package.package.manifest)? {
+                if let Some(tests) = input.unit_tests(meter, &package.package.manifest)? {
                     bound[index].unit_tests = Some(configuration::admit(
                         tests,
                         &package.manifest.features,

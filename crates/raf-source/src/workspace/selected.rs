@@ -122,6 +122,7 @@ pub(super) fn configure(
         ));
     };
     let manifest = &found.package.manifest;
+    input.refuse_unit_tests(manifest)?;
     let active = configuration::admit(
         input,
         &found.manifest.features,
