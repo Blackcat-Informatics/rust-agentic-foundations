@@ -611,6 +611,14 @@ fn a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved() 
         (format!("#[macro_use] mod m {{ {TRACE} }} {CALL}"), Local),
         (format!("mod m {{ {TRACE} }} {CALL}"), Unproved),
         (format!("{CALL} #[macro_use] mod m {{ {TRACE} }}"), Unproved),
+        (
+            format!("{TRACE} #[cfg_attr(test, macro_use)] mod m {{ {BINDS} }} {CALL}"),
+            Unproved,
+        ),
+        (
+            format!("{TRACE} #[cfg_attr(all(), macro_use)] mod m {{ {BINDS} }} {CALL}"),
+            Unproved,
+        ),
         (format!("{TRACE} pub(crate) use trace; {CALL}"), Local),
         (
             format!("{TRACE} pub(crate) use other::trace; {CALL}"),

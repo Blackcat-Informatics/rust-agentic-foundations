@@ -147,7 +147,7 @@ const OPEN_GLOB: &str = "an unresolved glob may introduce values";
 fn import_error(error: &ResolveError) -> Refusal {
     match error {
         ResolveError::Budget { limit, .. } => Refusal::Count {
-            resource: "steps of one import query",
+            resource: "steps of one macro or import query",
             limit: *limit,
         },
         ResolveError::Storage { .. } => {

@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::facts::{
-    ConfigurationDependence, ItemFact, ItemKind, ModBody, ModFact, UseTree, can_replace_item,
+    AttrFact, ConfigurationDependence, ItemFact, ItemKind, ModBody, ModFact, UseTree,
+    can_replace_item,
 };
 use crate::imported::{Route, declares, written_body};
 use crate::index::{Bodies, Index, NamedNamespaces, UseKind};
@@ -319,6 +320,14 @@ fn effect(item: &ItemFact) -> Option<&MacroEffect<String>> {
         .filter(|effect| !matches!(effect, MacroEffect::Unknown))
 }
 
+/// Whether a module's attributes can give its items to the scope that declares it. A
+/// `cfg_attr` that adds `macro_use` counts, so that its condition is judged like a plain one.
+fn provides_macro_use(attrs: &[AttrFact]) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path == "macro_use" || (attr.path == "cfg_attr" && attr.args.contains("macro_use"))
+    })
+}
+
 /// The innermost written module body that holds `byte`, and the bodies around it, each with
 /// the module declaration that holds the byte.
 fn holding(root: &ModBody, byte: usize) -> (&ModBody, Vec<(&ModBody, &ModFact)>) {
@@ -452,9 +461,11 @@ impl<'a> Search<'a, '_> {
             })
             .max_by_key(|fact| fact.span.start_byte);
         let mut provider = None;
-        for module in body.mods.iter().filter(|fact| {
-            earlier(fact.span.start_byte) && fact.attrs.iter().any(|attr| attr.path == "macro_use")
-        }) {
+        for module in body
+            .mods
+            .iter()
+            .filter(|fact| earlier(fact.span.start_byte) && provides_macro_use(&fact.attrs))
+        {
             let inside = match &module.inline {
                 Some(inner) => self.last(file, inner, usize::MAX, depth + 1)?,
                 None => self.last_of_file(file, module, depth)?,

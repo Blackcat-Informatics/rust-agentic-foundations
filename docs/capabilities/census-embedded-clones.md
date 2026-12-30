@@ -279,7 +279,7 @@ that contains the call still needs every proof that its admission requires.
 | Output of every arm | Names that a call declares | Why |
 |---|---|---|
 | Empty | None | Nothing is added. |
-| Expressions and expression statements, also in a repetition, an `if`, a `match` or a loop | None | A binding inside a group stays in that group after substitution. A `let` is accepted only as the condition of `if` or `while`. |
+| Expressions and expression statements, also in a repetition inside a group, an `if`, a `match` or a loop | None | A binding inside a group stays in that group after substitution. A `let` is accepted only as the condition of `if` or `while`. |
 | Calls of the standard macros in the table above | None | Each of these names must have its standard meaning where the call stands. |
 | `impl` blocks whose headers hold names, `::`, `$crate` and captures of an identifier, a type or a path | None | An implementation declares no name in its module. |
 | `fn NAME(...) {...}`, also with `pub` | `NAME`, or the identifier that the input starts with when the name is that first capture | The name is written in the definition or at the call. |
