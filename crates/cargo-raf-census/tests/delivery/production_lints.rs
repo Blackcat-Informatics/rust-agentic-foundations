@@ -162,17 +162,7 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
     ] {
         assert_eq!(capture(&invalid, true, "clean").status.code(), Some(1));
     }
-    for name in [
-        "RUSTFLAGS",
-        "CARGO_HOST_RUSTFLAGS",
-        "CARGO_PROFILE_DEV_RUSTFLAGS",
-    ] {
-        let steered = started(&receipt, true, "clean", Some(name));
-        assert!(
-            String::from_utf8_lossy(&steered.stderr).contains(&format!("remove {name} from")),
-            "{steered:?}"
-        );
-    }
+    steered_captures(|name| started(&receipt, true, "clean", Some(name)));
     assert!(!launched.exists() && !receipt.exists());
 
     let clean = capture(&receipt, true, "clean");
@@ -195,11 +185,33 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
     assert_eq!(failure_check.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&failure_check.stdout).contains("fixture compiler result"));
 
+    unpublished_captures(scratch.path(), &capture);
+    generated_bindings(&root, &cache, capture);
+}
+
+fn steered_captures(capture: impl Fn(&str) -> std::process::Output) {
+    for name in [
+        "RUSTFLAGS",
+        "CARGO_HOST_RUSTFLAGS",
+        "CARGO_PROFILE_DEV_RUSTFLAGS",
+    ] {
+        let steered = capture(name);
+        assert!(
+            String::from_utf8_lossy(&steered.stderr).contains(&format!("remove {name} from")),
+            "{steered:?}"
+        );
+    }
+}
+
+fn unpublished_captures(
+    receipts: &Path,
+    capture: &impl Fn(&Path, bool, &str) -> std::process::Output,
+) {
     for (mode, diagnostic) in [
         ("overflow", "production output exceeds"),
         ("changed", "production inputs changed"),
     ] {
-        let path = scratch.path().join(format!("{mode}.ttl"));
+        let path = receipts.join(format!("{mode}.ttl"));
         let refusal = capture(&path, true, mode);
         assert_eq!(refusal.status.code(), Some(1), "{refusal:?}");
         assert!(
@@ -208,8 +220,6 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
         );
         assert!(!path.exists());
     }
-
-    generated_bindings(&root, &cache, capture);
 }
 
 #[expect(
