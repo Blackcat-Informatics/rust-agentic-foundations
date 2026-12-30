@@ -255,7 +255,7 @@ impl<'source> Scopes<'source, '_> {
     }
 
     /// The names in the output of a definition of this file. A `local_inner_macros` export
-    /// resolves its calls at the defining crate, so its output has no effect in this scope.
+    /// resolves the macro calls of its output at the defining crate, so its effect is not known here.
     pub(super) fn effect(&self, item: &syn::ItemMacro) -> Result<Effect<'source>, Refusal> {
         let mut at_definer = false;
         attributes::applied(&item.attrs, self.coordinates, &mut |meta, _| {

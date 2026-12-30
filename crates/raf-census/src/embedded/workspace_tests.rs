@@ -652,6 +652,10 @@ fn a_local_inner_macros_wrapper_leaves_its_caller_names_open() {
     for (attribute, proved) in [
         ("#[macro_export(local_inner_macros)]", false),
         ("#[macro_export(r#local_inner_macros)]", false),
+        (
+            "#[cfg_attr(all(), macro_export(local_inner_macros))]",
+            false,
+        ),
         ("#[macro_export]", true),
     ] {
         let root = format!("mod a; {attribute} macro_rules! wrap {{ () => {{ println!(); }} }}");
