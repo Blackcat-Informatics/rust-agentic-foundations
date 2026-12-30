@@ -10,31 +10,54 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Added
 
-- `cargo raf-census lint-capture` and the production lint check verify generated Rust files.
-  A package declares each file in `raf-lint-bindings.json` with its target, inputs and digest.
-  `ProductionInputs::verify_bindings` and `ProductionInputs::clippy_args` do the same for a
+- `cargo raf-census lint-capture` verifies a generated Rust file. A package declares one file in
+  `raf-lint-bindings.json` with its target, inputs and digest. The capture compares the build
+  output with the declaration, and the production lint check compares the declaration with the
+  receipt. `ProductionInputs::verify_bindings` and `ProductionInputs::clippy_args` serve a
   library caller.
 - `Gate::max_item_bytes` and `--max-item-bytes` set the bytes of index records that
-  one source load may charge. The default stays 536870912. `ProductionInputs::read_with`
-  takes explicit load limits.
+  one source load may charge. The default stays 536870912. `Gate::load_options` states the
+  limits of a gate, and `ProductionInputs::read_with` takes explicit load limits.
 - `cargo raf-census check --reference-providers FILE` and `GateReport::reference_providers`
   state the receipt and the number of comparable units of every selected reference
   package, including a package that only re-exports another and holds none.
-- `raf_source::macro_effect` and `raf_source::MacroScope` state what a macro call adds to the
-  scope around it and which definition the call names.
+- `raf_source::Workspace::called_macro` finds the definition that a macro call names, from the
+  place that a `raf_source::MacroScope` gives, and states what the call adds to its scope as a
+  `raf_source::MacroEffect`. `raf_source::macro_effect` states the effect of one definition.
+- `raf_source::Workspace::import_excludes_macro` states whether a named import brings in no macro
+  of that name. `Workspace::root_calls_only_implement` states whether the macro calls at a crate
+  root add implementations only. `Reach::declaring_reach` gives the reach that declares a module
+  file.
+- `LoadError::budget` gives the budget that stopped a load, and `LoadError::exhausted` states the
+  refusal of a total that several loads share. `with_configured_limit` of `LoadError`,
+  `CodeResolveError` and `ExportError` states the limit that the caller chose.
+- `DeclaredConfiguration::with_unit_tests` declares the unit tests of a library to a locked
+  source load.
+- `CargoLintManifest::profile_rustflags` names the compiler flags of the `dev` profile.
 
 ### Changed
 
 - `CargoLintManifest::production_config_override` returns the full key as an `Option<String>`
-  in place of an `Option<&str>`. `CargoLintManifest::profile_rustflags` is new.
+  in place of an `Option<&str>`.
+- A refused detector call is `raf_census::Error::DetectorCall` with a `DetectorCallRefusal`, in
+  place of `Error::Source`. A pinned reference, a reference tree or a cached archive that cannot
+  be loaded is `Error::Reference`, in place of `Error::Options`. A caller that matches the
+  earlier variants must match these.
+- A Git object above the item limit is a refusal of the `ItemBytes` budget, in place of
+  `LoadErrorKind::GitIo`.
+- The `max_file_bytes` of the ledger also limits the lock file, the archives and the production
+  lint inputs of a locked check. A ledger with a low limit can refuse a file that 0.12.0 read.
+- The source index follows a module file that is declared in a block inside a type or a pattern,
+  such as an array length or a match guard.
 - The embedded census compares more code, so a report can hold more witnesses and a debt check
   can find clones that 0.12.0 did not prove. Names stay proved beside a statement macro that
-  resolves to a standard expression macro or to one visible workspace definition. On one fixed
-  PurRDF tree the unproved places fall from 723,926 to 516,962 and the witnesses rise from
-  38,577 to 60,768. The normal form stays 1.
+  resolves to a standard expression macro, or to one visible workspace definition in which every
+  arm has an accepted form. On one fixed PurRDF tree the unproved places fall from 723,926 to
+  516,962 and the witnesses rise from 38,577 to 60,768. The normal form stays 1.
 - The embedded census compares module files that are declared inside a function, constant,
   static, impl or trait body. A debt descriptor writes such a module without its byte offset.
-- RAF requires the current thin-rust patch releases.
+- RAF requires the current thin-rust patch releases. `raf-source` depends on `gix` only on Unix
+  and Windows.
 
 ### Fixed
 
@@ -43,11 +66,11 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   profile of the configuration or the root manifest. Each could turn the lints off behind a
   passing receipt. `lint-capture` refuses the environment variables that set the same flags.
 - `cargo raf-census check` accepts a sealed registry package that is a development
-  dependency of a package with only a library target. `DeclaredConfiguration::with_unit_tests`
-  declares the unit tests of a library to a locked source load.
+  dependency of a package with only a library target.
 - A check that seals many registry packages no longer spends its index budget on
-  the parse trees that configuration filters or on the features that it compares. The 29 packages of the PurRDF family
-  fit the default limit together.
+  the parse trees that configuration filters or on the features that it compares. An otherwise
+  empty consumer that selects no features fits 29 packages of the PurRDF family in the default
+  limit.
 - `cargo raf-census embedded debt shrink` finds a module path attribute in macro input before
   configuration filters the file.
 - A Cargo Git dependency without a fragment resolves when its revision query names the full
