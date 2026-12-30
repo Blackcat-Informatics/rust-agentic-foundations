@@ -25,10 +25,10 @@ inputs:
     digest: d32147afa2dc624555778ac873967a55756ee85a2100657e2751d3981c7cf051
   - kind: symbol
     name: raf_census::Gate::workspace
-    digest: 0503ad24db1afab83d45d098775da0f6d1304ee95c9a905293ccd91d1b73bbd5
+    digest: 414b49315e0b567820bd6f4f427530088c261a5a1dab4dc57253fefe594433ed
   - kind: symbol
     name: raf_census::gate::rules
-    digest: 153f17dbfbe06cdfc0e667fe48c390a7db006b55acd823b4c5d0c8f2404be7a0
+    digest: 59c9854a939962bf9143ed905a919a1d2e1ab6de95d99ecc4bc371c0daac35c8
 verdict: accepted
 by: agent
 ---

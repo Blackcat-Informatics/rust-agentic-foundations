@@ -80,6 +80,14 @@ pub(super) fn refusal(message: impl Into<String>) -> Error {
     Error::Options(format!("reference scan: {}", message.into()))
 }
 
+/// Keeps the load failure of a reference as the cause of the refusal.
+pub(super) fn unloaded(reference: impl std::fmt::Display, source: raf_source::LoadError) -> Error {
+    Error::Reference {
+        reference: format!("reference scan: {reference}"),
+        source: Box::new(source),
+    }
+}
+
 pub(super) fn receipt(row: &LockedPackage, manifest: &str) -> ReferenceSource {
     let source = row.source();
     let source_kind = source.map_or("local", |source| match source.kind() {
@@ -460,6 +468,17 @@ impl<'a> References<'a> {
         let storage = |source| Error::SourceIndexStorage { source };
         let mut by_print = OrderedTable::<&Fingerprint, Vec<&Unit>>::default();
         for package in &self.packages {
+            let comparable = package
+                .units
+                .iter()
+                .filter(|unit| prints(unit).next().is_some())
+                .count();
+            memory
+                .push(
+                    &mut census.reference_providers,
+                    (package.source.clone(), comparable),
+                )
+                .map_err(storage)?;
             if package.units.is_empty() {
                 continue;
             }

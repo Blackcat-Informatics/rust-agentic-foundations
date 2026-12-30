@@ -268,12 +268,25 @@ impl Gate {
         tree: &impl Tree,
         registry: &LockedRegistry,
     ) -> Result<GateReport, Error> {
-        with_registry(tree, registry, |catalog, local, sources| {
-            self.finish_check(
-                tree,
-                self.evaluate_locked(tree, None, &registry.referenced, catalog, local, sources)?,
-            )
-        })
+        with_registry(
+            tree,
+            registry,
+            &self.load_options(),
+            |catalog, local, sources, options| {
+                self.finish_check(
+                    tree,
+                    self.evaluate_locked(
+                        tree,
+                        None,
+                        &registry.referenced,
+                        catalog,
+                        local,
+                        sources,
+                    )?,
+                    options,
+                )
+            },
+        )
     }
 
     /// [`Self::check_locked_registry`] over this Gate's discovered disk root.
@@ -286,19 +299,25 @@ impl Gate {
             file: root.display().to_string(),
             source,
         })?;
-        with_registry(&tree, registry, |catalog, local, sources| {
-            self.finish_check(
-                &tree,
-                self.evaluate_locked(
+        with_registry(
+            &tree,
+            registry,
+            &self.load_options(),
+            |catalog, local, sources, options| {
+                self.finish_check(
                     &tree,
-                    Some(&root),
-                    &registry.referenced,
-                    catalog,
-                    local,
-                    sources,
-                )?,
-            )
-        })
+                    self.evaluate_locked(
+                        &tree,
+                        Some(&root),
+                        &registry.referenced,
+                        catalog,
+                        local,
+                        sources,
+                    )?,
+                    options,
+                )
+            },
+        )
     }
 
     /// Record the present debt through the same registry-sealed evaluation as
@@ -314,18 +333,23 @@ impl Gate {
             file: root.display().to_string(),
             source,
         })?;
-        with_registry(&tree, registry, |catalog, local, sources| {
-            self.write_debt_with(|tree| {
-                self.evaluate_locked(
-                    tree,
-                    Some(&root),
-                    &registry.referenced,
-                    catalog,
-                    local,
-                    sources,
-                )
-            })
-        })
+        with_registry(
+            &tree,
+            registry,
+            &self.load_options(),
+            |catalog, local, sources, _options| {
+                self.write_debt_with(|tree| {
+                    self.evaluate_locked(
+                        tree,
+                        Some(&root),
+                        &registry.referenced,
+                        catalog,
+                        local,
+                        sources,
+                    )
+                })
+            },
+        )
     }
 }
 
@@ -625,17 +649,24 @@ fn index_source(kind: LockedSourceKind, repository: &str) -> String {
 
 /// Hand `action` the lock catalog, the first-party manifests with their
 /// declared targets, and the registry sources sealed from archives
-/// authenticated by the lock checksums.
+/// authenticated by the lock checksums. `options` limits each load: the catalog, the
+/// workspace and every archive.
 fn with_registry<T>(
     tree: &impl Tree,
     registry: &LockedRegistry,
+    options: &LoadOptions,
     action: impl FnOnce(
         &LockedCatalog,
         &[LockedManifest<'_>],
         &[LockedPackageRoots<'_>],
+        &LoadOptions,
     ) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let ledger = read_ledger(tree)?;
+    // The ledger's per-file limit governs every source load of the locked check.
+    let mut options = options.clone();
+    options.max_file_bytes = ledger.options().max_file_bytes;
+    let options = &options;
     let selectors: Vec<&str> = ledger
         .reference()
         .iter()
@@ -649,13 +680,12 @@ fn with_registry<T>(
             "selector {selector:?}: a family selector is a package-name prefix followed by `-*`"
         )));
     }
-    let options = LoadOptions::default();
-    let catalog = load_catalog(tree, registry, &options)?;
+    let catalog = load_catalog(tree, registry, options)?;
     let roots: Vec<&str> = ledger.roots().iter().map(String::as_str).collect();
-    let workspace = Workspace::load(tree, &roots)?;
+    let workspace = Workspace::load_with(tree, &roots, options)?;
 
     let owners = owner_rows(&catalog, &workspace)?;
-    let matched = registry_matches(&catalog, &workspace, &owners, &selectors, &options)?;
+    let matched = registry_matches(&catalog, &workspace, &owners, &selectors, options)?;
     let sealed: BTreeSet<LockedPackageId> =
         matched.iter().flatten().map(|entry| entry.row).collect();
     let natives: Vec<_> = sealed
@@ -691,11 +721,11 @@ fn with_registry<T>(
         );
     }
 
-    let trees = open_trees(&catalog, &natives, registry, &options)?;
+    let trees = open_trees(&catalog, &natives, registry, options)?;
     let names = trees
         .iter()
         .zip(&natives)
-        .map(|(tree, row)| library_name(tree, row.name(), &options))
+        .map(|(tree, row)| library_name(tree, row.name(), options))
         .collect::<Result<Vec<_>, _>>()?;
     let enabled: Vec<Vec<&str>> = natives
         .iter()
@@ -728,7 +758,7 @@ fn with_registry<T>(
         .zip(&manifests)
         .map(|(tree, manifest)| LockedPackageRoots::new(LockedTree::Registry(tree), manifest))
         .collect();
-    action(&catalog, &local, &sources)
+    action(&catalog, &local, &sources, options)
 }
 
 /// A feature declaration for a package that is not sealed is a misspelt
@@ -807,11 +837,14 @@ fn open_trees<'c>(
         .zip(&archives)
         .map(|(row, bytes)| {
             RegistryArchiveTree::from_bytes(catalog, row.id(), bytes, options).map_err(|error| {
-                refusal(format!(
-                    "{} {}: the cached archive is not the locked source: {error}",
-                    row.name(),
-                    row.version()
-                ))
+                Error::Reference {
+                    reference: format!(
+                        "registry reference: {} {}: the cached archive did not load",
+                        row.name(),
+                        row.version()
+                    ),
+                    source: Box::new(error),
+                }
             })
         })
         .collect()

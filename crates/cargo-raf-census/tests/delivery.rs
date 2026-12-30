@@ -4695,9 +4695,9 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
         &["migrate", "--ledger", "old.ttl", "--index", "old-index.ttl"],
     );
     assert!(result.status.success(), "{result:?}");
-    let text = thin_rust_testkit::text::stdout_utf8(&result);
+    let text = thin_rust_testkit::text::stdout_str(&result).unwrap();
     assert_eq!(
-        Ledger::from_turtle(&text).unwrap().jobs()[0].job.id,
+        Ledger::from_turtle(text).unwrap().jobs()[0].job.id,
         "number"
     );
     assert_eq!(fs::read_to_string(root.join("old.ttl")).unwrap(), old);
@@ -4727,7 +4727,7 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     ];
     let result = run(root, &words);
     assert!(result.status.success(), "{result:?}");
-    Ledger::from_turtle(&thin_rust_testkit::text::stdout_utf8(&result)).unwrap();
+    Ledger::from_turtle(thin_rust_testkit::text::stdout_str(&result).unwrap()).unwrap();
     assert_eq!(fs::read_to_string(root.join("old.toml")).unwrap(), foreign);
     assert_eq!(fs::read_to_string(root.join("old.json")).unwrap(), baseline);
     fs::write(
@@ -4737,7 +4737,11 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     .unwrap();
     let unmapped = run(root, &words);
     assert_eq!(unmapped.status.code(), Some(1));
-    assert!(thin_rust_testkit::text::stdout_utf8(&unmapped).contains("# unmapped:"));
+    assert!(
+        thin_rust_testkit::text::stdout_str(&unmapped)
+            .unwrap()
+            .contains("# unmapped:")
+    );
 }
 
 #[expect(
@@ -5329,8 +5333,47 @@ fn reference_options_select_a_pinned_commit_or_a_labelled_unpinned_directory() {
     ]);
     assert!(committed.contains("\"committed-git\""), "{committed}");
     assert!(!committed.contains("\"unpinned-tree\""));
+    limited_reference_tree(root, &outside.path().join("large"));
     bounded_reference_projections(root, repository, &commit, &committed);
     reference_option_refusals(root, repository, &commit, plain);
+}
+
+/// A declared tree past the item limit refuses with the option that raises the limit,
+/// beside the same tree under a sufficient limit.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn limited_reference_tree(root: &Path, large: &Path) {
+    let mut library = String::new();
+    for index in 0..2000 {
+        writeln!(library, "pub const LARGE_{index}: u32 = {index};").unwrap();
+    }
+    let manifest = "[package]\nname='large'\nversion='1.0.0'\nedition='2024'\n";
+    files::write(
+        large,
+        &[("Cargo.toml", manifest), ("src/lib.rs", library.as_str())],
+    );
+    let tree = DiskTree::new(large).unwrap();
+    let charged = raf_source::Workspace::load(&tree, &["."])
+        .unwrap()
+        .usage()
+        .item_bytes;
+    let check = |limit: usize| {
+        let limit = limit.to_string();
+        let large = large.to_str().unwrap();
+        let mut words = vec!["index"];
+        words.extend(["--reference-unpinned", large, "--max-item-bytes", &limit]);
+        run(root, &words)
+    };
+    let refused = check(charged - 1);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert_eq!(refused.stdout, [] as [u8; 0]);
+    let message = String::from_utf8_lossy(&refused.stderr);
+    assert!(message.contains("reference tree"), "{message}");
+    assert!(message.contains("raise --max-item-bytes"), "{message}");
+    let accepted = check(8 * charged);
+    assert!(accepted.status.success(), "{accepted:?}");
 }
 
 /// The selected carrier's own byte boundary applies before stdout or a file can receive data.
@@ -6048,11 +6091,23 @@ fn registry_options_refuse_by_name_without_a_partial_verdict() {
     let mut twice = declare("acme-core=default,std");
     twice.extend(["--registry-features", "acme-core="]);
     refuses(&twice, &["name each package once"]);
+    let mut limited = declare("acme-core=default,std");
+    limited.extend(["--max-item-bytes", "64"]);
+    refuses(
+        &limited,
+        &["bytes of index records (64)", "raise --max-item-bytes"],
+    );
+    let misplaced = run(&root, &["dump-ledger", "--max-item-bytes", "64"]);
+    assert!(
+        String::from_utf8_lossy(&misplaced.stderr).contains("applies only to check"),
+        "{misplaced:?}"
+    );
 
     // The neighbour with the complete set reads the sealed archive.
     for command in ["check", "index"] {
         let mut words = vec![command];
         words.extend(declare("acme-core=default,std"));
+        words.extend(["--max-item-bytes", "1048576"]);
         let accepted = run(&root, &words);
         assert_eq!(
             accepted.status.code(),
@@ -6112,6 +6167,133 @@ fn a_sealed_registry_selector_is_a_reference_without_a_ledger_entry() {
         assert!(changed.status.success(), "{selector}: {changed:?}");
         assert_eq!(changed.stdout, Vec::<u8>::new(), "{selector}");
     }
+}
+
+/// One `check` writes the receipt and the comparable-unit count of every
+/// selected package beside its verdict. A package that only re-exports another
+/// is stated with the count 0, whatever the verdict is. A selected package whose
+/// archive is absent, or whose feature set is withheld, refuses by name and
+/// writes no report, so the count 0 never stands for a missing input.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn check_states_a_re_export_only_provider_and_refuses_a_missing_or_withheld_one() {
+    let scratch = thin_rust_testkit::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let core = acme_core_archive(ACME_CORE);
+    let (root, cache) = registry_workspace(scratch.path(), &core);
+    let facade = raf_fixtures::registry::crate_archive(
+        "acme-facade",
+        "1.0.0",
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname='acme-facade'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nacme-core='1'\n",
+            ),
+            ("src/lib.rs", "pub use acme_core::*;\n"),
+        ],
+    );
+    let lock = format!(
+        "version=4\n[[package]]\nname='acme-core'\nversion='1.0.0'\nsource='{CRATES_IO}'\nchecksum='{}'\n[[package]]\nname='acme-facade'\nversion='1.0.0'\nsource='{CRATES_IO}'\nchecksum='{}'\ndependencies=['acme-core']\n[[package]]\nname='app'\nversion='1.0.0'\ndependencies=['acme-core','acme-facade']\n",
+        raf_fixtures::registry::checksum(&core),
+        raf_fixtures::registry::checksum(&facade)
+    );
+    files::write(
+        &root,
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname='app'\nversion='1.0.0'\nedition='2024'\n[dependencies]\nacme-core='1'\nacme-facade='1'\n[workspace]\n",
+            ),
+            ("Cargo.lock", lock.as_str()),
+        ],
+    );
+    write_ledger(&root, &[]);
+    let check = |out: &str, features: &[&str]| {
+        let mut words = vec![
+            "check",
+            "--no-production-lints",
+            "--reference-providers",
+            out,
+        ];
+        words.extend(["--registry-cache", cache.to_str().unwrap()]);
+        words.extend(["--seal-registry", "acme-*"]);
+        for declared in features {
+            words.extend(["--registry-features", declared]);
+        }
+        run(&root, &words)
+    };
+    let complete = ["acme-core=", "acme-facade="];
+    raf_fixtures::registry::place(&cache, "index.crates.io-0", "acme-core", "1.0.0", &core);
+    write_consumer(&root, &scaled(2, 8), "");
+
+    let missing = check("missing.nt", &complete);
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        stderr.contains("acme-facade-1.0.0.crate is not in"),
+        "{stderr}"
+    );
+    raf_fixtures::registry::place(&cache, "index.crates.io-0", "acme-facade", "1.0.0", &facade);
+    let withheld = check("withheld.nt", &complete[..1]);
+    assert_eq!(withheld.status.code(), Some(1), "{withheld:?}");
+    let stderr = String::from_utf8_lossy(&withheld.stderr);
+    assert!(
+        stderr.contains("acme-facade 1.0.0") && stderr.contains("no declared feature set"),
+        "{stderr}"
+    );
+    for (refused, file) in [(missing, "missing.nt"), (withheld, "withheld.nt")] {
+        assert_eq!(refused.stdout, Vec::<u8>::new());
+        assert!(!root.join(file).exists(), "{file}");
+    }
+
+    for (addend, file, code) in [(8, "clean.nt", 0), (7, "copied.nt", 1)] {
+        write_consumer(&root, &scaled(2, addend), "");
+        let checked = check(file, &complete);
+        assert_eq!(checked.status.code(), Some(code), "{checked:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&checked.stdout).lines().count(),
+            usize::try_from(code).unwrap()
+        );
+        assert_eq!(
+            provider_counts(&fs::read_to_string(root.join(file)).unwrap()),
+            [("acme-core".into(), 1), ("acme-facade".into(), 0)]
+        );
+    }
+}
+
+/// The package name and comparable-unit count of each provider of a report
+/// that its closed reader accepts, sorted by name.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn provider_counts(text: &str) -> Vec<(String, u32)> {
+    use raf_rdf::vocab::REPORT;
+    let report = raf_census::QueryReport::from_ntriples(text).unwrap();
+    let graph = report.graph();
+    let literal = |id: &str, key: &str| {
+        let node = graph.get(id).unwrap();
+        let value = node.values(&format!("{REPORT}{key}")).next().unwrap();
+        value.literal().unwrap().0.to_owned()
+    };
+    let mut counts = graph
+        .get("")
+        .unwrap()
+        .values(&format!("{REPORT}provider"))
+        .map(|provider| {
+            let id = provider.iri().unwrap();
+            let node = graph.get(id).unwrap();
+            let receipt = node.values(&format!("{REPORT}referenceSource")).next();
+            (
+                literal(receipt.unwrap().iri().unwrap(), "package"),
+                literal(id, "comparableUnits").parse().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    counts.sort();
+    counts
 }
 
 /// A consumer `app` of the registry package `acme-core` and of the Git package

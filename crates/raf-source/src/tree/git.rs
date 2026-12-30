@@ -195,8 +195,8 @@ impl<'a> PinnedGitTree<'a> {
     ) -> Result<Self, LoadError> {
         let path = RelPath::root();
         let commit = parse_id(revision, &path)?;
-        let repository = super::disk::canonical_root(repository)
-            .map_err(|source| git_io(&path, "repository", source))?;
+        let repository =
+            repository_root(repository).map_err(|source| git_io(&path, "repository", source))?;
         meter.items(repository.as_os_str().len(), &path, None)?;
         let native = crate::git::Repository::open_with_allocation_limit(
             &repository,
@@ -208,7 +208,7 @@ impl<'a> PinnedGitTree<'a> {
         meter.items(revision.len(), &path, None)?;
         let actual = native
             .resolve_commit(revision)
-            .map_err(|error| git_io(&path, "commit", std::io::Error::other(error)))?;
+            .map_err(|error| object_failure(&path, "commit", error))?;
         if actual != revision {
             return Err(refused(
                 &path,
@@ -224,7 +224,7 @@ impl<'a> PinnedGitTree<'a> {
             )
             .map_err(|error| match error.storage() {
                 Some(storage) => admission.error(storage),
-                None => git_io(&path, "tree", std::io::Error::other(error)),
+                None => object_failure(&path, "tree", error),
             })?;
         let entries = admit_listing(listing, &meter, &path)?;
         Ok(Self {
@@ -312,7 +312,7 @@ impl<'a> PinnedGitTree<'a> {
                 .blob_admitted(&object, record.size, &mut memory)
                 .map_err(|error| match error.storage() {
                     Some(storage) => native(storage),
-                    None => git_io(path, "blob", std::io::Error::other(error)),
+                    None => object_failure(path, "blob", error),
                 })?;
             self.meter.read_bytes(path, bytes.len())?;
             if bytes.len() != record.size {
@@ -624,8 +624,27 @@ fn admit_listing(
     result.map_err(|error| recover(error, &mut admission))
 }
 
+#[cfg(any(unix, windows))]
+fn repository_root(repository: &Path) -> std::io::Result<PathBuf> {
+    super::disk::canonical_root(repository)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn repository_root(_repository: &Path) -> std::io::Result<PathBuf> {
+    Err(crate::git::host_error())
+}
+
 fn git_io(path: &RelPath, operation: &'static str, source: std::io::Error) -> LoadError {
     LoadError::new(path, None, LoadErrorKind::GitIo { operation, source })
+}
+
+/// A failure to read one object. The reader allocates at most the item limit for an object,
+/// so an object above it exhausts that budget; every other failure keeps its own cause.
+fn object_failure(path: &RelPath, operation: &'static str, error: crate::git::Error) -> LoadError {
+    match error.allocation_limit() {
+        Some(limit) => crate::meter::over_budget(crate::Budget::ItemBytes, limit, path, None),
+        None => git_io(path, operation, std::io::Error::other(error)),
+    }
 }
 
 fn parse_id(text: &str, path: &RelPath) -> Result<[u8; 20], LoadError> {

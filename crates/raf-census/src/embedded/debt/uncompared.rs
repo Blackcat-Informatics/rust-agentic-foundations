@@ -155,9 +155,12 @@ impl<'m, 'source> Uncompared<'m, 'source> {
 
     /// Whether code can hold a module declaration on the way to a file that the workspace
     /// does not have. The names are those of its route: the directories below a target root and
-    /// the file itself. The workspace follows each `path` attribute that is not in a macro. One
-    /// in a macro can load a file under any name, and that file can declare others.
+    /// the file itself. A path in opaque code can load a file under any name,
+    /// and that file can declare others.
     fn can_load(&mut self, at: &Location<'m>) -> Result<bool, Failure<'m>> {
+        if self.analysis.macro_path {
+            return Ok(true);
+        }
         if let Some(found) = self.absent.get(&at.file)? {
             return Ok(*found);
         }
@@ -173,7 +176,6 @@ impl<'m, 'source> Uncompared<'m, 'source> {
         ] {
             for code in codes {
                 let code = text(code.file, code.span)?;
-                found = found || (expands && has_path_attribute(meter, code)?);
                 for module in below.split('/').filter(|module| !module.is_empty()) {
                     found = found
                         || if expands {
@@ -181,6 +183,23 @@ impl<'m, 'source> Uncompared<'m, 'source> {
                         } else {
                             declares(meter, code, "mod", module)?
                         };
+                }
+            }
+        }
+        if !found {
+            'bodies: for function in analysis.functions() {
+                meter.work(1)?;
+                for span in &function.facts.opaque {
+                    let body = function
+                        .source
+                        .get(span.start..span.end)
+                        .ok_or(Refusal::Invariant("opaque code lost its source range"))?;
+                    for module in below.split('/').filter(|module| !module.is_empty()) {
+                        if declares(meter, body, "mod", module)? {
+                            found = true;
+                            break 'bodies;
+                        }
+                    }
                 }
             }
         }
@@ -268,34 +287,6 @@ fn declares(meter: &Meter, text: &str, keyword: &str, name: &str) -> Result<bool
         }
     }
     Ok(false)
-}
-
-/// Whether `text` holds a `path` attribute, also one in a `cfg_attr`. A variable with the
-/// name `path` is none.
-fn has_path_attribute(meter: &Meter, text: &str) -> Result<bool, Refusal> {
-    meter.work(text.len())?;
-    for (at, bracket) in text.match_indices('[') {
-        let after = text.get(at + bracket.len()..).unwrap_or_default();
-        if let Some(after) = code(meter, after)?.strip_prefix("path")
-            && is_set(code(meter, after)?)
-        {
-            return Ok(true);
-        }
-    }
-    if names(meter, text, "cfg_attr")? {
-        for after in after_words(text, "path") {
-            if is_set(code(meter, after)?) {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
-}
-
-/// Whether `code` starts with the sign that gives a value, not with a comparison or an arm.
-fn is_set(code: &str) -> bool {
-    code.strip_prefix('=')
-        .is_some_and(|value| !value.starts_with(['=', '>']))
 }
 
 /// The code after the comments at the start of `text`. One comment can hold many keywords,

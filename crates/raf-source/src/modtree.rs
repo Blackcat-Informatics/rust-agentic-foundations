@@ -89,9 +89,20 @@ pub struct Reach {
     /// The file and name offset of the `mod name;` declaration that led the
     /// walk to this file; `None` for a target root.
     pub(crate) declaration: Option<(RelPath, usize)>,
+    /// The position of the declaring reach among the reaches of that file.
+    pub(crate) declaring: Option<usize>,
 }
 
 impl Reach {
+    /// The position, in the reaches of the file that holds [`Self::declaration`], of the
+    /// reach under which the walk read the declaration, or nothing for a target root. A file
+    /// can have several reaches whose module paths all begin this one, and only this one
+    /// declares it.
+    #[must_use]
+    pub fn declaring_reach(&self) -> Option<usize> {
+        self.declaring
+    }
+
     /// The file and the byte offset of the name in the `mod name;` declaration that
     /// led to the file, or nothing for a target root. Two declarations of one module
     /// path under opposite `cfg` predicates have different offsets.
@@ -243,6 +254,8 @@ struct Site<'a> {
     /// declaration within its file.
     name_start: usize,
     module: &'a str,
+    /// The position of the reach of `file` under which the declaration is read.
+    reach: usize,
 }
 
 /// State carried down the walk.
@@ -287,6 +300,8 @@ pub(crate) struct Visit {
 struct BodyAt<'a> {
     parsed: Rc<Parsed>,
     inline: Vec<usize>,
+    /// The position of the reach of the file under which this body is walked.
+    reach: usize,
     // This owner follows the vector even while a popped body remains active.
     _admission: Option<OwnedAdmission<FrameAdmission<'a>>>,
 }
@@ -339,6 +354,7 @@ impl<'a> BodyAt<'a> {
         Ok(Self {
             parsed: Rc::clone(&self.parsed),
             inline,
+            reach: self.reach,
             _admission: admission,
         })
     }
@@ -947,7 +963,7 @@ impl<'a> Walker<'a> {
         (id, text): (FileId, Option<String>),
         origin: &Origin,
         reach: Reach,
-    ) -> Result<Rc<Parsed>, LoadError> {
+    ) -> Result<(Rc<Parsed>, usize), LoadError> {
         let configuration = self
             .configuration
             .map(|context| (context.package, context.active));
@@ -974,12 +990,13 @@ impl<'a> Walker<'a> {
                     "one physical source file is shared by different configured package contexts; load those contexts separately",
                 ));
             }
-            self.visits.push((position, known.reached.len()));
+            let index = known.reached.len();
+            self.visits.push((position, index));
             known.reached.push(reach);
             if *path < known.path {
                 known.path = path.clone();
             }
-            return Ok(Rc::clone(&known.parsed));
+            return Ok((Rc::clone(&known.parsed), index));
         };
         self.meter
             .read(path, &text)
@@ -1016,7 +1033,7 @@ impl<'a> Walker<'a> {
             reached: vec![reach],
         });
         self.by_id.insert(id, position);
-        Ok(parsed)
+        Ok((parsed, 0))
     }
 
     fn extract(
@@ -1105,18 +1122,20 @@ impl<'a> Walker<'a> {
             predicate: arrival.predicate.map(str::to_owned),
             path_attribute: arrival.path_attribute,
             declaration: site.map(|s| (s.file.clone(), s.name_start)),
+            declaring: site.map(|s| s.reach),
         };
         let (charged, line) = site.map_or((path, None), |s| (s.file, Some(s.line)));
         self.meter
             .items(reach_bytes(&reach), charged, line)
             .map_err(|error| error.reached_by(origin))?;
-        let parsed = self.load(path, opened, origin, reach)?;
+        let (parsed, index) = self.load(path, opened, origin, reach)?;
         self.active.push(id);
         self.stack.push(Frame::Leave)?;
         self.stack.push(Frame::Decls {
             at: BodyAt {
                 parsed,
                 inline: Vec::new(),
+                reach: index,
                 _admission: None,
             },
             file: path.clone(),
@@ -1189,6 +1208,7 @@ impl<'a> Walker<'a> {
             line: module.name_line,
             name_start: module.name_start,
             module: &module.name,
+            reach: declared.at.reach,
         };
         let has_alternatives = !module.paths.conditional.is_empty();
         let frontier = if has_alternatives {
@@ -1324,6 +1344,7 @@ impl<'a> Walker<'a> {
             line,
             name_start,
             module: &name,
+            reach: declared.at.reach,
         };
         let dir = join(&declared.ctx.dir, &alternative.path, &file, line, &origin)?;
         if inline {

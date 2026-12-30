@@ -7,7 +7,7 @@ subject: cap:census-reference-scan#verification
 inputs:
   - kind: section
     name: cap:census-reference-scan#verification
-    digest: 73d7ecb8aba43d907e2ddbdd22ecc8f8ad5a49adbbebcc199e99a4f28a63a986
+    digest: 87763445658e838ec3ae2231e24ed99ea03514c990687033d7712485380615e7
   - kind: symbol
     name: raf_census::ArchiveCache
     digest: e5c3e45db9221f00ace57803096fe0f3a9ecc8a8489cb60eec94c90a2319b937
@@ -16,13 +16,13 @@ inputs:
     digest: dff9ba21af812a6448881bf2fda85215d82d533591e85489c9f8e454bc9ba7ce
   - kind: symbol
     name: raf_census::Gate::check_locked_registry
-    digest: b0a34c9069d0100b1a713ec34d4b1736dcadbcd3d2836935dcc3c8af0e92af1e
+    digest: b5443582bc889b868f88d05cc4d80fa6ae3cfc4ee1f8c02eb201b6749b17ed5a
   - kind: symbol
     name: raf_census::Gate::check_registry
-    digest: 46da59733d1abf966d99234e719b3b7d230a411e31c1fbfa3d4e658608ad8d88
+    digest: b2ac81bbf58b26a9290678a69fffd56c12b97eebccfa9c2823ef391df39d1213
   - kind: symbol
     name: raf_census::Gate::check_tree_with_references
-    digest: f3326842d33589a53ec2f00346d0a7ae9018d5839ae14e28f3b3c4246635a85f
+    digest: d776d6fa00b6276620c9891daed22400fa342c95661541500fe60a011197b190
   - kind: symbol
     name: raf_census::Gate::external_references
     digest: 203e097a440d87e226a19737629540596262176ef6dba84291ce2bcd060f3adb
@@ -31,10 +31,13 @@ inputs:
     digest: fb7552389a703dcbb4da65f26224530d5b67448fa60350c87a0f9f48e66a93b5
   - kind: symbol
     name: raf_census::Gate::write_debt_registry
-    digest: a67a600e75b34406abd13d2f301f0ece26184142f81585d446ea7d9996d44671
+    digest: 2674947890dd89bd5f9fa0453bb2db22de57774b288b22a0b96b65b29d77423b
   - kind: symbol
     name: raf_census::GateReport::reference_matches
     digest: 6579a818276d968cf0797cd0c96dd6b3a9bb8da898936df6740f8c92a991c2e6
+  - kind: symbol
+    name: raf_census::GateReport::reference_providers
+    digest: 31aeba0dc98c66ee6ef10b2762074ac16d73e8a43fec2ba8b5cf7b8a4d4a9b60
   - kind: symbol
     name: raf_census::Index::reference_matches
     digest: cb3006e0d8d897422f5c20977fc98970f35b7f89011655150c516906034eedf3
@@ -61,16 +64,16 @@ inputs:
     digest: b2c06ca3ba1b22ec1504d2ff6838f1b7052f833014f4fb8932dd2d1068bc8e10
   - kind: symbol
     name: raf_census::gate::Gate::evaluate_reference_tree
-    digest: 08f6426a006e2dfaa63b9f13b04e5b3664d470513ddf8399c5d65cd4931d3226
+    digest: 55603830a676968fe8ea92f0bfc3e1ad9cd0d40eceaaff2f4059bd91e0342102
   - kind: symbol
     name: raf_census::gate::reference
-    digest: 00ca966044ce9d88cc9824f2a7085e295390343e46bae8a98394c420af70b6d2
+    digest: df113cbdc26581763260ae8217000b5fe9532ed62bb94690e9ac9bca9a7adfbf
   - kind: symbol
     name: raf_census::gate::reference::external
-    digest: 483f06fca67b8b2097bceb2e803b7b4a641099ab26cf185f68878384634d610d
+    digest: d6faa85048c70b024a9b94261c2e9f4525cc316eec3ddf11dbf78d74263ec76d
   - kind: symbol
     name: raf_census::report::reference
-    digest: 401bbb0126d969a3f2102ed029b1430e6c3b2350886d6924e64ae132a30cf652
+    digest: f64e78fa519027afedad69e5b1c38e44377e1048af8bb94bfab2f0ff16be893c
   - kind: symbol
     name: raf_source::PinnedGitTree
     digest: 3a9d76397494b37297a9f0e1c973cc8a7a1421636e4bf290901c060972d80038

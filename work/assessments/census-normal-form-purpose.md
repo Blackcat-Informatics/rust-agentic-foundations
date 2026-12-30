@@ -28,7 +28,7 @@ inputs:
     digest: 9486ec179ca770186234c26ecc6f51c25cc26334bd571281ffe89d138a5904e1
   - kind: symbol
     name: raf_census::Census
-    digest: 0f1b18064b5afba0d1d8fd01e4b8107356bd65b5425371800585fa76e2816fad
+    digest: c1b62259a78ad5843781bd5033637b51ffd58d0de84cfeeaaeb69fe2f45d4f6e
   - kind: symbol
     name: raf_census::Census::baseline
     digest: b3652d9c57957b08b41c024bc1ce34fa84a302be1cabceb1c9e77afe7e202ffa
@@ -109,7 +109,7 @@ inputs:
     digest: ed26a671fea5e33a046208e05e5c69d72cf3b995dc2c615d9188ce290b332211
   - kind: symbol
     name: raf_census::Error
-    digest: 403842edc25067f7c44524815c560bc5c744f7b7776f32c3383c32a65a7b3177
+    digest: 935e170620507f5b2b54a7a6be39a648dd1431b93375cbf6808390bd9253f601
   - kind: symbol
     name: raf_census::FileCtx
     digest: dc820cd4bb1dfd693cf6cb0f66493c8438837ee5177cc381ba2cc9a94be75afe
@@ -400,10 +400,10 @@ inputs:
     digest: 024665fb57e1d0347781572f35b5b8c7bdc9d60cf9080a46f41d5551ec771327
   - kind: symbol
     name: raf_census::report
-    digest: 9710535b2abf5b2a7f2794875a298868f2ac13590779cbf09e37d521eef90c88
+    digest: d2139abc95ec4cf8b91759b5273f5768891451bebd34e6e892717ad38f1058dc
   - kind: symbol
     name: raf_census::report::vocab
-    digest: 4a58804431030cef18f6838ddc10ed390655790341e1bd27620382d87dc705af
+    digest: 754ba582e9020b67e18df207fc1cb12153779f6244b0dc7ec06b5b963ba71a60
   - kind: symbol
     name: raf_source_fuzz::bin_crate::census_normalize::exercise
     digest: 81b246b507f22d41e7a9a8ecb6ee88f103e7adf416df0d365c8353c300b6e50c

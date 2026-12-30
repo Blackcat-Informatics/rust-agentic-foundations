@@ -7,16 +7,16 @@ subject: cap:census-embedded-clones#contract
 inputs:
   - kind: section
     name: cap:census-embedded-clones#contract
-    digest: 042ae449d27076ab5227b95595e890d1033f920749ad68643e319750e1712917
+    digest: e87bc94fb6ca82fff9e5753b19f693e48c7bb36665659021e5dd542cb81a9942
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: ae8125748455ac65f7d0df424c39890748bfe9a7a022aa35446f382e508c9409
+    digest: e214e2abedcd02fb056f22d9e8bea2ecde055d0ef731a6288dab9b8a6799d62c
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
-    digest: 59875f62fe2802a86058630769feb88cfd35d98fe306cd54ac4cb85eee2a6389
+    digest: a471830c2f5ace785f7a24356ce57f5b082b177288b9b636f2903f0ec1c3fffe
   - kind: symbol
     name: raf_census::embedded::analysis::SyntaxExcess
     digest: bce9c0e2d4e524fb5e67d32dbd6cbe947931e515a794e81495fdb1fbe20f43b6
@@ -25,7 +25,7 @@ inputs:
     digest: d1ffecd2a096370d97fb9e8b9e9a50e74f90ee55dc32bf7c1a90855ee5bafb39
   - kind: symbol
     name: raf_census::embedded::context::Ancestry
-    digest: 6644413e5080b29d6d2f00ef4d515c3feb29749c5cfb5249195bc868afe4e214
+    digest: 692fc03fb2982c23ea0da788952421aa1fd26528206c953bd925d0f52f893afe
   - kind: symbol
     name: raf_census::embedded::coordinates::Coordinates
     digest: be92ba7fbf2454d097904b52f6252bfe9161c61b99df4c5350dfefd642f53a7f
@@ -88,7 +88,7 @@ inputs:
     digest: a01da73d72de3fd7921973f43325bc316791cb95c4b5805566b39e477a5d4d34
   - kind: symbol
     name: raf_census::embedded::workspace::collect_with
-    digest: 237970d09689164c98821d92aae5a782083499600104621746a3cc89addb8984
+    digest: 30fa8b90bf151adb787cd72be9c590e2c89302bb68ef61be7fe374924ae612d5
   - kind: symbol
     name: raf_source::syntax_storage::SYNTAX_NODE_SIZES
     digest: 4f326d0dfb8ddc8dce53e9844012db5e53527c89378f2641fe1511f0205942e8

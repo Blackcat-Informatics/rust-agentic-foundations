@@ -3,9 +3,17 @@
 
 //! Native read-only Git access. No API starts a process or writes repository state.
 
+#[cfg(any(unix, windows))]
 use crate::{DiskTree, RelPath, TreeError};
-use purrdf_lex::allocation::{Admission, Memory, Resident, StorageError};
+#[cfg(any(unix, windows))]
+use purrdf_lex::allocation::Admission;
+use purrdf_lex::allocation::{Memory, Resident, StorageError};
 use std::path::{Path, PathBuf};
+
+#[cfg(not(any(unix, windows)))]
+mod unsupported;
+#[cfg(not(any(unix, windows)))]
+pub(crate) use unsupported::host_error;
 
 /// A refused native repository operation, retaining the original cause.
 #[derive(Debug)]
@@ -14,7 +22,43 @@ pub struct Error {
     source: Box<dyn std::error::Error + Send + Sync>,
 }
 
+/// The size of an object that passes the per-allocation grant of its repository.
+#[cfg(any(unix, windows))]
+#[derive(Debug)]
+struct OverAllocation {
+    size: u64,
+    limit: usize,
+}
+
+#[cfg(any(unix, windows))]
+impl std::fmt::Display for OverAllocation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "an object of {} bytes exceeds the allocation limit of {} bytes",
+            self.size, self.limit
+        )
+    }
+}
+
+#[cfg(any(unix, windows))]
+impl std::error::Error for OverAllocation {}
+
 impl Error {
+    /// The allocation limit that refused an object for its size, when one did.
+    #[cfg(any(unix, windows))]
+    pub(crate) fn allocation_limit(&self) -> Option<usize> {
+        self.source
+            .downcast_ref::<OverAllocation>()
+            .map(|refused| refused.limit)
+    }
+
+    /// The allocation limit that refused an object for its size, when one did.
+    #[cfg(not(any(unix, windows)))]
+    pub(crate) fn allocation_limit(&self) -> Option<usize> {
+        None
+    }
+
     pub(crate) fn storage(&self) -> Option<StorageError> {
         self.source.downcast_ref::<StorageError>().copied()
     }
@@ -61,6 +105,7 @@ pub enum EntryKind {
     Submodule,
 }
 
+#[cfg(any(unix, windows))]
 impl EntryKind {
     fn from_mode(mode: u16) -> Result<Self, Error> {
         match mode {
@@ -113,9 +158,16 @@ pub struct Commit {
 /// transports, hooks or filters. Missing objects fail locally.
 /// Native decoding internals are outside Source's portable meters;
 /// callers retain explicit bounds on decoded objects and acquired results.
+/// On targets without Unix or Windows, discovery and all open operations
+/// return an error with an [unsupported](std::io::ErrorKind::Unsupported) cause.
 #[derive(Debug)]
 pub struct Repository {
+    #[cfg(any(unix, windows))]
     inner: gix::Repository,
+    #[cfg(not(any(unix, windows)))]
+    inner: std::convert::Infallible,
+    #[cfg(any(unix, windows))]
+    allocation_limit: usize,
     directory: PathBuf,
     selected_index: Option<PathBuf>,
 }
@@ -132,6 +184,7 @@ impl Repository {
         Self::discover_bounded(directory, OBJECT_BOUND)
     }
 
+    #[cfg(any(unix, windows))]
     fn discover_bounded(
         directory: impl AsRef<Path>,
         allocation_limit: usize,
@@ -159,6 +212,7 @@ impl Repository {
         ) {
             Ok(inner) => Ok(Some(Self {
                 inner,
+                allocation_limit,
                 directory,
                 selected_index: None,
             })),
@@ -229,7 +283,10 @@ impl Repository {
     pub fn directory(&self) -> &Path {
         &self.directory
     }
+}
 
+#[cfg(any(unix, windows))]
+impl Repository {
     /// The selected checkout's private Git directory.
     #[must_use]
     pub fn git_dir(&self) -> &Path {
@@ -268,7 +325,9 @@ impl Repository {
             })
             .transpose()
     }
+}
 
+impl Repository {
     /// The explicitly selected or ordinary private index path.
     #[must_use]
     pub fn index_path(&self) -> PathBuf {
@@ -276,7 +335,10 @@ impl Repository {
             .clone()
             .unwrap_or_else(|| self.git_dir().join("index"))
     }
+}
 
+#[cfg(any(unix, windows))]
+impl Repository {
     fn entry_size(&self, id: gix::ObjectId, kind: EntryKind) -> Result<usize, Error> {
         if !matches!(kind, EntryKind::Blob | EntryKind::Symlink) {
             return Ok(0);
@@ -308,6 +370,15 @@ impl Repository {
             .inner
             .find_header(id)
             .map_err(|e| Error::native("object header", e))?;
+        if header.size() > self.allocation_limit as u64 {
+            return Err(Error::native(
+                "object size",
+                OverAllocation {
+                    size: header.size(),
+                    limit: self.allocation_limit,
+                },
+            ));
+        }
         if header.size() > max as u64 {
             return Err(Error::invalid(
                 "object size",
@@ -542,7 +613,9 @@ impl Repository {
             .map(|value| value.unwrap_or(false))
             .map_err(|error| Error::native("relative history paths", error))
     }
+}
 
+impl Repository {
     /// List all committed directories and leaves under an exact commit.
     ///
     /// # Errors
@@ -551,6 +624,7 @@ impl Repository {
         self.tree_admitted(commit, max, &mut Memory::new(&mut Resident))
     }
 
+    #[cfg(any(unix, windows))]
     pub(crate) fn tree_admitted<S: Admission + ?Sized>(
         &self,
         commit: &str,
@@ -659,6 +733,7 @@ impl Repository {
         self.blob_admitted(id, max, &mut Memory::new(&mut Resident))
     }
 
+    #[cfg(any(unix, windows))]
     pub(crate) fn blob_admitted<S: Admission + ?Sized>(
         &self,
         id: &str,
@@ -681,6 +756,7 @@ impl Repository {
     ///
     /// # Errors
     /// Refuses invalid paths, corrupt/missing objects and intermediate non-directories.
+    #[cfg(any(unix, windows))]
     pub fn entry_at(&self, commit: &str, path: &str) -> Result<Option<Entry>, Error> {
         canonical_path(path)?;
         let mut id = self.id(&self.commit(commit)?.tree)?;
@@ -766,6 +842,7 @@ impl Repository {
     }
 }
 
+#[cfg(any(unix, windows))]
 fn canonical_path(path: &str) -> Result<(), Error> {
     if path.is_empty()
         || path

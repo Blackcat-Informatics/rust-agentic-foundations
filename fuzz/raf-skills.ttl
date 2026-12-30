@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-skills-1" ; raf:target ".agents/skills", ".claude/skills" .
+<#raf-enable> raf:package "raf-census" ;
+    raf:digest "3e88861b8e37f4da17d516c88ac057686a18e28ee7234dbadd6d50a714d87c9c" .

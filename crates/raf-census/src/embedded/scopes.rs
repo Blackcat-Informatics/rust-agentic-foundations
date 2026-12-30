@@ -1089,11 +1089,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
         let mut presence = self.generic_parameters(&signature.generics)?;
         for argument in signature.inputs.pairs().map(Pair::into_value) {
             self.meter.work(1)?;
-            let attrs = match argument {
-                syn::FnArg::Typed(argument) => &argument.attrs,
-                syn::FnArg::Receiver(receiver) => &receiver.attrs,
-            };
-            presence = presence.and(self.parameter(attrs)?);
+            presence = presence.and(self.parameter(attributes::argument(argument))?);
         }
         if let Some(variadic) = &signature.variadic {
             presence = presence.and(self.parameter(&variadic.attrs)?);

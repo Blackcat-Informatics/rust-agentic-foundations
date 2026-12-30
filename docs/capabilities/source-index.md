@@ -473,6 +473,7 @@ bindings:
     - raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection
     - raf_source::test_crate::configured_sources::target_and_host_conditions_use_the_selected_compilation_role
     - raf_source::test_crate::configured_sources::configured_syntax_and_feature_work_spend_the_original_combined_grant
+    - raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes
     - raf_source::test_crate::configured_sources::nested_cfg_attr_boolean_guards_escaped_values_and_test_builds_select_actual_declarations
     - raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination
     - raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation
@@ -824,6 +825,7 @@ bindings:
     - raf_source::test_crate::exported_items::a_module_reached_by_a_hidden_and_a_shown_glob_carries_its_re_export_shown
     - raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_view_reads_linear_in_its_names
     - raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_walk_steps_linear_in_its_names
+    - raf_source::exports::tests::an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit
     - raf_source::test_crate::exported_items::a_carried_re_export_is_kept_out_exactly_where_every_route_passes_a_module_that_binds_its_name
     - raf_source::test_crate::exported_items::a_carried_standard_type_conflicts_with_an_indexed_type_glob
     - raf_source::test_crate::exported_items::a_renamed_standard_type_is_carried_beside_a_value_and_shadowed_by_a_type
@@ -1034,6 +1036,7 @@ bindings:
     - raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one
     - raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one
     - raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed
+    - raf_source::test_crate::configured_sources::modules_inside_inactive_parameters_and_pattern_fields_are_not_followed
     - raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load
     - raf_source::test_crate::module_tree::a_block_module_keeps_its_path_when_its_body_changes_and_moves_with_an_edit_above
     - raf_source::test_crate::reachability::block_modules_at_one_offset_in_two_alternative_files_each_keep_their_containment
@@ -1209,6 +1212,7 @@ bindings:
     - raf_source::workspace::tests::a_test_function_whose_path_leaves_its_crate_path_is_a_typed_error
     - raf_source::test_crate::memory_tree::read_and_unseen_read_apply_the_exact_byte_limit_beside_a_seen_identity
     - raf_source::test_crate::memory_tree::a_workspace_loads_through_an_object_safe_tree_with_caller_local_state
+    - raf_source::test_crate::memory_tree::memory_reads_succeed_where_disk_and_git_opens_are_unsupported
     - raf_source::test_crate::index_disk::a_reload_observes_changed_source_while_the_previous_workspace_keeps_its_snapshot
     - raf_source::test_crate::root::member_and_exclude_lists_accept_4096_entries_and_refuse_one_more
     - raf_source::test_crate::disk_tree_root::root_discovery_refuses_directory_aliases_and_unsafe_parent_reductions_beside_real_starts
@@ -1539,8 +1543,11 @@ remain unequal even when displayed paths agree.
 to one `LockedPackageId`. `LockedPackage` retains name, version, optional source,
 checksum and outgoing rows. `LockedSource` retains source kind, repository and
 precise revision or registry identity; `LockedGitReference` preserves reference
-kind and native decoded identity. Ambiguous abbreviated references, omitted Git
-precision, malformed checksums, unknown fields and stale edges refuse beside
+kind and native decoded identity. A Git package row requires a full commit
+fragment. An outgoing Git reference can omit the fragment only when its
+decoded `rev` names the full commit of a unique matching row. The repository
+and requested reference must still match exactly. Ambiguous abbreviated
+references, malformed checksums, unknown fields and stale edges refuse beside
 valid profile neighbors. Storage and comparison work use the original supplied
 allowances. A selected catalog row is not itself a source Tree admission.
 
@@ -2029,7 +2036,11 @@ change:
   crate)) over the newest version of each of 1271 crates of a local registry, whose
   largest load read 16.9 MB (`linux-raw-sys`), so it is 256 MiB.
 - `max_item_bytes` (`ItemBytes`, 512 MiB) bounds what the index and the module walk
-  allocate. Every charge is an upper bound of the allocations it covers, derived from
+  allocate. The parse tree of a file dies with the file and is not index storage: a
+  configured load charges nothing for the lists that it filters or for the features that
+  it compares with a predicate. It charges the list that a `cfg_attr` expands into.
+  <!-- raf:tested-by raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes -->
+  Every charge is an upper bound of the allocations it covers, derived from
   the layout of the containers that hold them and not measured on typical input: a
   list is charged twice its elements and its first room of four, a `BTreeMap` a fifth
   of a leaf and an eighth of an internal node for each entry and one leaf for the
@@ -2401,7 +2412,7 @@ named by a `path` attribute is treated like a `mod.rs` for its own children. Two
 `path` attributes that apply unconditionally are an error.
 
 ### Module declarations inside blocks
-<!-- raf:tested-by raf_source::test_crate::module_tree::a_path_module_declared_in_a_block_is_followed_and_indexed_apart_from_the_module_scope,raf_source::test_crate::module_tree::a_block_local_path_attribute_is_relative_to_the_declaring_files_directory,raf_source::test_crate::module_tree::a_plain_block_local_module_is_found_beside_the_declaring_file_not_in_its_module_directory,raf_source::test_crate::module_tree::an_inline_module_in_a_block_resolves_its_children_without_the_files_module_directory,raf_source::test_crate::module_tree::a_block_local_module_in_a_test_function_or_constant_is_tagged_test_beside_plain_ones,raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one,raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed,raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load,raf_source::test_crate::module_tree::a_block_module_keeps_its_path_when_its_body_changes_and_moves_with_an_edit_above,raf_source::test_crate::reachability::block_modules_at_one_offset_in_two_alternative_files_each_keep_their_containment,raf_source::test_crate::module_tree::the_platform_guard_of_an_item_in_a_block_local_module_is_unknown_beside_a_decided_one,raf_source::test_crate::module_tree::test_fns_list_a_test_of_the_module_list_and_not_one_inside_a_block,raf_source::test_crate::module_tree::a_path_on_an_inline_module_in_a_block_names_a_directory_beside_the_declaring_file,raf_source::test_crate::reachability::code_in_a_block_local_module_is_reached_with_the_function_that_declares_it,raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one -->
+<!-- raf:tested-by raf_source::test_crate::module_tree::a_path_module_declared_in_a_block_is_followed_and_indexed_apart_from_the_module_scope,raf_source::test_crate::module_tree::a_block_local_path_attribute_is_relative_to_the_declaring_files_directory,raf_source::test_crate::module_tree::a_plain_block_local_module_is_found_beside_the_declaring_file_not_in_its_module_directory,raf_source::test_crate::module_tree::an_inline_module_in_a_block_resolves_its_children_without_the_files_module_directory,raf_source::test_crate::module_tree::a_block_local_module_in_a_test_function_or_constant_is_tagged_test_beside_plain_ones,raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one,raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed,raf_source::test_crate::configured_sources::modules_inside_inactive_parameters_and_pattern_fields_are_not_followed,raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load,raf_source::test_crate::module_tree::a_block_module_keeps_its_path_when_its_body_changes_and_moves_with_an_edit_above,raf_source::test_crate::reachability::block_modules_at_one_offset_in_two_alternative_files_each_keep_their_containment,raf_source::test_crate::module_tree::the_platform_guard_of_an_item_in_a_block_local_module_is_unknown_beside_a_decided_one,raf_source::test_crate::module_tree::test_fns_list_a_test_of_the_module_list_and_not_one_inside_a_block,raf_source::test_crate::module_tree::a_path_on_an_inline_module_in_a_block_names_a_directory_beside_the_declaring_file,raf_source::test_crate::reachability::code_in_a_block_local_module_is_reached_with_the_function_that_declares_it,raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one -->
 
 A module declared inside a block is recorded as a module fact with its attributes
 and followed by the walk, once for each target and module path that reaches the
@@ -2443,20 +2454,23 @@ so a consumer that reads the role, such as a coverage check, still sees a test t
 no binding can name. A configured load selects the declaration by its
 `cfg` and `cfg_attr` attributes as it selects one of an item list, and drops an
 inactive `let`, expression or macro statement, match arm, struct field, array element,
-call argument, method-call argument and tuple element before it reads the modules
-inside it, so an inactive one is not followed. These are the positions that can hold a
+call argument, method-call argument, tuple element, parameter of a function, a method or
+a closure, a named C-variadic parameter, argument of a function pointer type, field of a struct pattern, and
+associated constant, type or method of an impl or a trait before it reads the modules inside it, so an inactive
+one is not followed. These are the positions that can hold a
 module and that the selection reaches.
 
 The test role of the item that holds the block applies to the module, and so do the
 test attributes of each function, constant, static, impl block, trait, associated
-constant and method inside the block that encloses the declaration; the role of the
+constant, associated type and method inside the block that encloses the declaration; the role of the
 enclosing item is restored after each. A test attribute on a statement, such as a
 `#[cfg(test)]` block or `let`, does not make the modules inside it test modules. Only functions, constants, statics, impl blocks,
-traits and modules are read, at any depth of the blocks inside them, and no type,
-pattern or generic parameter list is read. Not followed: a declaration inside the
-tokens of a macro invocation, one inside a type (an array length, for instance), a
-pattern or a generic parameter list, and one inside a struct, union, enum, type alias
-or `extern` block. The fact scan skips these, so the configured selection above does
+traits and modules are read, at any depth of the blocks inside them, with the types and
+patterns in them, such as an array length in the type of a parameter or a match guard. No
+generic parameter list and no `where` clause is
+read. Not followed: a declaration inside the tokens of a macro invocation, one inside a
+generic parameter list or a `where` clause, because these state bounds and hold no code of
+the item, and one inside a struct, union, enum, type alias or `extern` block. The fact scan skips these, so the configured selection above does
 not have to select the positions inside them. The format-macro identification of
 reachability does not read the attributes `macro_use` and `no_implicit_prelude` of an
 inline module in a block.
@@ -3363,7 +3377,8 @@ caller must check that each name has its standard meaning at the call.
 its effect. `MacroScope` states where the lookup starts: at the crate root, above the file,
 before a byte of the file, or at the import of a module. The answer is empty unless one
 unconditional definition is settled. A definition above the file counts when it stands
-before the module declaration that leads to the file, on the route of `reach`. A module
+before the module declaration that leads to the file, on the route of `reach`. A
+declaration inside a block on that route leaves the answer empty. A module
 with `macro_use` supplies its last definition. An export needs one definition of the name in the
 crate and an unconditional route to it. An unexpanded macro or an expanding attribute
 between the definition and the call leaves the answer empty. Modules with `macro_use`
@@ -4370,9 +4385,22 @@ inputs. Companion-bearing paths retain exact reconstruction and carrier proofs;
 their visited work and storage remain subject to the configured grants.
 <!-- raf:tested-by raf_source::glob_scope::settling::a_companion_hub_bounds_delivery_and_carrier_graph_growth_together,raf_source::glob_scope::ranked::tests::proof_scratch_and_work_refuse_one_less_than_the_actual_original_grant -->
 
+Only Unix and Windows builds include the native Git reader. On other targets,
+including `wasm32-unknown-unknown`, repository discovery and opening a repository
+or a committed tree report that on-disk Git access requires a Unix or Windows
+host. Discovery reserves `Ok(None)` for a successful search that found no
+repository. A caller can supply an in-memory tree without opening a repository.
+<!-- raf:tested-by raf_source::test_crate::memory_tree::memory_reads_succeed_where_disk_and_git_opens_are_unsupported,raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
+
 Native Git object decoding has an explicit per-allocation limit in addition to
 the caller's retained-data and semantic-work grants. These are distinct bounds;
 the portable meters do not account for every internal decoder allocation.
+A committed or pinned Git tree uses its item-bytes limit as that per-allocation
+limit. It refuses an object above the limit before it reads the object, as an
+item-bytes budget with that limit; a missing or damaged object keeps its own
+cause. Loads that share one total run under what the earlier loads left, and
+`LoadError::with_configured_limit` states their budget refusal with the limit
+the caller set.
 <!-- raf:tested-by raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 - Unexpanded occurrence metadata is a syntax inventory, including associated and
@@ -4792,7 +4820,9 @@ The committed Git fixtures check exact binary reads through both tree
 entry points, refusal as text and the caller's byte ceiling. The
 committed blob remains authoritative beside a different working file.
 A substituted object with the same length refuses identity verification.
-<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion,raf_source::test_crate::git_tree::missing_or_substituted_blob_is_a_hard_failure_even_when_seen_would_skip_text -->
+An object above the item-bytes limit of a pinned tree exhausts that budget, and
+a missing object is refused without a budget.
+<!-- raf:tested-by raf_source::test_crate::git_tree::pinned_and_locked_reads_return_binary_blobs_without_utf8_conversion,raf_source::test_crate::git_tree::missing_or_substituted_blob_is_a_hard_failure_even_when_seen_would_skip_text,raf_source::test_crate::git_tree::native_selected_index_is_read_only_and_committed_grants_remain_exact -->
 
 
 Prepared-source fixtures compare the declared native-node ceiling with the
@@ -5754,6 +5784,7 @@ one-byte-short refusal.
 | `raf_source::exports::tests::a_module_of_pub_globs_is_listed_in_view_reads_linear_in_its_names` | test | [Verification](#verification) |
 | `raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_view_reads_linear_in_its_names` | test | [Verification](#verification) |
 | `raf_source::exports::tests::a_module_of_pub_globs_that_each_carry_a_re_export_is_listed_in_walk_steps_linear_in_its_names` | test | [Verification](#verification) |
+| `raf_source::exports::tests::an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit` | test | [Verification](#verification) |
 | `raf_source::exports::tests::native_surface_storage_preserves_physical_failure_and_budget_ownership` | test | [Verification](#verification) |
 | `raf_source::exports::tests::readers_of_carried_names_beside_sibling_shadows_list_in_linear_work_and_bounded_bytes` | test | [Verification](#verification) |
 | `raf_source::facts::tests::a_column_is_turned_into_its_byte_offset_on_short_long_and_wide_lines` | test | [Verification](#verification) |
@@ -5935,6 +5966,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::code_paths::nominal_aliases_distinguish_opaque_reexports_from_broken_local_routes` | test | [Contract](#contract) |
 | `raf_source::test_crate::code_paths::pattern_binding_observations_exclude_names_introduced_by_guard_expressions` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_block_module_has_the_same_path_in_a_structural_and_a_configured_load` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::a_filtered_list_keeps_its_storage_and_charges_no_index_bytes` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_physical_file_cannot_silently_merge_different_active_package_contexts` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::a_visitor_decides_written_predicates_and_tells_module_declarations_apart` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::block_local_modules_are_selected_by_the_configuration_beside_an_active_one` | test | [Contract](#contract) |
@@ -5947,6 +5979,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::modules_inside_inactive_list_elements_and_nested_types_are_not_followed` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_sources::modules_inside_inactive_parameters_and_pattern_fields_are_not_followed` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::modules_inside_inactive_statements_are_not_followed_beside_an_active_one` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::nested_cfg_attr_boolean_guards_escaped_values_and_test_builds_select_actual_declarations` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_sources::raw_cfg_identifiers_have_one_logical_identity_and_cannot_bypass_feature_separation` | test | [Contract](#contract) |
@@ -6212,6 +6245,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::memory_tree::duplicate_keys_are_refused_literally_and_after_normalisation_beside_distinct_keys` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::entry_reports_file_dir_and_absence_without_an_error` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::keys_that_leave_the_root_are_refused_with_outside_root_beside_a_valid_key` | test | [Contract](#contract) |
+| `raf_source::test_crate::memory_tree::memory_reads_succeed_where_disk_and_git_opens_are_unsupported` | test | [Constraints](#constraints) |
 | `raf_source::test_crate::memory_tree::one_open_gives_the_identity_and_the_text_unless_the_identity_is_seen` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::read_and_unseen_read_apply_the_exact_byte_limit_beside_a_seen_identity` | test | [Contract](#contract) |
 | `raf_source::test_crate::memory_tree::the_identity_of_a_file_is_its_normalised_key_and_refuses_what_read_refuses` | test | [Contract](#contract), [Constraints](#constraints) |

@@ -4,7 +4,7 @@
 //! Explicitly trusted production lint capture for the installed command.
 
 use raf_census::{Error, Gate, MAX_LEDGER_BYTES, PRODUCTION_CLIPPY_ARGS, ProductionLintRun};
-use raf_source::{DiskTree, RelPath};
+use raf_source::{DiskTree, LoadOptions, RelPath};
 use rustix::{
     event::{PollFd, PollFlags, poll},
     fs::{AtFlags, Mode, OFlags, RenameFlags, openat, renameat_with, statat, unlinkat},
@@ -28,6 +28,7 @@ const CLIPPY: &str = "cargo-clippy";
 pub(crate) fn capture(
     workspace: &Path,
     out: &Path,
+    options: &LoadOptions,
     diagnostics: &mut dyn Write,
 ) -> Result<u8, Error> {
     let root = Gate::workspace(workspace).root()?;
@@ -46,23 +47,43 @@ pub(crate) fn capture(
             )));
         }
     }
-    let before = super::inputs_at(&root)?.digest().to_hex();
+    let before = super::inputs_at(&root, options)?;
+    let args = before.clippy_args();
+    let build = if args == PRODUCTION_CLIPPY_ARGS {
+        None
+    } else {
+        let path = env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .ok_or_else(|| {
+                Error::Options(
+                    "generated bindings require an absolute build-owned CARGO_TARGET_DIR".into(),
+                )
+            })?;
+        Some(path)
+    };
     // Use Cargo's Clippy subcommand executable directly. Cargo aliases do not
     // get an opportunity to replace the command identified by the receipt.
     let tool = clippy_executable(&root)?;
     let rustc = version(&root, Path::new("rustc"), &["-vV"])?;
     let clippy = version(&root, &tool, &["clippy", "--version"])?;
-    let (status, text) = run(&root, &tool, PRODUCTION_CLIPPY_ARGS)?;
+    let (status, text) = run(&root, &tool, &args, build.as_deref())?;
     diagnostics
         .write_all(text.as_bytes())
         .map_err(|source| Error::Io {
             file: "<stderr>".into(),
             source,
         })?;
+    let mut after = super::inputs_at(&root, options)?;
+    if status == 0
+        && let Some(path) = build
+    {
+        after.verify_bindings(&root, &path, &text)?;
+    }
     let run = ProductionLintRun::capture(
-        &before,
-        &super::inputs_at(&root)?,
-        PRODUCTION_CLIPPY_ARGS,
+        &before.digest().to_hex(),
+        &after,
+        &args,
         format!("{rustc}{clippy}"),
         status,
         text,
@@ -100,7 +121,7 @@ fn clippy_executable(root: &Path) -> Result<PathBuf, Error> {
 }
 
 fn version(root: &Path, tool: &Path, arguments: &[&str]) -> Result<String, Error> {
-    let (status, output) = run(root, tool, arguments)?;
+    let (status, output) = run(root, tool, arguments, None)?;
     if status != 0 || output.trim().is_empty() {
         return Err(Error::Options(format!(
             "{} {} did not identify the production compiler (exit {status}): {}",
@@ -112,7 +133,12 @@ fn version(root: &Path, tool: &Path, arguments: &[&str]) -> Result<String, Error
     Ok(output)
 }
 
-fn run(root: &Path, tool: &Path, arguments: &[&str]) -> Result<(u8, String), Error> {
+fn run(
+    root: &Path,
+    tool: &Path,
+    arguments: &[&str],
+    build: Option<&Path>,
+) -> Result<(u8, String), Error> {
     let name = tool.display().to_string();
     let failure = |source| Error::Io {
         file: name.clone(),
@@ -122,7 +148,11 @@ fn run(root: &Path, tool: &Path, arguments: &[&str]) -> Result<(u8, String), Err
     let stderr = writer.try_clone().map_err(failure)?;
     reader.set_nonblocking(true).map_err(failure)?;
     let (ended, notify) = UnixStream::pair().map_err(failure)?;
-    let mut child = Command::new(tool)
+    let mut command = Command::new(tool);
+    if let Some(dir) = build {
+        command.env("CARGO_BUILD_BUILD_DIR", dir);
+    }
+    let mut child = command
         .args(arguments)
         .current_dir(root)
         .env("CARGO_ENCODED_RUSTFLAGS", "")

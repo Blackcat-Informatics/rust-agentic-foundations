@@ -96,6 +96,8 @@ pub enum Error {
         /// The original reading-context or resolver refusal.
         source: Box<raf_source::CodeResolveError>,
     },
+    /// A detector's call proof refused a call in a shipping item.
+    DetectorCall(Box<DetectorCallRefusal>),
     /// Native provider storage refused an allocation or layout.
     ProviderStorage {
         /// The functionality job whose native storage failed.
@@ -166,6 +168,13 @@ pub enum Error {
     },
     /// A visibility report could not establish its source evidence.
     Visibility(VisibilityError),
+    /// The source of a reference could not be loaded.
+    Reference {
+        /// The reference tree, package or total that was refused.
+        reference: String,
+        /// The original load failure.
+        source: Box<LoadError>,
+    },
 }
 
 /// A source query that prevents a whole-workspace visibility report.
@@ -220,6 +229,36 @@ impl StdError for VisibilityError {
             Self::Path { source, .. } => Some(source.as_ref()),
             Self::Export { source, .. } => Some(source.as_ref()),
         }
+    }
+}
+
+/// A call that a detector's proof refused in a shipping item. Its text names the rule, the
+/// hit, the owning item and any ambiguous candidates beside the resolver's own refusal.
+#[derive(Debug)]
+pub struct DetectorCallRefusal {
+    /// The detector rule that requires the proof.
+    pub rule: String,
+    /// The source file of the detected hit.
+    pub file: String,
+    /// The one-based line of the detected hit.
+    pub line: usize,
+    /// The path the detector wrote for the call, as its debug text.
+    pub call: String,
+    /// The path of the item that owns the call.
+    pub owner: String,
+    /// The candidate items of an ambiguous path, or empty.
+    pub candidates: String,
+    /// The original resolver refusal.
+    pub source: raf_source::CodeResolveError,
+}
+
+impl fmt::Display for DetectorCallRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "rule:{}:1: {}:{}: call {} from {}: {}; candidates {}",
+            self.rule, self.file, self.line, self.call, self.owner, self.source, self.candidates
+        )
     }
 }
 
@@ -283,6 +322,7 @@ impl fmt::Display for Error {
                 line,
                 source,
             } => write!(f, "{file}:{line}: pattern {pattern:?}: {source}"),
+            Self::DetectorCall(refusal) => write!(f, "{refusal}"),
             Self::ProviderStorage { job, source } => {
                 write!(f, "job {job:?}: cannot reserve provider storage: {source}")
             }
@@ -314,6 +354,7 @@ impl fmt::Display for Error {
             }
             Self::Input { file, source } => write!(f, "{}: {source}", file.escape_debug()),
             Self::Visibility(error) => error.fmt(f),
+            Self::Reference { reference, source } => write!(f, "{reference}: {source}"),
             Self::RegistrationRequired { job, component } => write!(
                 f,
                 "job {job:?}: {component}; use the repository's registered Gate and Gate::write_debt"
@@ -345,6 +386,7 @@ impl StdError for Error {
             Self::CodePath { source, .. } | Self::ProviderPath { source, .. } => {
                 Some(source.as_ref())
             }
+            Self::DetectorCall(refusal) => Some(&refusal.source),
             Self::Tree { source, .. } => Some(source),
             Self::Io { source, .. } => Some(source),
             Self::Published { source, .. }
@@ -353,6 +395,7 @@ impl StdError for Error {
             }
             | Self::Input { source, .. } => Some(source.as_ref()),
             Self::Visibility(error) => Some(error),
+            Self::Reference { source, .. } => Some(source.as_ref()),
             _ => None,
         }
     }

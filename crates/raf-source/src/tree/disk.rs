@@ -114,48 +114,14 @@ enum Strategy {
     Windows,
 }
 
+#[cfg(any(unix, windows))]
 impl Strategy {
-    /// The strategy of the platform the crate is built for.
     #[cfg(target_os = "linux")]
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the signature is shared with the platforms that have no strategy"
-    )]
-    fn native(_shown: &str) -> Result<Self, TreeError> {
-        Ok(Self::Linux)
-    }
-
-    /// The strategy of the platform the crate is built for.
+    const NATIVE: Self = Self::Linux;
     #[cfg(all(unix, not(target_os = "linux")))]
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the signature is shared with the platforms that have no strategy"
-    )]
-    fn native(_shown: &str) -> Result<Self, TreeError> {
-        Ok(Self::OtherUnix)
-    }
-
-    /// The strategy of the platform the crate is built for.
+    const NATIVE: Self = Self::OtherUnix;
     #[cfg(windows)]
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the signature is shared with the platforms that have no strategy"
-    )]
-    fn native(_shown: &str) -> Result<Self, TreeError> {
-        Ok(Self::Windows)
-    }
-
-    /// Without Unix or Windows no handle can be verified, so no tree opens.
-    #[cfg(not(any(unix, windows)))]
-    fn native(shown: &str) -> Result<Self, TreeError> {
-        Err(TreeError::Io {
-            path: shown.to_owned(),
-            source: std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "this platform cannot verify a handle against the root",
-            ),
-        })
-    }
+    const NATIVE: Self = Self::Windows;
 }
 
 /// What a handle must be.
@@ -364,11 +330,25 @@ impl DiskTree {
     pub fn new(root: impl AsRef<Path>) -> Result<Self, TreeError> {
         let given = root.as_ref();
         let shown = given.display().to_string();
-        let root = canonical_root(given).map_err(|e| TreeError::from_io(&shown, e))?;
-        let metadata = std::fs::metadata(&root).map_err(|e| TreeError::from_io(&shown, e))?;
-        Self::from_observed_root(root, &metadata, &shown)
+        #[cfg(not(any(unix, windows)))]
+        {
+            Err(TreeError::Io {
+                path: shown,
+                source: std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    "this platform cannot verify a handle against the root",
+                ),
+            })
+        }
+        #[cfg(any(unix, windows))]
+        {
+            let root = canonical_root(given).map_err(|e| TreeError::from_io(&shown, e))?;
+            let metadata = std::fs::metadata(&root).map_err(|e| TreeError::from_io(&shown, e))?;
+            Self::from_observed_root(root, &metadata, &shown)
+        }
     }
 
+    #[cfg(any(unix, windows))]
     fn from_observed_root(
         root: PathBuf,
         metadata: &Metadata,
@@ -377,7 +357,6 @@ impl DiskTree {
         if !metadata.is_dir() {
             return Err(TreeError::NotRegular { path: shown.into() });
         }
-        let strategy = Strategy::native(shown)?;
         #[cfg(unix)]
         let root_directory = unix_root::Root::open(&root, shown)?;
         #[cfg(target_os = "linux")]
@@ -386,7 +365,7 @@ impl DiskTree {
         }
         let tree = Self::from_parts(
             root,
-            strategy,
+            Strategy::NATIVE,
             #[cfg(unix)]
             root_directory,
         );

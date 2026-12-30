@@ -1773,5 +1773,35 @@ impl<'a> Surface<'a> {
     }
 }
 
+impl ExportError {
+    /// Replace the limit of each budget refusal in this error with the limit that the load
+    /// options configure, so a refusal from a shared total names the configured limit and not
+    /// the amount that was left.
+    #[must_use]
+    pub fn with_configured_limit(mut self, configured: &crate::LoadOptions) -> Self {
+        self.set_configured_limit(configured);
+        self
+    }
+
+    /// Replace the limit of each budget refusal in place. Export lookups run on a query meter,
+    /// so their work is bounded by `max_query_work`, and a resolver's query work takes the same.
+    pub(crate) fn set_configured_limit(&mut self, configured: &crate::LoadOptions) {
+        match self {
+            Self::Budget(error) | Self::Storage(error) | Self::CarryBudget { error, .. } => {
+                error.set_configured_query_limit(configured);
+            }
+            Self::Resolve(ResolveError::Budget { budget, limit, .. }) => {
+                if let Some(configured_limit) =
+                    crate::error::configured_query_limit(*budget, configured)
+                {
+                    *limit = configured_limit;
+                }
+            }
+            Self::NotLibraryOrBinary(_) | Self::AmbiguousStandardType { .. } | Self::Resolve(_) => {
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

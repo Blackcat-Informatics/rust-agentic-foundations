@@ -275,3 +275,37 @@ fn readers_of_carried_names_beside_sibling_shadows_list_in_linear_work_and_bound
     let ws = Workspace::load_with(&tree(&lib), &["."], &options).expect("the load fits");
     assert_eq!(list(&ws).reexports.len(), 3000);
 }
+
+/// An export lookup runs on a query meter, so its refused work names `max_query_work`. Under
+/// the default load limit `max_work` the three export routes still report the query limit.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn an_export_query_refusal_names_the_query_work_limit_and_not_the_load_limit() {
+    let file = crate::RelPath::new("src/lib.rs").expect("path");
+    let configured = LoadOptions {
+        max_query_work: 9,
+        ..LoadOptions::default()
+    };
+    let refused = || crate::meter::over_budget(crate::Budget::Work, 9, &file, None);
+    let budgeted = crate::ExportError::Budget(refused()).with_configured_limit(&configured);
+    assert!(
+        matches!(&budgeted, crate::ExportError::Budget(error) if matches!(error.kind, crate::LoadErrorKind::Budget { limit: 9, .. })),
+        "{budgeted}"
+    );
+    let carried = crate::ExportError::storage(refused(), Some("demo::Alias".to_owned()))
+        .with_configured_limit(&configured);
+    assert!(
+        matches!(&carried, crate::ExportError::CarryBudget { error, .. } if matches!(error.kind, crate::LoadErrorKind::Budget { limit: 9, .. })),
+        "{carried}"
+    );
+    let resolved =
+        crate::CodeResolveError::Exports(Box::new(crate::ExportError::Budget(refused())))
+            .with_configured_limit(&configured);
+    assert!(
+        matches!(&resolved, crate::CodeResolveError::Exports(error) if matches!(&**error, crate::ExportError::Budget(error) if matches!(error.kind, crate::LoadErrorKind::Budget { limit: 9, .. }))),
+        "{resolved}"
+    );
+}

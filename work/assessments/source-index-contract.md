@@ -7,7 +7,7 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: 5c9ad15dca2e055e8b1ac7d3d2ed0d5fb29ee64d9619065687687ca0e120315d
+    digest: 265bae7e2b5c27bad75c2abfc95db08d641de28340ba060231205ee8d75a7ac8
   - kind: symbol
     name: raf_source::Budget
     digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
@@ -201,6 +201,9 @@ inputs:
     name: raf_source::LockedSource
     digest: 20621757ab2b98e7734ff326160f6a57ef77740f9d52459cfa803dccac5cf0ac
   - kind: symbol
+    name: raf_source::MacroScope
+    digest: 1dbb19da0000ef4a912ff9cc491caaa5452bc8814e77e54d1c8c262d8fff7eda
+  - kind: symbol
     name: raf_source::MemoryTree
     digest: 07a127a9ed66d9c1e464b41940094eecd18bdd384ea6765f43aad698fab6df49
   - kind: symbol
@@ -262,7 +265,7 @@ inputs:
     digest: d2f07f9016d388594443ebf1de4544e8a14de4f449f39fc69f813b94a3cf1a08
   - kind: symbol
     name: raf_source::Reach
-    digest: 477c0e497a2c4f92942dbb6eab84b4a1ffb8c34d994783067685b31635b79e78
+    digest: 04f8284e24fdd390c4804d4f5a84a8e01461699f1746cf41482cb4d7179ab4aa
   - kind: symbol
     name: raf_source::Reach::declaration
     digest: 1322e90eca0a40d2d0f0a1af53792fac1cc6e2656e4cd25b10aed4ef9d052060
@@ -356,6 +359,9 @@ inputs:
   - kind: symbol
     name: raf_source::Usage
     digest: c86ad8e58151210ec1ffd4f0de601b6f82dd60eeccde1eb0b5d815a28ceec492
+  - kind: symbol
+    name: raf_source::Workspace::called_macro
+    digest: 598758118fa75f013ba284b02e98c1742aef091eb0f1634bbe7ee33753e61314
   - kind: symbol
     name: raf_source::Workspace::code_resolver
     digest: e1b516fb173d981ee22520060699be7f1d8fb140f51a2802c835e50eafa9d88c
@@ -480,6 +486,9 @@ inputs:
     name: raf_source::library_target_name
     digest: e2573ec72c0e8ae40a9c8eae5609e3397bf0df6cfbf286e2a64b8f3404b27794
   - kind: symbol
+    name: raf_source::macro_effect
+    digest: 1722cebfc7d445ff9ea22289dc3b406c89a37f68c4d6a30f799c7b40185197c1
+  - kind: symbol
     name: raf_source::parse_source
     digest: 56820f7a2c8dfe74a54889085db72458faf088b2c522d0292f8e6b1f5940e95a
   - kind: symbol
@@ -502,10 +511,13 @@ inputs:
     digest: a9f208ca5d3128541cfeb6e44036130de7596532225af3cc093dd92c4e30084b
   - kind: symbol
     name: raf_source::tree
-    digest: 6a22226c9fa19a25a89f810bc9b47ee98828b912766860402518d6bcf178169f
+    digest: de24f9281a1a8eea342d1806907631ff4d085322082ed730121d6c00c1424f6b
   - kind: symbol
     name: raf_source::visit_pattern_bindings
     digest: 27019e74a30a0147f477718f5c4d7d4fd9cd0c9ed93f86efddf4718b98e98fcf
+  - kind: symbol
+    name: raf_source::work
+    digest: 5bcc04b9ec9a691236e94c3f3f547ce422610b25b6eccfe9dd5a856439ccaf13
 verdict: accepted
 by: agent
 ---

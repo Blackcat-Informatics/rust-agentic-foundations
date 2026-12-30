@@ -1228,6 +1228,65 @@ fn modules_inside_inactive_list_elements_and_nested_types_are_not_followed() {
     assert!(!loaded.iter().any(|p| p.contains("gone")), "{loaded:?}");
 }
 
+/// A configured load drops an inactive parameter of a function or a closure, argument of a
+/// function pointer type and field of a struct pattern with the module inside it, whose
+/// file need not exist. The module inside an active one is followed, by the path that the
+/// configuration selects, and its missing file is refused.
+#[test]
+fn modules_inside_inactive_parameters_and_pattern_fields_are_not_followed() {
+    for position in [
+        "pub fn f(@ _x: [u8; { Q 1 }]) {}",
+        "pub struct S; impl S { pub fn f(@ self: P<{ Q 1 }>) {} }",
+        "pub trait T { fn f(@ _x: [u8; { Q 1 }]); }",
+        "pub fn f() { fn g(@ _x: [u8; { Q 1 }]) {} }",
+        "pub fn f() { let _c = |@ _x: [u8; { Q 1 }]| (); }",
+        "pub fn f() { let _c: fn(@ [u8; { Q 1 }]) = g; }",
+        "pub fn f() { match s { S { @ a: <[u8; { Q 1 }] as T>::C, b: _ } => {} } }",
+        "pub unsafe extern \"C\" fn f(@ S { a: <[u8; { Q 1 }] as T>::C }: ...) {}",
+    ] {
+        let source = |attribute: &str, module: &str| {
+            fixture(
+                MANIFEST,
+                &position.replace('@', attribute).replace('Q', module),
+            )
+        };
+        let linux = |tree: &MemoryTree| {
+            declared_load(tree)
+                .files()
+                .any(|file| file.path.as_str() == "consumer/src/linux.rs")
+        };
+        declared_load(&source("#[cfg(windows)]", "mod gone;"));
+        assert!(
+            !linux(&source("#[cfg(windows)]", "mod linux;")),
+            "{position}"
+        );
+        assert!(linux(&source("#[cfg(unix)]", "mod linux;")), "{position}");
+        assert!(
+            linux(&source(
+                "#[cfg_attr(windows, cfg(windows))]",
+                "#[cfg_attr(unix, path = \"linux.rs\")] mod chosen;"
+            )),
+            "{position}"
+        );
+        let refused = load(
+            &source("#[cfg(unix)]", "mod gone;"),
+            Some(context(&[], "consumer")),
+            Some(context(&[], "provider")),
+            "",
+            &LoadOptions::default(),
+        );
+        assert!(
+            matches!(&refused, Err(error) if error.to_string().contains("gone")),
+            "{position}"
+        );
+    }
+    // A bound holds no code of the item, so its module is not followed even when active.
+    declared_load(&fixture(
+        MANIFEST,
+        "pub fn f() where [u8; { mod gone; 1 }]: Copy {}",
+    ));
+}
+
 /// One declaration has one module path in the structural load and in a
 /// configured load, even when the configuration removes the `cfg_attr` that
 /// starts it.
@@ -1340,4 +1399,35 @@ fn a_visitor_decides_written_predicates_and_tells_module_declarations_apart() {
         Some(("src/lib.rs".to_owned(), names[1]))
     );
     assert_eq!(declared("src/lib.rs"), None);
+}
+
+// The parse tree dies with its file, so a list that the configuration filters
+// stays in place and charges nothing to the budget of the index.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "fixture prerequisites and required observations carry their assertion messages"
+)]
+fn a_filtered_list_keeps_its_storage_and_charges_no_index_bytes() {
+    const FEATURES: [&str; 4] = ["alpha", "beta", "gamma", "native"];
+    let manifest = format!("{MANIFEST}alpha=[]\nbeta=[]\ngamma=[]\n");
+    let charged = |count: usize| {
+        let arms =
+            "#[cfg(unix)] 1 => (), #[cfg(any(windows, feature = \"beta\"))] 2 => (),".repeat(count);
+        let source = format!(
+            "{} pub fn choose(input: u32) {{ match input {{ {arms} _ => () }} }}",
+            "#[inline]".repeat(count)
+        );
+        load(
+            &fixture(&manifest, &source),
+            Some(context(&FEATURES, "consumer")),
+            Some(context(&[], "provider")),
+            "",
+            &LoadOptions::default(),
+        )
+        .expect("configured source")
+        .usage()
+        .item_bytes
+    };
+    assert_eq!(charged(1), charged(512));
 }

@@ -145,6 +145,78 @@ fn adoption_preserves_line_shifts_counts_repetition_and_refuses_growth_after_exa
     }
 }
 
+// The module path of a file that a block declares carries the byte of the block. An edit above
+// the block moves that byte and nothing else, so the recorded allowance still holds, also for
+// a name with a character that is neither a letter nor a digit.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_line_above_a_block_keeps_the_allowance_of_the_file_that_the_block_declares() {
+    let declared = |name: &str, heading: &str, count: usize| {
+        let root = format!("{heading}fn f() {{ #[path = \"child.rs\"] mod {name}; }}");
+        let child = repeated(count).replace("#![no_implicit_prelude]\n", "");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/child.rs", child.as_str()),
+        ]);
+        Workspace::load(&tree, &["."]).unwrap()
+    };
+    for name in ["child", "child\u{b7}s"] {
+        let original = declared(name, "#![no_implicit_prelude]\n", 3);
+        let observed = analyze(&original);
+        let record = Record::adopt(&observed).unwrap();
+        assert!(record.entries.iter().next().is_some());
+        let shifted = declared(
+            name,
+            "#![no_implicit_prelude]\n// An unrelated comment.\n",
+            3,
+        );
+        let shifted = analyze(&shifted);
+        assert_eq!(
+            in_run(&record, &shifted).compare(&shifted).unwrap(),
+            Comparison::default()
+        );
+        let grown = declared(name, "#![no_implicit_prelude]\n", 4);
+        let grown = analyze(&grown);
+        assert!(matches!(
+            in_run(&record, &grown).compare(&grown),
+            Err(Failure::Growth { .. })
+        ));
+    }
+    // The path and the trait of each method of the declared file hold the name of the block.
+    let methods = |heading: &str| {
+        use std::fmt::Write as _;
+        let root = format!("{heading}fn f() {{ #[path = \"child.rs\"] mod child; }}");
+        let mut child = String::from("pub trait Work { fn work(&self, input: i32); }");
+        for name in ["One", "Two"] {
+            write!(
+                &mut child,
+                "pub struct {name}; impl Work for {name} {{ fn work(&self, input: i32) {{ {CORE} }} }}"
+            )
+            .unwrap();
+        }
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/child.rs", child.as_str()),
+        ]);
+        Workspace::load(&tree, &["."]).unwrap()
+    };
+    let original = methods("#![no_implicit_prelude]\n");
+    let observed = analyze(&original);
+    let record = Record::adopt(&observed).unwrap();
+    assert!(record.entries.iter().next().is_some());
+    let shifted = methods("#![no_implicit_prelude]\n// An unrelated comment.\n");
+    let shifted = analyze(&shifted);
+    assert_eq!(
+        in_run(&record, &shifted).compare(&shifted).unwrap(),
+        Comparison::default()
+    );
+}
+
 // The shipped facade must reach the same source proof, independent RDF and
 // shrink-only allowance path as the controlled production fixture above.
 #[cfg_attr(
@@ -257,6 +329,22 @@ fn complete_owner_descriptors_separate_traits_generic_self_types_and_physical_al
             "B for S",
         ),
         ("struct S<const N:usize>;", "S<1>", "S<2>"),
+        (
+            "struct S<const N:usize>;",
+            "S<{ match 1usize { n @ 1 => 7, _ => 0 } }>",
+            "S<{ match 1usize { n @ 2 => 7, _ => 0 } }>",
+        ),
+        // Source writes this argument without spaces, as `{n@1}`: the text of a block segment.
+        (
+            "macro_rules! pick { (n @ $n:literal) => { $n } } struct S<const N:usize>;",
+            "S<{ pick!{ n @ 1 } }>",
+            "S<{ pick!{ n @ 2 } }>",
+        ),
+        (
+            "macro_rules! pick { (n @ $n:literal) => { $n } } struct S; trait T<const N:usize> {fn helper(input:i32);}",
+            "T<{ pick!{ n @ 1 } }> for S",
+            "T<{ pick!{ n @ 2 } }> for S",
+        ),
     ] {
         let make = |implementation| {
             load(&format!(
@@ -655,50 +743,111 @@ fn a_shrink_keeps_the_allowance_of_a_module_file_that_the_run_does_not_compare()
         Workspace::load(&tree, &["."]).unwrap()
     };
     let before = load("mod inner;");
-    for (name, declared, removed, held) in [
-        ("left out", "#[cfg(windows)] mod inner;", 0, 1),
-        ("declared in an item macro", "wrap! { mod inner; }", 0, 1),
-        (
-            "left out under another module name",
-            "#[cfg(windows)] #[path = \"inner.rs\"] mod logical;",
-            0,
-            1,
-        ),
-        ("not declared", "", 1, 0),
-        (
-            "not declared beside a macro",
-            "wrap! { mod others; include!(\"src/lib.rs\"); }",
-            1,
-            0,
-        ),
-        (
-            "below a file that a macro can load by its path",
-            "wrap! { #[path = \"other.rs\"] mod logical; }",
-            0,
-            1,
-        ),
-        (
-            "below a file that a macro can load by a conditional path",
-            "wrap! { #[cfg_attr(unix, path = \"other.rs\")] mod logical; }",
-            0,
-            1,
-        ),
-        (
-            "not declared beside a macro with a variable of that name",
-            "macro_rules! part { () => { let path = [path == other, call(path = 1)]; }; }",
-            1,
-            0,
-        ),
-        (
-            "not declared beside left-out code",
-            "#[cfg(windows)] fn call() { inner::run(); }",
-            1,
-            0,
-        ),
-    ] {
+    for &(name, declared, removed, held) in MODULE_CASES {
         settles(name, &before, &load(declared), removed, held);
     }
 }
+
+const MODULE_CASES: &[(&str, &str, usize, usize)] = &[
+    ("left out", "#[cfg(windows)] mod inner;", 0, 1),
+    ("declared in an item macro", "wrap! { mod inner; }", 0, 1),
+    (
+        "left out under another module name",
+        "#[cfg(windows)] #[path = \"inner.rs\"] mod logical;",
+        0,
+        1,
+    ),
+    ("not declared", "", 1, 0),
+    (
+        "raw path",
+        r#"wrap! { # /* gap */ [r#path /* gap */ = "other.rs"] mod x; }"#,
+        0,
+        1,
+    ),
+    (
+        "body macro",
+        r#"fn f() { wrap! { #[path = "other.rs"] mod x; } }"#,
+        0,
+        1,
+    ),
+    ("body bracket", "fn f() { wrap! { [path = 1] } }", 1, 0),
+    ("body module", "fn f() { wrap! { mod inner; } }", 0, 1),
+    ("body reference", "fn f() { wrap! { inner::run(); } }", 1, 0),
+    (
+        "excluded body",
+        r#"#[cfg(windows)] fn f() { wrap! { #[path = "x.rs"] mod q; } }"#,
+        0,
+        1,
+    ),
+    (
+        "excluded bare input",
+        r#"#[cfg(windows)] fn f() { wrap! { path = "x.rs" } }"#,
+        1,
+        0,
+    ),
+    (
+        "constant",
+        r#"const N: () = wrap! { #[path = "x.rs"] mod q; };"#,
+        0,
+        1,
+    ),
+    (
+        "named definition",
+        r#"macro_rules! m { () => { #[path = "x.rs"] mod q; }; }"#,
+        0,
+        1,
+    ),
+    ("bare input", r#"other::wrap! { path = "other.rs" }"#, 1, 0),
+    ("bracket without hash", "wrap! { [path = 1] }", 1, 0),
+    (
+        "unrelated assignment",
+        "wrap! { #[cfg_attr(unix, allow(dead_code))] let path = 1; }",
+        1,
+        0,
+    ),
+    (
+        "nested conditional",
+        r#"wrap! { #[cfg_attr(unix, cfg_attr(test, r#path = "x.rs"))] }"#,
+        0,
+        1,
+    ),
+    (
+        "predicate and nested list",
+        "wrap! { #[cfg_attr(path = 1, other(x, path = 2))] }",
+        1,
+        0,
+    ),
+    (
+        "not declared beside a macro",
+        "wrap! { mod others; include!(\"src/lib.rs\"); }",
+        1,
+        0,
+    ),
+    (
+        "below a file that a macro can load by its path",
+        "wrap! { #[path = \"other.rs\"] mod logical; }",
+        0,
+        1,
+    ),
+    (
+        "below a file that a macro can load by a conditional path",
+        "wrap! { #[cfg_attr(unix, path = \"other.rs\")] mod logical; }",
+        0,
+        1,
+    ),
+    (
+        "not declared beside a macro with a variable of that name",
+        "macro_rules! part { () => { let path = [path == other, call(path = 1)]; }; }",
+        1,
+        0,
+    ),
+    (
+        "not declared beside left-out code",
+        "#[cfg(windows)] fn call() { inner::run(); }",
+        1,
+        0,
+    ),
+];
 
 #[cfg_attr(
     test,
