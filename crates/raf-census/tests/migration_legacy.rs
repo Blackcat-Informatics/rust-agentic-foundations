@@ -546,6 +546,10 @@ fn both_foreign_inputs_enforce_size_and_exact_container_depth_bounds() {
             .len(),
         64
     );
+    // A valid foreign ledger one byte past one MiB, padded with a TOML comment, is admitted.
+    let padded = format!("{ROW}\n# {}\n", "x".repeat(1024 * 1024));
+    assert!(padded.len() > 1024 * 1024);
+    assert!(import(&padded, BASELINE).is_ok());
     let oversized = " ".repeat(MAX_INDEX_BYTES + 1);
     let error = import(&oversized[..=MAX_LEDGER_BYTES], BASELINE)
         .unwrap_err()

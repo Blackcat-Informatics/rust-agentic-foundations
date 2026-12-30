@@ -4707,12 +4707,12 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     );
     let foreign = "[census]\n[[job]]\nid='number'\nsummary='The approved constant'\nhome='demo::home'\nentry_points=[]\nenforced=true\n";
     let baseline = r#"{"min_tokens":20,"units":3,"body_groups":[],"shim_groups":[],"hex_tables":[],"shared_constants":[]}"#;
-    // Separate report values exceed the ledger byte cap without
-    // exceeding the baseline decoder's per-string or value-count bounds.
-    let metric = format!("\"{}\",", "x".repeat(MAX_LEDGER_BYTES / 8));
+    // Seventeen strings just under the decoder's one-MiB string bound lift the baseline past the
+    // sixteen-MiB ledger cap, while the value count stays far below its bound.
+    let metric = format!("\"{}\",", "x".repeat(1024 * 1024 - 1));
     let baseline = baseline.replace(
         "\"hex_tables\":[]",
-        &format!("\"hex_tables\":[{}null]", metric.repeat(9)),
+        &format!("\"hex_tables\":[{}null]", metric.repeat(17)),
     );
     assert!(baseline.len() > MAX_LEDGER_BYTES);
     fs::write(root.join("old.toml"), foreign).unwrap();

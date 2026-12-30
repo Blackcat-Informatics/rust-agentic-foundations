@@ -28,7 +28,7 @@ use fields::{Fields, source_spelling};
 /// validate. Unknown fields and unmapped fingerprints remain visible for review.
 ///
 /// # Errors
-/// Refuses ledgers above one MiB, baselines above [`crate::MAX_INDEX_BYTES`],
+/// Refuses ledgers above [`crate::MAX_LEDGER_BYTES`], baselines above [`crate::MAX_INDEX_BYTES`],
 /// containers beyond the admitted depth, malformed syntax, ambiguous field aliases,
 /// invalid known fields, source failures or output above the ledger cap.
 /// Neither input nor the source tree is written.
