@@ -67,17 +67,17 @@ purrdf-core = { version = "=5" }
 purrdf-iri = { version = "=5" }
 purrdf-gts = { version = "=5" }
 purrdf-text = { version = "=5" }
-thin-rust-alloc-probe = { version = "0.1.2" }
-thin-rust-blake3 = "0.1.1"
-thin-rust-deflate = "0.1.5"
-thin-rust-fixed-hash = "0.1.0"
-thin-rust-fnv = "0.1.1"
-thin-rust-frame = "0.1.2"
-thin-rust-hex = "0.1.2"
-thin-rust-mix = "0.1.1"
-thin-rust-sha1 = "0.1.1"
-thin-rust-sha2 = "0.1.2"
-thin-rust-testkit = "0.1.3"
+thin-rust-alloc-probe = { version = "0.1.3" }
+thin-rust-blake3 = "0.1.2"
+thin-rust-deflate = "0.1.6"
+thin-rust-fixed-hash = "0.1.1"
+thin-rust-fnv = "0.1.2"
+thin-rust-frame = "0.1.3"
+thin-rust-hex = "0.1.3"
+thin-rust-mix = "0.1.2"
+thin-rust-sha1 = "0.1.2"
+thin-rust-sha2 = "0.1.3"
+thin-rust-testkit = "0.1.5"
 
 [workspace.package]
 version = "0.12.0"
