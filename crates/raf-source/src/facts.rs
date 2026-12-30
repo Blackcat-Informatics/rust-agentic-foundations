@@ -185,7 +185,8 @@ pub(crate) fn has_expansion_attributes(attrs: &[AttrFact]) -> bool {
     })
 }
 
-/// Whether an attribute on a module, an `impl` or `extern` block or an import can replace it.
+/// Whether an attribute on a module, an `impl` or `extern` block, an import or a macro
+/// definition can replace it.
 /// The built-in `test` marks a function and the compiler refuses it on these, so there it is an
 /// imported macro.
 pub(crate) fn can_replace_item(attrs: &[AttrFact]) -> bool {

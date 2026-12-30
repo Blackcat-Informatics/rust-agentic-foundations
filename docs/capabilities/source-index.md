@@ -239,6 +239,7 @@ bindings:
     - raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
     - raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open
+    - raf_source::test_crate::resolve_paths::a_replaceable_macro_use_module_answers_no_call
     - raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves
     - raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved
     - raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition
@@ -3377,7 +3378,7 @@ effect for a definition that an attribute can replace, the built-in `test` inclu
 exports with `local_inner_macros`, because its calls resolve at the defining crate. A module
 with `macro_use` that an attribute or a condition can change leaves a lookup that would use
 it unanswered.
-<!-- raf:tested-by raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open -->
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open,raf_source::test_crate::resolve_paths::a_replaceable_macro_use_module_answers_no_call -->
 
 `called_macro(file, reach, name, scope)` finds the definition that a call names and gives
 its effect. `MacroScope` states where the lookup starts: at the crate root, above the file,
@@ -6426,6 +6427,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::resolve_paths::a_path_keyword_in_any_position_is_invalid_beside_the_canonical_path` | test | [Verification](#verification) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_different_modules_is_ambiguous_in_every_order` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_path_that_starts_with_a_name_two_globs_bring_in_as_one_module_still_resolves_in_every_order` | test | [Contract](#contract) |
+| `raf_source::test_crate::resolve_paths::a_replaceable_macro_use_module_answers_no_call` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_counts_only_what_the_reading_module_can_access` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::a_use_path_is_read_in_one_name_space_or_in_each_in_turn` | test | [Contract](#contract) |
 | `raf_source::test_crate::resolve_paths::an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition` | test | [Contract](#contract) |

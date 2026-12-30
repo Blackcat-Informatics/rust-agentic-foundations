@@ -7,6 +7,7 @@ use proc_macro2::TokenTree;
 use raf_source::{MacroEffect, MacroScope, StandardMacros, macro_effect};
 
 use super::{Kind, Module, ScopeKind, Scopes};
+use crate::embedded::attributes;
 use crate::embedded::resource::{Meter, Refusal, Text};
 
 /// The names are borrowed from the source that declares the macro.
@@ -253,9 +254,26 @@ impl<'source> Scopes<'source, '_> {
         Ok(agreed.unwrap_or_default())
     }
 
-    /// The names in the output of a definition of this file.
-    pub(super) fn effect(&self, definition: &syn::Macro) -> Result<Effect<'source>, Refusal> {
-        macro_effect(&definition.tokens, &mut |units| self.meter.work(units))?
+    /// The names in the output of a definition of this file. A `local_inner_macros` export
+    /// resolves its calls at the defining crate, so its output has no effect in this scope.
+    pub(super) fn effect(&self, item: &syn::ItemMacro) -> Result<Effect<'source>, Refusal> {
+        let mut at_definer = false;
+        attributes::applied(&item.attrs, self.coordinates, &mut |meta, _| {
+            if let syn::Meta::List(list) = meta
+                && meta.path().is_ident("macro_export")
+            {
+                for token in list.tokens.clone() {
+                    self.meter.work(1)?;
+                    at_definer |=
+                        matches!(token, TokenTree::Ident(word) if word == "local_inner_macros");
+                }
+            }
+            Ok(())
+        })?;
+        if at_definer {
+            return Ok(Effect::Unknown);
+        }
+        macro_effect(&item.mac.tokens, &mut |units| self.meter.work(units))?
             .try_map(|name| self.ident(&name))
     }
 }

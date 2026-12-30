@@ -4,7 +4,9 @@
 //! What `resolve` accepts as a canonical path, and what it answers for a path
 //! whose lookups read a glob that names nothing.
 
-use raf_source::{ImportedValue, MemoryTree, Namespace, ResolveError, Workspace};
+use raf_source::{
+    ImportedValue, MacroScope, MemoryTree, Namespace, RelPath, ResolveError, Workspace,
+};
 
 mod support;
 
@@ -1268,5 +1270,36 @@ fn an_import_path_is_settled_only_when_it_starts_at_a_module_in_every_edition() 
             .unwrap();
         let (found, _) = workspace.imported_value(target, "x::p", "n").unwrap();
         assert_eq!(found, value, "{edition} {root} {reader}");
+    }
+}
+
+/// INVARIANT: an attribute on a `macro_use` module can replace the definitions inside it, so
+/// a file below it gets no effect from them. The same module without it supplies the effect.
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_replaceable_macro_use_module_answers_no_call() {
+    for (attribute, answered) in [("", true), ("#[other::swap]", false)] {
+        let root = format!(
+            "{attribute} #[macro_use] mod m {{ macro_rules! trace {{ () => {{}} }} }} mod a;"
+        );
+        let tree = MemoryTree::from([
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", root.as_str()),
+            ("src/a.rs", "fn f() {}"),
+        ]);
+        let ws = Workspace::load(&tree, &["."]).expect("load");
+        let file = ws
+            .file(&RelPath::new("src/a.rs").expect("path"))
+            .expect("file");
+        let (effect, _) = ws
+            .called_macro(file, &file.reached[0], "trace", MacroScope::AboveFile)
+            .expect("query");
+        assert_eq!(effect.is_some(), answered, "{root}");
     }
 }

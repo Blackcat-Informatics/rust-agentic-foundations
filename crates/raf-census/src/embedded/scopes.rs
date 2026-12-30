@@ -1295,7 +1295,7 @@ impl<'source, 'meter> Scopes<'source, 'meter> {
                     && item.mac.path.is_ident("macro_rules")
                 {
                     let byte = self.range(name.span())?.start;
-                    let effect = self.effect(&item.mac)?;
+                    let effect = self.effect(item)?;
                     self.named(name, Kind::Macro { byte, effect })
                 } else {
                     calls.push(&item.mac)

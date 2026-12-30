@@ -485,6 +485,11 @@ fn a_macro_of_another_file_keeps_names_when_its_definition_is_proved() {
             "",
             Unproved,
         ),
+        (
+            format!("use other::test; #[test] {TRACE} mod a;"),
+            "",
+            Unproved,
+        ),
         (format!("#[cfg(unix)] {TRACE} mod a;"), "", Unproved),
         // The definitions of a module stay in scope after it only with `macro_use`.
         (LOCAL_USE.into(), TRACE, Local),
@@ -658,6 +663,13 @@ fn a_local_inner_macros_wrapper_leaves_its_caller_names_open() {
         let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
         let function = analysis.functions().last().unwrap();
         assert_eq!(function.facts.unproved.is_empty(), proved, "{attribute}");
+        // The defining file takes the definition from its own tokens.
+        let same = format!("{attribute} macro_rules! wrap {{ () => {{ println!(); }} }} {CALLER}");
+        let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", same.as_str())]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = analysis.functions().last().unwrap();
+        assert_eq!(function.facts.unproved.is_empty(), proved, "{same}");
     }
 }
 
