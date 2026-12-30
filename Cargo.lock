@@ -2097,9 +2097,9 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-testkit"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a2e6b5d48f44fa3d7f8827126aac3960f6a109eb9dfdd3a8ffce8f167ffd4cd"
+checksum = "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
 dependencies = [
  "thin-rust-byte-search",
  "thin-rust-error",
