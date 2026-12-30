@@ -81,6 +81,12 @@ pub(super) fn manifest<'a>(path: &RelPath, text: &'a str) -> Result<CargoLintMan
     })
 }
 
+fn changed_invocation(path: &RelPath, key: &str) -> Error {
+    Error::Options(format!(
+        "{path}: {key} can change the production compiler invocation; supply a build configuration with the default production target and lint flags"
+    ))
+}
+
 fn policy(
     lints: &CargoLintManifest<'_>,
     inherited: bool,
@@ -190,9 +196,7 @@ fn read_configuration(
                     }
                 })?;
                 if let Some(key) = configuration.production_config_override() {
-                    return Err(Error::Options(format!(
-                        "{path}: {key} can change the production compiler invocation; supply a build configuration with the default production target and lint flags"
-                    )));
+                    return Err(changed_invocation(&path, &key));
                 }
             }
             files.insert(path, ContentDigest::of(&bytes));
@@ -223,6 +227,10 @@ impl ProductionInputs {
             .read(&root, options.max_file_bytes)
             .map_err(|e| file_error(&root, e))?;
         let workspace_lints = manifest(&root, &root_text)?;
+        // Cargo reads profiles from the workspace root alone.
+        if let Some(key) = workspace_lints.profile_rustflags() {
+            return Err(changed_invocation(&root, &key));
+        }
         let mut files = BTreeMap::new();
         files.insert(root.clone(), ContentDigest::of(root_text.as_bytes()));
         let mut findings = Vec::new();

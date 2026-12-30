@@ -209,12 +209,16 @@ impl<'a> CargoLintManifest<'a> {
         self.lookup(&["lints", "workspace"]).and_then(boolean) == Some(true)
     }
 
-    /// A local Cargo configuration directive that can change which compiler,
+    /// The key of a local Cargo configuration directive that can change which compiler,
     /// arguments or additional configuration define the production lint run.
+    /// This includes a `target.TRIPLE.LINKS` table, which replaces the build script of a
+    /// package and supplies its compiler arguments. Cargo reads no such table below a
+    /// `cfg(...)` selector, and a linker or a runner changes no lint argument. Every table
+    /// below `host` is named, because `host.TRIPLE` and `host.LINKS` have one form.
     /// Ordinary cache, networking and registry settings do not change that selection.
     /// Read configuration through [`Self::parse_config`] before checking it.
     #[must_use]
-    pub fn production_config_override(&self) -> Option<&str> {
+    pub fn production_config_override(&self) -> Option<String> {
         for (name, keys) in [
             ("include", &["include"][..]),
             ("alias.clippy", &["alias", "clippy"]),
@@ -228,15 +232,16 @@ impl<'a> CargoLintManifest<'a> {
             ),
         ] {
             if self.lookup(keys).is_some() {
-                return Some(name);
+                return Some(name.to_owned());
             }
         }
-        if let Some(targets) = self.lookup(&["target"]).and_then(table) {
-            for (_, target) in entries(&self.0, targets) {
-                if field(&self.0, target, "rustflags").is_some() {
-                    return Some("target rustflags");
-                }
-            }
+        let host = || self.table_override("host", self.lookup(&["host"])?, true);
+        if let Some(key) = self
+            .target_override()
+            .or_else(host)
+            .or_else(|| self.profile_rustflags())
+        {
+            return Some(key);
         }
         self.lookup(&["env"]).and_then(table).and_then(|env| {
             entries(&self.0, env)
@@ -256,7 +261,59 @@ impl<'a> CargoLintManifest<'a> {
                             | "CLIPPY_CONF_DIR"
                     ) || (key.starts_with("CARGO_TARGET_") && key.ends_with("_RUSTFLAGS"))
                 })
+                .map(str::to_owned)
         })
+    }
+
+    fn target_override(&self) -> Option<String> {
+        let targets = self.lookup(&["target"]).and_then(table)?;
+        entries(&self.0, targets)
+            .into_iter()
+            .find_map(|(selector, target)| {
+                // Without quotes the dot of `thumbv8m.main-none-eabi` nests the target.
+                if selector == "thumbv8m" {
+                    return entries(&self.0, target)
+                        .into_iter()
+                        .filter(|(_, target)| table(target).is_some())
+                        .find_map(|(rest, target)| {
+                            self.table_override(&format!("target.{selector}.{rest}"), target, true)
+                        });
+                }
+                let replaces = !selector.starts_with("cfg(");
+                self.table_override(&format!("target.{selector}"), target, replaces)
+            })
+    }
+
+    /// The first setting of a target or host table that gives the compiler arguments.
+    fn table_override(&self, path: &str, settings: &Node, replaces: bool) -> Option<String> {
+        entries(&self.0, settings)
+            .into_iter()
+            .find(|(key, value)| *key == "rustflags" || (replaces && table(value).is_some()))
+            .map(|(key, _)| format!("{path}.{key}"))
+    }
+
+    /// The key of the first `rustflags` of the `dev` profile, which the production lint run
+    /// uses, of its build override or of one of its packages. Cargo adds these flags to
+    /// those of the invocation, so they can change the lint levels.
+    #[must_use]
+    pub fn profile_rustflags(&self) -> Option<String> {
+        let own = |path: String, settings: &Node| {
+            field(&self.0, settings, "rustflags").map(|_| format!("{path}.rustflags"))
+        };
+        let profile = self.lookup(&["profile", "dev"])?;
+        own("profile.dev".to_owned(), profile)
+            .or_else(|| {
+                let settings = field(&self.0, profile, "build-override")?;
+                own("profile.dev.build-override".to_owned(), settings)
+            })
+            .or_else(|| {
+                let packages = field(&self.0, profile, "package").and_then(table)?;
+                entries(&self.0, packages)
+                    .into_iter()
+                    .find_map(|(package, settings)| {
+                        own(format!("profile.dev.package.{package}"), settings)
+                    })
+            })
     }
 
     /// Look up the effective level and numeric Cargo priority as declared in
