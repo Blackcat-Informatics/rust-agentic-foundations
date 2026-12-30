@@ -289,6 +289,35 @@ fn ledger_settings_keep_source_limits_and_version_refusal_ahead_of_job_interpret
     );
 }
 
+/// The Turtle of `graph` with its job summary resized so the ledger is `length` bytes.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn ledger_of_length(graph: &raf_rdf::Graph, length: usize) -> String {
+    let summary = "The approved constant";
+    let original = graph.to_text(Format::Turtle).unwrap().len();
+    let mut sized = Builder::from_graph(graph);
+    assert!(
+        sized
+            .remove(Triple {
+                subject: Term::iri("#job"),
+                predicate: Term::iri(format!("{}summary", vocab::REPORT)),
+                object: Term::simple_literal(summary)
+            })
+            .unwrap()
+    );
+    put(
+        &mut sized,
+        "#job",
+        "summary",
+        Term::simple_literal("x".repeat(summary.len() + length - original)),
+    );
+    let text = sized.finish().unwrap().to_text(Format::Turtle).unwrap();
+    assert_eq!(text.len(), length);
+    text
+}
+
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -361,52 +390,10 @@ fn ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_nei
             .to_string()
             .contains("maximum")
     );
-    let original = graph.to_text(Format::Turtle).unwrap();
-    let summary = "The approved constant";
-    let mut exact = Builder::from_graph(&graph);
-    assert!(
-        exact
-            .remove(Triple {
-                subject: Term::iri("#job"),
-                predicate: Term::iri(format!("{}summary", vocab::REPORT)),
-                object: Term::simple_literal(summary)
-            })
-            .unwrap()
-    );
-    put(
-        &mut exact,
-        "#job",
-        "summary",
-        Term::simple_literal("x".repeat(summary.len() + MAX_LEDGER_BYTES - original.len())),
-    );
-    let exact = exact.finish().unwrap().to_text(Format::Turtle).unwrap();
-    assert_eq!(exact.len(), MAX_LEDGER_BYTES);
+    let exact = ledger_of_length(&graph, MAX_LEDGER_BYTES);
     let set = Ledger::from_turtle(&exact).unwrap();
     // The ledger limit is 16 MiB: a valid ledger one byte past one MiB is admitted.
-    let one_mib = 1024 * 1024;
-    let mut past_one_mib = Builder::from_graph(&graph);
-    assert!(
-        past_one_mib
-            .remove(Triple {
-                subject: Term::iri("#job"),
-                predicate: Term::iri(format!("{}summary", vocab::REPORT)),
-                object: Term::simple_literal(summary)
-            })
-            .unwrap()
-    );
-    put(
-        &mut past_one_mib,
-        "#job",
-        "summary",
-        Term::simple_literal("x".repeat(summary.len() + one_mib + 1 - original.len())),
-    );
-    let past_one_mib = past_one_mib
-        .finish()
-        .unwrap()
-        .to_text(Format::Turtle)
-        .unwrap();
-    assert_eq!(past_one_mib.len(), one_mib + 1);
-    Ledger::from_turtle(&past_one_mib).unwrap();
+    Ledger::from_turtle(&ledger_of_length(&graph, 1024 * 1024 + 1)).unwrap();
     let load_base = |graph: Builder| {
         Ledger::from_turtle(&graph.finish().unwrap().to_text(Format::Turtle).unwrap()).unwrap()
     };
