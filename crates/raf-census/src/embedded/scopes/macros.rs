@@ -264,8 +264,12 @@ impl<'source> Scopes<'source, '_> {
             {
                 for token in list.tokens.clone() {
                     self.meter.work(1)?;
-                    at_definer |=
-                        matches!(token, TokenTree::Ident(word) if word == "local_inner_macros");
+                    // A raw identifier names the same argument, as `r#local_inner_macros`.
+                    at_definer |= matches!(
+                        token,
+                        TokenTree::Ident(word)
+                            if word.to_string().trim_start_matches("r#") == "local_inner_macros"
+                    );
                 }
             }
             Ok(())

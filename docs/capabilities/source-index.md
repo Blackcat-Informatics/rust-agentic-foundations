@@ -3356,6 +3356,8 @@ must have one loaded library, available outside tests, with no unresolved candid
 under the same name. The proof uses the dependency names in the loaded manifests.
 
 The library exports one unconditional `macro_rules!` definition under the second name.
+An export with `local_inner_macros` gives no proof, because it changes the crate at which
+the calls in the output resolve.
 No import competes with that name. Every module on the route to its definition has
 one unconditional body and no attribute that can replace it. Each arm emits one
 implementation or calls that same macro through `$crate`, once or in a repetition.

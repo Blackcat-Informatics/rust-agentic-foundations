@@ -651,6 +651,7 @@ fn a_local_inner_macros_wrapper_leaves_its_caller_names_open() {
     const CALLER: &str = "fn f() { crate::wrap!(); s(injected); }";
     for (attribute, proved) in [
         ("#[macro_export(local_inner_macros)]", false),
+        ("#[macro_export(r#local_inner_macros)]", false),
         ("#[macro_export]", true),
     ] {
         let root = format!("mod a; {attribute} macro_rules! wrap {{ () => {{ println!(); }} }}");
@@ -663,8 +664,11 @@ fn a_local_inner_macros_wrapper_leaves_its_caller_names_open() {
         let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
         let function = analysis.functions().last().unwrap();
         assert_eq!(function.facts.unproved.is_empty(), proved, "{attribute}");
-        // The defining file takes the definition from its own tokens.
-        let same = format!("{attribute} macro_rules! wrap {{ () => {{ println!(); }} }} {CALLER}");
+        // A call by bare name takes the definition from the tokens of its own file.
+        let same = format!(
+            "{attribute} macro_rules! wrap {{ () => {{ println!(); }} }} \
+             fn f() {{ wrap!(); s(injected); }}"
+        );
         let tree = MemoryTree::from([("Cargo.toml", MANIFEST), ("src/lib.rs", same.as_str())]);
         let workspace = Workspace::load(&tree, &["."]).unwrap();
         let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
@@ -687,12 +691,14 @@ fn only_a_proved_dependency_export_preserves_a_sibling_derive_import() {
             }
         }";
     let manifest = format!("{MANIFEST}[dependencies]\nlocal-provider = {{ path = '../provider' }}");
+    let local_inner = PROVIDER.replace("macro_export]", "macro_export(local_inner_macros)]");
     let mixed = format!(
         "{MANIFEST}[target.'cfg(unix)'.dependencies]\nlocal-provider = {{ path = '../provider' }}\n[target.'cfg(windows)'.dependencies]\nprovider = '1'"
     );
     for (definition, call, proved, manifest) in [
         (PROVIDER, "provider::make!(S);", true),
         (PROVIDER, "provider::make!(m!());", false),
+        (&local_inner, "provider::make!(S);", false),
         (
             "#[macro_export] macro_rules! make { ($t:ty) => { impl $t { fn f() { #[macro_export] macro_rules! assert_eq { () => {} } } } } }",
             "provider::make!(S);",
