@@ -70,6 +70,7 @@ impl<'a> DeclaredCfg<'a> {
 pub struct DeclaredConfiguration<'a> {
     target: DeclaredCfg<'a>,
     host: Option<DeclaredCfg<'a>>,
+    unit_tests: Option<DeclaredCfg<'a>>,
     features: &'a [&'a str],
     kind: TargetKind,
     name: &'a str,
@@ -86,6 +87,7 @@ impl<'a> DeclaredConfiguration<'a> {
         Self {
             target,
             host: None,
+            unit_tests: None,
             features,
             kind,
             name,
@@ -96,6 +98,54 @@ impl<'a> DeclaredConfiguration<'a> {
     pub const fn with_host(mut self, host: DeclaredCfg<'a>) -> Self {
         self.host = Some(host);
         self
+    }
+    /// State that the unit tests of this library are also compiled, under `cfg`.
+    ///
+    /// A development dependency that is active only there is admitted. The library keeps
+    /// its ordinary context: `cfg` selects no source, and no code of the library resolves
+    /// such a dependency. A locked load refuses this context on any other target kind and
+    /// for another target triple. A load of one configured target selects no dependency
+    /// and refuses it.
+    #[must_use]
+    pub const fn with_unit_tests(mut self, cfg: DeclaredCfg<'a>) -> Self {
+        self.unit_tests = Some(cfg);
+        self
+    }
+    /// The context of the declared unit tests, with the features of the library.
+    pub(crate) fn unit_tests(
+        &self,
+        meter: &Meter,
+        path: &RelPath,
+    ) -> Result<Option<Self>, LoadError> {
+        let Some(target) = self.unit_tests else {
+            return Ok(None);
+        };
+        if self.kind != TargetKind::Lib {
+            return Err(failure(path, "only a library context declares unit tests"));
+        }
+        let compared = target.triple.len().saturating_add(self.target.triple.len());
+        meter.work(compared.saturating_add(1), path, None)?;
+        if target.triple != self.target.triple {
+            return Err(failure(
+                path,
+                "the unit tests of a library need the target triple of the library",
+            ));
+        }
+        Ok(Some(Self {
+            target,
+            unit_tests: None,
+            ..*self
+        }))
+    }
+    /// Refuse declared unit tests where the load selects no dependency for them.
+    pub(crate) fn refuse_unit_tests(&self, path: &RelPath) -> Result<(), LoadError> {
+        if self.unit_tests.is_some() {
+            return Err(failure(
+                path,
+                "a load of one configured target selects no dependency; declare unit tests in a locked load",
+            ));
+        }
+        Ok(())
     }
 }
 /// Retained complete declared cfg, admitted under the load's original grant.

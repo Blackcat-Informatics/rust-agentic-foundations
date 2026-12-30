@@ -100,7 +100,7 @@ inputs:
     digest: 8b5241d6586825e8d32e3780329df939138f83aab379b8835786bc3020f155b4
   - kind: symbol
     name: raf_source::DeclaredConfiguration
-    digest: 618a797f674154b413697821c14b31ec355ecd46f4ba517bcf4ea6b052e26634
+    digest: e9d47758dab8c86ad17b6b09033d0ab59d77d8caab4a65155c066b15b8e1c77c
   - kind: symbol
     name: raf_source::DependencyDeclaration
     digest: '0bfb96d2b1176c641c5996a485d31f9ec5431176a27e6d8c52e8ba43db60f5c2'
@@ -217,7 +217,7 @@ inputs:
     digest: 278252ae937a60804e8ef6b15d7ab8fc70e01224b49063bfbb65f10259c42fc7
   - kind: symbol
     name: raf_source::LockedBinding
-    digest: 7c36d66f269eda2e90a840e2237fac724bae6f1ebfb678525e1055424d57e5c3
+    digest: 158a986ea7f706364edaecee8da7581fcad90595ff7e426db656308a8db33683
   - kind: symbol
     name: raf_source::LockedBinding::configuration
     digest: c6cd8025e34b48b3e67441460b4bc089628bc714294370865f1e02f2f58d0276

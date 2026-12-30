@@ -365,6 +365,84 @@ fn development_edges_require_a_real_development_or_declared_test_context() {
     .unwrap();
 }
 
+/// Declared unit tests admit a development edge of a library that has no other target for
+/// it. The ordinary library still cannot name the dependency, and the provider must have the
+/// features that the edge asks for. A normal dependency gets no use from unit tests, and a
+/// declaration that the load cannot honour is refused.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name() {
+    let unit_tests = DeclaredCfg::complete("declared-target", TEST);
+    let library = context(TargetKind::Lib, "consumer_library", false);
+    let tested = library.with_unit_tests(unit_tests);
+    let named = |section: &str| {
+        let ws = load(
+            &tree(section, false, false),
+            &[tested],
+            &format!("{section}.renamed"),
+        )
+        .unwrap();
+        let reader = ws
+            .items()
+            .find(|item| item.name == "lib_reader")
+            .unwrap()
+            .id;
+        query(&ws, reader, "renamed::Native").is_ok()
+    };
+    assert!(!named("dev-dependencies"));
+    assert!(named("dependencies"));
+
+    let key = "dev-dependencies.renamed";
+    let absent = tree_with_options("dev-dependencies", false, false, ",features=['absent']");
+    let error = load(&absent, &[tested], key).unwrap_err().to_string();
+    assert!(
+        error.contains("missing a requested, default or forwarded feature"),
+        "{error}"
+    );
+
+    let custom = [CfgAtom::Name("custom"), CfgAtom::Name("test")];
+    let conditional = library.with_unit_tests(DeclaredCfg::complete("declared-target", &custom));
+    let under = |section: &str| {
+        load(
+            &tree(&format!("target.'cfg(custom)'.{section}"), false, false),
+            &[conditional],
+            &format!("target.cfg(custom).{section}.renamed"),
+        )
+    };
+    under("dev-dependencies").unwrap();
+    let error = under("dependencies").unwrap_err().to_string();
+    assert!(error.contains("inactive or ineligible"), "{error}");
+
+    let normal = tree("dependencies", false, false);
+    let binary = context(TargetKind::Bin, "worker", false).with_unit_tests(unit_tests);
+    let foreign = library.with_unit_tests(DeclaredCfg::complete("other-target", TEST));
+    for (configurations, expected) in [
+        (&[library, binary][..], "only a library context"),
+        (&[foreign], "need the target triple of the library"),
+    ] {
+        let error = load(&normal, configurations, "dependencies.renamed")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+
+    let single = |configuration| {
+        let manifest = RelPath::new("consumer/Cargo.toml").unwrap();
+        Workspace::load_configured_target(
+            &normal,
+            &manifest,
+            configuration,
+            &LoadOptions::default(),
+        )
+    };
+    single(library).unwrap();
+    let error = single(tested).unwrap_err().to_string();
+    assert!(error.contains("in a locked load"), "{error}");
+}
+
 #[test]
 #[expect(
     clippy::unwrap_used,

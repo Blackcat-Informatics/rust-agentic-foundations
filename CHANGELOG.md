@@ -19,6 +19,9 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 ### Fixed
 
+- `cargo raf-census check` accepts a sealed registry package that is a development
+  dependency of a package with only a library target. `DeclaredConfiguration::with_unit_tests`
+  declares the unit tests of a library to a locked source load.
 - A check that seals many registry packages no longer spends its index budget on
   the parse trees that configuration filters or on the features that it compares. The 29 packages of the PurRDF family
   fit the default limit together.

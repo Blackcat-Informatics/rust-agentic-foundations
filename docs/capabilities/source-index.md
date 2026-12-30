@@ -431,6 +431,7 @@ bindings:
     - raf_source::test_crate::configured_targets::shared_files_reuse_only_the_same_actual_syntax_selection
     - raf_source::test_crate::configured_targets::locked_parallel_parsing_keeps_target_context_and_canonical_alias_refusal
     - raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context
+    - raf_source::test_crate::configured_targets::declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name
     - raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation
     - raf_source::test_crate::configured_targets::retained_target_lists_and_configuration_queries_spend_the_original_grants
     - raf_source::test_crate::configured_targets::configured_syntax_queries_select_the_actual_target_and_preserve_budget_causes
@@ -3529,12 +3530,17 @@ Requested edges retain their exact eligible targets. Normal dependencies belong
 to every non-build-script context. Dev dependencies additionally belong to declared
 Lib/Bin test modes and Test/Bench/Example contexts; Build dependencies belong to
 BuildScript.
-An edge inactive in every selected context, an incomplete selection, unknown
+`DeclaredConfiguration::with_unit_tests` states that the unit tests of a library are also
+compiled. They admit a Dev dependency that no selected target uses, and the destination
+is validated for them. They select no source: the library keeps its ordinary context, and
+no code of it resolves that dependency. Any other target kind, a target triple that differs
+from that of the library, and a load of one configured target refuse the declaration.
+An edge inactive in every selected context and in the declared unit tests, an incomplete selection, unknown
 features or targets and missing destination evidence refuse. A destination selects
 one actual ordinary library. Build-script conditions use declared host cfg and
 other dependencies use declared target cfg; Cargo's unsupported
 test/feature/debug-assertion/proc-macro dependency selectors refuse.
-<!-- raf:tested-by raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection,raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination,raf_source::test_crate::configured_sources::target_and_host_conditions_use_the_selected_compilation_role,raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation,raf_source::test_crate::configured_targets::all_selected_target_kinds_keep_their_native_and_own_library_routes,raf_source::test_crate::configured_targets::missing_duplicate_and_feature_ineligible_targets_refuse_beside_complete_selection,raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context,raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation -->
+<!-- raf:tested-by raf_source::test_crate::configured_sources::missing_unknown_inactive_or_incomplete_configuration_refuses_beside_valid_selection,raf_source::test_crate::configured_sources::forwarding_default_and_inherited_feature_requirements_are_validated_at_the_actual_destination,raf_source::test_crate::configured_sources::target_and_host_conditions_use_the_selected_compilation_role,raf_source::test_crate::configured_sources::cargo_feature_names_use_rust_unicode_xid_with_actual_cargo_punctuation,raf_source::test_crate::configured_targets::all_selected_target_kinds_keep_their_native_and_own_library_routes,raf_source::test_crate::configured_targets::missing_duplicate_and_feature_ineligible_targets_refuse_beside_complete_selection,raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context,raf_source::test_crate::configured_targets::declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name,raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation -->
 
 Configured loads select modeled item, module, import and associated declaration
 headers before fact extraction and module walking. `cfg_attr` selects applied
@@ -5998,6 +6004,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::configured_targets::all_selected_target_kinds_keep_their_native_and_own_library_routes` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples) |
 | `raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::configured_syntax_queries_select_the_actual_target_and_preserve_budget_causes` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_targets::declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::locked_parallel_parsing_keeps_target_context_and_canonical_alias_refusal` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::missing_duplicate_and_feature_ineligible_targets_refuse_beside_complete_selection` | test | [Contract](#contract), [Constraints](#constraints) |

@@ -1949,6 +1949,49 @@ fn registry_reference_copy_is_a_hard_finding_beside_a_changed_neighbour() {
     }
 }
 
+/// A development dependency is a reference through the unit tests of a library that has no
+/// other target, as it is beside a test file. In both a copied body is a finding, a changed
+/// one is clean and an absent archive refuses by name.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn a_development_provider_is_compared_with_and_without_a_test_file() {
+    let archive = acme_core(PROVIDED);
+    let changed = "pub fn copy(input:u32)->u32 { let result=input*2; result+8 }";
+    for test_file in [false, true] {
+        let check = |source: &str, stored: Option<&[u8]>| {
+            let (mut consumer, cache) = registry_consumer("acme-*", source, &archive, stored);
+            let path = |name: &str| RelPath::new(name).unwrap();
+            let manifest = "[package]\nname='app'\nversion='1.0.0'\nedition='2024'\n[dev-dependencies]\nacme-core='1'\n";
+            consumer
+                .replace(&path("Cargo.toml"), manifest.into())
+                .unwrap();
+            if test_file {
+                consumer
+                    .create_new(&path("tests/uses.rs"), "#[test] fn runs() {}".into())
+                    .unwrap();
+            }
+            registry_check(&consumer, &cache)
+        };
+        let copied = check(COPIED, Some(&archive)).unwrap();
+        assert_eq!(copied.findings().len(), 1, "{:?}", copied.findings());
+        assert!(
+            copied.findings()[0].starts_with("REFERENCE-COPY src/lib.rs:1 app::copy matches "),
+            "{:?}",
+            copied.findings()
+        );
+        let clean = check(changed, Some(&archive)).unwrap();
+        assert!(clean.is_clean(), "{:?}", clean.findings());
+        let absent = check(changed, None).unwrap_err().to_string();
+        assert!(
+            absent.contains("acme-core-1.0.0.crate is not in"),
+            "{absent}"
+        );
+    }
+}
+
 /// The workspace and its sealed packages charge one load, so a limit that admits
 /// the workspace alone refuses with the budget as its cause and reports no finding,
 /// and a planted copy is still found under a limit that admits both.
