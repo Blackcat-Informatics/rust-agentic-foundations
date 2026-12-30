@@ -78,7 +78,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-raf-census"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "capnp",
  "clap",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-raf-workplan"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "clap",
  "purrdf-lex",
@@ -1679,7 +1679,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "raf-census"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "capnp",
  "proc-macro2",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "raf-docs-contract"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "purrdf-core",
  "purrdf-lex",
@@ -1718,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "raf-fixtures"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "purrdf-core",
  "purrdf-gts",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "raf-okf"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "cap",
  "purrdf-core",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "raf-rdf"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "purrdf-core",
  "purrdf-iri",
@@ -1763,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "raf-source"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gix",
  "libc",
@@ -1792,7 +1792,7 @@ dependencies = [
 
 [[package]]
 name = "raf-workplan"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "imara-diff",
  "proc-macro2",
@@ -1840,7 +1840,7 @@ checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
 
 [[package]]
 name = "rust-agentic-foundations"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "proc-macro2",
  "purrdf-core",

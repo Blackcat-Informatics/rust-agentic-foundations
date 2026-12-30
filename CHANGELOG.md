@@ -6,30 +6,55 @@
 All notable changes to RAF are recorded here. The workspace ships one version
 across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
-## [Unreleased]
+## [0.13.0] - 2026-12-30
 
 ### Added
 
+- `cargo raf-census lint-capture` and the production lint check verify generated Rust files.
+  A package declares each file in `raf-lint-bindings.json` with its target, inputs and digest.
+  `ProductionInputs::verify_bindings` and `ProductionInputs::clippy_args` do the same for a
+  library caller.
 - `Gate::max_item_bytes` and `--max-item-bytes` set the bytes of index records that
   one source load may charge. The default stays 536870912. `ProductionInputs::read_with`
   takes explicit load limits.
 - `cargo raf-census check --reference-providers FILE` and `GateReport::reference_providers`
   state the receipt and the number of comparable units of every selected reference
   package, including a package that only re-exports another and holds none.
+- `raf_source::macro_effect` and `raf_source::MacroScope` state what a macro call adds to the
+  scope around it and which definition the call names.
+
+### Changed
+
+- `CargoLintManifest::production_config_override` returns the full key as an `Option<String>`
+  in place of an `Option<&str>`. `CargoLintManifest::profile_rustflags` is new.
+- The embedded census compares more code, so a report can hold more witnesses and a debt check
+  can find clones that 0.12.0 did not prove. Names stay proved beside a statement macro that
+  resolves to a standard expression macro or to one visible workspace definition. On one fixed
+  PurRDF tree the unproved places fall from 723,926 to 516,962 and the witnesses rise from
+  38,577 to 60,768. The normal form stays 1.
+- The embedded census compares module files that are declared inside a function, constant,
+  static, impl or trait body. A debt descriptor writes such a module without its byte offset.
+- RAF requires the current thin-rust patch releases.
 
 ### Fixed
 
 - The production lint check refuses a `[target.TRIPLE.LINKS]` table and a `[host]` table with
   `rustflags` or a nested table in the Cargo configuration, and `rustflags` in the `dev`
   profile of the configuration or the root manifest. Each could turn the lints off behind a
-  passing receipt. `lint-capture` refuses the environment variables that set the same flags. `CargoLintManifest::production_config_override` returns
-  the full key as a `String`, and `CargoLintManifest::profile_rustflags` is new.
+  passing receipt. `lint-capture` refuses the environment variables that set the same flags.
 - `cargo raf-census check` accepts a sealed registry package that is a development
   dependency of a package with only a library target. `DeclaredConfiguration::with_unit_tests`
   declares the unit tests of a library to a locked source load.
 - A check that seals many registry packages no longer spends its index budget on
   the parse trees that configuration filters or on the features that it compares. The 29 packages of the PurRDF family
   fit the default limit together.
+- `cargo raf-census embedded debt shrink` finds a module path attribute in macro input before
+  configuration filters the file.
+- A Cargo Git dependency without a fragment resolves when its revision query names the full
+  commit of the matching package.
+- An import that renames `self` resolves to its containing module in the type name space.
+- On a target without filesystem identities, such as WebAssembly, `raf-source` refuses disk and
+  repository access with a specific reason. In-memory trees need neither.
 
 ## [0.12.0] - 2026-12-28
 
