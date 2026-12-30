@@ -31,9 +31,9 @@ checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
 
 [[package]]
 name = "bitflags"
-version = "2.13.2"
+version = "2.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
 name = "block-buffer"
@@ -424,7 +424,7 @@ version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7666081ef0ecc5e1dc54bc6ce16dac9d7b9490780f6c130393ef9e50c909d4a"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "bstr",
  "gix-error",
  "gix-path",
@@ -534,7 +534,7 @@ version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48b4b3c2353cc9f9709a49d8c3b9c7a7a0188d43eeb756ac9a5a36bc397b013c"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "bstr",
  "gix-fs",
  "gix-path",
@@ -573,7 +573,7 @@ version = "0.59.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0dd26a69f9f1dc3d41140472d1494cde938a34a5ace620c2945df99a4317b628"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "bstr",
  "filetime",
  "fnv",
@@ -801,7 +801,7 @@ version = "0.53.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95fc3aab116a365eda6ceca976933f6883bed16ea6c578c367b7699dbb8a63b3"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "bstr",
  "gix-commitgraph",
  "gix-date",
@@ -835,7 +835,7 @@ version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a5b38f169ca1d20c255d7e25d2d043bcf68765f30ba5ff7f6672af98284f528"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "gix-path",
  "libc",
  "windows-sys 0.61.2",
@@ -897,7 +897,7 @@ version = "0.65.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6add38e8233db45018e85ee540775fe6c26bbae16ca850aa96799364575826e9"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "gix-commitgraph",
  "gix-date",
  "gix-error",
@@ -1755,7 +1755,7 @@ version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
 ]
 
 [[package]]
@@ -1764,7 +1764,7 @@ version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
 ]
 
 [[package]]
@@ -1779,7 +1779,7 @@ version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
- "bitflags 2.13.2",
+ "bitflags 2.13.3",
  "errno",
  "libc",
  "linux-raw-sys",
@@ -1891,30 +1891,31 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-blake3"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa8ed4925a972ab03ff92cb3cbfae97b339c26d6aaa6981766824f4bed791b4c"
+checksum = "9717ddc0b49db72097345c361ad1557ba0a22d53c2b421b4be7bc78a8f40c3f8"
 dependencies = [
  "thin-rust-error",
+ "thin-rust-hex",
 ]
 
 [[package]]
 name = "thin-rust-block"
-version = "0.1.3"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4687d94b821120eda91f3a844b87684bbb6607979ddc0ab45bd937e0c879db0"
+checksum = "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a"
 
 [[package]]
 name = "thin-rust-crc32"
-version = "0.1.3"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "033c31c5f0991c62b30a8a3766f53e548f772fd522e51e764ef48dd965b3108d"
+checksum = "26c944460aa75865b85e83ec295ce5f162383d64dbbb4a79649e529517e57525"
 
 [[package]]
 name = "thin-rust-deflate"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bba83afc046a23f1b78f8f5eeb7ed6ea7cbb05bcf0a22c8ff86e80c90996e882"
+checksum = "f230fabecfebafc4c91b535be22d2e5b33d4da1ec9a16a005df5043e08de30ad"
 dependencies = [
  "thin-rust-crc32",
  "thin-rust-error",
@@ -1922,54 +1923,54 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-error"
-version = "0.1.3"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511"
+checksum = "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
 
 [[package]]
 name = "thin-rust-fixed-hash"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b3d28fabb042c3c34d51d5a184c910f726082dafd1b95f481215ff733ac5953"
+checksum = "9a27ba4be2dc5f2343966537e71ef0952802228aa8b3b9f732ce9a2e431415ce"
 dependencies = [
  "thin-rust-mix",
 ]
 
 [[package]]
 name = "thin-rust-frame"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6c1ab192c9885a95ea79e32020a4edb9a494eb82be0a0d9108b30f11601fcf0"
+checksum = "ac410f8b466580446a2df8a0b7db03872e06c49853c42bd4652ba27e3f63b951"
 
 [[package]]
 name = "thin-rust-hex"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d"
+checksum = "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755"
 dependencies = [
  "thin-rust-error",
 ]
 
 [[package]]
 name = "thin-rust-mix"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a"
+checksum = "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9"
 
 [[package]]
 name = "thin-rust-sha1"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2026297fd125c33e75b8c1b481aaf66625f6c1e967d163b984269f91d30abcc0"
+checksum = "2831342f04c99ac38736b4dfd0d422048a842711c7afdce8798657d71ff49e1a"
 dependencies = [
  "thin-rust-block",
 ]
 
 [[package]]
 name = "thin-rust-sha2"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390"
+checksum = "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7"
 dependencies = [
  "thin-rust-block",
 ]
