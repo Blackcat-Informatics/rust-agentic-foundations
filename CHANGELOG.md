@@ -26,8 +26,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   `raf_source::MacroEffect`. `raf_source::macro_effect` states the effect of one definition.
 - `raf_source::Workspace::import_excludes_macro` states whether a named import brings in no macro
   of that name. `Workspace::root_calls_only_implement` states whether the macro calls at a crate
-  root add implementations only. `Reach::declaring_reach` gives the reach that declares a module
-  file.
+  root add implementations only. `Reach::declaring_reach` gives the position of the reach that
+  declares a module file.
 - `LoadError::budget` gives the budget that stopped a load, and `LoadError::exhausted` states the
   refusal of a total that several loads share. `with_configured_limit` of `LoadError`,
   `CodeResolveError` and `ExportError` states the limit that the caller chose.
@@ -40,13 +40,15 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - `CargoLintManifest::production_config_override` returns the full key as an `Option<String>`
   in place of an `Option<&str>`.
 - A refused detector call is `raf_census::Error::DetectorCall` with a `DetectorCallRefusal`, in
-  place of `Error::Source`. A pinned reference, a reference tree or a cached archive that cannot
-  be loaded is `Error::Reference`, in place of `Error::Options`. A caller that matches the
-  earlier variants must match these.
+  place of `Error::Source`. These refusals are `Error::Reference`, in place of `Error::Options`: a
+  pinned reference or a reference tree that cannot be loaded, a cached archive that matches its
+  checksum but cannot be read as source, and an exhausted total that references share. A missing
+  or mismatched archive stays `Error::Options`.
 - A Git object above the item limit is a refusal of the `ItemBytes` budget, in place of
   `LoadErrorKind::GitIo`.
 - The `max_file_bytes` of the ledger also limits the lock file, the archives and the production
-  lint inputs of a locked check. A ledger with a low limit can refuse a file that 0.12.0 read.
+  lint inputs of a check that seals registry packages. A ledger with a low limit can refuse a file
+  that 0.12.0 read.
 - The source index follows a module file that is declared in a block inside a type or a pattern,
   such as an array length or a match guard.
 - The embedded census compares more code, so a report can hold more witnesses and a debt check
