@@ -238,6 +238,7 @@ bindings:
     - raf_census::embedded::workspace::tests::a_replaced_built_in_macro_leaves_open_the_names_beside_its_item
     - raf_census::embedded::workspace::tests::only_a_proved_dependency_export_preserves_a_sibling_derive_import
     - raf_census::embedded::workspace::tests::an_imported_pattern_name_is_proved_only_by_a_home_module_that_shows_its_values
+    - raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open
     - raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves
     - raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved
     - raf_census::embedded::workspace::tests::a_path_or_an_import_of_a_macro_keeps_names_when_it_leads_to_one_definition
@@ -3371,7 +3372,12 @@ to its scope, whichever arm it selects: nothing, expressions, implementations, o
 function or one constant. It reads the output of each arm and expands nothing. The answer
 is `Unknown` when an arm can add anything else or when two arms disagree.
 `Expression` names the standard macros that the output calls outside every group. The
-caller must check that each name has its standard meaning at the call.
+caller must check that each name has its standard meaning at the call. The index records no
+effect for a definition that an attribute can replace, the built-in `test` included, or that
+exports with `local_inner_macros`, because its calls resolve at the defining crate. A module
+with `macro_use` that an attribute or a condition can change leaves a lookup that would use
+it unanswered.
+<!-- raf:tested-by raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open -->
 
 `called_macro(file, reach, name, scope)` finds the definition that a call names and gives
 its effect. `MacroScope` states where the lookup starts: at the crate root, above the file,
@@ -5750,6 +5756,7 @@ one-byte-short refusal.
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `raf_census::embedded::workspace::tests::a_local_inner_macros_wrapper_leaves_its_caller_names_open` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_macro_keeps_only_the_names_that_its_definition_proves` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_macro_of_an_ancestor_file_or_a_dependency_keeps_names_when_its_route_is_proved` | test | [Contract](#contract) |
 | `raf_census::embedded::workspace::tests::a_macro_of_another_file_keeps_names_when_its_definition_is_proved` | test | [Contract](#contract) |

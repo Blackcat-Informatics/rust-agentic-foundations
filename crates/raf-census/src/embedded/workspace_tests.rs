@@ -637,6 +637,30 @@ fn a_macro_of_the_same_file_keeps_names_when_the_nearest_definition_is_proved() 
     }
 }
 
+/// INVARIANT: a `local_inner_macros` wrapper resolves its calls at the defining crate, so its
+/// output names are not those of the caller's scope. The same wrapper without that argument
+/// resolves them in the caller's scope and keeps the names proved.
+#[test]
+#[expect(clippy::unwrap_used, reason = "the fixture must load and collect")]
+fn a_local_inner_macros_wrapper_leaves_its_caller_names_open() {
+    const CALLER: &str = "fn f() { crate::wrap!(); s(injected); }";
+    for (attribute, proved) in [
+        ("#[macro_export(local_inner_macros)]", false),
+        ("#[macro_export]", true),
+    ] {
+        let root = format!("mod a; {attribute} macro_rules! wrap {{ () => {{ println!(); }} }}");
+        let tree = MemoryTree::from([
+            ("Cargo.toml", MANIFEST),
+            ("src/lib.rs", root.as_str()),
+            ("src/a.rs", CALLER),
+        ]);
+        let workspace = Workspace::load(&tree, &["."]).unwrap();
+        let analysis = collect(&workspace, 100_000_000, 10_000_000).unwrap();
+        let function = analysis.functions().last().unwrap();
+        assert_eq!(function.facts.unproved.is_empty(), proved, "{attribute}");
+    }
+}
+
 /// INVARIANT: the only expansion at the root can forward its input to
 /// another arm without changing the macros or values seen by the tests.
 #[test]

@@ -474,8 +474,9 @@ impl<'a> Search<'a, '_> {
             let inside = match inside {
                 Textual::Absent => continue,
                 Textual::Found(_)
-                    if ConfigurationDependence::of(&module.attrs)
-                        == ConfigurationDependence::Conditional =>
+                    if can_replace_item(&module.attrs)
+                        || ConfigurationDependence::of(&module.attrs)
+                            == ConfigurationDependence::Conditional =>
                 {
                     Textual::Open
                 }

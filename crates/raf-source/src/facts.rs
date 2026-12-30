@@ -1599,12 +1599,21 @@ impl Extractor<'_> {
                 Vec::new(),
             )?;
             if m.mac.path.is_ident("macro_rules")
-                && !has_expansion_attributes(&fact.attrs)
+                && !can_replace_item(&fact.attrs)
                 && ConfigurationDependence::of(&fact.attrs)
                     == ConfigurationDependence::Unconditional
             {
                 let Ok(effect) = macro_effect(&m.mac.tokens, &mut |_| Ok::<_, Infallible>(()))
                     .and_then(|effect| effect.try_map(|name| Ok(unraw(&name))));
+                // A `local_inner_macros` call resolves each name at the defining crate, so the
+                // names of its output are not those that the caller's scope would give.
+                let effect = if fact.attrs.iter().any(|attr| {
+                    attr.path == "macro_export" && attr.args.contains("local_inner_macros")
+                }) {
+                    MacroEffect::Unknown
+                } else {
+                    effect
+                };
                 let implementation_macro =
                     fact.macro_export && implementation::definition(ident, &m.mac.tokens);
                 if implementation_macro || effect != MacroEffect::Unknown {
