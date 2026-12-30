@@ -380,7 +380,7 @@ impl ProductionLintRun {
             source,
         })?;
         let text = tree
-            .read(&name, crate::MAX_LEDGER_BYTES as u64)
+            .read(&name, crate::MAX_LINT_BYTES as u64)
             .map_err(|e| file_error(&name, e))?;
         Self::from_turtle(&text)
     }
@@ -450,7 +450,7 @@ impl ProductionLintRun {
     }
 
     fn check_size(text: &str) -> Result<(), Error> {
-        if text.len() > crate::MAX_LEDGER_BYTES {
+        if text.len() > crate::MAX_LINT_BYTES {
             return Err(Error::Options(
                 "production lint evidence exceeds its byte limit".into(),
             ));

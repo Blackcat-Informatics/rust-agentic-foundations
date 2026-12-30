@@ -382,6 +382,31 @@ fn ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_nei
     let exact = exact.finish().unwrap().to_text(Format::Turtle).unwrap();
     assert_eq!(exact.len(), MAX_LEDGER_BYTES);
     let set = Ledger::from_turtle(&exact).unwrap();
+    // The ledger limit is 16 MiB: a valid ledger one byte past one MiB is admitted.
+    let one_mib = 1024 * 1024;
+    let mut past_one_mib = Builder::from_graph(&graph);
+    assert!(
+        past_one_mib
+            .remove(Triple {
+                subject: Term::iri("#job"),
+                predicate: Term::iri(format!("{}summary", vocab::REPORT)),
+                object: Term::simple_literal(summary)
+            })
+            .unwrap()
+    );
+    put(
+        &mut past_one_mib,
+        "#job",
+        "summary",
+        Term::simple_literal("x".repeat(summary.len() + one_mib + 1 - original.len())),
+    );
+    let past_one_mib = past_one_mib
+        .finish()
+        .unwrap()
+        .to_text(Format::Turtle)
+        .unwrap();
+    assert_eq!(past_one_mib.len(), one_mib + 1);
+    Ledger::from_turtle(&past_one_mib).unwrap();
     let load_base = |graph: Builder| {
         Ledger::from_turtle(&graph.finish().unwrap().to_text(Format::Turtle).unwrap()).unwrap()
     };

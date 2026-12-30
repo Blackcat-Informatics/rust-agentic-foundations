@@ -25,8 +25,11 @@ use crate::{
     CensusOptions, DebtGroup, Error, Fingerprint, GroupKind, Job, JobForbidden, check_normal_form,
 };
 
-/// The maximum size of a ledger source: one MiB.
-pub const MAX_LEDGER_BYTES: usize = 1024 * 1024;
+/// The maximum size of a ledger source: sixteen MiB.
+pub const MAX_LEDGER_BYTES: usize = 16 * 1024 * 1024;
+
+/// The maximum size of a lint receipt or a captured diagnostic: one MiB.
+pub const MAX_LINT_BYTES: usize = 1024 * 1024;
 
 /// A compiled forbidden-name expression in the native bounded ECMA engine.
 #[derive(Clone, Debug)]

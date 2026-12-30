@@ -525,9 +525,13 @@ fn both_foreign_inputs_enforce_size_and_exact_container_depth_bounds() {
         .map(|index| format!("\"field_{index:06}\":0"))
         .collect::<Vec<_>>()
         .join(",");
+    // Seventeen strings just under the decoder's one-MiB string bound lift the baseline past the
+    // sixteen-MiB ledger cap, while the value count stays far below its bound.
+    let long = format!("\"{}\"", "x".repeat(1024 * 1024 - 1));
+    let padding = vec![long; 17].join(",");
     let baseline = BASELINE.replace(
         "\"hex_tables\":[]",
-        &format!("\"hex_tables\":[{{{descending}}}]"),
+        &format!("\"hex_tables\":[{{{descending}}},{padding}]"),
     );
     assert!(baseline.len() > MAX_LEDGER_BYTES);
     assert!(import(ROW, &baseline).is_ok());

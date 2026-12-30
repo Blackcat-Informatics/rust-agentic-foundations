@@ -4,7 +4,7 @@
 //! Static receipt creation and admission at the caller's build boundary.
 
 use crate::cli::LintArgs;
-use raf_census::{Error, Gate, MAX_LEDGER_BYTES, ProductionInputs, ProductionLintRun};
+use raf_census::{Error, Gate, MAX_LINT_BYTES, ProductionInputs, ProductionLintRun};
 use raf_source::{DiskTree, LoadOptions};
 use std::path::Path;
 
@@ -87,7 +87,7 @@ pub(crate) fn receipt(
     arguments: &[String],
 ) -> Result<String, Error> {
     let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
-    let diagnostics = crate::command::read(diagnostics, MAX_LEDGER_BYTES)?;
+    let diagnostics = crate::command::read(diagnostics, MAX_LINT_BYTES)?;
     ProductionLintRun::capture(
         before,
         &inputs(gate)?,
