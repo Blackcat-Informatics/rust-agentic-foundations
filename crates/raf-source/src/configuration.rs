@@ -70,6 +70,7 @@ impl<'a> DeclaredCfg<'a> {
 pub struct DeclaredConfiguration<'a> {
     target: DeclaredCfg<'a>,
     host: Option<DeclaredCfg<'a>>,
+    unit_tests: Option<DeclaredCfg<'a>>,
     features: &'a [&'a str],
     kind: TargetKind,
     name: &'a str,
@@ -86,6 +87,7 @@ impl<'a> DeclaredConfiguration<'a> {
         Self {
             target,
             host: None,
+            unit_tests: None,
             features,
             kind,
             name,
@@ -96,6 +98,27 @@ impl<'a> DeclaredConfiguration<'a> {
     pub const fn with_host(mut self, host: DeclaredCfg<'a>) -> Self {
         self.host = Some(host);
         self
+    }
+    /// State that the unit tests of this library are also compiled, under `cfg`.
+    ///
+    /// A development dependency that is active only there is admitted. The library keeps
+    /// its ordinary context: `cfg` selects no source, and no code of the library resolves
+    /// such a dependency. The load refuses this context on any other target kind.
+    #[must_use]
+    pub const fn with_unit_tests(mut self, cfg: DeclaredCfg<'a>) -> Self {
+        self.unit_tests = Some(cfg);
+        self
+    }
+    /// The context of the declared unit tests, with the features of the library.
+    pub(crate) fn unit_tests(&self, path: &RelPath) -> Result<Option<Self>, LoadError> {
+        if self.unit_tests.is_some() && self.kind != TargetKind::Lib {
+            return Err(failure(path, "only a library context declares unit tests"));
+        }
+        Ok(self.unit_tests.map(|target| Self {
+            target,
+            unit_tests: None,
+            ..*self
+        }))
     }
 }
 /// Retained complete declared cfg, admitted under the load's original grant.

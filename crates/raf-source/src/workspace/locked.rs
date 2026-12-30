@@ -171,6 +171,8 @@ pub struct LockedBinding {
     version: String,
     source: Option<LockedSource>,
     configurations: Vec<ActiveConfiguration>,
+    /// The unit tests of the library, which activate development dependencies alone.
+    unit_tests: Option<ActiveConfiguration>,
 }
 
 pub(super) struct AdmittedConfiguration<'a> {
@@ -738,6 +740,7 @@ pub(super) fn bind_found(
                 version,
                 source,
                 configurations: Vec::new(),
+                unit_tests: None,
             });
         }
         Ok(output)
@@ -802,23 +805,14 @@ pub(super) fn install_edges(
                         "selected outgoing row has no checked source/manifest package",
                     )
                 })?;
-            for source in active_targets.iter().flatten() {
-                let selected = &targets[source.index()];
-                let active = bound[index]
-                    .configuration_for_under(selected.kind, &selected.name, meter, manifest)?
-                    .ok_or_else(|| {
-                        failure(manifest, "selected target has no admitted configuration")
-                    })?;
-                destination_configuration(
-                    (index, target),
-                    active,
-                    declaration,
-                    bound,
-                    found,
-                    meter,
-                    manifest,
-                )?;
-            }
+            check_destinations(
+                reader,
+                (index, target),
+                active_targets.as_deref(),
+                declaration,
+                bound,
+                targets,
+            )?;
             dependency.active_targets = active_targets;
             let spec = declaration
                 .inherited
@@ -848,6 +842,46 @@ pub(super) fn install_edges(
         }
     }
     Ok(())
+}
+
+/// Check the destination of one edge in every context that uses it: each active target,
+/// or the unit tests of the library when no target is active.
+fn check_destinations(
+    reader: &Reader<'_>,
+    endpoints: (usize, PackageId),
+    active_targets: Option<&[crate::TargetId]>,
+    declaration: &DependencyDeclaration,
+    bound: &[LockedBinding],
+    targets: &[crate::Target],
+) -> Result<(), LoadError> {
+    let Some(active_targets) = active_targets else {
+        return Ok(());
+    };
+    let (found, meter) = (reader.found, reader.meter);
+    let proof = &bound[endpoints.0];
+    let manifest = &found[endpoints.0].package.manifest;
+    let check = |active| {
+        destination_configuration(
+            endpoints,
+            active,
+            declaration,
+            bound,
+            found,
+            meter,
+            manifest,
+        )
+    };
+    for source in active_targets {
+        let selected = &targets[source.index()];
+        let active = proof
+            .configuration_for_under(selected.kind, &selected.name, meter, manifest)?
+            .ok_or_else(|| failure(manifest, "selected target has no admitted configuration"))?;
+        check(active)?;
+    }
+    match &proof.unit_tests {
+        Some(tests) if active_targets.is_empty() => check(tests),
+        _ => Ok(()),
+    }
 }
 
 fn requested_edge<'a>(
@@ -927,7 +961,14 @@ fn eligible_targets(
                     .map_err(native)?;
             }
         }
-        if selected.is_empty() {
+        // The unit tests of a library give the dependency a use without a target of its own.
+        let tested = match &proof.unit_tests {
+            Some(tests) if selected.is_empty() => {
+                eligible(declaration, Some(tests), meter, manifest)?
+            }
+            _ => false,
+        };
+        if selected.is_empty() && !tested {
             return Err(failure(
                 manifest,
                 "requested dependency is inactive or ineligible in every selected target context",
@@ -1083,6 +1124,15 @@ pub(super) fn configure(
         let result = (|| {
             let mut memory = Memory::new(&mut admission);
             for input in input.iter() {
+                if let Some(tests) = input.unit_tests(&package.package.manifest)? {
+                    bound[index].unit_tests = Some(configuration::admit(
+                        tests,
+                        &package.manifest.features,
+                        &declarations[index],
+                        meter,
+                        &package.package.manifest,
+                    )?);
+                }
                 let active = configuration::admit(
                     input,
                     &package.manifest.features,

@@ -431,6 +431,7 @@ bindings:
     - raf_source::test_crate::configured_targets::shared_files_reuse_only_the_same_actual_syntax_selection
     - raf_source::test_crate::configured_targets::locked_parallel_parsing_keeps_target_context_and_canonical_alias_refusal
     - raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context
+    - raf_source::test_crate::configured_targets::declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name
     - raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation
     - raf_source::test_crate::configured_targets::retained_target_lists_and_configuration_queries_spend_the_original_grants
     - raf_source::test_crate::configured_targets::configured_syntax_queries_select_the_actual_target_and_preserve_budget_causes
@@ -1500,7 +1501,7 @@ malformed segments return a typed error.
 The queries retain the native resource limits.
 
 ### Selected target syntax inspection
-<!-- raf:tested-by raf_source::test_crate::configured_targets::all_selected_target_kinds_keep_their_native_and_own_library_routes,raf_source::test_crate::configured_targets::missing_duplicate_and_feature_ineligible_targets_refuse_beside_complete_selection,raf_source::test_crate::configured_targets::shared_files_reuse_only_the_same_actual_syntax_selection,raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context,raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation,raf_source::test_crate::configured_targets::retained_target_lists_and_configuration_queries_spend_the_original_grants -->
+<!-- raf:tested-by raf_source::test_crate::configured_targets::all_selected_target_kinds_keep_their_native_and_own_library_routes,raf_source::test_crate::configured_targets::missing_duplicate_and_feature_ineligible_targets_refuse_beside_complete_selection,raf_source::test_crate::configured_targets::shared_files_reuse_only_the_same_actual_syntax_selection,raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context,raf_source::test_crate::configured_targets::declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name,raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation,raf_source::test_crate::configured_targets::retained_target_lists_and_configuration_queries_spend_the_original_grants -->
 
 `with_configured_syntax` inspects an actual target/file through the existing
 bounded parser and declared header filter. File selection, reached-target checks,
@@ -3529,7 +3530,11 @@ Requested edges retain their exact eligible targets. Normal dependencies belong
 to every non-build-script context. Dev dependencies additionally belong to declared
 Lib/Bin test modes and Test/Bench/Example contexts; Build dependencies belong to
 BuildScript.
-An edge inactive in every selected context, an incomplete selection, unknown
+`DeclaredConfiguration::with_unit_tests` states that the unit tests of a library are also
+compiled. They admit a Dev dependency that no selected target uses, and the destination
+is validated for them. They select no source: the library keeps its ordinary context, and
+no code of it resolves that dependency. Any other target kind refuses the declaration.
+An edge inactive in every selected context and in the declared unit tests, an incomplete selection, unknown
 features or targets and missing destination evidence refuse. A destination selects
 one actual ordinary library. Build-script conditions use declared host cfg and
 other dependencies use declared target cfg; Cargo's unsupported
@@ -5998,6 +6003,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::configured_targets::all_selected_target_kinds_keep_their_native_and_own_library_routes` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples) |
 | `raf_source::test_crate::configured_targets::conditional_and_optional_edges_keep_each_targets_actual_activation` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::configured_syntax_queries_select_the_actual_target_and_preserve_budget_causes` | test | [Contract](#contract) |
+| `raf_source::test_crate::configured_targets::declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::development_edges_require_a_real_development_or_declared_test_context` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::locked_parallel_parsing_keeps_target_context_and_canonical_alias_refusal` | test | [Contract](#contract) |
 | `raf_source::test_crate::configured_targets::missing_duplicate_and_feature_ineligible_targets_refuse_beside_complete_selection` | test | [Contract](#contract), [Constraints](#constraints) |

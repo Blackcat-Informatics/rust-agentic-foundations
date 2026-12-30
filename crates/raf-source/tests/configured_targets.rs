@@ -365,6 +365,53 @@ fn development_edges_require_a_real_development_or_declared_test_context() {
     .unwrap();
 }
 
+/// Declared unit tests admit a development edge of a library that has no other target for
+/// it. The ordinary library still cannot name the dependency, the provider must have the
+/// features that the edge asks for, and no other target kind declares unit tests.
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn declared_unit_tests_admit_a_development_edge_that_the_ordinary_library_cannot_name() {
+    let unit_tests = DeclaredCfg::complete("declared-target", TEST);
+    let library = context(TargetKind::Lib, "consumer_library", false);
+    let tested = library.with_unit_tests(unit_tests);
+    let named = |section: &str| {
+        let ws = load(
+            &tree(section, false, false),
+            &[tested],
+            &format!("{section}.renamed"),
+        )
+        .unwrap();
+        let reader = ws
+            .items()
+            .find(|item| item.name == "lib_reader")
+            .unwrap()
+            .id;
+        query(&ws, reader, "renamed::Native").is_ok()
+    };
+    assert!(!named("dev-dependencies"));
+    assert!(named("dependencies"));
+
+    let key = "dev-dependencies.renamed";
+    let absent = tree_with_options("dev-dependencies", false, false, ",features=['absent']");
+    let error = load(&absent, &[tested], key).unwrap_err().to_string();
+    assert!(
+        error.contains("missing a requested, default or forwarded feature"),
+        "{error}"
+    );
+    let binary = context(TargetKind::Bin, "worker", false).with_unit_tests(unit_tests);
+    let error = load(
+        &tree("dependencies", false, false),
+        &[library, binary],
+        "dependencies.renamed",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("only a library context"), "{error}");
+}
+
 #[test]
 #[expect(
     clippy::unwrap_used,

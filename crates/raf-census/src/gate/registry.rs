@@ -611,8 +611,9 @@ fn edges_of<'a>(
 
 /// The declared context of every target of one package. A library is judged in
 /// the ordinary mode that its other targets require of their own-library
-/// companion; every other target is built by `cargo test`, and a build script
-/// also names the ordinary configuration as its host.
+/// companion, and `cargo test` also builds its unit tests; every other target is
+/// built by `cargo test`, and a build script also names the ordinary configuration
+/// as its host.
 fn targets_of<'a>(
     workspace: &'a Workspace,
     package: &str,
@@ -630,10 +631,10 @@ fn targets_of<'a>(
             };
             let configuration =
                 DeclaredConfiguration::new(declared, &[], target.kind, &target.name);
-            if target.kind == TargetKind::BuildScript {
-                configuration.with_host(ordinary)
-            } else {
-                configuration
+            match target.kind {
+                TargetKind::BuildScript => configuration.with_host(ordinary),
+                TargetKind::Lib => configuration.with_unit_tests(testing),
+                _ => configuration,
             }
         })
         .collect()
