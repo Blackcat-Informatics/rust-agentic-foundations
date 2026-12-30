@@ -7,7 +7,7 @@ subject: cap:census-migration#constraints
 inputs:
   - kind: section
     name: cap:census-migration#constraints
-    digest: d0d98001ba1325a8f7f10453b6acc9dfd4f7939851c05a7d82b2e3bfadd40a75
+    digest: 7dc0b26f724853faf8242c59b4198a8d852d107393437c8a9d0cec0a05110a09
   - kind: symbol
     name: cargo_raf_census::bin_crate::cargo_raf_census::main
     digest: 9ad00c1e9220634d4a2b8f4bb1f4d6ac8a000b2a47e0bba5f0d8078638a1fc2e

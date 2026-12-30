@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-migration
 title: "Census migration"
 description: "Read-only fingerprint migration and foreign dialect import to one native RDF ledger."
-state: implementing
+state: delivered
 bindings:
   code:
     - raf_census::gate::migrate
@@ -60,9 +60,6 @@ ledger schema. It preserves the original inputs and identifies every row that
 needs a human decision rather than silently dropping policy during adoption.
 
 ## Contract
-
-> [!PROPOSED change:ledger-limit]
-> A foreign TOML ledger, a modern input ledger and the migrated ledger are each at most 16 MiB.
 
 ### Explicit native layout conversion
 <!-- raf:tested-by raf_census::test_crate::reports::native_scalar_readers_preserve_canonical_report_refusals_in_both_formats,raf_census::test_crate::census_gate::ledger_pattern_declarations_are_closed_referenced_and_not_executable_by_presence,raf_census::test_crate::census_gate::extensions_require_one_real_validator_without_loosening_core_fields,raf_census::test_crate::debt::both_native_spellings_round_trip_and_input_order_does_not_change_bytes,cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy -->
@@ -155,7 +152,7 @@ baseline layouts, that of PurRDF among them, and retains them in an owned native
 array metadata retains order and multiplicity. Dialects are import inputs; the
 Gate does not support their grammars as alternative policy formats.
 
-The foreign TOML ledger profile admits one MiB of source, 1,048,576 nodes and statements,
+The foreign TOML ledger profile admits 16 MiB of source, 1,048,576 nodes and statements,
 32 semantic levels and 256 MiB of retained model data. Foreign containers at
 depth 32 refuse while scalars at that depth remain valid. Native signed integer,
 float, signed zero, NaN and temporal distinctions survive parsing. Only the exact
@@ -185,13 +182,13 @@ remain unmapped with their original values; import does not renew source pins.
 
 The actual cargo raf-census migrate command takes --ledger and --index for modern
 migration, or --legacy, --ledger and --baseline for foreign import. --workspace
-selects a directory for native root discovery. Input ledgers are capped at one
+selects a directory for native root discovery. Input ledgers are capped at 16
 MiB. Native indexes and foreign baselines share the report input cap,
 MAX_INDEX_BYTES, equal to Source's default total-byte budget of 256 MiB. The CLI
 and library enforce that same baseline byte cap. The baseline JSON decoder
 retains at most 32 container levels, 1,048,576 values and one MiB per decoded
 string or member name, and refuses duplicate object members. Output, including
-review comments, is at most the ledger's one-MiB cap. Inputs are read through
+review comments, is at most the ledger's 16 MiB cap. Inputs are read through
 verified DiskTree handles. The command writes only stdout: exit 0 means all rows
 mapped, exit 1 means unmapped rows or an execution/input failure, and exit 2 is
 invalid usage. Input or migration failures emit no migrated document; stdout
@@ -287,9 +284,6 @@ containing an unprojectable timestamp retains all of its sibling proof values.
 
 ## Constraints
 
-> [!PROPOSED change:ledger-limit]
-> The final ledger cap is 16 MiB.
-
 - Explicit layout conversion accepts stored forms 3 through 5 of the named
   kind and applies that kind's byte ceiling to both input and output. Historical
   normal forms remain data; conversion does not execute policy or renew pins.
@@ -300,7 +294,7 @@ An adapter claims whole immediate job fields. It cannot commandeer consumed
 their foreign meaning; compact document provenance is not a substitute for a
 consumer's immutable proof identity. Native values and their meaningful order
 and multiplicity are retained, while byte-exact TOML authoring reconstruction
-is not the destination format. The same one-MiB final ledger cap applies.
+is not the destination format. The same 16 MiB final ledger cap applies.
 <!-- raf:tested-by raf_census::test_crate::migration_legacy::real_shaped_dialects_share_one_policy_and_one_owned_metadata_extension -->
 
 - Modern migration needs the matching older index, not a baseline or an invented
@@ -379,5 +373,4 @@ validator and CLI, including input and zero-debt preservation.
 | Depends on | [census-normal-form](./census-normal-form.md) |
 | Depends on | [rdf-report-profile](./rdf-report-profile.md) |
 | Depended on by | [census-cli](./census-cli.md) |
-| Changed by | [ledger-limit](../../work/changes/ledger-limit.md) |
 <!-- raf:generated:end -->

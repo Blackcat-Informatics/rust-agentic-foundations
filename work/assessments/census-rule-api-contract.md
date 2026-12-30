@@ -7,7 +7,7 @@ subject: cap:census-rule-api#contract
 inputs:
   - kind: section
     name: cap:census-rule-api#contract
-    digest: 724b66fe3ee35560410b61f6a461653bf00de10da120dea0fdab53890a26f5fd
+    digest: 8a57fe07a73ee845a5e9ac3f59e2f18371b8c6d414e859edf7be6f8e02d4b81e
   - kind: symbol
     name: raf_census::Gate::assert_clean
     digest: 311c08fb6e81e3c5fab51fa00e901b82571f509110ebf5694df21829a0549107
@@ -36,6 +36,9 @@ inputs:
     name: raf_census::Gate::workspace
     digest: 414b49315e0b567820bd6f4f427530088c261a5a1dab4dc57253fefe594433ed
   - kind: symbol
+    name: raf_census::MAX_LINT_BYTES
+    digest: 344dae50584eb7d94d6711900ab714456ae2dedbfa508e07abcecad0a3e4f2a2
+  - kind: symbol
     name: raf_census::PRODUCTION_CLIPPY_ARGS
     digest: cada9bb2eaa7eb61ee8ab541538aea42fac4c9d9e33b737d62611753f9179b1b
   - kind: symbol
@@ -49,7 +52,7 @@ inputs:
     digest: c8ca61a89bbbd62e7b71e19cbfeb0f7b0eadc52414046b5d2f9523d3813976a4
   - kind: symbol
     name: raf_census::ProductionInputs::verify_bindings
-    digest: f513066dd9437389109a51cff91d02514ad56eec29ceb681da6defd077bca5a3
+    digest: 4af59e501d5cb5fa70520fb7843d4ee23898bb7d0a29cf007a56eeca1c89089e
   - kind: symbol
     name: raf_census::ProductionLintRun::capture
     digest: c4bc6624bfcdba5e5d2f8875986cb72d3662dd0ce4665081277bfa12b4e0a696
@@ -58,7 +61,7 @@ inputs:
     digest: a2261cbab90f6d445e902b693641831022cd37bf8f62ce7d75603b23e1c3fdad
   - kind: symbol
     name: raf_census::ProductionLintRun::read_external
-    digest: 4d72a1017a537ff1d52abf5ffb497e21cc02117ff1a8377c41b406d39d61cb38
+    digest: b3e84398dfd0591a1feefb58df7b903ad36dcb77682cedc9974951d1591bbf73
   - kind: symbol
     name: raf_census::ProductionLintRun::to_turtle
     digest: 5384a39232763d4731c9ccafc2c716062887cdd601df42dd382fcfcc455bd733

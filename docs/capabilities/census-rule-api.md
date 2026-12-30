@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-rule-api
 title: "Census Rule trait and Gate"
 description: "The Rust Rule trait for repository-specific detectors and the Gate that runs the census as a dev-dependency test."
-state: implementing
+state: delivered
 bindings:
   code:
     - raf_census::PRODUCTION_CLIPPY_ARGS
@@ -86,9 +86,6 @@ so a dependency available to one target cannot authorize another target's calls.
 
 ## Contract
 
-> [!PROPOSED change:ledger-limit]
-> A lint receipt and the captured diagnostics are each at most `MAX_LINT_BYTES`, one MiB.
-
 ### Production lint evidence
 
 Each check requires the production Cargo lint policy and an external Clippy
@@ -115,7 +112,9 @@ The arguments select Cargo's host target explicitly, which takes
 precedence over the Cargo `build.target` setting.
 `ProductionLintRun::capture` checks that the arguments and the digest after
 the run match. `ProductionLintRun::to_turtle` and `ProductionLintRun::from_turtle`
-use one canonical receipt and enforce the same serialized byte limit. `ProductionLintRun::read_external` reads that
+use one canonical receipt and enforce the same serialized byte limit,
+`MAX_LINT_BYTES`, one MiB, which also bounds the captured diagnostics.
+`ProductionLintRun::read_external` reads that
 receipt from a build-owned path outside the inspected workspace.
 
 For each declaration the source digest covers the declaration, the expected

@@ -5,7 +5,7 @@ type: Capability
 id: cap:census-ledger
 title: "Census ledger"
 description: "Closed RDF policy declarations, exact sanctions, source classification and staleness."
-state: implementing
+state: delivered
 bindings:
   code:
     - raf_census::report::ledger
@@ -113,9 +113,6 @@ those declarations tied to the current workspace rather than remembered counts.
 
 ## Contract
 
-> [!PROPOSED change:ledger-limit]
-> A ledger source and its serialized form are at most 16 MiB.
-
 ### Root-owned locked publication
 <!-- raf:tested-by raf_census::example_crate::debt -->
 
@@ -210,7 +207,8 @@ removed or restated. The gate evaluates the census under that scope, and its ind
 state it. An incompatible normal form
 refuses before job interpretation.
 Unknown core properties, wrong classes, missing required values, invalid
-cardinalities and unowned nodes refuse. Input is at most one MiB.
+cardinalities and unowned nodes refuse. A ledger source and its serialized form
+are at most 16 MiB, `MAX_LEDGER_BYTES`.
 
 ### Numeric bounds classification
 
@@ -320,7 +318,7 @@ subjects and extension roots are identified before traversal. Links to the ledge
 root or core subjects, ownership shared between jobs, and remaining orphan
 subjects refuse. Cycles and repeated paths within one owner are valid. External
 IRIs, vocabulary predicates and literal datatype IRIs do not transfer ownership.
-The one MiB input limit remains; iterative traversal visits each owned subject
+The 16 MiB input limit remains; iterative traversal visits each owned subject
 once and stores only ownership membership beside the native assertion graph.
 
 `Ledger::extension` and `LedgerExtension::validate` supply a borrowed
@@ -553,9 +551,6 @@ executors before a result can be mistaken for a complete evaluation.
 
 ## Verification
 
-> [!PROPOSED change:ledger-limit]
-> The bound cases exercise the neighbours of the 16 MiB ledger limit.
-
 The executable debt example includes configured writing on owned disk roots.
 Its assertions pair structural provider refusal
 with locked adoption, compare exact unchanged and reduced debt, and retain
@@ -582,7 +577,8 @@ selected target refuses during Source loading before provider execution.
 
 The bound integration cases exercise real MemoryTree workspaces, reexports,
 physical aliases, sanctions, staleness, extension ownership, closed declarations,
-the grouping scope and one-MiB boundary neighbours. Actual CLI cases exercise debt publication.
+the grouping scope and the neighbours of the ledger byte limit. Actual CLI cases
+exercise debt publication.
 
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
@@ -654,5 +650,4 @@ the grouping scope and one-MiB boundary neighbours. Actual CLI cases exercise de
 | Depended on by | [census-patterns](./census-patterns.md) |
 | Depended on by | [census-reference-scan](./census-reference-scan.md) |
 | Depended on by | [census-rule-api](./census-rule-api.md) |
-| Changed by | [ledger-limit](../../work/changes/ledger-limit.md) |
 <!-- raf:generated:end -->
