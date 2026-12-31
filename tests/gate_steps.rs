@@ -628,3 +628,50 @@ fn a_dependency_record_outside_the_last_seven_days_is_refused() {
         assert_eq!(output.status.success(), accepted, "{captured:?}: {log}");
     }
 }
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a script that cannot start fails the test with the message"
+)]
+fn a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check() {
+    // INVARIANT: a `requires Rust` note can hide a newer held release, so the repository
+    // check refuses it even though the library reports the note as advisory.
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dependency-check");
+    let debug = target.join("debug");
+    fs::create_dir_all(&debug).expect("create the fixture directory");
+    // The stand-in lists the tracked manifests for `inputs` and prints the given
+    // report for `check`; no other command is run.
+    let checker = concat!(
+        "#!/usr/bin/env bash\n",
+        "case \"${!#}\" in\n",
+        "  inputs) git ls-files -- '*Cargo.toml' '*Cargo.lock' | sed 's/^/file\\t/' ;;\n",
+        "  check) printf '%s\\n' \"$CHECK_REPORT\" ;;\n",
+        "esac\n",
+    );
+    let path = debug.join("cargo-raf-census");
+    fs::write(&path, checker).expect("write the stand-in checker");
+    let status = Command::new("chmod")
+        .arg("+x")
+        .arg(&path)
+        .status()
+        .expect("make the stand-in executable");
+    assert!(status.success());
+    for (report, accepted) in [
+        (
+            "[suggested] Unchanged syn v3.0.14 (requires Rust 1.105)\n0 blocking",
+            false,
+        ),
+        ("0 findings, 0 blocking", true),
+    ] {
+        let output = Command::new("bash")
+            .args([DEPENDENCIES, "check"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("CARGO_TARGET_DIR", &target)
+            .env("CHECK_REPORT", report)
+            .output()
+            .expect("run the dependency check");
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), accepted, "{report}: {log}");
+    }
+}

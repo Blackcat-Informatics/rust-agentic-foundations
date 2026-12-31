@@ -152,7 +152,7 @@ controlled RAF fixtures as data.
   qualified. `make deps-refresh` asks the registry and writes the answer to
   `raf-deps-snapshot.ttl`, bound to the manifests and lock files. `make deps` refuses a tree
   with no such record, with other inputs, or with a newer release that a requirement or a
-  lock file holds back. `make deps-age` refuses a record older than seven days. The publish
+  lock file holds back, or a row whose `requires Rust` note can hide one. `make deps-age` refuses a record older than seven days. The publish
   workflow judges this record and does not ask the registry again. The rule protects
   consumers from a release built on dependencies known to be stale; a release that another
   crate makes after qualification is not that. Seven days is the interval of the scheduled
