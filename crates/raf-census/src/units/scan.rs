@@ -188,6 +188,10 @@ mod tests {
     /// stored site keys of the ratchet do not change with the parser version; a cooked
     /// string still reads its escapes.
     #[test]
+    #[expect(
+        clippy::expect_used,
+        reason = "a fixture that does not decode fails at the point of use"
+    )]
     fn a_raw_string_keeps_its_written_carriage_returns_and_a_cooked_string_reads_escapes() {
         let (kind, value, exact) = decode("r\"a\r\nb\"").expect("a raw string decodes");
         assert!(matches!(kind, StringKind::Str) && exact);
