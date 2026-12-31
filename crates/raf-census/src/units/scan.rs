@@ -176,7 +176,8 @@ fn raw_content(text: &str) -> Option<&str> {
     let body = text.strip_prefix(['b', 'c']).unwrap_or(text);
     let rest = body.strip_prefix('r')?;
     let hashes = rest.bytes().take_while(|byte| *byte == b'#').count();
-    rest.get(hashes + 1..rest.len().checked_sub(hashes + 1)?)
+    // A suffix may follow the closing hashes, so the content ends at the last quote.
+    rest.get(hashes + 1..rest.rfind('"')?)
 }
 
 #[cfg(test)]
@@ -193,6 +194,8 @@ mod tests {
         assert_eq!(value, "a\r\nb");
         let (_, value, _) = decode("r#\"x\\n\"#").expect("a raw string decodes");
         assert_eq!(value, "x\\n");
+        let (_, value, _) = decode("r#\"abc\"#tag").expect("a suffixed raw string decodes");
+        assert_eq!(value, "abc");
         let (_, value, _) = decode("\"x\\n\"").expect("a cooked string decodes");
         assert_eq!(value, "x\n");
     }

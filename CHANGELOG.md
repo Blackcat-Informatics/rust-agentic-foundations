@@ -58,9 +58,10 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
   516,962 and the witnesses rise from 38,577 to 60,768. The normal form stays 1.
 - The embedded census compares module files that are declared inside a function, constant,
   static, impl or trait body. A debt descriptor writes such a module without its byte offset.
-- The exact requirement on `syn` is `=3.0.14`. A raw string literal's value, as the source index
-  and the detectors read it, has LF where the file has CRLF. The stored site keys of the census
-  ratchet still hash the written carriage returns, so existing debt records keep their meaning.
+- The exact requirement on `syn` is `=3.0.14`. Code that reads a raw string's value through `syn`,
+  such as the source index and the detectors, sees LF where the file has CRLF. The census reads the
+  written carriage returns of a raw string for its stored site keys and its literal patterns, so
+  existing debt records and pattern matches keep their meaning.
 - The embedded census charges slightly more of its work limit for each native parse, because
   `syn` 3.0.14 tests more tokens in expressions and trait items. The default limit is unchanged.
 - RAF requires the current thin-rust patch releases. `raf-source` depends on `gix` only on Unix
