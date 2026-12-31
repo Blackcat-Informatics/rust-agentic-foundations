@@ -11,7 +11,8 @@ use thin_rust_sha2::Sha256;
 mod bindings;
 mod includes;
 
-/// The maximum size of a lint receipt or a captured diagnostic: one MiB.
+/// The maximum size of a serialized lint receipt, and of the diagnostics that the
+/// lint commands read: one MiB. [`ProductionLintRun::capture`] does not apply it.
 pub const MAX_LINT_BYTES: usize = 1024 * 1024;
 
 /// The compiler arguments required on the externally executed production pass.

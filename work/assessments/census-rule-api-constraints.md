@@ -37,7 +37,7 @@ inputs:
     digest: 414b49315e0b567820bd6f4f427530088c261a5a1dab4dc57253fefe594433ed
   - kind: symbol
     name: raf_census::MAX_LINT_BYTES
-    digest: 344dae50584eb7d94d6711900ab714456ae2dedbfa508e07abcecad0a3e4f2a2
+    digest: 03ad06f0960c4ffc013545cefe10d46a3727259e1e546efb056a55859a45b9fc
   - kind: symbol
     name: raf_census::PRODUCTION_CLIPPY_ARGS
     digest: cada9bb2eaa7eb61ee8ab541538aea42fac4c9d9e33b737d62611753f9179b1b
