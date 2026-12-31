@@ -25,6 +25,7 @@ bindings:
     - raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site
     - raf_census::test_crate::dependency_gate::adopted_sites_only_shrink
     - rust_agentic_foundations::test_crate::gate_steps::a_dependency_record_outside_the_last_seven_days_is_refused
+    - rust_agentic_foundations::test_crate::gate_steps::a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check
   examples:
     - raf_census::DependencyGate::scan
 depends: [cap:census-patterns, cap:census-detectors, cap:source-index]
@@ -80,8 +81,9 @@ last seven days. An older capture or one with a future time fails.
 **Cargo sources.** Match direct declarations against outgoing lock rows.
 Use root manifest `[patch.crates-io]` path and Git overrides with the
 original version constraint. Inline Cargo configuration includes before
-capture. A Rust version note alone is advisory.
-<!-- raf:tested-by raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused -->
+capture. A Rust version note alone is advisory. RAF's own dependency check
+refuses a snapshot row with that note, because the note can hide a held release.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused,rust_agentic_foundations::test_crate::gate_steps::a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check -->
 
 **Git pins.** Every locked Git source must agree with the recorded default branch tip,
 a configured branch tip or a reviewed exact revision. Compare full hashes
@@ -192,6 +194,7 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 | `raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_dependency_record_outside_the_last_seven_days_is_refused` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check` | test | [Contract](#contract) |
 <!-- raf:generated:end -->
 
 <!-- raf:generated:relationships -->

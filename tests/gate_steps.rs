@@ -585,6 +585,27 @@ fn only_the_named_documents_leave_out_the_code_jobs() {
     }
 }
 
+/// Write a stand-in for the dependency checker and return its target directory.
+///
+/// The shell writes the file, so no process of this test inherits it open.
+#[expect(
+    clippy::expect_used,
+    reason = "a stand-in that cannot be written fails the test with the message"
+)]
+fn stand_in_checker(name: &str, script: &str) -> PathBuf {
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let debug = target.join("debug");
+    fs::create_dir_all(&debug).expect("create the fixture directory");
+    let written = Command::new("bash")
+        .args(["-c", r#"printf '%s' "$2" > "$1" && chmod +x "$1""#, "bash"])
+        .arg(debug.join("cargo-raf-census"))
+        .arg(script)
+        .status()
+        .expect("write the checker");
+    assert!(written.success());
+    target
+}
+
 #[test]
 #[expect(
     clippy::expect_used,
@@ -595,20 +616,10 @@ fn a_dependency_record_outside_the_last_seven_days_is_refused() {
     // more, a time to come or no record stops it.
     const NOW: u64 = 1_000_000_000;
     const WEEK: u64 = 604_800;
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dependency-age");
-    let debug = target.join("debug");
-    fs::create_dir_all(&debug).expect("create the fixture directory");
-    // The shell writes the checker, so no process of this test inherits it open.
-    let written = Command::new("bash")
-        .args([
-            "-c",
-            r#"printf '#!/usr/bin/env bash\n[[ -n "$CAPTURED" ]] && echo "$CAPTURED"\n' > "$1" && chmod +x "$1""#,
-            "bash",
-        ])
-        .arg(debug.join("cargo-raf-census"))
-        .status()
-        .expect("write the checker");
-    assert!(written.success());
+    let target = stand_in_checker(
+        "dependency-age",
+        "#!/usr/bin/env bash\n[[ -n \"$CAPTURED\" ]] && echo \"$CAPTURED\"\n",
+    );
     for (captured, accepted) in [
         (NOW.to_string(), true),
         ((NOW - WEEK).to_string(), true),
@@ -636,42 +647,42 @@ fn a_dependency_record_outside_the_last_seven_days_is_refused() {
 )]
 fn a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check() {
     // INVARIANT: a `requires Rust` note can hide a newer held release, so the repository
-    // check refuses it even though the library reports the note as advisory.
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dependency-check");
-    let debug = target.join("debug");
-    fs::create_dir_all(&debug).expect("create the fixture directory");
+    // check refuses it even though the library reports the note as advisory. A check
+    // that fails keeps its report, which names the repair.
     // The stand-in lists the tracked manifests for `inputs` and prints the given
     // report for `check`; no other command is run.
     let checker = concat!(
         "#!/usr/bin/env bash\n",
         "case \"${!#}\" in\n",
         "  inputs) git ls-files -- '*Cargo.toml' '*Cargo.lock' | sed 's/^/file\\t/' ;;\n",
-        "  check) printf '%s\\n' \"$CHECK_REPORT\" ;;\n",
+        "  check) printf '%s\\n' \"$CHECK_REPORT\"; exit \"$CHECK_STATUS\" ;;\n",
         "esac\n",
     );
-    let path = debug.join("cargo-raf-census");
-    fs::write(&path, checker).expect("write the stand-in checker");
-    let status = Command::new("chmod")
-        .arg("+x")
-        .arg(&path)
-        .status()
-        .expect("make the stand-in executable");
-    assert!(status.success());
-    for (report, accepted) in [
+    let target = stand_in_checker("dependency-check", checker);
+    for (report, status, accepted) in [
         (
             "[suggested] Unchanged syn v3.0.14 (requires Rust 1.105)\n0 blocking",
+            "0",
             false,
         ),
-        ("0 findings, 0 blocking", true),
+        (
+            "[blocking] Unchanged syn v3.0.14 (available: v99.0.0)",
+            "1",
+            false,
+        ),
+        ("0 findings, 0 blocking", "0", true),
     ] {
         let output = Command::new("bash")
             .args([DEPENDENCIES, "check"])
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .env("CARGO_TARGET_DIR", &target)
             .env("CHECK_REPORT", report)
+            .env("CHECK_STATUS", status)
             .output()
             .expect("run the dependency check");
         let log = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.success(), accepted, "{report}: {log}");
+        let shown = String::from_utf8_lossy(&output.stdout);
+        assert!(shown.contains(report), "the report is shown: {shown}");
     }
 }
