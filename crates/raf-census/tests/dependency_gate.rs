@@ -170,8 +170,9 @@ fn resolution_evidence_is_complete_and_bound_to_inputs() -> Test {
     Ok(())
 }
 
-// A wrapper's seed notice is part of a healthy capture. An unrecognised line is refused and
-// named, and a line carrying a credentialed URL is refused without its secret in the message.
+// A wrapper's seed notice is part of a healthy capture. Each unrecognised line is refused by
+// its own branch: a plain line is named in the refusal, and a line that holds a URL is refused
+// without its text, so a token in a query never reaches an error.
 #[test]
 fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
     let catalog = format!("{PREFIX}{OFFER}");
@@ -180,23 +181,30 @@ fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
     let refs = BTreeMap::new();
     let seeded = format!("cargo seed: reflinked 12 files\n{CLEAN}");
     snapshot(&gate, &tree, &seeded, &refs)?;
-    let unknown = format!("Frobnicate app v1.0.0\n{CLEAN}");
-    let Err(refusal) = snapshot(&gate, &tree, &unknown, &refs) else {
-        return Err("an unrecognised Cargo line must be refused".into());
-    };
-    assert!(
-        refusal.to_string().contains("Frobnicate app v1.0.0"),
-        "{refusal}"
-    );
-    let credentialed = format!("Frobnicate https://user:hunter2@example.test/x\n{CLEAN}");
-    let Err(refusal) = snapshot(&gate, &tree, &credentialed, &refs) else {
-        return Err("a credentialed Cargo line must be refused".into());
-    };
-    assert!(
-        refusal.to_string().contains("credentialed URLs"),
-        "{refusal}"
-    );
-    assert!(!refusal.to_string().contains("hunter2"), "{refusal}");
+    for (line, expected) in [
+        (
+            "Frobnicate app v1.0.0",
+            "unexpected Cargo output, inspect the verbose dry run: Frobnicate app v1.0.0",
+        ),
+        (
+            "Adding app",
+            "unrecognized Cargo action, check the verbose dry run: Adding app",
+        ),
+        (
+            "Frobnicate https://host.test/x?token=hunter2",
+            "the line holds a URL, which is not echoed",
+        ),
+        (
+            "Adding app v1.1.0 (https://user:hunter2@example.test/x)",
+            "remove credentialed URLs from Cargo sources",
+        ),
+    ] {
+        let Err(refusal) = snapshot(&gate, &tree, &format!("{line}\n{CLEAN}"), &refs) else {
+            return Err(format!("a Cargo line must be refused: {line}").into());
+        };
+        assert!(refusal.to_string().contains(expected), "{refusal}");
+        assert!(!refusal.to_string().contains("hunter2"), "{refusal}");
+    }
     Ok(())
 }
 

@@ -26,11 +26,14 @@ pub(super) fn revision(value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Name a Cargo line the snapshot does not recognise. A line with a credentialed URL is
-/// refused without echoing it, because the error text reaches logs.
+/// Name a Cargo line the snapshot does not recognise. A line that holds a URL is refused
+/// without echoing it, because the error text reaches logs and a URL can carry a credential
+/// or a token in its query.
 fn refused(line: &str, reason: &str) -> crate::Error {
-    if line.contains("://") && line.contains('@') {
-        invalid("remove credentialed URLs from Cargo sources")
+    if line.contains("://") {
+        invalid(format!(
+            "{reason}: the line holds a URL, which is not echoed"
+        ))
     } else {
         invalid(format!("{reason}: {line}"))
     }
