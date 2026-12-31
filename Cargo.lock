@@ -2025,9 +2025,9 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-error"
-version = "0.1.4"
+version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+checksum = "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068"
 
 [[package]]
 name = "thin-rust-fixed-hash"
