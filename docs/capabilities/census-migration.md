@@ -37,12 +37,13 @@ bindings:
     - raf_census::test_crate::census_gate::index_migration_retains_unmapped_rows_with_reasons_and_comments
     - raf_census::test_crate::census_gate::index_migration_refuses_current_versions_wrong_reports_and_mismatched_versions
     - raf_census::test_crate::census_gate::index_migration_maps_every_cfg_shim_site_of_a_shared_symbol
-    - raf_census::test_crate::census_gate::index_migration_refuses_oversized_split_output_beside_a_same_size_mapping
+    - raf_census::gate::migrate::tests::a_migration_is_admitted_at_its_byte_limit_and_refused_one_byte_over
+    - raf_census::gate::migrate::legacy::tests::each_foreign_input_is_admitted_at_its_byte_limit_and_refused_one_byte_over
     - raf_census::test_crate::migration_legacy::real_shaped_dialects_share_one_policy_and_one_owned_metadata_extension
     - raf_census::test_crate::migration_legacy::variants_and_counted_distinct_rows_keep_their_declared_contract
     - raf_census::test_crate::migration_legacy::unknown_fields_unmapped_fingerprints_and_unprojectable_metadata_remain_visible
     - raf_census::test_crate::migration_legacy::ambiguous_aliases_bad_layouts_and_wrong_report_inputs_refuse_without_partial_success
-    - raf_census::test_crate::migration_legacy::both_foreign_inputs_enforce_size_and_exact_container_depth_bounds
+    - raf_census::test_crate::migration_legacy::foreign_inputs_over_one_mebibyte_load_and_container_depth_is_exact
     - cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy
     - cargo_raf_census::test_crate::delivery::command_usage_and_bounded_input_failures_do_not_publish_a_record
 
@@ -152,7 +153,7 @@ baseline layouts, that of PurRDF among them, and retains them in an owned native
 array metadata retains order and multiplicity. Dialects are import inputs; the
 Gate does not support their grammars as alternative policy formats.
 
-The foreign TOML ledger profile admits one MiB of source, 1,048,576 nodes and statements,
+The foreign TOML ledger profile admits 16 MiB of source, 1,048,576 nodes and statements,
 32 semantic levels and 256 MiB of retained model data. Foreign containers at
 depth 32 refuse while scalars at that depth remain valid. Native signed integer,
 float, signed zero, NaN and temporal distinctions survive parsing. Only the exact
@@ -178,17 +179,17 @@ descendant values. Nonfinite and temporal metadata without a declared projection
 remain unmapped with their original values; import does not renew source pins.
 
 ### Bounded command delivery
-<!-- raf:tested-by raf_census::test_crate::census_gate::index_migration_refuses_oversized_split_output_beside_a_same_size_mapping,raf_census::test_crate::migration_legacy::both_foreign_inputs_enforce_size_and_exact_container_depth_bounds,cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy,cargo_raf_census::test_crate::delivery::command_usage_and_bounded_input_failures_do_not_publish_a_record -->
+<!-- raf:tested-by raf_census::gate::migrate::tests::a_migration_is_admitted_at_its_byte_limit_and_refused_one_byte_over,raf_census::gate::migrate::legacy::tests::each_foreign_input_is_admitted_at_its_byte_limit_and_refused_one_byte_over,raf_census::test_crate::migration_legacy::foreign_inputs_over_one_mebibyte_load_and_container_depth_is_exact,cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy,cargo_raf_census::test_crate::delivery::command_usage_and_bounded_input_failures_do_not_publish_a_record -->
 
 The actual cargo raf-census migrate command takes --ledger and --index for modern
 migration, or --legacy, --ledger and --baseline for foreign import. --workspace
-selects a directory for native root discovery. Input ledgers are capped at one
+selects a directory for native root discovery. Input ledgers are capped at 16
 MiB. Native indexes and foreign baselines share the report input cap,
 MAX_INDEX_BYTES, equal to Source's default total-byte budget of 256 MiB. The CLI
 and library enforce that same baseline byte cap. The baseline JSON decoder
 retains at most 32 container levels, 1,048,576 values and one MiB per decoded
 string or member name, and refuses duplicate object members. Output, including
-review comments, is at most the ledger's one-MiB cap. Inputs are read through
+review comments, is at most the ledger's 16 MiB cap. Inputs are read through
 verified DiskTree handles. The command writes only stdout: exit 0 means all rows
 mapped, exit 1 means unmapped rows or an execution/input failure, and exit 2 is
 invalid usage. Input or migration failures emit no migrated document; stdout
@@ -294,7 +295,7 @@ An adapter claims whole immediate job fields. It cannot commandeer consumed
 their foreign meaning; compact document provenance is not a substitute for a
 consumer's immutable proof identity. Native values and their meaningful order
 and multiplicity are retained, while byte-exact TOML authoring reconstruction
-is not the destination format. The same one-MiB final ledger cap applies.
+is not the destination format. The same 16 MiB final ledger cap applies.
 <!-- raf:tested-by raf_census::test_crate::migration_legacy::real_shaped_dialects_share_one_policy_and_one_owned_metadata_extension -->
 
 - Modern migration needs the matching older index, not a baseline or an invented
@@ -302,7 +303,7 @@ is not the destination format. The same one-MiB final ledger cap applies.
   producing a partial success. Unmapped output is a review document and exits 1.
   The production Gate reads only canonical native RDF; repository extension content
   still requires an actual registered validator before checking or recording debt.
-<!-- raf:tested-by raf_census::test_crate::census_gate::index_migration_refuses_current_versions_wrong_reports_and_mismatched_versions,raf_census::test_crate::census_gate::index_migration_refuses_oversized_split_output_beside_a_same_size_mapping,raf_census::test_crate::migration_legacy::ambiguous_aliases_bad_layouts_and_wrong_report_inputs_refuse_without_partial_success,raf_census::test_crate::migration_legacy::both_foreign_inputs_enforce_size_and_exact_container_depth_bounds,cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy -->
+<!-- raf:tested-by raf_census::test_crate::census_gate::index_migration_refuses_current_versions_wrong_reports_and_mismatched_versions,raf_census::gate::migrate::tests::a_migration_is_admitted_at_its_byte_limit_and_refused_one_byte_over,raf_census::gate::migrate::legacy::tests::each_foreign_input_is_admitted_at_its_byte_limit_and_refused_one_byte_over,raf_census::test_crate::migration_legacy::ambiguous_aliases_bad_layouts_and_wrong_report_inputs_refuse_without_partial_success,raf_census::test_crate::migration_legacy::foreign_inputs_over_one_mebibyte_load_and_container_depth_is_exact,cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy -->
 
 ## Explanation
 
@@ -346,12 +347,13 @@ validator and CLI, including input and zero-debt preservation.
 | --- | --- | --- |
 | `cargo_raf_census::test_crate::delivery::command_usage_and_bounded_input_failures_do_not_publish_a_record` | test | [Contract](#contract), [Usage](#usage) |
 | `cargo_raf_census::test_crate::delivery::migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints) |
+| `raf_census::gate::migrate::legacy::tests::each_foreign_input_is_admitted_at_its_byte_limit_and_refused_one_byte_over` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::gate::migrate::tests::a_migration_is_admitted_at_its_byte_limit_and_refused_one_byte_over` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::migrate_legacy` | doctest | [Usage](#usage) |
 | `raf_census::test_crate::census_gate::extensions_require_one_real_validator_without_loosening_core_fields` | test | [Contract](#contract), [Examples](#examples) |
 | `raf_census::test_crate::census_gate::index_migration_keeps_a_new_hash_that_equals_another_old_row` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::index_migration_maps_every_cfg_shim_site_of_a_shared_symbol` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::index_migration_refuses_current_versions_wrong_reports_and_mismatched_versions` | test | [Contract](#contract), [Constraints](#constraints) |
-| `raf_census::test_crate::census_gate::index_migration_refuses_oversized_split_output_beside_a_same_size_mapping` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::test_crate::census_gate::index_migration_retains_unmapped_rows_with_reasons_and_comments` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::index_migration_splits_changed_members_and_preserves_nonhash_assertions` | test | [Contract](#contract), [Examples](#examples) |
 | `raf_census::test_crate::census_gate::ledger_pattern_declarations_are_closed_referenced_and_not_executable_by_presence` | test | [Contract](#contract) |
@@ -359,7 +361,7 @@ validator and CLI, including input and zero-debt preservation.
 | `raf_census::test_crate::census_gate::provider_declarations_require_complete_owned_evidence_and_never_make_a_clean_gate` | test | [Examples](#examples) |
 | `raf_census::test_crate::debt::both_native_spellings_round_trip_and_input_order_does_not_change_bytes` | test | [Contract](#contract), [Examples](#examples), [Constraints](#constraints) |
 | `raf_census::test_crate::migration_legacy::ambiguous_aliases_bad_layouts_and_wrong_report_inputs_refuse_without_partial_success` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints) |
-| `raf_census::test_crate::migration_legacy::both_foreign_inputs_enforce_size_and_exact_container_depth_bounds` | test | [Contract](#contract), [Constraints](#constraints) |
+| `raf_census::test_crate::migration_legacy::foreign_inputs_over_one_mebibyte_load_and_container_depth_is_exact` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::test_crate::migration_legacy::real_shaped_dialects_share_one_policy_and_one_owned_metadata_extension` | test | [Contract](#contract), [Usage](#usage), [Examples](#examples), [Constraints](#constraints) |
 | `raf_census::test_crate::migration_legacy::unknown_fields_unmapped_fingerprints_and_unprojectable_metadata_remain_visible` | test | [Contract](#contract), [Examples](#examples) |
 | `raf_census::test_crate::migration_legacy::variants_and_counted_distinct_rows_keep_their_declared_contract` | test | [Contract](#contract) |

@@ -9,7 +9,7 @@ use super::{
     targets,
 };
 use raf_rdf::{Graph, Node};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use syn::ext::IdentExt;
 use syn::parse::Parser;
 
@@ -153,11 +153,15 @@ pub(super) fn patterns(
             return Err(E::Value(format!("unused pattern {:?}", pattern.id)).into());
         }
     }
+    // The first job that is not enforced, for each id such a job references.
+    let mut unenforced = BTreeMap::new();
+    for job in jobs.iter().filter(|job| !job.enforced) {
+        for id in job.referenced() {
+            unenforced.entry(id).or_insert(job);
+        }
+    }
     for pattern in result.iter().filter(|pattern| pattern.ratcheted) {
-        if let Some(job) = jobs
-            .iter()
-            .find(|job| !job.enforced && job.referenced().any(|id| id == pattern.id))
-        {
+        if let Some(job) = unenforced.get(pattern.id.as_str()) {
             return Err(E::Value(format!(
                 "pattern {:?} is ratcheted but job {:?} is not enforced; set enforced to true or drop ratcheted",
                 pattern.id, job.job.id
@@ -236,17 +240,15 @@ fn method_on(source: &str) -> Result<PatternMatcher, E> {
 /// job is enforced, the detector is not job-scoped, and no other job forbids
 /// the same rule outright.
 pub(super) fn ratcheted_rules(jobs: &[LedgerJob], patterns: &[LedgerPattern]) -> Result<(), Error> {
-    let forbids = |job: &LedgerJob, id: &str| {
-        job.job.forbidden.fingerprints.iter().any(|fingerprint| {
-            matches!(fingerprint, crate::Fingerprint::Rule(rule) if rule.as_str() == id)
-        })
-    };
+    // A ledger can hold a hundred thousand of these ids, so each check is one set lookup.
+    let patterns: BTreeSet<_> = patterns.iter().map(|pattern| pattern.id.as_str()).collect();
     for job in jobs {
+        let forbidden: BTreeSet<_> = job.forbidden_rules().collect();
         for id in &job.ratcheted_rules {
             let name = &job.job.id;
-            let reason = if patterns.iter().any(|pattern| &pattern.id == id) {
+            let reason = if patterns.contains(id.as_str()) {
                 "it is a pattern; state ratcheted on the pattern instead"
-            } else if !forbids(job, id) {
+            } else if !forbidden.contains(id.as_str()) {
                 "the job does not forbid it; add forbiddenFingerprint rule:ID first"
             } else if !job.enforced {
                 "the job is not enforced; set enforced to true or drop ratchetedRule"
@@ -258,10 +260,15 @@ pub(super) fn ratcheted_rules(jobs: &[LedgerJob], patterns: &[LedgerPattern]) ->
             return Err(E::Value(format!("job {name:?} ratchetedRule {id:?}: {reason}")).into());
         }
     }
-    for id in jobs.iter().flat_map(|job| &job.ratcheted_rules) {
-        if let Some(job) = jobs
-            .iter()
-            .find(|job| forbids(job, id) && !job.ratcheted_rules.contains(id))
+    let ratcheted: BTreeSet<_> = jobs
+        .iter()
+        .flat_map(|job| job.ratcheted_rules.iter().map(String::as_str))
+        .collect();
+    for job in jobs {
+        let own: BTreeSet<_> = job.ratcheted_rules.iter().map(String::as_str).collect();
+        if let Some(id) = job
+            .forbidden_rules()
+            .find(|id| ratcheted.contains(id) && !own.contains(id))
         {
             return Err(E::Value(format!(
                 "rule {id:?} is ratcheted by one job but job {:?} forbids it outright; ratchet it there too or drop it everywhere",

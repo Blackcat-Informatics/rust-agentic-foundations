@@ -3,7 +3,7 @@
 
 //! Explicitly trusted production lint capture for the installed command.
 
-use raf_census::{Error, Gate, MAX_LEDGER_BYTES, PRODUCTION_CLIPPY_ARGS, ProductionLintRun};
+use raf_census::{Error, Gate, MAX_LINT_BYTES, PRODUCTION_CLIPPY_ARGS, ProductionLintRun};
 use raf_source::{DiskTree, LoadOptions, RelPath};
 use rustix::{
     event::{PollFd, PollFlags, poll},
@@ -264,7 +264,7 @@ fn collect(output: &mut UnixStream, ended: &UnixStream, tool: &str) -> Result<Ve
 fn drain(output: &mut UnixStream, bytes: &mut Vec<u8>, tool: &str) -> Result<bool, Error> {
     let mut buffer = [0; 8192];
     loop {
-        let remaining = MAX_LEDGER_BYTES - bytes.len();
+        let remaining = MAX_LINT_BYTES - bytes.len();
         let wanted = buffer.len().min(remaining + 1);
         let count = match output.read(&mut buffer[..wanted]) {
             Ok(0) => return Ok(false),
@@ -280,7 +280,7 @@ fn drain(output: &mut UnixStream, bytes: &mut Vec<u8>, tool: &str) -> Result<boo
         };
         if count > remaining {
             return Err(Error::Options(format!(
-                "{tool} production output exceeds {MAX_LEDGER_BYTES} bytes"
+                "{tool} production output exceeds {MAX_LINT_BYTES} bytes"
             )));
         }
         bytes.extend_from_slice(&buffer[..count]);

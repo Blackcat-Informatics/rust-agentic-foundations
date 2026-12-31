@@ -11,7 +11,7 @@ use purrdf_lex::json::{
 };
 
 use super::super::{MigrationInput, input};
-use crate::{Error, MAX_INDEX_BYTES};
+use crate::Error;
 
 // Report length and JSON structural limits are independent.
 const MAX_JSON_VALUES: u64 = 1_048_576;
@@ -19,11 +19,11 @@ const MAX_JSON_STRING_BYTES: usize = 1024 * 1024;
 
 pub(super) type Historical = BTreeMap<String, BTreeSet<String>>;
 
-pub(super) fn read(source: MigrationInput<'_>) -> Result<Historical, Error> {
+pub(super) fn read(source: MigrationInput<'_>, max_bytes: usize) -> Result<Historical, Error> {
     let decoded = || {
-        if source.text.len() > MAX_INDEX_BYTES {
+        if source.text.len() > max_bytes {
             return Err(Error::Options(format!(
-                "foreign baseline exceeds {MAX_INDEX_BYTES} bytes"
+                "foreign baseline exceeds {max_bytes} bytes"
             )));
         }
         let limits = json::Limits {

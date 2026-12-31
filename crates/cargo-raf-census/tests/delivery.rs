@@ -4707,16 +4707,8 @@ fn migration_commands_preserve_inputs_and_emit_the_same_readable_native_policy()
     );
     let foreign = "[census]\n[[job]]\nid='number'\nsummary='The approved constant'\nhome='demo::home'\nentry_points=[]\nenforced=true\n";
     let baseline = r#"{"min_tokens":20,"units":3,"body_groups":[],"shim_groups":[],"hex_tables":[],"shared_constants":[]}"#;
-    // Separate report values exceed the ledger byte cap without
-    // exceeding the baseline decoder's per-string or value-count bounds.
-    let metric = format!("\"{}\",", "x".repeat(MAX_LEDGER_BYTES / 8));
-    let baseline = baseline.replace(
-        "\"hex_tables\":[]",
-        &format!("\"hex_tables\":[{}null]", metric.repeat(9)),
-    );
-    assert!(baseline.len() > MAX_LEDGER_BYTES);
     fs::write(root.join("old.toml"), foreign).unwrap();
-    fs::write(root.join("old.json"), &baseline).unwrap();
+    fs::write(root.join("old.json"), baseline).unwrap();
     let words = [
         "migrate",
         "--legacy",
@@ -4800,10 +4792,6 @@ fn converted_carrier(root: &Path, name: &str, current: &str) -> String {
 }
 
 #[test]
-#[expect(
-    clippy::unwrap_used,
-    reason = "a failed fixture operation is a test failure at the point of use"
-)]
 fn command_usage_and_bounded_input_failures_do_not_publish_a_record() {
     baseline_discovery();
     ledger_inspection();
@@ -4847,7 +4835,7 @@ fn command_usage_and_bounded_input_failures_do_not_publish_a_record() {
     for words in [vec!["--help"], vec!["raf-census", "--version"]] {
         assert!(run(root, &words).status.success());
     }
-    fs::write(root.join("large.toml"), " ".repeat(MAX_LEDGER_BYTES + 1)).unwrap();
+    oversized_ledger(&root.join("large.toml"));
     let result = run(
         root,
         &[
@@ -4860,7 +4848,11 @@ fn command_usage_and_bounded_input_failures_do_not_publish_a_record() {
         ],
     );
     assert_eq!(result.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("large.toml"));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("large.toml") && stderr.contains(&MAX_LEDGER_BYTES.to_string()),
+        "{stderr}"
+    );
     assert_eq!(result.stdout, [] as [u8; 0]);
     assert!(!root.join("census-debt.ttl").exists());
 }
@@ -4950,6 +4942,32 @@ fn ledger_inspection() {
     ledger_inspection_refusals(root, caller.path(), &original);
 }
 
+/// The length and first bytes of the file at `path`, or `None` where it is absent.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn head(path: &Path) -> Option<(u64, Vec<u8>)> {
+    if !path.exists() {
+        return None;
+    }
+    let file = fs::File::open(path).unwrap();
+    let length = file.metadata().unwrap().len();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, 4096), &mut bytes).unwrap();
+    Some((length, bytes))
+}
+
+/// Make `path` a sparse file one byte over the ledger limit; it stores no data.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn oversized_ledger(path: &Path) {
+    let file = fs::File::create(path).unwrap();
+    file.set_len(MAX_LEDGER_BYTES as u64 + 1).unwrap();
+}
+
 #[expect(
     clippy::unwrap_used,
     reason = "a failed fixture operation is a test failure at the point of use"
@@ -4957,17 +4975,16 @@ fn ledger_inspection() {
 fn ledger_inspection_refusals(root: &Path, caller: &Path, original: &str) {
     let input = root.join("helpers-ledger.ttl");
     let destination = caller.join("policy.ttl");
-    for invalid in [
-        None,
-        Some("not a ledger".to_owned()),
-        Some(" ".repeat(MAX_LEDGER_BYTES + 1)),
-        Some(ledger(0)),
-    ] {
-        if let Some(text) = &invalid {
-            fs::write(&input, text).unwrap();
-        } else {
-            fs::remove_file(&input).unwrap();
-        }
+    let limit = MAX_LEDGER_BYTES.to_string();
+    let prepare: [(&dyn Fn(), &str); 4] = [
+        (&|| fs::remove_file(&input).unwrap(), ""),
+        (&|| fs::write(&input, "not a ledger").unwrap(), ""),
+        (&|| oversized_ledger(&input), &limit),
+        (&|| fs::write(&input, ledger(0)).unwrap(), ""),
+    ];
+    for (invalid, reason) in prepare {
+        invalid();
+        let before = head(&input);
         for present in [true, false] {
             if present {
                 fs::write(&destination, "preserve prior output").unwrap();
@@ -4982,18 +4999,18 @@ fn ledger_inspection_refusals(root: &Path, caller: &Path, original: &str) {
             );
             assert_eq!(result.status.code(), Some(1), "{result:?}");
             assert_eq!(result.stdout, [] as [u8; 0]);
-            assert!(String::from_utf8_lossy(&result.stderr).contains("helpers-ledger.ttl"));
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert!(
+                stderr.contains("helpers-ledger.ttl") && stderr.contains(reason),
+                "{stderr}"
+            );
             if present {
                 assert_eq!(fs::read(&destination).unwrap(), b"preserve prior output");
             } else {
                 assert!(!destination.exists());
             }
         }
-        if let Some(text) = &invalid {
-            assert_eq!(fs::read_to_string(&input).unwrap(), *text);
-        } else {
-            assert!(!input.exists());
-        }
+        assert_eq!(head(&input), before);
     }
     fs::write(&input, original).unwrap();
     let result = run(root, &["dump-ledger", "--out", "."]);

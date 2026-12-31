@@ -7,7 +7,7 @@ subject: cap:census-ledger#verification
 inputs:
   - kind: section
     name: cap:census-ledger#verification
-    digest: 2af5f8bd23947b0b8e427be1798e1e06ecdbecee92240fc113b083802fed6bd7
+    digest: 094f2ddbb29d1d291a02441faca0439e1fd17872ef00080a77ee637ed5f61a1c
   - kind: symbol
     name: raf_census::BenchLink
     digest: 0cfb32481d48d75a47a6aa9abb72aa76a9a48fa4a0e495b3a8fdf364da325853
@@ -58,7 +58,7 @@ inputs:
     digest: a829022b54891ec5201afa5db36a4dd012fea1e7ad1a705a05cd8bd0ae5a74f9
   - kind: symbol
     name: raf_census::Ledger::compose_jobs
-    digest: 5851f73b9ce2cf12375bcb2e69209f93a007802e7a7e030cdf6c2777094bc159
+    digest: 0d66929f82092255269096ddac4d1bb66e9b4e0653f451b8a487c493181d60ce
   - kind: symbol
     name: raf_census::LedgerDistinct
     digest: 17457f169b7261f1ddddabbf2a133314281331a298f382ee1d392ad9313475af
@@ -79,7 +79,7 @@ inputs:
     digest: 6cff865dc28265fb4c7899974210c0a4f56598b76c1f42071b0cc512501c0ed3
   - kind: symbol
     name: raf_census::MAX_LEDGER_BYTES
-    digest: 1f3a488b63a4eb88837d386174987fe204ede06ba0579342dc41b49a052c61e8
+    digest: 79b2fae1361101e89a613c1bf48856ed72f9d9833cf91be4d1aede1538589ce1
   - kind: symbol
     name: raf_census::NamePattern
     digest: 0c66e2a102cab95c5ca79473885359fa986216c057da61d0deebaaae9d6b93ac
@@ -112,7 +112,7 @@ inputs:
     digest: 9686185c035de79143f73c2b5bcd28958de05d24eb8d8fbe763f942c3f18eba6
   - kind: symbol
     name: raf_census::report::ledger
-    digest: b38bd70e859d3e23b8f3ac8d2ca18998b738052d8786e39b5bccb03120a8d8d7
+    digest: d89e6b1247a74b5761536a426f4a0d96995e475c6d4eaf53102f7393d1fb6507
 verdict: accepted
 by: agent
 ---
