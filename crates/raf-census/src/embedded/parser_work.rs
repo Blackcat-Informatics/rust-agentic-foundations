@@ -215,7 +215,7 @@ impl Anchors {
         Ok(Previous::Punct { char, joint, run })
     }
 
-    /// Buffer entries that `syn` 3.0.12 builds for this stream.
+    /// Buffer entries that `syn` 3.0.14 builds for this stream.
     ///
     /// `TokenBuffer::new2` pushes one entry per leaf token (ident, punct,
     /// literal), two entries per group (its `Group` entry and the `End` entry
@@ -238,16 +238,16 @@ impl Anchors {
         let errors = weighted(&[(self.entries, 4), (self.operators, 3), (statements, 1)])?;
         let tests = weighted(&[
             (self.nodes, 8),
-            (self.entries, 144),
+            (self.entries, 147),
             (self.idents, 128),
-            (self.operators, 202),
+            (self.operators, 218),
             (self.groups, 32),
-            (self.braces, 416),
-            (self.semicolons, 288),
+            (self.braces, 420),
+            (self.semicolons, 290),
             (self.colons, 32),
             (self.pounds, 24),
             (self.literals, 16),
-            (1, 1024),
+            (1, 1026),
         ])?;
         // Each copied form can copy every token of the file with its spelling, and its
         // caller once more. A spelling copy reads and writes each byte.

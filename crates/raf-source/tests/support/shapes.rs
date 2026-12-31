@@ -5,10 +5,7 @@
 //!
 //! Each generator returns a file whose only top-level item is named in the
 //! shape's expected symbol list. The committed fuzz corpus holds the same
-//! texts under the names below. The shapes of glob imports whose settling
-//! is counted are in [`globs`].
-
-pub(crate) mod globs;
+//! texts under the names below.
 
 use thin_rust_testkit::text::nested as nest;
 

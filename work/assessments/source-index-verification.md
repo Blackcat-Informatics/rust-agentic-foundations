@@ -7,10 +7,10 @@ subject: cap:source-index#verification
 inputs:
   - kind: section
     name: cap:source-index#verification
-    digest: ee137b5ea37ff70e757914ad2c8d9c2216622e6b1c9ad2dd9c8675d36b6560b2
+    digest: 8f38b8d279144742346caf3251fb5127480dafa6d5575f211bcbfc44d4dba006
   - kind: symbol
     name: raf_source::Budget
-    digest: d44752ad627f650d74657487b2923860542327899a769d853879588362f3328f
+    digest: d3d5f376c6c673660a52db947cd4f07fe30ef28ab699073489d7722265615691
   - kind: symbol
     name: raf_source::DiskTree
     digest: 5496855041cec7a22d2303a3eb9049dbcafa368c7a19589c040d0e13f752702f

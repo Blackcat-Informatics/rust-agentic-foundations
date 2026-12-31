@@ -623,7 +623,7 @@ bindings:
     - raf_source::test_crate::prescan_budgets::five_hundred_nested_generics_are_refused_beside_sixty_four
     - raf_source::test_crate::prescan_budgets::twenty_thousand_else_if_links_are_refused_beside_two_hundred_fifty_six
     - raf_source::test_crate::prescan_budgets::a_syntax_error_reports_its_own_line_and_column_beside_a_parsing_neighbour
-    - raf_source::test_crate::prescan_budgets::the_recursion_limit_is_half_the_parse_stack_over_the_measured_cost_of_one_unit
+    - raf_source::test_crate::prescan_budgets::the_recursion_limit_is_half_the_parse_stack_over_the_stack_allowed_for_one_unit
     - raf_source::test_crate::prescan_budgets::every_operator_counts_one_for_each_of_its_characters_at_the_limit_and_one_over
     - raf_source::test_crate::prescan_budgets::every_counted_keyword_counts_one_at_the_limit_and_one_over
     - raf_source::test_crate::prescan_budgets::a_label_a_use_path_separator_and_each_delimiter_count_at_the_limit_and_one_over
@@ -1083,6 +1083,8 @@ bindings:
     - raf_source::test_crate::overflow_harness::a_panic_in_the_visitor_is_raised_again_with_its_payload
     - raf_source::test_crate::overflow_harness::a_shape_just_inside_its_budgets_exits_zero_with_the_exact_symbols
     - raf_source::test_crate::overflow_harness::child_main
+    - raf_source::parse::margin::every_family_at_its_largest_admitted_size_leaves_half_the_parse_stack
+    - raf_source::parse::margin::every_family_on_the_requested_stack
     - raf_source::test_crate::overflow_harness::deep_but_admitted_source_parses_on_the_dedicated_stack_not_the_callers
     - raf_source::test_crate::overflow_harness::the_judge_rejects_a_wrong_index_a_misnamed_refusal_an_abort_and_a_stray_failure
     - raf_source::test_crate::prescan_budgets::a_block_as_the_condition_of_each_else_if_still_counts_the_chain
@@ -1906,7 +1908,7 @@ The budgets are one table in the source
 - Recursion: one additive count of the nesting that the parser builds, and that the
   <!-- raf:tested-by raf_source::test_crate::prescan_budgets::every_operator_counts_one_for_each_of_its_characters_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::every_counted_keyword_counts_one_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::a_label_a_use_path_separator_and_each_delimiter_count_at_the_limit_and_one_over,raf_source::test_crate::prescan_budgets::a_level_returns_to_zero_where_its_constructs_end_beside_the_same_count_without_the_end,raf_source::test_crate::prescan_budgets::a_construct_that_continues_past_a_comma_or_a_closing_brace_keeps_its_count,raf_source::test_crate::prescan_budgets::a_macro_call_counts_only_its_groups_and_a_match_pattern_only_its_alternatives,raf_source::test_crate::prescan_budgets::chains_that_overflowed_the_parse_stack_are_refused_by_the_recursion_budget,raf_source::test_crate::prescan_budgets::the_recursion_refusal_names_the_line_where_the_count_went_over -->
   syntax tree and its drop then walk, by recursion. The counted tokens come from an
-  audit of the recursive entry points of `syn` 3.0.12: in expressions the unary
+  audit of the recursive entry points of `syn` 3.0.14: in expressions the unary
   operators, the trailers (`?`, `.field`, `.await`, a call, an index), the binary
   operators, `as`, ranges, closures with their `async`, `const` and `move` heads,
   `if`, `match`, `while`, `let`, `box`, `return`, `break`, `yield`, `become`, `async`,
@@ -1942,20 +1944,24 @@ The budgets are one table in the source
   that closes takes its count with it, and nothing else subtracts, so a `>` or a `}`
   followed by `else` adds to or keeps the count. The limit is 1927
   (`Budget::Recursion`): half of the parse stack (`PARSE_STACK_BYTES`, 64 MiB) over
-  `RECURSION_UNIT_BYTES`, 17 KiB, the most that one unit takes of the parse thread's
-  stack in a debug build, rounded up from 16481 bytes measured on the costliest counted
-  shape (generic arguments nested in a type, `A<A<...>>`), counting the parse, the
-  reading of the facts and the drop of the syntax tree. A file at the limit therefore
-  takes at most half of the parse stack in a debug build, and less in a release build,
-  where the costliest unit measured 4670 bytes (a `break break ...` chain). Measured in
-  a debug build, a unit costs 16481 bytes for nested generic arguments, 15724 for a
-  type behind references, 14808 for tuple, slice and array types, 12657 for nested
-  `fn` pointer arguments, 12257 for inline modules, 10414 for nested `trait` bodies,
-  10258 for closures with block bodies, 9982 for `break` chains, 8831 for `return`
-  chains, 8277 for struct literals, 7358 for assignment chains, 7279 for closure
-  chains, 3657 for unary operators, and at most 1118 for the trailers and binary
-  operators that the parser reads in a loop and only the drop of the syntax tree
-  nests. A `use` tree at the limit loads, resolves and drops on a thread of 512 KiB in
+  `RECURSION_UNIT_BYTES`, 17 KiB, the stack allowed for one unit. The allowance is
+  chosen, and a test checks what it must give: every shape family of Verification, at
+  its largest admitted size, is lexed, parsed, read for its facts and dropped on half
+  of the parse stack.
+  <!-- raf:tested-by raf_source::parse::margin::every_family_at_its_largest_admitted_size_leaves_half_the_parse_stack -->
+  The high-water mark of a family is the smallest stack on which that work completes.
+  To measure it, run the test `parse::margin::every_family_on_the_requested_stack` of
+  the `raf-source` library with `RAF_SOURCE_PARSE_STACK` set to a size in bytes, or to
+  `SIZE:FAMILY` for one family, and halve the interval between a size that overflows
+  and one that passes. In a debug build with `syn` 3.0.14, to 16 KiB, the costliest
+  family is `turbofish` (references and generic arguments nested in `g::<...>()`) at
+  29548544 bytes, which leaves 37560320 bytes of the parse stack unused and is 15334
+  bytes for each unit of the limit. The same nesting in a type takes 29515776 bytes, tuple, slice and array
+  types 28991488, `impl` types in arguments 28778496, `dyn Fn` types 28188672, `where`
+  bounds 25124864 and references and pointers 23535616. In a release build the
+  costliest families are nested statement blocks and doc comments on nested statements,
+  at 4780032 bytes.
+  A `use` tree at the limit loads, resolves and drops on a thread of 512 KiB in
   a debug build. Over this repository and the registry scan below the highest value
   in one file was 987 (`funty`, a trait with more than 160 bounds).
 - Guard token units: an identifier, a keyword or a literal is one, a lifetime
@@ -4485,7 +4491,7 @@ delegates to that library or enforce preferred-provider policy.
   Unix systems), and every file read must be a regular file; the same rule bounds
   explicit `Cargo.toml` target paths.
 - A file larger than `max_file_bytes` (default 8 MiB), or one that exceeds a
-  <!-- raf:tested-by raf_source::test_crate::read_cap::memory_tree_enforces_the_cap_at_eight_mib,raf_source::test_crate::read_cap::disk_tree_enforces_the_cap_at_eight_mib,raf_source::test_crate::prescan_budgets::neighbouring_valid_shapes_just_below_each_budget_parse,raf_source::test_crate::prescan_budgets::delimiter_nesting_is_refused_at_one_hundred_twenty_nine_beside_one_hundred_twenty_eight,raf_source::test_crate::prescan_budgets::chains_that_overflowed_the_parse_stack_are_refused_by_the_recursion_budget,raf_source::test_crate::prescan_budgets::the_recursion_limit_is_half_the_parse_stack_over_the_measured_cost_of_one_unit,raf_source::test_crate::module_tree::module_nesting_beyond_the_depth_budget_is_refused_and_the_budget_itself_loads,raf_source::test_crate::module_tree::a_chain_of_files_that_each_declare_the_next_twice_is_refused_by_the_module_path_budget_opening_each_file_once_beside_a_small_diamond,raf_source::test_crate::walk_stack::a_directory_at_the_depth_limit_is_walked_and_one_below_it_is_refused,raf_source::test_crate::load_budgets::the_default_budgets_are_the_stated_limits,raf_source::test_crate::load_budgets::the_bytes_read_at_the_total_budget_load_and_one_byte_less_is_refused_naming_the_file,raf_source::test_crate::load_budgets::index_records_at_the_item_budget_load_and_one_byte_less_is_refused,raf_source::test_crate::load_budgets::the_fact_budget_counts_over_every_file_of_the_load,raf_source::test_crate::load_budgets::glob_tables_at_the_glob_budget_load_and_one_byte_less_is_refused,raf_source::test_crate::overflow_harness::every_committed_overflow_shape_is_refused_by_a_budget_and_none_aborts,raf_source::test_crate::overflow_harness::a_deliberate_overflow_aborts_and_the_runtime_names_the_parse_thread,raf_source::test_crate::overflow_harness::the_judge_rejects_a_wrong_index_a_misnamed_refusal_an_abort_and_a_stray_failure -->
+  <!-- raf:tested-by raf_source::test_crate::read_cap::memory_tree_enforces_the_cap_at_eight_mib,raf_source::test_crate::read_cap::disk_tree_enforces_the_cap_at_eight_mib,raf_source::test_crate::prescan_budgets::neighbouring_valid_shapes_just_below_each_budget_parse,raf_source::test_crate::prescan_budgets::delimiter_nesting_is_refused_at_one_hundred_twenty_nine_beside_one_hundred_twenty_eight,raf_source::test_crate::prescan_budgets::chains_that_overflowed_the_parse_stack_are_refused_by_the_recursion_budget,raf_source::test_crate::prescan_budgets::the_recursion_limit_is_half_the_parse_stack_over_the_stack_allowed_for_one_unit,raf_source::test_crate::module_tree::module_nesting_beyond_the_depth_budget_is_refused_and_the_budget_itself_loads,raf_source::test_crate::module_tree::a_chain_of_files_that_each_declare_the_next_twice_is_refused_by_the_module_path_budget_opening_each_file_once_beside_a_small_diamond,raf_source::test_crate::walk_stack::a_directory_at_the_depth_limit_is_walked_and_one_below_it_is_refused,raf_source::test_crate::load_budgets::the_default_budgets_are_the_stated_limits,raf_source::test_crate::load_budgets::the_bytes_read_at_the_total_budget_load_and_one_byte_less_is_refused_naming_the_file,raf_source::test_crate::load_budgets::index_records_at_the_item_budget_load_and_one_byte_less_is_refused,raf_source::test_crate::load_budgets::the_fact_budget_counts_over_every_file_of_the_load,raf_source::test_crate::load_budgets::glob_tables_at_the_glob_budget_load_and_one_byte_less_is_refused,raf_source::test_crate::overflow_harness::every_committed_overflow_shape_is_refused_by_a_budget_and_none_aborts,raf_source::test_crate::overflow_harness::a_deliberate_overflow_aborts_and_the_runtime_names_the_parse_thread,raf_source::test_crate::overflow_harness::the_judge_rejects_a_wrong_index_a_misnamed_refusal_an_abort_and_a_stray_failure -->
   budget of the pre-scan (128 delimiter levels, 64 nested `<`, 256 prefix
   operators, 128 closure bars, 256 `else if` links, 1927 units of parser recursion,
   2000000 tokens by default), or a
@@ -5185,7 +5191,7 @@ one-byte-short refusal.
 - Recursion fixtures, in process: for every counted operator, number, keyword, label,
   `use` separator and opening delimiter, a file that holds it and reaches exactly the
   limit parses and the same file with one `return` more is refused with the recursion
-  budget; the limit is half of the parse stack over the measured cost of a unit. Each
+  budget; the limit is half of the parse stack over the stack allowed for a unit. Each
   place where a level's count returns to zero (`;`, `,` between elements, `=>`, an
   identifier after a block) admits two constructs that together pass the limit, beside
   the same file with one more unit in either, which is refused; and a `,` inside
@@ -5906,6 +5912,8 @@ one-byte-short refusal.
 | `raf_source::meter::tests::work_is_never_released_and_each_meter_counts_from_zero` | test | [Verification](#verification) |
 | `raf_source::meter::tests::work_up_to_the_limit_is_accepted_and_the_charge_that_passes_it_is_refused` | test | [Verification](#verification) |
 | `raf_source::parse::entry::tests::a_worker_whose_registry_a_host_callback_populated_is_refused_before_it_registers` | test | [Contract](#contract) |
+| `raf_source::parse::margin::every_family_at_its_largest_admitted_size_leaves_half_the_parse_stack` | test | [Contract](#contract) |
+| `raf_source::parse::margin::every_family_on_the_requested_stack` | test | [Verification](#verification) |
 | `raf_source::parse::parallel::tests::an_absent_spelling_of_a_module_leaves_its_slot_to_the_files_that_exist` | test | [Contract](#contract) |
 | `raf_source::parse::parallel::tests::candidate_preparation_is_bounded_before_materializing_a_long_borrowed_path` | test | [Constraints](#constraints) |
 | `raf_source::parse::parallel::tests::every_worker_is_joined_before_unselected_opaque_errors_or_panics_are_destroyed` | test | [Contract](#contract), [Constraints](#constraints), [Explanation](#explanation) |
@@ -6360,7 +6368,7 @@ one-byte-short refusal.
 | `raf_source::test_crate::prescan_budgets::separate_if_chains_in_one_block_do_not_add_up_beside_the_one_long_chain` | test | [Contract](#contract) |
 | `raf_source::test_crate::prescan_budgets::ten_thousand_closure_bars_are_refused_beside_one_hundred_twenty_eight` | test | [Contract](#contract) |
 | `raf_source::test_crate::prescan_budgets::the_eighty_kilobyte_box_pattern_is_refused_by_the_pre_scan_before_the_parser_runs` | test | [Verification](#verification) |
-| `raf_source::test_crate::prescan_budgets::the_recursion_limit_is_half_the_parse_stack_over_the_measured_cost_of_one_unit` | test | [Constraints](#constraints) |
+| `raf_source::test_crate::prescan_budgets::the_recursion_limit_is_half_the_parse_stack_over_the_stack_allowed_for_one_unit` | test | [Constraints](#constraints) |
 | `raf_source::test_crate::prescan_budgets::the_recursion_refusal_names_the_line_where_the_count_went_over` | test | [Contract](#contract) |
 | `raf_source::test_crate::prescan_budgets::the_refusal_names_the_line_where_the_count_went_over` | test | [Contract](#contract) |
 | `raf_source::test_crate::prescan_budgets::tokens_inside_strings_raw_strings_and_comments_count_for_nothing` | test | [Contract](#contract) |

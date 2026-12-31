@@ -16,6 +16,8 @@ use crate::prescan::{Scan, prescan_file, prescan_file_with_memory, shebang};
 use crate::{ActiveConfiguration, LoadOptions, TreeError};
 
 mod entry;
+#[cfg(test)]
+mod margin;
 #[cfg(target_os = "linux")]
 pub(crate) mod parallel;
 

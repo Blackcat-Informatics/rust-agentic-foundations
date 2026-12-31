@@ -153,6 +153,10 @@
 //! Only [`TreeError::NotFound`] means that nothing is there. Every other
 //! error is a refusal or a failure and is never read as absence.
 
+/// The shapes shared with the integration tests name this crate.
+#[cfg(test)]
+extern crate self as raf_source;
+
 mod budget;
 mod cargo_version;
 mod cfg;
