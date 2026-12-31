@@ -26,6 +26,16 @@ pub(super) fn revision(value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Name a Cargo line the snapshot does not recognise. A line with a credentialed URL is
+/// refused without echoing it, because the error text reaches logs.
+fn refused(line: &str, reason: &str) -> crate::Error {
+    if line.contains("://") && line.contains('@') {
+        invalid("remove credentialed URLs from Cargo sources")
+    } else {
+        invalid(format!("{reason}: {line}"))
+    }
+}
+
 fn actions(output: &str) -> Result<Vec<&str>> {
     let mut locked = None;
     let mut complete = false;
@@ -48,6 +58,7 @@ fn actions(output: &str) -> Result<Vec<&str>> {
             || line.starts_with("note: ")
             || line.starts_with("Running as unit: ")
             || line.starts_with("cargo wrapper: ")
+            || line.starts_with("cargo seed: ")
             || line.starts_with("Blocking waiting for file lock ")
             || line.starts_with("Locking ")
         {
@@ -57,7 +68,8 @@ fn actions(output: &str) -> Result<Vec<&str>> {
         let Some(action @ ("Adding" | "Removing" | "Updating" | "Downgrading" | "Unchanged")) =
             words.next()
         else {
-            return Err(invalid(
+            return Err(refused(
+                line,
                 "unexpected Cargo output, inspect the verbose dry run",
             ));
         };
@@ -71,7 +83,8 @@ fn actions(output: &str) -> Result<Vec<&str>> {
                 .next()
                 .is_some_and(|v| v.starts_with('v') && v.len() > 1)
         {
-            return Err(invalid(
+            return Err(refused(
+                line,
                 "unrecognized Cargo action, check the verbose dry run",
             ));
         }

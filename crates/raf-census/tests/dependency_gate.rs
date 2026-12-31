@@ -170,6 +170,32 @@ fn resolution_evidence_is_complete_and_bound_to_inputs() -> Test {
     Ok(())
 }
 
+// A wrapper's seed notice is part of a healthy capture. An unrecognised line is refused and
+// named, and a line carrying a credentialed URL is refused without its secret in the message.
+#[test]
+fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
+    let catalog = format!("{PREFIX}{OFFER}");
+    let tree = MemoryTree::from(files(&policy("", ""), MANIFEST, LOCK, "", &catalog));
+    let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+    let refs = BTreeMap::new();
+    let seeded = format!("cargo seed: reflinked 12 files\n{CLEAN}");
+    snapshot(&gate, &tree, &seeded, &refs)?;
+    let unknown = format!("Frobnicate app v1.0.0\n{CLEAN}");
+    let refusal = snapshot(&gate, &tree, &unknown, &refs).unwrap_err();
+    assert!(
+        refusal.to_string().contains("Frobnicate app v1.0.0"),
+        "{refusal}"
+    );
+    let credentialed = format!("Frobnicate https://user:hunter2@example.test/x\n{CLEAN}");
+    let refusal = snapshot(&gate, &tree, &credentialed, &refs).unwrap_err();
+    assert!(
+        refusal.to_string().contains("credentialed URLs"),
+        "{refusal}"
+    );
+    assert!(!refusal.to_string().contains("hunter2"), "{refusal}");
+    Ok(())
+}
+
 // One shared body keeps each remaining owner's path when another reach disappears.
 #[test]
 fn removing_a_sibling_preserves_the_surviving_site() -> Test {
