@@ -380,12 +380,16 @@ impl DependencyGate {
         report: &mut DependencyReport,
     ) -> Result<()> {
         let mut parts = change.split_whitespace();
-        let action = parts.next().ok_or_else(|| invalid(change))?;
-        let name = parts.next().ok_or_else(|| invalid(change))?;
+        let action = parts
+            .next()
+            .ok_or_else(|| refused(change, "unexpected Cargo change"))?;
+        let name = parts
+            .next()
+            .ok_or_else(|| refused(change, "unexpected Cargo change"))?;
         let version = parts
             .next()
             .and_then(|v| v.strip_prefix('v'))
-            .ok_or_else(|| invalid(change))?;
+            .ok_or_else(|| refused(change, "unexpected Cargo change"))?;
         let mut candidates = lock
             .packages()
             .filter(|p| p.name() == name && p.version() == version);
@@ -410,7 +414,7 @@ impl DependencyGate {
                 "resolved",
                 next.split_whitespace()
                     .next()
-                    .ok_or_else(|| invalid(change))?,
+                    .ok_or_else(|| refused(change, "unexpected Cargo change"))?,
             );
         }
         // Cargo follows its own selectors. Only the full observation can decide
@@ -431,14 +435,14 @@ impl DependencyGate {
         if action == "Unchanged" {
             if held.is_none() {
                 if !change.contains("(requires Rust ") {
-                    return Err(invalid(change));
+                    return Err(refused(change, "unexpected Cargo change"));
                 }
                 level = Level::Suggested;
             } else {
                 level = self.freshness_level("held")?;
             }
         } else if !matches!(action, "Updating" | "Adding" | "Removing" | "Downgrading") {
-            return Err(invalid(change));
+            return Err(refused(change, "unexpected Cargo change"));
         }
         if held.is_some() && self.freshness_level("held")? == Level::Required {
             level = Level::Required;

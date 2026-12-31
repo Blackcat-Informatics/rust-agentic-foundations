@@ -73,8 +73,8 @@ and toolchain files. A missing or stale input fails. Cargo changes and
 held releases block by default, including an update with a newer release
 still held back. The consumer can set `raf:updates`, `raf:held` or `raf:pins`
 to `"suggested"` independently. The capture skips the wrapper's `cargo wrapper:` and
-`cargo seed:` notices. Any other unrecognised line fails and is named in the refusal;
-a line that holds a URL is refused without echoing it.
+`cargo seed:` notices. Any other unrecognised line fails and is named in the refusal.
+A refusal never echoes a line that holds a URL.
 <!-- raf:tested-by raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs,raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named -->
 
 **Record age.** RAF's pull requests and releases accept a snapshot captured in the
