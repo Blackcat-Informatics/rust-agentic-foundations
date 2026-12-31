@@ -181,13 +181,17 @@ fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
     let seeded = format!("cargo seed: reflinked 12 files\n{CLEAN}");
     snapshot(&gate, &tree, &seeded, &refs)?;
     let unknown = format!("Frobnicate app v1.0.0\n{CLEAN}");
-    let refusal = snapshot(&gate, &tree, &unknown, &refs).unwrap_err();
+    let Err(refusal) = snapshot(&gate, &tree, &unknown, &refs) else {
+        return Err("an unrecognised Cargo line must be refused".into());
+    };
     assert!(
         refusal.to_string().contains("Frobnicate app v1.0.0"),
         "{refusal}"
     );
     let credentialed = format!("Frobnicate https://user:hunter2@example.test/x\n{CLEAN}");
-    let refusal = snapshot(&gate, &tree, &credentialed, &refs).unwrap_err();
+    let Err(refusal) = snapshot(&gate, &tree, &credentialed, &refs) else {
+        return Err("a credentialed Cargo line must be refused".into());
+    };
     assert!(
         refusal.to_string().contains("credentialed URLs"),
         "{refusal}"
