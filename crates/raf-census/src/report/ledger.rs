@@ -25,8 +25,8 @@ use crate::{
     CensusOptions, DebtGroup, Error, Fingerprint, GroupKind, Job, JobForbidden, check_normal_form,
 };
 
-/// The maximum size of a ledger source: one MiB.
-pub const MAX_LEDGER_BYTES: usize = 1024 * 1024;
+/// The maximum size of a ledger source: sixteen MiB.
+pub const MAX_LEDGER_BYTES: usize = 16 * 1024 * 1024;
 
 /// A compiled forbidden-name expression in the native bounded ECMA engine.
 #[derive(Clone, Debug)]
@@ -123,6 +123,12 @@ impl LedgerJob {
     /// The ids of every rule or pattern this job references: forbidden rule
     /// fingerprints, then its declared patterns.
     pub(crate) fn referenced(&self) -> impl Iterator<Item = &str> {
+        self.forbidden_rules()
+            .chain(self.patterns.iter().map(String::as_str))
+    }
+
+    /// The ids of this job's forbidden rule fingerprints.
+    fn forbidden_rules(&self) -> impl Iterator<Item = &str> {
         self.job
             .forbidden
             .fingerprints
@@ -131,7 +137,6 @@ impl LedgerJob {
                 Fingerprint::Rule(id) => Some(id.as_str()),
                 _ => None,
             })
-            .chain(self.patterns.iter().map(String::as_str))
     }
 }
 
@@ -262,13 +267,7 @@ impl Ledger {
     /// unknown fields, invalid cardinalities, names or values, and any row that
     /// does not verify.
     pub fn reseal_turtle(text: &str) -> Result<String, Error> {
-        if text.len() > MAX_LEDGER_BYTES {
-            return Err(E::Value(format!(
-                "ledger is {} bytes; maximum is {MAX_LEDGER_BYTES}",
-                text.len()
-            ))
-            .into());
-        }
+        check_size(text, MAX_LEDGER_BYTES)?;
         let sealed = Graph::reseal_text(text, Format::Turtle).map_err(E::Ground)?;
         Self::from_turtle(&sealed)?;
         Ok(sealed)
@@ -293,6 +292,10 @@ impl Ledger {
     /// Refuses a set that declares workspace policy, colliding node or
     /// declaration identities, an invalid combined ledger or oversized output.
     pub fn compose_jobs(&self, sets: &[&Self]) -> Result<String, Error> {
+        self.compose_within(sets, MAX_LEDGER_BYTES)
+    }
+
+    fn compose_within(&self, sets: &[&Self], max_bytes: usize) -> Result<String, Error> {
         let inputs = std::iter::once(&self.graph).chain(sets.iter().map(|set| &set.graph));
         let mut graph = Builder::for_import(inputs).map_err(E::Ground)?;
         for assertion in self.graph.assertions() {
@@ -329,7 +332,7 @@ impl Ledger {
         let ledger = Self::from_graph(graph.finish().map_err(E::Ground)?)?;
         Ok(ledger
             .graph
-            .to_text_bounded(Format::Turtle, MAX_LEDGER_BYTES)
+            .to_text_bounded(Format::Turtle, max_bytes)
             .map_err(E::Ground)?)
     }
 
@@ -340,14 +343,14 @@ impl Ledger {
     }
 
     fn read(text: &str, format: Format) -> Result<Self, Error> {
-        let (graph, nf) = Self::parse(text, format)?;
+        let (graph, nf) = Self::parse(text, format, MAX_LEDGER_BYTES)?;
         // Version refusal precedes inspection of jobs or extension content.
         check_normal_form(nf)?;
         Self::from_graph(graph)
     }
 
     pub(crate) fn import_index_ledger(text: &str) -> Result<(Self, u32), Error> {
-        let (graph, old) = Self::parse(text, Format::Turtle)?;
+        let (graph, old) = Self::parse(text, Format::Turtle, MAX_LEDGER_BYTES)?;
         if old >= crate::NORMAL_FORM {
             return Err(E::Value(format!(
                 "ledger normal form {old} is not older than {}; nothing to migrate",
@@ -375,14 +378,8 @@ impl Ledger {
         Ok((Self::from_graph(updated.finish().map_err(E::Ground)?)?, old))
     }
 
-    fn parse(text: &str, format: Format) -> Result<(Graph, u32), Error> {
-        if text.len() > MAX_LEDGER_BYTES {
-            return Err(E::Value(format!(
-                "ledger is {} bytes; maximum is {MAX_LEDGER_BYTES}",
-                text.len()
-            ))
-            .into());
-        }
+    fn parse(text: &str, format: Format, max_bytes: usize) -> Result<(Graph, u32), Error> {
+        check_size(text, max_bytes)?;
         let graph = Graph::from_text(text, format).map_err(E::Ground)?;
         let nf = shape::nf(&graph, "Ledger")?;
         Ok((graph, nf))
@@ -772,5 +769,45 @@ fn optional_count(node: &Node<'_>, key: &str) -> Result<Option<usize>, E> {
         Ok(None)
     } else {
         shape::count(node, key).map(Some)
+    }
+}
+
+/// Refuse a ledger text of more than `max_bytes` bytes.
+fn check_size(text: &str, max_bytes: usize) -> Result<(), E> {
+    if text.len() > max_bytes {
+        return Err(E::Value(format!(
+            "ledger is {} bytes; maximum is {max_bytes}",
+            text.len()
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{E, Error, Format, Ledger};
+    use raf_rdf::Error as RdfError;
+
+    /// INVARIANT: a ledger is read and composed at the byte limit and refused one
+    /// byte over it.
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )]
+    fn a_ledger_is_read_and_composed_at_its_byte_limit_and_refused_one_byte_over() {
+        let text = Ledger::starter_turtle().unwrap();
+        assert!(Ledger::parse(&text, Format::Turtle, text.len()).is_ok());
+        let error = Ledger::parse(&text, Format::Turtle, text.len() - 1)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("maximum is"), "{error}");
+        let ledger = Ledger::from_turtle(&text).unwrap();
+        assert_eq!(ledger.compose_within(&[], text.len()).unwrap(), text);
+        assert!(matches!(
+            ledger.compose_within(&[], text.len() - 1),
+            Err(Error::Report(E::Ground(RdfError::OutputLimit { max_bytes })))
+                if max_bytes == text.len() - 1
+        ));
     }
 }

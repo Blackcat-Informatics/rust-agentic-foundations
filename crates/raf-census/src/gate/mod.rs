@@ -9,7 +9,7 @@ pub use bounds::{BoundClassification, BoundRole, NumericBound};
 pub(crate) mod deps;
 mod evaluate;
 mod lints;
-pub use lints::{PRODUCTION_CLIPPY_ARGS, ProductionInputs, ProductionLintRun};
+pub use lints::{MAX_LINT_BYTES, PRODUCTION_CLIPPY_ARGS, ProductionInputs, ProductionLintRun};
 mod migrate;
 mod module_paths;
 mod owners;

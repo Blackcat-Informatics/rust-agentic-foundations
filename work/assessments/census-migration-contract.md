@@ -7,7 +7,7 @@ subject: cap:census-migration#contract
 inputs:
   - kind: section
     name: cap:census-migration#contract
-    digest: 78d28651ba06391030a26813808ce84e14ed02a02967a2f0bbf488a896689d54
+    digest: 3301c15b6b9d1ac39409edae20eff402ddca166404087e97b43e540002de2db9
   - kind: symbol
     name: cargo_raf_census::bin_crate::cargo_raf_census::main
     digest: 9ad00c1e9220634d4a2b8f4bb1f4d6ac8a000b2a47e0bba5f0d8078638a1fc2e
@@ -43,16 +43,16 @@ inputs:
     digest: d88de92b0beefbf7e1559f7bbc139e4066bc0292bae5970c6e596d424bc0d599
   - kind: symbol
     name: raf_census::gate::migrate
-    digest: eab61dd68fd91dc253a8c4c1b9581e7dd8bffa081cd6a8a0d0b683fbd249e0a9
+    digest: 272ed66709b8a5e37a805a37d2206858add56809facaf6576eec9205fb7d8765
   - kind: symbol
     name: raf_census::migrate_index
-    digest: 81cda6ca66752c2b1fe050b23fb780d1c79f76342e9e02b374c049f19106534a
+    digest: 4b647b987c857e0b8879a5d2cfd0f7c9b1738f63c70635ef330e17533c92203e
   - kind: symbol
     name: raf_census::migrate_legacy
-    digest: 289e55e08375165f0af1f32d88721e53123573b8975a06270bd7cf66dff1f88d
+    digest: 5064a3635784908a42d1f77c635c5fe1505ce393ad8db54cd91d665eb2802eab
   - kind: symbol
     name: raf_census::migrate_legacy_with_extensions
-    digest: b2d539b08f18b7d3f67b939379af3ba493347e24de2cb3f3d9368f74b53d30b6
+    digest: 588257711d14e630e96fdf62920d8e1d07f4f473295289b6af1cec4f5eb1c102
   - kind: symbol
     name: raf_census::upgrade_report_form
     digest: b186dc8e88fff21b6d0c4a2b81208215910914949ff30fbd6c177242196a2445

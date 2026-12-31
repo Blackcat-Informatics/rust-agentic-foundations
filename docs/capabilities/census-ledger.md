@@ -52,6 +52,7 @@ bindings:
     - raf_census::test_crate::census_gate::ledger_settings_keep_source_limits_and_version_refusal_ahead_of_job_interpretation
     - raf_census::test_crate::census_gate::ledger_grouping_scope_is_stated_by_the_index_and_the_debt_record
     - raf_census::test_crate::census_gate::ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_neighbours
+    - raf_census::report::ledger::tests::a_ledger_is_read_and_composed_at_its_byte_limit_and_refused_one_byte_over
     - raf_census::test_crate::census_gate::ledger_pattern_declarations_are_closed_referenced_and_not_executable_by_presence
     - raf_census::test_crate::census_gate::written_receiver_method_selector_refuses_non_nominal_and_malformed_paths
     - raf_census::test_crate::census_gate::ratchet::ratcheted_patterns_record_counted_sites_and_hold_both_directions
@@ -184,7 +185,7 @@ shared with that library must independently prove the library's eligible route;
 the build dependency cannot authorize both contexts.
 
 ### Closed native policy
-<!-- raf:tested-by raf_census::test_crate::census_gate::ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_neighbours,raf_census::test_crate::census_gate::ledger_settings_keep_source_limits_and_version_refusal_ahead_of_job_interpretation,raf_census::test_crate::census_gate::ledger_grouping_scope_is_stated_by_the_index_and_the_debt_record,raf_census::test_crate::reference_scan::family_selector_matching_nothing_refuses_naming_the_selector,raf_census::test_crate::reference_scan::unhomed_reference_bans_shim_and_member_copies_beside_changed_neighbours -->
+<!-- raf:tested-by raf_census::test_crate::census_gate::ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_neighbours,raf_census::report::ledger::tests::a_ledger_is_read_and_composed_at_its_byte_limit_and_refused_one_byte_over,raf_census::test_crate::census_gate::ledger_settings_keep_source_limits_and_version_refusal_ahead_of_job_interpretation,raf_census::test_crate::census_gate::ledger_grouping_scope_is_stated_by_the_index_and_the_debt_record,raf_census::test_crate::reference_scan::family_selector_matching_nothing_refuses_naming_the_selector,raf_census::test_crate::reference_scan::unhomed_reference_bans_shim_and_member_copies_beside_changed_neighbours -->
 
 The production file helpers-ledger.ttl is canonical RDF 1.2. Ledger::from_turtle
 and Ledger::from_ntriples validate equivalent representations through the shared
@@ -207,7 +208,8 @@ removed or restated. The gate evaluates the census under that scope, and its ind
 state it. An incompatible normal form
 refuses before job interpretation.
 Unknown core properties, wrong classes, missing required values, invalid
-cardinalities and unowned nodes refuse. Input is at most one MiB.
+cardinalities and unowned nodes refuse. A ledger source and its serialized form
+are at most 16 MiB, `MAX_LEDGER_BYTES`.
 
 ### Numeric bounds classification
 
@@ -317,7 +319,7 @@ subjects and extension roots are identified before traversal. Links to the ledge
 root or core subjects, ownership shared between jobs, and remaining orphan
 subjects refuse. Cycles and repeated paths within one owner are valid. External
 IRIs, vocabulary predicates and literal datatype IRIs do not transfer ownership.
-The one MiB input limit remains; iterative traversal visits each owned subject
+The 16 MiB input limit remains; iterative traversal visits each owned subject
 once and stores only ownership membership beside the native assertion graph.
 
 `Ledger::extension` and `LedgerExtension::validate` supply a borrowed
@@ -360,7 +362,7 @@ limits, references, scope and other workspace policy. Each asserted node
 outside the shared Ledger root has one owner. Duplicate node names or job
 and pattern identities refuse. The combined graph passes ordinary ledger
 validation and the canonical output fits the ledger byte bound.
-<!-- raf:tested-by raf_census::test_crate::census_gate::reusable_jobs_compose_into_the_native_ledger_without_overriding_policy,raf_census::test_crate::census_gate::ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_neighbours -->
+<!-- raf:tested-by raf_census::test_crate::census_gate::reusable_jobs_compose_into_the_native_ledger_without_overriding_policy,raf_census::test_crate::census_gate::ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_neighbours,raf_census::report::ledger::tests::a_ledger_is_read_and_composed_at_its_byte_limit_and_refused_one_byte_over -->
 
 ## Usage
 
@@ -575,8 +577,9 @@ same source passes with an ordinary dependency. A package with no eligible
 selected target refuses during Source loading before provider execution.
 
 The bound integration cases exercise real MemoryTree workspaces, reexports,
-physical aliases, sanctions, staleness, extension ownership, closed declarations,
-the grouping scope and one-MiB boundary neighbours. Actual CLI cases exercise debt publication.
+physical aliases, sanctions, staleness, extension ownership, closed declarations
+and the grouping scope. A unit case reads and composes a ledger at its byte limit
+and refuses one byte over it. Actual CLI cases exercise debt publication.
 
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
@@ -586,6 +589,7 @@ the grouping scope and one-MiB boundary neighbours. Actual CLI cases exercise de
 | `raf_census::example_crate::providers` | example target | [Usage](#usage) |
 | `raf_census::gate::owners::tests::equal_display_paths_keep_distinct_authorities_and_consumer_scope` | test | [Contract](#contract) |
 | `raf_census::gate::owners::tests::every_pattern_kind_uses_the_selected_consumer_file_set` | test | [Contract](#contract) |
+| `raf_census::report::ledger::tests::a_ledger_is_read_and_composed_at_its_byte_limit_and_refused_one_byte_over` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::a_home_reached_through_two_modules_uses_one_physical_owner` | test | [Verification](#verification) |
 | `raf_census::test_crate::census_gate::a_variant_must_match_its_declared_file_and_documented_anchor` | test | [Contract](#contract) |
 | `raf_census::test_crate::census_gate::aliases_resolve_and_a_unit_selected_by_two_forbidden_fields_counts_once` | test | [Contract](#contract) |

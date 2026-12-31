@@ -11,6 +11,10 @@ use thin_rust_sha2::Sha256;
 mod bindings;
 mod includes;
 
+/// The maximum size of a serialized lint receipt, and of the diagnostics that the
+/// lint commands read: one MiB. [`ProductionLintRun::capture`] does not apply it.
+pub const MAX_LINT_BYTES: usize = 1024 * 1024;
+
 /// The compiler arguments required on the externally executed production pass.
 pub const PRODUCTION_CLIPPY_ARGS: &[&str] = &[
     "clippy",
@@ -380,7 +384,7 @@ impl ProductionLintRun {
             source,
         })?;
         let text = tree
-            .read(&name, crate::MAX_LEDGER_BYTES as u64)
+            .read(&name, MAX_LINT_BYTES as u64)
             .map_err(|e| file_error(&name, e))?;
         Self::from_turtle(&text)
     }
@@ -450,7 +454,7 @@ impl ProductionLintRun {
     }
 
     fn check_size(text: &str) -> Result<(), Error> {
-        if text.len() > crate::MAX_LEDGER_BYTES {
+        if text.len() > MAX_LINT_BYTES {
             return Err(Error::Options(
                 "production lint evidence exceeds its byte limit".into(),
             ));

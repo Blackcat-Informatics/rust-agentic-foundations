@@ -28,6 +28,7 @@ bindings:
     - raf_source::CargoLintManifest::production_config_override
     - raf_source::CargoLintManifest::profile_rustflags
     - raf_census::Gate::with_production_lint_run
+    - raf_census::MAX_LINT_BYTES
     - raf_census::Gate::without_production_lints
     - raf_census::rule
     - raf_census::gate::rules
@@ -111,7 +112,11 @@ The arguments select Cargo's host target explicitly, which takes
 precedence over the Cargo `build.target` setting.
 `ProductionLintRun::capture` checks that the arguments and the digest after
 the run match. `ProductionLintRun::to_turtle` and `ProductionLintRun::from_turtle`
-use one canonical receipt and enforce the same serialized byte limit. `ProductionLintRun::read_external` reads that
+use one canonical receipt and enforce the same serialized byte limit,
+`MAX_LINT_BYTES`, one MiB. The lint commands apply the same limit to the
+diagnostics they read. `ProductionLintRun::capture` does not limit its
+`diagnostics` argument; a run too large for a receipt is refused when it is
+serialized. `ProductionLintRun::read_external` reads that
 receipt from a build-owned path outside the inspected workspace.
 
 For each declaration the source digest covers the declaration, the expected

@@ -130,13 +130,14 @@ pub fn migrate_index(
         }
         replace(&mut graph, &node, &replacements)?;
     }
-    finish(graph, unmapped, ledger.path)
+    finish(graph, unmapped, ledger.path, MAX_LEDGER_BYTES)
 }
 
 fn finish(
     graph: Builder,
     unmapped: Vec<UnmappedRow>,
     ledger_path: &str,
+    max_bytes: usize,
 ) -> Result<Migration, Error> {
     let mut output = graph
         .finish()
@@ -152,11 +153,11 @@ fn finish(
         output.push_str(&row.original.escape_debug().to_string());
         output.push('\n');
     }
-    if output.len() > MAX_LEDGER_BYTES {
+    if output.len() > max_bytes {
         return Err(input(
             ledger_path,
             Error::Options(format!(
-                "migrated ledger is {} bytes; maximum is {MAX_LEDGER_BYTES}",
+                "migrated ledger is {} bytes; maximum is {max_bytes}",
                 output.len()
             )),
         ));
@@ -284,5 +285,45 @@ fn input(path: &str, source: Error) -> Error {
     Error::Input {
         file: path.into(),
         source: Box::new(source),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Builder, Ledger, UnmappedRow, finish};
+
+    /// INVARIANT: the migrated text, with the comments of its unmapped rows, is
+    /// admitted at the byte limit and refused one byte over it.
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )]
+    fn a_migration_is_admitted_at_its_byte_limit_and_refused_one_byte_over() {
+        let ledger = Ledger::from_turtle(&Ledger::starter_turtle().unwrap()).unwrap();
+        let row = UnmappedRow {
+            location: "job copies".into(),
+            original: "body:00".into(),
+            reason: "no member".into(),
+        };
+        let run = |unmapped: &[UnmappedRow], max_bytes| {
+            let graph = Builder::from_graph(ledger.graph());
+            finish(graph, unmapped.to_vec(), "old.ttl", max_bytes)
+        };
+        let mapped = run(&[], usize::MAX).unwrap().ledger.len();
+        let commented = run(std::slice::from_ref(&row), usize::MAX)
+            .unwrap()
+            .ledger
+            .len();
+        assert!(mapped < commented);
+        for (unmapped, length) in [(vec![], mapped), (vec![row], commented)] {
+            assert_eq!(run(&unmapped, length).unwrap().ledger.len(), length);
+            let error = run(&unmapped, length - 1).unwrap_err().to_string();
+            assert!(
+                error.contains(&format!("migrated ledger is {length} bytes; maximum is"))
+                    && error.contains("old.ttl"),
+                "{error}"
+            );
+        }
     }
 }

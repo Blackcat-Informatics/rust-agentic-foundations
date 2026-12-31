@@ -705,7 +705,7 @@ fn default_checks_require_passing_production_evidence_for_the_current_sources_an
         &capture(&root, 0, ""),
         Some("lints.clippy.all"),
     );
-    let oversized = capture(&root, 0, &"x".repeat(raf_census::MAX_LEDGER_BYTES));
+    let oversized = capture(&root, 0, &"x".repeat(raf_census::MAX_LINT_BYTES));
     assert!(
         oversized
             .to_turtle()

@@ -28,10 +28,10 @@ use std::collections::BTreeMap;
 
 use raf_census::{
     Census, CensusOptions, DebtRecord, Error as CensusError, FileCtx, Fingerprint, Ledger,
-    LedgerExtension, MAX_LEDGER_BYTES, MatchClass, MigrationInput, NORMAL_FORM, ReportError, Rule,
-    RuleFixtures, RuleHit, migrate_index,
+    LedgerExtension, MatchClass, MigrationInput, NORMAL_FORM, ReportError, Rule, RuleFixtures,
+    RuleHit, migrate_index,
 };
-use raf_rdf::{Builder, Error as RdfError, Format, TermValue as Term, Triple, vocab};
+use raf_rdf::{Builder, Format, TermValue as Term, Triple, vocab};
 use raf_source::MemoryTree;
 
 const SOURCE: &str = "/// The one implementation.\npub fn home() -> u32 { 7 }\npub use home as alias;\npub fn copy() -> u32 { 7 + 1 }\n";
@@ -289,6 +289,35 @@ fn ledger_settings_keep_source_limits_and_version_refusal_ahead_of_job_interpret
     );
 }
 
+/// The Turtle of `graph` with its job summary resized so the ledger is `length` bytes.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a failed fixture operation is a test failure at the point of use"
+)]
+fn ledger_of_length(graph: &raf_rdf::Graph, length: usize) -> String {
+    let summary = "The approved constant";
+    let original = graph.to_text(Format::Turtle).unwrap().len();
+    let mut sized = Builder::from_graph(graph);
+    assert!(
+        sized
+            .remove(Triple {
+                subject: Term::iri("#job"),
+                predicate: Term::iri(format!("{}summary", vocab::REPORT)),
+                object: Term::simple_literal(summary)
+            })
+            .unwrap()
+    );
+    put(
+        &mut sized,
+        "#job",
+        "summary",
+        Term::simple_literal("x".repeat(summary.len() + length - original)),
+    );
+    let text = sized.finish().unwrap().to_text(Format::Turtle).unwrap();
+    assert_eq!(text.len(), length);
+    text
+}
+
 #[test]
 #[expect(
     clippy::unwrap_used,
@@ -354,45 +383,12 @@ fn ledger_core_nodes_refuse_unknown_missing_and_orphan_assertions_with_valid_nei
             .to_string()
             .contains("orphan")
     );
-    let oversized = " ".repeat(MAX_LEDGER_BYTES + 1);
-    assert!(
-        Ledger::from_turtle(&oversized)
-            .unwrap_err()
-            .to_string()
-            .contains("maximum")
-    );
-    let original = graph.to_text(Format::Turtle).unwrap();
-    let summary = "The approved constant";
-    let mut exact = Builder::from_graph(&graph);
-    assert!(
-        exact
-            .remove(Triple {
-                subject: Term::iri("#job"),
-                predicate: Term::iri(format!("{}summary", vocab::REPORT)),
-                object: Term::simple_literal(summary)
-            })
-            .unwrap()
-    );
-    put(
-        &mut exact,
-        "#job",
-        "summary",
-        Term::simple_literal("x".repeat(summary.len() + MAX_LEDGER_BYTES - original.len())),
-    );
-    let exact = exact.finish().unwrap().to_text(Format::Turtle).unwrap();
-    assert_eq!(exact.len(), MAX_LEDGER_BYTES);
-    let set = Ledger::from_turtle(&exact).unwrap();
-    let load_base = |graph: Builder| {
-        Ledger::from_turtle(&graph.finish().unwrap().to_text(Format::Turtle).unwrap()).unwrap()
-    };
-    assert_eq!(load_base(base()).compose_jobs(&[&set]).unwrap(), exact);
-    let mut with_scope = base();
-    put(&mut with_scope, "", "excludeTestItems", Term::boolean(true));
-    assert!(matches!(
-        load_base(with_scope).compose_jobs(&[&set]),
-        Err(CensusError::Report(ReportError::Ground(RdfError::OutputLimit { max_bytes })))
-            if max_bytes == MAX_LEDGER_BYTES
-    ));
+    // A valid ledger one byte past one MiB loads and composes.
+    let large = ledger_of_length(&graph, 1024 * 1024 + 1);
+    let set = Ledger::from_turtle(&large).unwrap();
+    let base = base().finish().unwrap().to_text(Format::Turtle).unwrap();
+    let base = Ledger::from_turtle(&base).unwrap();
+    assert_eq!(base.compose_jobs(&[&set]).unwrap(), large);
 }
 
 fn pattern_fixture_selector(matcher: &str) -> &'static str {
@@ -6735,53 +6731,6 @@ fn index_migration_maps_every_cfg_shim_site_of_a_shared_symbol() {
             .collect::<std::collections::BTreeSet<_>>(),
         expected
     );
-}
-
-#[test]
-#[expect(
-    clippy::unwrap_used,
-    reason = "a failed fixture operation is a test failure at the point of use"
-)]
-fn index_migration_refuses_oversized_split_output_beside_a_same_size_mapping() {
-    let (tree, census) = migration_source();
-    let old = Fingerprint::body(&[9; 32]);
-    let ledger = migration_ledger(std::slice::from_ref(&old), NORMAL_FORM - 1);
-    let graph = raf_rdf::Graph::from_text(&ledger, Format::Turtle).unwrap();
-    let mut padded = Builder::from_graph(&graph);
-    let summary = |text: &str| Triple {
-        subject: Term::iri("#job"),
-        predicate: Term::iri(format!("{}summary", vocab::REPORT)),
-        object: Term::simple_literal(text),
-    };
-    let original = "The approved constant";
-    assert!(padded.remove(summary(original)).unwrap());
-    padded
-        .insert(summary(
-            &"p".repeat(original.len() + MAX_LEDGER_BYTES - 1 - ledger.len()),
-        ))
-        .unwrap();
-    let ledger = padded.finish().unwrap().to_text(Format::Turtle).unwrap();
-    assert_eq!(ledger.len(), MAX_LEDGER_BYTES - 1);
-    let mut index = census.index(&[]).unwrap();
-    index.normal_form = NORMAL_FORM - 1;
-    index.groups.clear();
-    for unit in &mut index.units {
-        unit.body = Some(old.clone());
-        unit.shim = None;
-    }
-    let error = migrated(&tree, &ledger, &index.to_turtle().unwrap())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("migrated ledger is"), "{error}");
-    assert!(error.contains("maximum is"), "{error}");
-    for unit in &mut index.units {
-        if unit.symbol != "demo::home" {
-            unit.body = None;
-        }
-    }
-    let result = migrated(&tree, &ledger, &index.to_turtle().unwrap()).unwrap();
-    assert_eq!(result.ledger.len(), ledger.len());
-    assert_eq!(result.unmapped, []);
 }
 
 fn scope_ledger(settings: &[(&str, Term)]) -> Builder {

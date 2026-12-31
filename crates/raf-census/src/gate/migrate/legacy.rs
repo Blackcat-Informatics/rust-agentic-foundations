@@ -16,7 +16,8 @@ use raf_source::{LoadOptions, Tree, Workspace};
 
 use super::{Migration, MigrationInput, finish, input};
 use crate::{
-    Census, CensusOptions, Error, MAX_LEDGER_BYTES, NORMAL_FORM, REPORT_FORM, ReportError,
+    Census, CensusOptions, Error, MAX_INDEX_BYTES, MAX_LEDGER_BYTES, NORMAL_FORM, REPORT_FORM,
+    ReportError,
 };
 use fields::{Fields, source_spelling};
 
@@ -28,7 +29,7 @@ use fields::{Fields, source_spelling};
 /// validate. Unknown fields and unmapped fingerprints remain visible for review.
 ///
 /// # Errors
-/// Refuses ledgers above one MiB, baselines above [`crate::MAX_INDEX_BYTES`],
+/// Refuses ledgers above [`crate::MAX_LEDGER_BYTES`], baselines above [`crate::MAX_INDEX_BYTES`],
 /// containers beyond the admitted depth, malformed syntax, ambiguous field aliases,
 /// invalid known fields, source failures or output above the ledger cap.
 /// Neither input nor the source tree is written.
@@ -75,7 +76,7 @@ pub fn migrate_legacy_with_extensions(
     adapters: &[&dyn ForeignLedgerAdapter],
 ) -> Result<Migration, Error> {
     let result = || {
-        let (profile, document) = read(ledger.text)?;
+        let (profile, document) = read(ledger.text, MAX_LEDGER_BYTES)?;
         let mut extensions = extensions::Transport::new(&document, &profile);
         let table = &document.nodes()[0];
         if !["census", "job", "distinct"].iter().any(|key| {
@@ -91,7 +92,7 @@ pub fn migrate_legacy_with_extensions(
                     .into(),
             ));
         }
-        let historical = baseline::read(baseline)?;
+        let historical = baseline::read(baseline, MAX_INDEX_BYTES)?;
         let mut source = Fields::new(&document, "ledger", table.children.clone());
         let mut settings = source.table("census")?;
         if settings
@@ -159,15 +160,15 @@ pub fn migrate_legacy_with_extensions(
         }
         settings.finish(&mut unmapped)?;
         source.finish(&mut unmapped)?;
-        finish(graph, unmapped, ledger.path)
+        finish(graph, unmapped, ledger.path, MAX_LEDGER_BYTES)
     };
     result().map_err(|error| input(ledger.path, error))
 }
 
-fn read(text: &str) -> Result<(Profile, Document<'_>), Error> {
-    if text.len() > MAX_LEDGER_BYTES {
+fn read(text: &str, max_bytes: usize) -> Result<(Profile, Document<'_>), Error> {
+    if text.len() > max_bytes {
         return Err(Error::Options(format!(
-            "foreign ledger exceeds {MAX_LEDGER_BYTES} bytes"
+            "foreign ledger exceeds {max_bytes} bytes"
         )));
     }
     let profile = Profile::new(
@@ -175,7 +176,7 @@ fn read(text: &str) -> Result<(Profile, Document<'_>), Error> {
         1,
         Vocabulary::standard().map_err(Error::ImportToml)?,
         Bounds {
-            max_source_bytes: MAX_LEDGER_BYTES as u64,
+            max_source_bytes: max_bytes as u64,
             max_depth: 32,
             ..Bounds::standard()
         },
@@ -269,4 +270,36 @@ fn anchor(value: &str) -> Term {
             crate::report::mint::part(value)
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MigrationInput, baseline, read};
+
+    /// INVARIANT: each foreign input is admitted at its own byte limit and refused
+    /// one byte over it.
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a failed fixture operation is a test failure at the point of use"
+    )]
+    fn each_foreign_input_is_admitted_at_its_byte_limit_and_refused_one_byte_over() {
+        let ledger = "[census]\n";
+        assert!(read(ledger, ledger.len()).is_ok());
+        let error = read(ledger, ledger.len() - 1).err().unwrap().to_string();
+        assert!(error.contains("foreign ledger exceeds 8 bytes"), "{error}");
+        let text = r#"{"min_tokens":20,"units":1,"body_groups":[],"shim_groups":[],"hex_tables":[],"shared_constants":[]}"#;
+        let source = MigrationInput {
+            path: "old.json",
+            text,
+        };
+        assert!(baseline::read(source, text.len()).is_ok());
+        let error = baseline::read(source, text.len() - 1)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("old.json") && error.contains("foreign baseline exceeds"),
+            "{error}"
+        );
+    }
 }
