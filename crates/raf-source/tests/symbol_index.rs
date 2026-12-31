@@ -547,6 +547,15 @@ fn an_inherent_impl_on_a_type_the_index_cannot_see_is_indexed_under_its_written_
         ("impl<T> T { pub fn f() {} }", "demo::T"),
         ("impl &Foo { pub fn f() {} }", "demo::&Foo"),
         ("impl [u8] { pub fn f() {} }", "demo::[u8]"),
+        // The parentheses around several bounds are part of the written type.
+        (
+            "impl *const (dyn Send + Sync) { pub fn f() {} }",
+            "demo::*const(dynSend+Sync)",
+        ),
+        (
+            "impl &(dyn Send + Sync) { pub fn f() {} }",
+            "demo::&(dynSend+Sync)",
+        ),
         ("impl crate::Missing { pub fn f() {} }", "demo::Missing"),
     ] {
         let text = format!("pub struct Foo;\n{written}\nimpl Foo {{ pub fn g() {{}} }}\n");

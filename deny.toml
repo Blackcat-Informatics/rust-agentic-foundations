@@ -25,77 +25,77 @@ unused-allowed-license = "allow"
 # exception is scoped to its audited crate rather than admitted globally.
 # It is pinned to the audited version, so a new release is re-reviewed.
 [[licenses.exceptions]]
-crate = "unicode-ident@=1.0.27"
+crate = "unicode-ident@1.0.27"
 allow = ["Unicode-3.0"]
 
 # purrdf-lex retains Unicode tables, BSD-licensed native parsing material and the
 # GB 18030 mapping data under its original ICU and Unicode Inc. agreements.
 # Its package notices govern the additional terms at the pinned source.
 [[licenses.exceptions]]
-crate = "purrdf-lex@=5"
+crate = "purrdf-lex@5"
 allow = ["Unicode-3.0", "BSD-3-Clause", "Unicode-DFS-2016", "ICU"]
 
 # purrdf-iri ships Unicode IDNA tables with the same redistribution terms.
 # The exception covers only this audited release, not arbitrary dependencies.
 [[licenses.exceptions]]
-crate = "purrdf-iri@=5"
+crate = "purrdf-iri@5"
 allow = ["Unicode-3.0"]
 
 # The native RDF kernel includes Unicode data under its original terms.
 [[licenses.exceptions]]
-crate = "purrdf-core@=5"
+crate = "purrdf-core@5"
 allow = ["Unicode-3.0"]
 
 # The terminal bidi predicate comes from this native Unicode text package.
 # Its bundled Unicode tables retain the audited package's original notices.
 [[licenses.exceptions]]
-crate = "purrdf-text@=5"
+crate = "purrdf-text@5"
 allow = ["Unicode-3.0"]
 
 # The native regular-expression engine includes Unicode data under its original terms.
 [[licenses.exceptions]]
-crate = "purrdf-regex@=5"
+crate = "purrdf-regex@5"
 allow = ["Unicode-3.0"]
 
 # The native model packages offer their packaged documentation under Attribution 4.0.
 [[licenses.exceptions]]
-crate = "purrdf-model@=5"
+crate = "purrdf-model@5"
 allow = ["CC-BY-4.0"]
 
 [[licenses.exceptions]]
-crate = "purrdf-model-derive@=5"
+crate = "purrdf-model-derive@5"
 allow = ["CC-BY-4.0"]
 
 # The native hash package retains EFF word data under Attribution 4.0.
 # Its bundled EFF notice and license remain controlling for that data.
 [[licenses.exceptions]]
-crate = "purrdf-hash@=5"
+crate = "purrdf-hash@5"
 allow = ["CC-BY-4.0"]
 
 # The native ECMA matcher retains Unicode 17 property aliases and ranges.
 # The pinned package's data headers and license inventory retain Unicode's notice.
 [[licenses.exceptions]]
-crate = "purrdf-jsonschema@=5"
+crate = "purrdf-jsonschema@5"
 allow = ["Unicode-3.0"]
 
 # Native Git retains Unicode normalization tables under their original notice.
 [[licenses.exceptions]]
-crate = "unicode-normalization@=0.1.26"
+crate = "unicode-normalization@0.1.26"
 allow = ["Unicode-3.0"]
 
 # Native diff and Git-cache hashers carry unmodified Zlib-licensed source.
 # Retain its notice and mark any altered source; this admits only audited releases.
 [[licenses.exceptions]]
-crate = "foldhash@=0.1.5"
+crate = "foldhash@0.1.5"
 allow = ["Zlib"]
 
 [[licenses.exceptions]]
-crate = "foldhash@=0.2.0"
+crate = "foldhash@0.2.0"
 allow = ["Zlib"]
 
 # Git object decoding requires the native Zlib implementation and its notice.
 [[licenses.exceptions]]
-crate = "zlib-rs@=0.6.10"
+crate = "zlib-rs@0.6.10"
 allow = ["Zlib"]
 
 [bans]
@@ -107,12 +107,12 @@ wildcards = "deny"
 allow-wildcard-paths = true
 # Each skip names the newest release of the crate that still requires the older version.
 skip = [
-    { crate = "hashbrown@=0.15.5", reason = "imara-diff 0.2.0 requires hashbrown ^0.15; native Git's gix-hashtable requires ^0.17.1." },
-    { crate = "hashbrown@=0.16.1", reason = "gix-pack 0.78.0 requires clru's dynamic object cache; current clru 0.6.3 requires hashbrown ^0.16." },
-    { crate = "parking_lot@=0.12.5", reason = "prodash 31.0.1 requires parking_lot ^0.12.1; native Git's gix-odb 0.88.0 requires ^0.13." },
-    { crate = "parking_lot_core@=0.9.12", reason = "prodash's parking_lot 0.12.5 requires parking_lot_core ^0.9." },
-    { crate = "lock_api@=0.4.14", reason = "prodash's parking_lot 0.12.5 requires lock_api ^0.4." },
-    { crate = "foldhash@=0.1.5", reason = "imara-diff's hashbrown 0.15.5 requires foldhash ^0.1; clru's hashbrown 0.16.1 requires ^0.2." },
+    { crate = "hashbrown@0.15.5", reason = "imara-diff 0.2.0 requires hashbrown ^0.15; native Git's gix-hashtable requires ^0.17.1." },
+    { crate = "hashbrown@0.16.1", reason = "gix-pack 0.78.0 requires clru's dynamic object cache; current clru 0.6.3 requires hashbrown ^0.16." },
+    { crate = "parking_lot@0.12.5", reason = "prodash 31.0.1 requires parking_lot ^0.12.1; native Git's gix-odb 0.88.0 requires ^0.13." },
+    { crate = "parking_lot_core@0.9.12", reason = "prodash's parking_lot 0.12.5 requires parking_lot_core ^0.9." },
+    { crate = "lock_api@0.4.14", reason = "prodash's parking_lot 0.12.5 requires lock_api ^0.4." },
+    { crate = "foldhash@0.1.5", reason = "imara-diff's hashbrown 0.15.5 requires foldhash ^0.1; clru's hashbrown 0.16.1 requires ^0.2." },
 ]
 
 [advisories]

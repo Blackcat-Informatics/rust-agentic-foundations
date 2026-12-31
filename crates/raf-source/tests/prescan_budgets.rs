@@ -297,7 +297,7 @@ fn at_and_over(content: &str, value: usize) {
 }
 
 #[test]
-fn the_recursion_limit_is_half_the_parse_stack_over_the_measured_cost_of_one_unit() {
+fn the_recursion_limit_is_half_the_parse_stack_over_the_stack_allowed_for_one_unit() {
     assert_eq!(
         limit(),
         raf_source::PARSE_STACK_BYTES / (2 * raf_source::RECURSION_UNIT_BYTES)

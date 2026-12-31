@@ -33,8 +33,8 @@ pub enum Budget {
     /// over every open delimiter level: the counted tokens of each open level
     /// since its count last returned to zero, plus one for each open
     /// delimiter. Parsing a file, reading its facts and dropping its syntax
-    /// tree take at most [`RECURSION_UNIT_BYTES`] of the parse stack for each
-    /// unit, so the limit keeps them within half of
+    /// tree are allowed [`RECURSION_UNIT_BYTES`] of the parse stack for each
+    /// unit, and the limit keeps them within half of
     /// [`PARSE_STACK_BYTES`](crate::PARSE_STACK_BYTES).
     Recursion,
     /// Modules nested along one path from a target root, files and inline
@@ -163,14 +163,18 @@ pub const SYNTAX_BYTES_PER_BYTE_NUM: usize = 417;
 /// Denominator of the per-byte charge; see [`SYNTAX_BYTES_PER_BYTE_NUM`].
 pub const SYNTAX_BYTES_PER_BYTE_DEN: usize = 100;
 
-/// The most stack of the parse thread that one unit of [`Budget::Recursion`]
-/// takes in a debug build, rounded up: parsing, reading the facts and dropping
-/// the syntax tree, measured on the costliest counted shape, generic arguments
-/// nested in a type (`A<A<...>>`), at 16,481 bytes a unit.
+/// The stack of the parse thread allowed for one unit of [`Budget::Recursion`].
+///
+/// The allowance is chosen so that lexing, parsing, reading the facts and
+/// dropping the syntax tree of a file at the limit take at most half of
+/// [`PARSE_STACK_BYTES`](crate::PARSE_STACK_BYTES) in a debug build. The
+/// costliest shape family, references and generic arguments nested in a call
+/// `g::<...>()`, takes 29,548,544 bytes at its largest admitted size: 15,334
+/// bytes for each unit of the limit.
 pub const RECURSION_UNIT_BYTES: usize = 17 * 1024;
 
-/// The recursion limit, 1927: half of the parse stack over the cost of one
-/// unit.
+/// The recursion limit, 1927: half of the parse stack over the stack
+/// allowed for one unit.
 const RECURSION: usize = crate::parse::PARSE_STACK_BYTES / (2 * RECURSION_UNIT_BYTES);
 
 /// The default token limit of one file. It admits the largest generated source

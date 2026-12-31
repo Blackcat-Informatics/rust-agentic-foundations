@@ -1374,7 +1374,7 @@ start each parser production, and the debit is the checked sum of these terms:
 | Work | Units |
 |---|---|
 | Token buffer | 24 for each of the `N + G + 1` entries: 16 to build it, 4 for one cursor pass and 4 to drop it |
-| Token tests and re-scans | `8 * N + 144 * Z + 128 * I + 202 * O + 32 * G + 416 * K + 288 * M + 32 * C + 24 * H + 16 * L + 1024` |
+| Token tests and re-scans | `8 * N + 147 * Z + 128 * I + 218 * O + 32 * G + 420 * K + 290 * M + 32 * C + 24 * H + 16 * L + 1026` |
 | Recovered errors | 16 for each of at most `4 * Z + 3 * O + 2 * K + M + 1` |
 | Identifier spelling reads | 32 for each identifier byte |
 | Syntax construction and drop | `16 * N` |
@@ -1421,7 +1421,7 @@ policy. The shared native BLAKE3 and allocation primitives provide hashing and
 fallible physical storage; RAF owns the matching policy and original work and
 live-storage grants.
 
-Native parser dependency requirements pin Syn 3.0.12, proc-macro2 1.0.113 and
+Native parser dependency requirements pin Syn 3.0.14, proc-macro2 1.0.113 and
 quote 1.0.47, including when RAF is consumed without its repository lockfile.
 Resource audits apply to those implementations. Exact versions do not fix
 features unified by other consumers, compiler configuration or target layout,

@@ -1405,17 +1405,17 @@ mod tests {
      {
         // Totals are worked by hand from the token trees and the documented units.
         let cases = [
-            ("", 1_064),           // the root buffer entry and the fixed root tests
-            ("a ;", 1_832),        // a statement end
-            ("(a (b))", 2_520),    // nested groups: two buffer entries each
-            ("a . b", 2_194),      // the member name starts no operand
-            ("a::b", 2_024),       // the continued path name starts no operand
-            ("a >>= b", 2_290),    // one joint operator
-            ("a > > = b", 2_790),  // the same characters as three operators
-            ("#[a]{}", 2_832),     // an attribute and a brace group
-            ("1", 1_336),          // a literal, without its conversion charge
-            ("box box a", 2_508),  // two forms that copy their tokens and spellings again
-            ("box \"ab\"", 1_848), // one such form over a literal spelling
+            ("", 1_066),           // the root buffer entry and the fixed root tests
+            ("a ;", 1_839),        // a statement end
+            ("(a (b))", 2_534),    // nested groups: two buffer entries each
+            ("a . b", 2_218),      // the member name starts no operand
+            ("a::b", 2_032),       // the continued path name starts no operand
+            ("a >>= b", 2_314),    // one joint operator
+            ("a > > = b", 2_846),  // the same characters as three operators
+            ("#[a]{}", 2_850),     // an attribute and a brace group
+            ("1", 1_341),          // a literal, without its conversion charge
+            ("box box a", 2_519),  // two forms that copy their tokens and spellings again
+            ("box \"ab\"", 1_856), // one such form over a literal spelling
         ];
         for (text, parser) in cases {
             let tokens: proc_macro2::TokenStream = text.parse().expect("the fixture lexes");

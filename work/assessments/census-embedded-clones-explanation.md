@@ -7,13 +7,13 @@ subject: cap:census-embedded-clones#explanation
 inputs:
   - kind: section
     name: cap:census-embedded-clones#explanation
-    digest: 9ab2773ce5c75a4b43cec3f04b9f766f7f1b44165381111c343985342a82d170
+    digest: 4284c887004ad87c634e93a88b95f5c87831a1a5350434969dba492c17bd6436
   - kind: symbol
     name: cargo_raf_census::embedded
     digest: accd56317b88b49158a9e9777ad3dcda8eeb1483a6ffe82434cb314902a2c219
   - kind: symbol
     name: raf_census::embedded
-    digest: bd7524ef132be568a7ab44b52d8c436560868d8bdfa2dd2c7d9610ffa5127bd7
+    digest: 042a2776a13687411840c120b350ab52eef2b15e32cb7166d9887933efb4a98e
   - kind: symbol
     name: raf_census::embedded::analysis::Analysis
     digest: a471830c2f5ace785f7a24356ce57f5b082b177288b9b636f2903f0ec1c3fffe

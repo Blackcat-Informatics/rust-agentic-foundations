@@ -5920,12 +5920,7 @@ fn dominators(
 }
 
 #[cfg(test)]
-#[path = "../tests/support/shapes/globs.rs"]
-#[expect(
-    dead_code,
-    reason = "the unit tests build the shapes; the examples also resolve their paths"
-)]
-mod shapes;
+use crate::support::shapes::globs as shapes;
 
 #[cfg(test)]
 mod equivalence;
