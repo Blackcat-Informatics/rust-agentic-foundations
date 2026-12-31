@@ -202,6 +202,14 @@ fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
             "Unchanged app v1.0.0 (https://host.test/x?token=hunter2)",
             "the line holds a URL, which is not echoed",
         ),
+        (
+            "Adding https://host.test/x?token=hunter2",
+            "the line holds a URL, which is not echoed",
+        ),
+        (
+            "Updating app v1.0.0 -> v",
+            "unexpected Cargo change: Updating app v1.0.0 -> v",
+        ),
     ] {
         let Err(refusal) = snapshot(&gate, &tree, &format!("{line}\n{CLEAN}"), &refs) else {
             return Err(format!("a Cargo line must be refused: {line}").into());
