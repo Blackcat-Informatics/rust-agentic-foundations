@@ -17,17 +17,7 @@ use super::{PARSE_STACK_BYTES, extract_head, parse_syntax};
 use crate::LoadOptions;
 use crate::meter::FactAllowance;
 use crate::path::RelPath;
-
-#[path = "../../../tests/support"]
-mod support {
-    #[expect(
-        dead_code,
-        reason = "the margin uses the families and not the other shapes of the file"
-    )]
-    pub(super) mod shapes;
-}
-
-use support::shapes;
+use crate::support::shapes;
 
 /// The stack size in bytes for a child, and the family it runs, or every
 /// family when no colon follows the size.

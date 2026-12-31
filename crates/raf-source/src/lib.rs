@@ -157,6 +157,17 @@
 #[cfg(test)]
 extern crate self as raf_source;
 
+/// The shapes of the integration tests, loaded once for all unit tests.
+#[cfg(test)]
+#[path = "../tests/support"]
+mod support {
+    #[expect(
+        dead_code,
+        reason = "the unit tests use the families and the glob shapes, not the other shapes"
+    )]
+    pub(crate) mod shapes;
+}
+
 mod budget;
 mod cargo_version;
 mod cfg;

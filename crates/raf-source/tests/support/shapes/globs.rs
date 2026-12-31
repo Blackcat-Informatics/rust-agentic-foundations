@@ -5,8 +5,8 @@
 //! instruction counts measure, as generators of the source of one library
 //! crate named `demo`, each of a size `n`.
 //!
-//! The file names nothing of `raf_source`, so the unit tests of the glob tables
-//! and the examples include the same text.
+//! The file names nothing of `raf_source`, so the unit tests of the glob
+//! tables, the integration tests and the examples include the same text.
 
 use std::fmt::Write as _;
 
