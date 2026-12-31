@@ -59,7 +59,7 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 - The embedded census compares module files that are declared inside a function, constant,
   static, impl or trait body. A debt descriptor writes such a module without its byte offset.
 - The exact requirement on `syn` is `=3.0.14`. Code that reads a raw string's value through `syn`,
-  such as the source index and the detectors, sees LF where the file has CRLF. The census reads the
+  such as the source index and most detectors, see LF where the file has CRLF. The census reads the
   written carriage returns of a raw string for its stored site keys and its literal patterns, so
   existing debt records and pattern matches keep their meaning.
 - The embedded census charges slightly more of its work limit for each native parse, because
