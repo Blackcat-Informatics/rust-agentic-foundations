@@ -3,8 +3,9 @@
 
 //! Which changes let the merge gate leave out each of its two long steps, which hosted jobs
 //! a change needs, and how both decisions stop when they cannot tell what changed.
+//! The age of a dependency record that a release accepts is checked here too.
 //!
-//! Each test runs the real `.githooks/gate-steps` or `.githooks/ci-plan` in a fixture
+//! The tests of both run the real `.githooks/gate-steps` or `.githooks/ci-plan` in a fixture
 //! repository under the test target directory. One `git fast-import` stream writes
 //! every history of a fixture, so there is no checkout, no signature and no user
 //! configuration. The scripts only print their decision; no step or job runs.
@@ -19,6 +20,7 @@ use Steps::{Both, Fuzz, Neither, Release};
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/gate-steps");
 const PLAN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/ci-plan");
+const DEPENDENCIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/dependencies");
 const ORIGIN_MAIN: &str = "refs/remotes/origin/main";
 const WORKFLOW: &str = ".github/workflows/ci.yaml";
 
@@ -580,5 +582,49 @@ fn only_the_named_documents_leave_out_the_code_jobs() {
         assert!(!output.status.success(), "the script stops: {log}");
         assert!(output.stdout.is_empty(), "no decision is printed: {log}");
         assert!(log.contains(message), "the message names the cause: {log}");
+    }
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a script that cannot start fails the test with the message"
+)]
+fn a_dependency_record_outside_the_last_seven_days_is_refused() {
+    // INVARIANT: a release needs a dependency record of the last seven days. One second
+    // more, a time to come or no record stops it.
+    const NOW: u64 = 1_000_000_000;
+    const WEEK: u64 = 604_800;
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dependency-age");
+    let debug = target.join("debug");
+    fs::create_dir_all(&debug).expect("create the fixture directory");
+    // The shell writes the checker, so no process of this test inherits it open.
+    let written = Command::new("bash")
+        .args([
+            "-c",
+            r#"printf '#!/usr/bin/env bash\n[[ -n "$CAPTURED" ]] && echo "$CAPTURED"\n' > "$1" && chmod +x "$1""#,
+            "bash",
+        ])
+        .arg(debug.join("cargo-raf-census"))
+        .status()
+        .expect("write the checker");
+    assert!(written.success());
+    for (captured, accepted) in [
+        (NOW.to_string(), true),
+        ((NOW - WEEK).to_string(), true),
+        ((NOW - WEEK - 1).to_string(), false),
+        ((NOW + 1).to_string(), false),
+        (String::new(), false),
+    ] {
+        let output = Command::new("bash")
+            .args([DEPENDENCIES, "age"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("CARGO_TARGET_DIR", &target)
+            .env("CAPTURED", &captured)
+            .env("BASH_FUNC_date%%", format!("() {{ echo {NOW}; }}"))
+            .output()
+            .expect("run the age check");
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), accepted, "{captured:?}: {log}");
     }
 }

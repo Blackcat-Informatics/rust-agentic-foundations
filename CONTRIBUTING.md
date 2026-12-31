@@ -163,9 +163,9 @@ in another workspace. [Census how-to](CENSUS-HOWTO.md) · [Workplan how-to](WORK
 - **Supply chain.** `make deny` and CI check both locked graphs online.
   `make precommit` checks dependency bans and sources in both workspaces.
 - **Current dependencies.** Upgrade every crate in both workspaces at every opportunity,
-  exact pins included. `make pins` asks the registry and fails while a newer release exists
-  that a requirement or a lock file holds back. It is a release gate and no part of
-  `make check`, because its result changes without a change to the source.
+  exact pins included. `make deps-refresh` asks the registry and records the answer in the
+  [dependency snapshot](raf-deps-snapshot.ttl). `make deps` then fails while the record
+  names a newer release that a requirement or a lock file holds back.
 - **Issue references.** `make issue-refs` fails on issue or pull request numbers and
   development-process wording in any tracked text file. Documents describe the
   system, not the history that produced it. It and `make licenses` run the Rust
@@ -209,9 +209,17 @@ their wording becomes the changelog. Releases are tagged `v<semver>` (for exampl
 
 ### Registry packages
 
-Use a clean release checkout. No release proceeds unless every dependency is current:
-`make pins` must pass on the release commit, and the publish workflow runs it before it
-publishes anything. Package the five RAF
+Use a clean release checkout. No release proceeds unless every dependency was current
+when its tree was qualified. The change that the release tags includes a new
+[dependency snapshot](raf-deps-snapshot.ttl), and the publish workflow runs
+`make deps deps-age` on it before it publishes anything. It refuses a tree without a
+snapshot, a snapshot of other manifests or lock files, one that records a newer release,
+and one older than seven days. The age is checked again after the approval, before the
+upload. The rule protects consumers from a release built on dependencies known to be
+stale. A release that another crate makes after qualification does not change the result
+for the commit. Seven days is the interval of the scheduled refresh: it leaves time for
+the gates and the approval, and an old tree cannot be published as current. When the
+snapshot is too old, merge a new one and tag that commit. Package the five RAF
 libraries and both command packages. Check that the archives include their
 runtime assets and that their normalized manifests resolve sibling libraries
 from crates.io at the release version.
@@ -290,7 +298,8 @@ A release has these steps:
    It must succeed without a skipped job. A commit that changes documents alone skips
    the jobs that compile and test, so do not tag one.
 3. Rehearse with `gh workflow run publish.yml --ref main`. The run packages the public
-   crates, compares them with the registry and checks `make pins`. It uploads nothing.
+   crates, compares them with the registry and runs `make deps deps-age`. It uploads
+   nothing.
 4. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
    alone starts nothing.
 5. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
@@ -298,8 +307,9 @@ A release has these steps:
 6. When a job fails, correct the cause and run the failed jobs of the same run again. They
    use the same files and upload only the packages that the registry lacks. Do this soon:
    the workflow uses the current nightly, and a later Cargo can package other bytes, which
-   the run refuses. Stop if the files cannot be reproduced, if the registry holds this
-   version with other bytes or if it has yanked the version. For an incomplete release,
+   the run refuses. A dependency snapshot older than seven days also stops the upload.
+   Stop if the files cannot be reproduced, if the registry holds this version with other
+   bytes or if it has yanked the version. For an incomplete release,
    identify the published packages and warn consumers. Keep the tag and attestations
    intact. Obtain approval before yanking any package. Release a new workspace version.
 

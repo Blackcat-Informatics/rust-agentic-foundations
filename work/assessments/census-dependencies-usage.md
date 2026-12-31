@@ -7,7 +7,7 @@ subject: cap:census-dependencies#usage
 inputs:
   - kind: section
     name: cap:census-dependencies#usage
-    digest: 77c319ae297b04cffcd5f9dfd6a07163e72af7f84b24df41138b12ba9bc865c3
+    digest: 1c78785a16df2d4ffb5bf00d1865613998f943649a95560a612cafe632894497
   - kind: symbol
     name: cargo_raf_census::deps::run
     digest: bb006ab7945497687a050fa96d55a91a1ba8acf3499c05931c4dfb27a0cdc283

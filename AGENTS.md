@@ -148,8 +148,16 @@ controlled RAF fixtures as data.
   and fix what the upgrade breaks. An exact pin records what was qualified; it is no reason
   to stay behind. An older release remains only while the newest release of another crate
   requires it, and `deny.toml` names that crate when the older release is a duplicate.
-- **No release proceeds without current pins.** `make pins` fails while Cargo reports a newer
-  release that a requirement or a lock file holds back, and the publish workflow runs it.
+- **No release proceeds without current pins.** Currency belongs to the tree that was
+  qualified. `make deps-refresh` asks the registry and writes the answer to
+  `raf-deps-snapshot.ttl`, bound to the manifests and lock files. `make deps` refuses a tree
+  with no such record, with other inputs, or with a newer release that a requirement or a
+  lock file holds back. `make deps-age` refuses a record older than seven days. The publish
+  workflow judges this record and does not ask the registry again. The rule protects
+  consumers from a release built on dependencies known to be stale; a release that another
+  crate makes after qualification is not that. Seven days is the interval of the scheduled
+  refresh. It leaves time for the gates and the approval, and an old tree cannot be
+  published as current. The change that a release tags refreshes the record.
   Cargo reports each newer release of a direct dependency and each compatible one of a
   transitive crate. An incompatible newer release of a transitive crate comes with the
   release of the crate that requires it.
