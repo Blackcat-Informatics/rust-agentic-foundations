@@ -54,7 +54,7 @@ fn json_value(text: &str) -> Result<Value, Error> {
         json::Limits {
             max_depth: 32,
             max_values: 65_536,
-            max_string_bytes: crate::MAX_LINT_BYTES,
+            max_string_bytes: super::MAX_LINT_BYTES,
             unique_members: true,
         },
     )
@@ -674,7 +674,7 @@ impl ProductionInputs {
         messages: &str,
     ) -> Result<(), Error> {
         self.bindings.verified = None;
-        if messages.len() > crate::MAX_LINT_BYTES || !root.is_absolute() || !build.is_absolute() {
+        if messages.len() > super::MAX_LINT_BYTES || !root.is_absolute() || !build.is_absolute() {
             return Err(Error::Options(
                 "generated bindings require bounded Cargo output and absolute roots".into(),
             ));

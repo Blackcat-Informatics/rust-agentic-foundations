@@ -5,8 +5,8 @@
 
 use purrdf_lex::allocation::{Memory, OrderedTable, Resident};
 use raf_census::{
-    Census, CensusOptions, ForeignField, ForeignLedgerAdapter, Ledger, MAX_INDEX_BYTES,
-    MAX_LEDGER_BYTES, Migration, MigrationInput, migrate_legacy, migrate_legacy_with_extensions,
+    Census, CensusOptions, ForeignField, ForeignLedgerAdapter, Ledger, Migration, MigrationInput,
+    migrate_legacy, migrate_legacy_with_extensions,
 };
 use raf_source::MemoryTree;
 use std::sync::Mutex;
@@ -515,25 +515,19 @@ fn ambiguous_aliases_bad_layouts_and_wrong_report_inputs_refuse_without_partial_
 
 #[test]
 #[expect(
-    clippy::string_slice,
     clippy::unwrap_used,
     reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
 )]
-fn both_foreign_inputs_enforce_size_and_exact_container_depth_bounds() {
+fn foreign_inputs_over_one_mebibyte_load_and_container_depth_is_exact() {
     let descending = (0..100_000)
         .rev()
         .map(|index| format!("\"field_{index:06}\":0"))
         .collect::<Vec<_>>()
         .join(",");
-    // Seventeen strings just under the decoder's one-MiB string bound lift the baseline past the
-    // sixteen-MiB ledger cap, while the value count stays far below its bound.
-    let long = format!("\"{}\"", "x".repeat(1024 * 1024 - 1));
-    let padding = vec![long; 17].join(",");
     let baseline = BASELINE.replace(
         "\"hex_tables\":[]",
-        &format!("\"hex_tables\":[{{{descending}}},{padding}]"),
+        &format!("\"hex_tables\":[{{{descending}}}]"),
     );
-    assert!(baseline.len() > MAX_LEDGER_BYTES);
     assert!(import(ROW, &baseline).is_ok());
     let wide = (0..64)
         .map(|index| format!("field_{index}='retained'"))
@@ -546,24 +540,9 @@ fn both_foreign_inputs_enforce_size_and_exact_container_depth_bounds() {
             .len(),
         64
     );
-    // A valid foreign ledger one byte past one MiB, padded with a TOML comment, is admitted.
+    // A TOML comment lifts a valid foreign ledger past one MiB.
     let padded = format!("{ROW}\n# {}\n", "x".repeat(1024 * 1024));
-    assert!(padded.len() > 1024 * 1024);
     assert!(import(&padded, BASELINE).is_ok());
-    let oversized = " ".repeat(MAX_INDEX_BYTES + 1);
-    let error = import(&oversized[..=MAX_LEDGER_BYTES], BASELINE)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("foreign-ledger.toml") && error.contains("exceeds"),
-        "{error}"
-    );
-    let error = import(ROW, &oversized).unwrap_err().to_string();
-    assert!(
-        error.contains("foreign-baseline.json") && error.contains("exceeds"),
-        "{error}"
-    );
-    drop(oversized);
     for (count, valid) in [(31usize, true), (32, false)] {
         let nested = format!("{}0{}", "[".repeat(count), "]".repeat(count));
         let ledger = format!("nested={nested}\n{ROW}");

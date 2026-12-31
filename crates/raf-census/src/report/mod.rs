@@ -24,8 +24,7 @@ pub use debt::{DebtChange, DebtGroup, DebtRecord, MAX_DEBT_BYTES};
 pub use error::ReportError;
 pub use ledger::{
     BenchLink, Ledger, LedgerDistinct, LedgerExtensionGraph, LedgerJob, LedgerPattern,
-    LedgerVariant, MAX_LEDGER_BYTES, MAX_LINT_BYTES, NamePattern, PatternMatcher, PatternScope,
-    PreferredProvider,
+    LedgerVariant, MAX_LEDGER_BYTES, NamePattern, PatternMatcher, PatternScope, PreferredProvider,
 };
 pub(crate) use ledger::{matcher, reference_family};
 pub use pinned::ReferenceMatchReport;

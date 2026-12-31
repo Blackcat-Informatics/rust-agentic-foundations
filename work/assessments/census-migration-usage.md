@@ -13,16 +13,16 @@ inputs:
     digest: 49e905e6d6d0eb8ed6592aef9309c62e4d0b23b28fda185f0b988ca60dcfc7bf
   - kind: symbol
     name: raf_census::gate::migrate
-    digest: c861384fb342775dd073836ea93ad72a15563c333b5e132dfe72f51091c02bef
+    digest: 272ed66709b8a5e37a805a37d2206858add56809facaf6576eec9205fb7d8765
   - kind: symbol
     name: raf_census::migrate_index
-    digest: 81cda6ca66752c2b1fe050b23fb780d1c79f76342e9e02b374c049f19106534a
+    digest: 4b647b987c857e0b8879a5d2cfd0f7c9b1738f63c70635ef330e17533c92203e
   - kind: symbol
     name: raf_census::migrate_legacy
     digest: 5064a3635784908a42d1f77c635c5fe1505ce393ad8db54cd91d665eb2802eab
   - kind: symbol
     name: raf_census::migrate_legacy_with_extensions
-    digest: b2d539b08f18b7d3f67b939379af3ba493347e24de2cb3f3d9368f74b53d30b6
+    digest: 588257711d14e630e96fdf62920d8e1d07f4f473295289b6af1cec4f5eb1c102
 verdict: accepted
 by: agent
 ---

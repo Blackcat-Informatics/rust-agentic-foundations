@@ -58,7 +58,7 @@ inputs:
     digest: a829022b54891ec5201afa5db36a4dd012fea1e7ad1a705a05cd8bd0ae5a74f9
   - kind: symbol
     name: raf_census::Ledger::compose_jobs
-    digest: 5851f73b9ce2cf12375bcb2e69209f93a007802e7a7e030cdf6c2777094bc159
+    digest: 0d66929f82092255269096ddac4d1bb66e9b4e0653f451b8a487c493181d60ce
   - kind: symbol
     name: raf_census::LedgerDistinct
     digest: 17457f169b7261f1ddddabbf2a133314281331a298f382ee1d392ad9313475af
@@ -112,7 +112,7 @@ inputs:
     digest: 9686185c035de79143f73c2b5bcd28958de05d24eb8d8fbe763f942c3f18eba6
   - kind: symbol
     name: raf_census::report::ledger
-    digest: aa411eee51ae581762934787f404276650dbbcb0504c187b730b80fd8e6246a1
+    digest: d89e6b1247a74b5761536a426f4a0d96995e475c6d4eaf53102f7393d1fb6507
 verdict: accepted
 by: agent
 ---
