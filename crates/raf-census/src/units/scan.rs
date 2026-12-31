@@ -100,10 +100,23 @@ pub(crate) fn decode(text: &str) -> Result<(StringKind, String, bool), String> {
             false,
         ),
     };
+    // Raw contents keep their written carriage returns, as the stored keys were
+    // computed from them before syn 3.0.14 normalized them.
+    let raw = raw_content(text);
     match syn::parse_str::<syn::Lit>(text) {
-        Ok(syn::Lit::Str(value)) => Ok((StringKind::Str, value.value(), true)),
-        Ok(syn::Lit::ByteStr(value)) => Ok(exact(StringKind::Bytes, value.value())),
-        Ok(syn::Lit::CStr(value)) => Ok(exact(StringKind::CStr, value.value().into_bytes())),
+        Ok(syn::Lit::Str(value)) => Ok((
+            StringKind::Str,
+            raw.map_or_else(|| value.value(), str::to_owned),
+            true,
+        )),
+        Ok(syn::Lit::ByteStr(value)) => Ok(exact(
+            StringKind::Bytes,
+            raw.map_or_else(|| value.value(), |raw| raw.as_bytes().to_vec()),
+        )),
+        Ok(syn::Lit::CStr(value)) => Ok(exact(
+            StringKind::CStr,
+            raw.map_or_else(|| value.value().into_bytes(), |raw| raw.as_bytes().to_vec()),
+        )),
         Ok(_) => Err(format!("`{text}` is not a string literal")),
         Err(error) => Err(format!("the literal `{text}` does not decode: {error}")),
     }
@@ -155,4 +168,32 @@ fn digit_array(group: &Group) -> Option<TableKind> {
         }
     }
     classify_digits(&digits)
+}
+
+/// The verbatim contents of a raw string, byte string or C string literal, or `None`
+/// for any other literal. The literal is already admitted by `syn`.
+fn raw_content(text: &str) -> Option<&str> {
+    let body = text.strip_prefix(['b', 'c']).unwrap_or(text);
+    let rest = body.strip_prefix('r')?;
+    let hashes = rest.bytes().take_while(|byte| *byte == b'#').count();
+    rest.get(hashes + 1..rest.len().checked_sub(hashes + 1)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StringKind, decode};
+
+    /// INVARIANT: a raw string keeps the carriage returns of its written form, so the
+    /// stored site keys of the ratchet do not change with the parser version; a cooked
+    /// string still reads its escapes.
+    #[test]
+    fn a_raw_string_keeps_its_written_carriage_returns_and_a_cooked_string_reads_escapes() {
+        let (kind, value, exact) = decode("r\"a\r\nb\"").expect("a raw string decodes");
+        assert!(matches!(kind, StringKind::Str) && exact);
+        assert_eq!(value, "a\r\nb");
+        let (_, value, _) = decode("r#\"x\\n\"#").expect("a raw string decodes");
+        assert_eq!(value, "x\\n");
+        let (_, value, _) = decode("\"x\\n\"").expect("a cooked string decodes");
+        assert_eq!(value, "x\n");
+    }
 }

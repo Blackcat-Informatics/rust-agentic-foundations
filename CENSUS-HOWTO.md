@@ -427,7 +427,7 @@ With `multiple-versions = "deny"`, cargo-deny's default
 the RAF dev-dependency from the duplicate check. That route needs zero skips.
 If the policy includes dev dependencies, use the actual locked graph to
 identify reported duplicate packages and add a `bans.skip` entry for each
-version to exclude. For example, `purrdf-hash@=5.0.0` selects by name and
+version to exclude. For example, `purrdf-hash@5.0.0` selects by name and
 version and matches both copies when both have that version. Keep the advisory,
 license and source checks over the complete graph.
 [cargo-deny bans configuration](https://embarkstudios.github.io/cargo-deny/checks/bans/cfg.html)

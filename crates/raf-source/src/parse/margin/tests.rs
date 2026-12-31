@@ -18,7 +18,7 @@ use crate::LoadOptions;
 use crate::meter::FactAllowance;
 use crate::path::RelPath;
 
-#[path = "../../tests/support"]
+#[path = "../../../tests/support"]
 mod support {
     #[expect(
         dead_code,

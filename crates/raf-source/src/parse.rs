@@ -17,6 +17,7 @@ use crate::{ActiveConfiguration, LoadOptions, TreeError};
 
 mod entry;
 #[cfg(test)]
+#[path = "parse/margin/tests.rs"]
 mod margin;
 #[cfg(target_os = "linux")]
 pub(crate) mod parallel;

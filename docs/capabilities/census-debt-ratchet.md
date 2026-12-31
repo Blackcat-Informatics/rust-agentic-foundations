@@ -26,6 +26,7 @@ bindings:
     - raf_census::MAX_DEBT_BYTES
     - raf_census::gate::bounds
   tests:
+    - raf_census::units::scan::tests::a_raw_string_keeps_its_written_carriage_returns_and_a_cooked_string_reads_escapes
     - raf_census::test_crate::census_gate::ratchet::a_ratcheted_top_level_hit_in_an_out_of_line_module_records_one_debt_site
     - raf_census::publication::tests::published_records_and_unowned_temporaries_survive_typed_finalization_failures
     - raf_census::publication::tests::a_finished_publication_releases_the_lock_while_a_copy_of_its_descriptor_is_open
@@ -137,6 +138,7 @@ missing key plus a new key, so a removed hit cannot hide a new one. Two hits who
 case the key does not separate: they may swap places with no change to the record. The literal
 scan shares the lexical walk of literalRegex and is charged to the same matching
 grant; exceeding a bound refuses and never truncates.
+<!-- raf:tested-by raf_census::units::scan::tests::a_raw_string_keeps_its_written_carriage_returns_and_a_cooked_string_reads_escapes -->
 
 The Ledger's ratcheted numeric bounds inventory contributes three independent
 guards through the same counted record. The numeric-bound-refusing guard
@@ -430,6 +432,7 @@ or execution of an external native implementation.
 | `raf_census::test_crate::debt::ratcheted_sites_grow_on_new_keys_and_rising_counts_and_lower_on_falls_and_stale_rows` | test | [Contract](#contract) |
 | `raf_census::test_crate::debt::recomputing_a_digest_does_not_admit_foreign_classes_or_unknown_properties` | test | [Verification](#verification) |
 | `raf_census::test_crate::debt::resolved_groups_strict_subsets_and_falling_counts_require_a_lower_record` | test | [Contract](#contract) |
+| `raf_census::units::scan::tests::a_raw_string_keeps_its_written_carriage_returns_and_a_cooked_string_reads_escapes` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::self_census::the_repository_debt_record_round_trips_byte_for_byte` | test | [Contract](#contract) |
 <!-- raf:generated:end -->
 <!-- raf:generated:relationships -->
