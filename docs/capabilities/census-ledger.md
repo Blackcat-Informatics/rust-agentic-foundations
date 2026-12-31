@@ -577,9 +577,9 @@ same source passes with an ordinary dependency. A package with no eligible
 selected target refuses during Source loading before provider execution.
 
 The bound integration cases exercise real MemoryTree workspaces, reexports,
-physical aliases, sanctions, staleness, extension ownership, closed declarations,
-the grouping scope and the neighbours of the ledger byte limit. Actual CLI cases
-exercise debt publication.
+physical aliases, sanctions, staleness, extension ownership, closed declarations
+and the grouping scope. A unit case reads and composes a ledger at its byte limit
+and refuses one byte over it. Actual CLI cases exercise debt publication.
 
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |

@@ -7,7 +7,7 @@ subject: cap:census-ledger#verification
 inputs:
   - kind: section
     name: cap:census-ledger#verification
-    digest: 4d907f2c39c97a18caca450fd3b50230d00cec59a74e83e192fb2f94638c1397
+    digest: 094f2ddbb29d1d291a02441faca0439e1fd17872ef00080a77ee637ed5f61a1c
   - kind: symbol
     name: raf_census::BenchLink
     digest: 0cfb32481d48d75a47a6aa9abb72aa76a9a48fa4a0e495b3a8fdf364da325853

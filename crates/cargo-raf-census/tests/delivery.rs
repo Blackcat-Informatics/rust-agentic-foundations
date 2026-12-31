@@ -4975,13 +4975,14 @@ fn oversized_ledger(path: &Path) {
 fn ledger_inspection_refusals(root: &Path, caller: &Path, original: &str) {
     let input = root.join("helpers-ledger.ttl");
     let destination = caller.join("policy.ttl");
-    let prepare: [&dyn Fn(); 4] = [
-        &|| fs::remove_file(&input).unwrap(),
-        &|| fs::write(&input, "not a ledger").unwrap(),
-        &|| oversized_ledger(&input),
-        &|| fs::write(&input, ledger(0)).unwrap(),
+    let limit = MAX_LEDGER_BYTES.to_string();
+    let prepare: [(&dyn Fn(), &str); 4] = [
+        (&|| fs::remove_file(&input).unwrap(), ""),
+        (&|| fs::write(&input, "not a ledger").unwrap(), ""),
+        (&|| oversized_ledger(&input), &limit),
+        (&|| fs::write(&input, ledger(0)).unwrap(), ""),
     ];
-    for invalid in prepare {
+    for (invalid, reason) in prepare {
         invalid();
         let before = head(&input);
         for present in [true, false] {
@@ -4998,7 +4999,11 @@ fn ledger_inspection_refusals(root: &Path, caller: &Path, original: &str) {
             );
             assert_eq!(result.status.code(), Some(1), "{result:?}");
             assert_eq!(result.stdout, [] as [u8; 0]);
-            assert!(String::from_utf8_lossy(&result.stderr).contains("helpers-ledger.ttl"));
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert!(
+                stderr.contains("helpers-ledger.ttl") && stderr.contains(reason),
+                "{stderr}"
+            );
             if present {
                 assert_eq!(fs::read(&destination).unwrap(), b"preserve prior output");
             } else {
