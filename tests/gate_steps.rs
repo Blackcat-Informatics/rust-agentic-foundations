@@ -3,8 +3,9 @@
 
 //! Which changes let the merge gate leave out each of its two long steps, which hosted jobs
 //! a change needs, and how both decisions stop when they cannot tell what changed.
+//! The age of a dependency record that a release accepts is checked here too.
 //!
-//! Each test runs the real `.githooks/gate-steps` or `.githooks/ci-plan` in a fixture
+//! The tests of both run the real `.githooks/gate-steps` or `.githooks/ci-plan` in a fixture
 //! repository under the test target directory. One `git fast-import` stream writes
 //! every history of a fixture, so there is no checkout, no signature and no user
 //! configuration. The scripts only print their decision; no step or job runs.
@@ -19,6 +20,7 @@ use Steps::{Both, Fuzz, Neither, Release};
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/gate-steps");
 const PLAN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/ci-plan");
+const DEPENDENCIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.githooks/dependencies");
 const ORIGIN_MAIN: &str = "refs/remotes/origin/main";
 const WORKFLOW: &str = ".github/workflows/ci.yaml";
 
@@ -580,5 +582,107 @@ fn only_the_named_documents_leave_out_the_code_jobs() {
         assert!(!output.status.success(), "the script stops: {log}");
         assert!(output.stdout.is_empty(), "no decision is printed: {log}");
         assert!(log.contains(message), "the message names the cause: {log}");
+    }
+}
+
+/// Write a stand-in for the dependency checker and return its target directory.
+///
+/// The shell writes the file, so no process of this test inherits it open.
+#[expect(
+    clippy::expect_used,
+    reason = "a stand-in that cannot be written fails the test with the message"
+)]
+fn stand_in_checker(name: &str, script: &str) -> PathBuf {
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let debug = target.join("debug");
+    fs::create_dir_all(&debug).expect("create the fixture directory");
+    let written = Command::new("bash")
+        .args(["-c", r#"printf '%s' "$2" > "$1" && chmod +x "$1""#, "bash"])
+        .arg(debug.join("cargo-raf-census"))
+        .arg(script)
+        .status()
+        .expect("write the checker");
+    assert!(written.success());
+    target
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a script that cannot start fails the test with the message"
+)]
+fn a_dependency_record_outside_the_last_seven_days_is_refused() {
+    // INVARIANT: a release needs a dependency record of the last seven days. One second
+    // more, a time to come or no record stops it.
+    const NOW: u64 = 1_000_000_000;
+    const WEEK: u64 = 604_800;
+    let target = stand_in_checker(
+        "dependency-age",
+        "#!/usr/bin/env bash\n[[ -n \"$CAPTURED\" ]] && echo \"$CAPTURED\"\n",
+    );
+    for (captured, accepted) in [
+        (NOW.to_string(), true),
+        ((NOW - WEEK).to_string(), true),
+        ((NOW - WEEK - 1).to_string(), false),
+        ((NOW + 1).to_string(), false),
+        (String::new(), false),
+    ] {
+        let output = Command::new("bash")
+            .args([DEPENDENCIES, "age"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("CARGO_TARGET_DIR", &target)
+            .env("CAPTURED", &captured)
+            .env("BASH_FUNC_date%%", format!("() {{ echo {NOW}; }}"))
+            .output()
+            .expect("run the age check");
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), accepted, "{captured:?}: {log}");
+    }
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a script that cannot start fails the test with the message"
+)]
+fn a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check() {
+    // INVARIANT: a `requires Rust` note can hide a newer held release, so the repository
+    // check refuses it even though the library reports the note as advisory. A check
+    // that fails keeps its report, which names the repair.
+    // The stand-in lists the tracked manifests for `inputs` and prints the given
+    // report for `check`; no other command is run.
+    let checker = concat!(
+        "#!/usr/bin/env bash\n",
+        "case \"${!#}\" in\n",
+        "  inputs) git ls-files -- '*Cargo.toml' '*Cargo.lock' | sed 's/^/file\\t/' ;;\n",
+        "  check) printf '%s\\n' \"$CHECK_REPORT\"; exit \"$CHECK_STATUS\" ;;\n",
+        "esac\n",
+    );
+    let target = stand_in_checker("dependency-check", checker);
+    for (report, status, accepted) in [
+        (
+            "[suggested] Unchanged syn v3.0.14 (requires Rust 1.105)\n0 blocking",
+            "0",
+            false,
+        ),
+        (
+            "[blocking] Unchanged syn v3.0.14 (available: v99.0.0)",
+            "1",
+            false,
+        ),
+        ("0 findings, 0 blocking", "0", true),
+    ] {
+        let output = Command::new("bash")
+            .args([DEPENDENCIES, "check"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("CARGO_TARGET_DIR", &target)
+            .env("CHECK_REPORT", report)
+            .env("CHECK_STATUS", status)
+            .output()
+            .expect("run the dependency check");
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), accepted, "{report}: {log}");
+        let shown = String::from_utf8_lossy(&output.stdout);
+        assert!(shown.contains(report), "the report is shown: {shown}");
     }
 }

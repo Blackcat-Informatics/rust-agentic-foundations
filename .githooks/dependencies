@@ -25,7 +25,17 @@ case "$1" in
             done
         }
         git ls-files -z -- '*Cargo.toml' '*Cargo.lock' | compare_tracked
-        deps check ;;
+        # Cargo prints `(requires Rust X)` instead of `(available: vY)` for a package whose
+        # Rust version is above the workspace minimum, so a newer held release can hide
+        # behind it. The library reports that note as advisory; RAF refuses it here.
+        status=0
+        report=$(deps check) || status=$?
+        printf '%s\n' "$report"
+        (( status == 0 )) || exit "$status"
+        if grep -Fq 'requires Rust' <<< "$report"; then
+            echo 'A snapshot row carries `requires Rust`, which can hide a newer held release. Resolve the newest release, select one that supports the workspace minimum Rust version, or raise that minimum. Then run make deps-refresh.' >&2
+            exit 1
+        fi ;;
     age)
         timestamp=$(deps captured)
         now=$(date -u +%s)

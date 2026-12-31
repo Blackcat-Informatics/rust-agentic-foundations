@@ -30,6 +30,8 @@ jobs:
   packages:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    env:
+      RAF_THIN_REPO: ${{ github.workspace }}/.stage/thin-rust
     permissions:
       actions: read
       contents: read
@@ -59,8 +61,13 @@ jobs:
           .github/release-index "$RUNNER_TEMP/index" < "$RUNNER_TEMP/names"
           cargo run --locked --example release_files -- \
             pending "$RUNNER_TEMP/metadata.json" release/SHA256SUMS "$RUNNER_TEMP/index"
-      - name: Check that every dependency is current
-        run: make pins
+      # The snapshot travels with the commit, so a release that another crate makes after
+      # qualification does not change this result.
+      - uses: ./.github/actions/dependency-inputs
+        with:
+          build: 'false'
+      - name: Require the commit's own record of current dependencies
+        run: make deps deps-age
       - name: Require the release tag on a commit of main that passed the whole CI
         if: inputs.publish || github.ref_type == 'tag'
         env:
@@ -121,6 +128,8 @@ jobs:
     needs: attest
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    env:
+      RAF_THIN_REPO: ${{ github.workspace }}/.stage/thin-rust
     environment: release
     permissions:
       contents: read
@@ -134,6 +143,12 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: nightly
+      # The approval can come days after the first check.
+      - uses: ./.github/actions/dependency-inputs
+        with:
+          build: 'false'
+      - name: Require that the dependency record is still recent
+        run: make deps-age
       - name: Get the attested files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
