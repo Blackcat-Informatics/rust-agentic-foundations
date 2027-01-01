@@ -711,6 +711,8 @@ fn a_failed_refresh_shows_the_cargo_output_without_url_secrets() {
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(DEPENDENCIES))
         .arg("refresh")
         .env("CARGO_TARGET_DIR", &target)
+        // A UTF-8 locale counts more characters as space than a word boundary does.
+        .env("LC_ALL", "C.UTF-8")
         .env(
             "BASH_FUNC_cargo%%",
             "() { printf '%s\\n' \"$CARGO_SAYS\"; return 101; }",
@@ -719,7 +721,8 @@ fn a_failed_refresh_shows_the_cargo_output_without_url_secrets() {
             "CARGO_SAYS",
             "error: unable to update https://user:hunter2@host.test/r?tag=hunter2#hunter2\n\
              fetch https://host.test/q?token=prefix@hunter2\n\
-             tab https://a.test/x\thttps://user:hunter2@b.test/y",
+             tab https://a.test/x\thttps://user:hunter2@b.test/y\n\
+             wide https://host.test/w?token=prefix\u{2003}hunter2",
         )
         .output()
         .expect("run the refresh");
@@ -729,6 +732,7 @@ fn a_failed_refresh_shows_the_cargo_output_without_url_secrets() {
         "error: unable to update https://host.test/r\n",
         "fetch https://host.test/q\n",
         "tab https://a.test/x\thttps://b.test/y",
+        "wide https://host.test/w\n",
     ] {
         assert!(log.contains(kept), "{log}");
     }
