@@ -26,6 +26,19 @@ pub(super) fn revision(value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Name a Cargo line the snapshot does not recognise. A line that holds a URL is refused
+/// without echoing it, because the error text reaches logs and a URL can carry a credential
+/// or a token in its query.
+fn refused(line: &str, reason: &str) -> crate::Error {
+    if line.contains("://") {
+        invalid(format!(
+            "{reason}: the line holds a URL, which is not echoed"
+        ))
+    } else {
+        invalid(format!("{reason}: {line}"))
+    }
+}
+
 fn actions(output: &str) -> Result<Vec<&str>> {
     let mut locked = None;
     let mut complete = false;
@@ -48,6 +61,7 @@ fn actions(output: &str) -> Result<Vec<&str>> {
             || line.starts_with("note: ")
             || line.starts_with("Running as unit: ")
             || line.starts_with("cargo wrapper: ")
+            || line.starts_with("cargo seed: ")
             || line.starts_with("Blocking waiting for file lock ")
             || line.starts_with("Locking ")
         {
@@ -57,7 +71,8 @@ fn actions(output: &str) -> Result<Vec<&str>> {
         let Some(action @ ("Adding" | "Removing" | "Updating" | "Downgrading" | "Unchanged")) =
             words.next()
         else {
-            return Err(invalid(
+            return Err(refused(
+                line,
                 "unexpected Cargo output, inspect the verbose dry run",
             ));
         };
@@ -71,7 +86,8 @@ fn actions(output: &str) -> Result<Vec<&str>> {
                 .next()
                 .is_some_and(|v| v.starts_with('v') && v.len() > 1)
         {
-            return Err(invalid(
+            return Err(refused(
+                line,
                 "unrecognized Cargo action, check the verbose dry run",
             ));
         }
@@ -364,12 +380,16 @@ impl DependencyGate {
         report: &mut DependencyReport,
     ) -> Result<()> {
         let mut parts = change.split_whitespace();
-        let action = parts.next().ok_or_else(|| invalid(change))?;
-        let name = parts.next().ok_or_else(|| invalid(change))?;
+        let action = parts
+            .next()
+            .ok_or_else(|| refused(change, "unexpected Cargo change"))?;
+        let name = parts
+            .next()
+            .ok_or_else(|| refused(change, "unexpected Cargo change"))?;
         let version = parts
             .next()
             .and_then(|v| v.strip_prefix('v'))
-            .ok_or_else(|| invalid(change))?;
+            .ok_or_else(|| refused(change, "unexpected Cargo change"))?;
         let mut candidates = lock
             .packages()
             .filter(|p| p.name() == name && p.version() == version);
@@ -394,7 +414,7 @@ impl DependencyGate {
                 "resolved",
                 next.split_whitespace()
                     .next()
-                    .ok_or_else(|| invalid(change))?,
+                    .ok_or_else(|| refused(change, "unexpected Cargo change"))?,
             );
         }
         // Cargo follows its own selectors. Only the full observation can decide
@@ -415,14 +435,14 @@ impl DependencyGate {
         if action == "Unchanged" {
             if held.is_none() {
                 if !change.contains("(requires Rust ") {
-                    return Err(invalid(change));
+                    return Err(refused(change, "unexpected Cargo change"));
                 }
                 level = Level::Suggested;
             } else {
                 level = self.freshness_level("held")?;
             }
         } else if !matches!(action, "Updating" | "Adding" | "Removing" | "Downgrading") {
-            return Err(invalid(change));
+            return Err(refused(change, "unexpected Cargo change"));
         }
         if held.is_some() && self.freshness_level("held")? == Level::Required {
             level = Level::Required;
