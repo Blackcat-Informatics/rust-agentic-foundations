@@ -284,11 +284,11 @@ impl DependencyGate {
         // The stored key is masked, so the supplied one is matched against the sources first.
         let wanted = self.git_refs(tree)?;
         for (repo, observation) in git {
+            // The key is unchecked command-line text, so no part of it is printed.
             if !wanted.contains_key(repo) {
-                return Err(invalid(format!(
-                    "no locked source asks for an observation of {}, check the URL that deps inputs lists",
-                    masked(repo)
-                )));
+                return Err(invalid(
+                    "no locked source asks for a supplied observation, copy each URL as deps inputs lists it",
+                ));
             }
             let (branch, hash) = observation
                 .rsplit_once('@')

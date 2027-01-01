@@ -244,6 +244,8 @@ fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
     for foreign in [
         "https://other:hunter2@example.org/repo",
         "https://example.org/repo",
+        // A raw `=` in a pasted password ends the key inside the secret.
+        "https://other:hunter2",
     ] {
         let supplied = BTreeMap::from([(foreign.to_owned(), format!("HEAD@{newer}"))]);
         let Err(refusal) = snapshot(&gate, &tree, &capture, &supplied) else {
@@ -277,6 +279,20 @@ fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
             assert!(!text.contains("hunter2"), "{text}");
         }
     }
+
+    // Two observations of sources that differ only in user information have one stored key.
+    let both_refs = BTreeMap::from([
+        (repo.to_owned(), format!("HEAD@{newer}")),
+        (other.to_owned(), format!("HEAD@{newer}")),
+    ]);
+    let two = MemoryTree::from(files(&policy("", ""), &both, &pair, "", &catalog));
+    let gate_of_two = DependencyGate::load(&two, &BTreeMap::new(), false)?;
+    let Err(refusal) = snapshot(&gate_of_two, &two, CLEAN, &both_refs) else {
+        return Err("two observations with one stored key must be refused".into());
+    };
+    let refusal = refusal.to_string();
+    assert!(refusal.contains("duplicate Git observation"), "{refusal}");
+    assert!(!refusal.contains("hunter2"), "{refusal}");
     let sealed = snapshot(&gate, &tree, &capture, &refs)?;
     for kept in [
         "Updating codec v1.0.0 (https://example.org/repo) -> #bbbbbbbb",

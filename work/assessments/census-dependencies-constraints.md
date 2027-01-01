@@ -25,7 +25,7 @@ inputs:
     digest: eadf0c5122481521ad7d8ac2f69e1eff755384d468b8076baeb4e148c480b750
   - kind: symbol
     name: raf_census::DependencyGate::snapshot
-    digest: 591e913adc1daf4708f10f6bd1b517c72b8d574a64acc8db225226271f9707ea
+    digest: ddd15b7eb7ff4455e6401a0c97cf2164f8b97836f4ee4baa90116ce06c11676e
   - kind: symbol
     name: raf_census::DependencyReport
     digest: b024b3db11270a92a6405497db37745e700f6b94d35abdb88794aa204fcc4c24
