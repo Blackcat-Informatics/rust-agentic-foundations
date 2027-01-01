@@ -41,12 +41,12 @@ fn refused(line: &str, reason: &str) -> crate::Error {
 
 /// A Cargo line or a repository with each URL cut to its scheme, host and path. The user
 /// information, the query and the fragment can hold a secret, and the snapshot is a tracked
-/// file. White space ends a word. A query or a fragment ends the text of its word, and the
+/// file. ASCII white space ends a word, so no other character can cut a secret off. A query or a fragment ends the text of its word, and the
 /// marks that close the word are kept.
 fn masked(text: &str) -> String {
-    text.split_inclusive(char::is_whitespace)
+    text.split_inclusive(|mark: char| mark.is_ascii_whitespace())
         .map(|piece| {
-            let word = piece.trim_end();
+            let word = piece.trim_ascii_end();
             let (_, space) = piece.split_at(word.len());
             let Some((scheme, rest)) = word.split_once("://") else {
                 return piece.to_owned();
@@ -576,6 +576,11 @@ mod tests {
             ),
             (
                 "https://public.test/x,https://user:hunter2@host.test/x",
+                Some("refresh the dependency snapshot"),
+            ),
+            // A non-breaking space is not a word boundary.
+            (
+                "https://host.test/x?token=prefix\u{a0}hunter2",
                 Some("refresh the dependency snapshot"),
             ),
             // The reader refuses a control character before any URL is read.
