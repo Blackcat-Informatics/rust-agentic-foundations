@@ -2014,8 +2014,9 @@ in a debug build. So does the search that keys the trait of an impl (see Symbol 
 a file of 20,000 chained aliases, and a trait reached through 20,000 chained globs,
 load on a thread of 2 MiB in debug and release builds. Module walks are bounded by
 `LoadOptions::max_module_paths`, by default 262144 (`Budget::ModulePaths`), for one load: every arrival of
-the walk at a file, over all targets, and every walk of an inline module body (the
-default one and one per `cfg_attr` path alternative) is one module path, and a file
+the walk at a file, over all targets, and every `cfg_attr` path alternative of an inline
+module is one module path. The default body of an inline module belongs to the arrival that
+reaches it and costs nothing more. A file
 reached again is parsed once but walked again, so a chain of files that each declare
 the next twice would otherwise record 2^n paths from a few kilobytes of input. The
 default is 2^18: a workspace of ten thousand files reached by five targets each records

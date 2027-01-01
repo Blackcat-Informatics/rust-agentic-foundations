@@ -847,12 +847,20 @@ fn a_chain_of_files_that_each_declare_the_next_twice_is_refused_by_the_module_pa
     let (_, short) = load_counted(&borrowed(&files), 200, &limited(31));
     let error = short.expect_err("32 arrivals at a limit of 31");
     assert_eq!(error.budget(), Some(raf_source::Budget::ModulePaths));
-    let (_, exact) = load_counted(&borrowed(&files), 200, &limited(32));
+    let (tree, exact) = load_counted(&borrowed(&files), 200, &limited(32));
     let ws = exact.expect("32 arrivals at a limit of 32");
     let last = ws
         .file(&RelPath::new("src/m4.rs").expect("path"))
         .expect("loaded");
     assert_eq!(last.reached.len(), 16);
+    for (path, _) in &files {
+        assert_eq!(tree.count_at(Op::OpenedRead, path), 1, "{path}");
+    }
+
+    // The default body of an inline module belongs to the arrival that reaches it.
+    let inline = [("src/lib.rs", "mod inner { mod deeper {} }")];
+    let (_, one) = load_counted(&inline, 200, &limited(1));
+    one.expect("one arrival at a limit of 1");
 }
 
 #[test]

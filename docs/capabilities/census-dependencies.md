@@ -22,6 +22,7 @@ bindings:
     - raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs
     - raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named
     - raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report
+    - cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key
     - raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one
     - raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions
     - raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused
@@ -81,9 +82,10 @@ An error never echoes a line that holds a URL.
 
 **Stored URLs.** The snapshot and the report keep only the scheme, host and path of a URL from
 Cargo's output or from a Git source. They never hold its user information, query or fragment. A
-snapshot that holds one is refused until a refresh replaces it. Two Git sources that differ only
-in these parts cannot be told apart and are refused as a duplicate observation.
-<!-- raf:tested-by raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report,raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one -->
+snapshot that holds one is refused until a refresh replaces it. One observation serves one Git
+source: two locked sources that differ only in user information and both need an observation are
+refused. A repeated `KEY=VALUE` input is refused by its position, without its key.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report,raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one,cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key -->
 
 **Record age.** RAF's pull requests and releases accept a snapshot captured in the
 last seven days. An older capture or one with a future time fails.
@@ -196,6 +198,7 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key` | test | [Contract](#contract) |
 | `raf_census::DependencyGate::scan` | doctest | [Usage](#usage) |
 | `raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report` | test | [Contract](#contract) |

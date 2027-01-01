@@ -41,21 +41,17 @@ fn refused(line: &str, reason: &str) -> crate::Error {
 
 /// A Cargo line or a repository with each URL cut to its scheme, host and path. The user
 /// information, the query and the fragment can hold a secret, and the snapshot is a tracked
-/// file. Cargo writes a URL as one word, which a parenthesis can enclose.
+/// file. Cargo writes a URL as one word, and the marks that close the word are kept.
 fn masked(text: &str) -> String {
     text.split(' ')
         .map(|word| {
             let Some((scheme, rest)) = word.split_once("://") else {
                 return word.to_owned();
             };
-            let kept = rest.split(['?', '#']).next().unwrap_or(rest);
+            let (kept, cut) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
             let (authority, path) = kept.split_at(kept.find('/').unwrap_or(kept.len()));
             let host = authority.rsplit('@').next().unwrap_or(authority);
-            let close = if kept.len() < rest.len() && word.starts_with('(') && word.ends_with(')') {
-                ")"
-            } else {
-                ""
-            };
+            let (_, close) = cut.split_at(cut.trim_end_matches([')', '`']).len());
             format!("{scheme}://{host}{path}{close}")
         })
         .collect::<Vec<_>>()
@@ -339,7 +335,7 @@ impl DependencyGate {
                 }
             }
         }
-        let mut seen = BTreeSet::new();
+        let mut seen: BTreeMap<String, String> = BTreeMap::new();
         let options = LoadOptions::default();
         for root in &self.roots {
             let evidence = workspaces
@@ -383,7 +379,15 @@ impl DependencyGate {
                         if observed.one("branch")? != branch {
                             return Err(invalid(format!("wrong branch for {shown}")));
                         }
-                        seen.insert(shown.clone());
+                        // One observation cannot serve two sources.
+                        if seen
+                            .insert(shown.clone(), repo.to_owned())
+                            .is_some_and(|earlier| earlier != repo)
+                        {
+                            return Err(invalid(format!(
+                                "two Git sources differ only in the user information of {shown}; use one URL for both, or approve a revision for one"
+                            )));
+                        }
                         observed.one("revision")?
                     };
                     if actual != expected {

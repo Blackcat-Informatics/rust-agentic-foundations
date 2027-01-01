@@ -84,13 +84,17 @@ pub(crate) fn pairs<T>(
     mut convert: impl FnMut(&str) -> Result<T, Error>,
 ) -> Result<BTreeMap<String, T>, Error> {
     let mut result = BTreeMap::new();
-    for arg in args {
+    for (index, arg) in args.iter().enumerate() {
         let (key, value) = arg
             .split_once('=')
             .filter(|(k, v)| !k.is_empty() && !v.is_empty())
             .ok_or_else(|| Error::Options("expected KEY=VALUE".into()))?;
         if result.insert(key.into(), convert(value)?).is_some() {
-            return Err(Error::Options(format!("duplicate input {key}")));
+            // The key can be a URL with a credential, so the message gives its position.
+            return Err(Error::Options(format!(
+                "duplicate input: KEY=VALUE number {} repeats an earlier key",
+                index + 1
+            )));
         }
     }
     Ok(result)
@@ -224,4 +228,31 @@ pub(crate) fn run(root: &Path, args: &Args, out: &mut dyn Write) -> Result<u8, E
         Action::Debt { write: _ } => load(&tree)?.write_debt(&tree)?,
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pairs;
+
+    // A key can be a repository URL with a credential. A repeated key is refused by its
+    // position, and two different keys are accepted.
+    #[test]
+    fn a_repeated_input_is_refused_without_its_key() {
+        let keep = |value: &str| Ok(value.to_owned());
+        let url = "https://user:hunter2@host.test/x=HEAD@1".to_owned();
+        let accepted = pairs(
+            &[url.clone(), "https://host.test/x=HEAD@1".to_owned()],
+            keep,
+        );
+        assert!(accepted.is_ok_and(|inputs| inputs.len() == 2));
+        let refusal = pairs(&[url.clone(), url], keep)
+            .err()
+            .map(|e| e.to_string());
+        assert!(
+            refusal
+                .as_deref()
+                .is_some_and(|text| text.contains("number 2") && !text.contains("hunter2")),
+            "{refusal:?}"
+        );
+    }
 }

@@ -1068,7 +1068,7 @@ impl<'a> Walker<'a> {
         Ok(Extracted { text, head, scan })
     }
 
-    /// Count one module walk (a file arrival or an inline body) against the
+    /// Count one module walk (a file arrival or a path alternative of an inline body) against the
     /// module-path budget. `site` is the declaring file and line, if any.
     fn count(
         &mut self,

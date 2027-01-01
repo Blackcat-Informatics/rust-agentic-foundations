@@ -42,7 +42,8 @@ pub enum Budget {
     /// and not by the pre-scan.
     ModuleDepth,
     /// Module paths recorded in one load: every arrival of the module walk at
-    /// a file, counted over all targets. Counted by the module walk.
+    /// a file and every path alternative of an inline module, counted over all
+    /// targets. Counted by the module walk.
     ModulePaths,
     /// Directories nested below a root, counted by package discovery and by
     /// the expansion of `workspace.members` patterns.

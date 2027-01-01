@@ -53,7 +53,7 @@ case "$1" in
         while IFS=$'\t' read -r kind value branch; do
             if [[ $kind == git ]]; then
                 if [[ ! $value =~ ^https://github[.]com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
-                    echo "Provide an approved remote observation for $value with deps snapshot" >&2
+                    echo 'Provide an approved observation with deps snapshot for each Git source that is not a plain GitHub repository. deps inputs lists the sources.' >&2
                     exit 1
                 fi
                 ref=HEAD

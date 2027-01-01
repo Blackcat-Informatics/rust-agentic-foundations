@@ -238,7 +238,7 @@ fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
     let capture = CLEAN.replace("0 packages", "2 packages").replace(
         "warning:",
         "Updating codec v1.0.0 (https://example.org/repo?token=(hunter2)#aaaaaaaa) -> #bbbbbbbb\n\
-         Updating app v1.0.0 (https://host.test?token=hunter2) -> v1.1.0\nwarning:",
+         Updating app v1.0.0 (registry `https://host.test?token=hunter2`) -> v1.1.0\nwarning:",
     );
     let mut twins = refs.clone();
     twins.insert("https://example.org/repo".into(), format!("HEAD@{newer}"));
@@ -246,10 +246,34 @@ fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
         return Err("sources that differ only in user information must be refused".into());
     };
     assert!(refusal.to_string().contains("duplicate"), "{refusal}");
+
+    // One observation does not serve two locked sources that differ only in user information.
+    let other = "https://other:hunter2@example.org/repo";
+    let pair = format!(
+        "{}\n[[package]]\nname='twin'\nversion='1.0.0'\nsource='git+{other}?rev={hash}#{hash}'",
+        lock.replace("['codec']", "['codec','twin']")
+    );
+    let both = format!("{manifest}\ntwin={{git='{other}',rev='{hash}'}}");
+    let approved = format!("<#pin> raf:repository \"{other}\" ; raf:revision \"{hash}\" .");
+    for (rule, accepted) in [("", false), (approved.as_str(), true)] {
+        let tree = MemoryTree::from(files(&policy("", rule), &both, &pair, "", &catalog));
+        let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+        let refusal = snapshot(&gate, &tree, CLEAN, &refs)
+            .err()
+            .map(|error| error.to_string());
+        assert_eq!(refusal.is_none(), accepted, "{refusal:?}");
+        if let Some(text) = refusal {
+            assert!(
+                text.contains("differ only in the user information"),
+                "{text}"
+            );
+            assert!(!text.contains("hunter2"), "{text}");
+        }
+    }
     let sealed = snapshot(&gate, &tree, &capture, &refs)?;
     for kept in [
         "Updating codec v1.0.0 (https://example.org/repo) -> #bbbbbbbb",
-        "Updating app v1.0.0 (https://host.test) -> v1.1.0",
+        "Updating app v1.0.0 (registry `https://host.test`) -> v1.1.0",
         "\"https://example.org/repo\"",
     ] {
         assert!(sealed.contains(kept), "{sealed}");
@@ -261,7 +285,7 @@ fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
     let report = gate.check(&tree)?.to_string();
     for kept in [
         "Git pin differs for https://example.org/repo",
-        "(https://host.test) -> v1.1.0",
+        "(registry `https://host.test`) -> v1.1.0",
     ] {
         assert!(report.contains(kept), "{report}");
     }

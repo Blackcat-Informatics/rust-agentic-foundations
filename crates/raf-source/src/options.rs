@@ -34,7 +34,8 @@ pub struct LoadOptions {
     /// and transient native storage require separate accounting.
     pub max_file_tokens: usize,
     /// The most module paths one load may record, over all targets: every arrival
-    /// of the module walk at a file and every walk of an inline module body. Also
+    /// of the module walk at a file and every `cfg_attr` path alternative of an inline
+    /// module. The default body of an inline module is part of its arrival. Also
     /// bounds the directory lookups and listings, the manifest checks and reads and
     /// the path dependencies followed while the members of one workspace manifest
     /// are found, counted from zero for each manifest. Defaults to the limit of
