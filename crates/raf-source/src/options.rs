@@ -35,7 +35,7 @@ pub struct LoadOptions {
     pub max_file_tokens: usize,
     /// The most module paths one load may record, over all targets: every arrival
     /// of the module walk at a file and every `cfg_attr` path alternative of an inline
-    /// module. The default body of an inline module is part of its arrival. Also
+    /// module, each time the walk reaches it. The default body of an inline module is part of its arrival. Also
     /// bounds the directory lookups and listings, the manifest checks and reads and
     /// the path dependencies followed while the members of one workspace manifest
     /// are found, counted from zero for each manifest. Defaults to the limit of

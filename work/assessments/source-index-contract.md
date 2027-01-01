@@ -7,10 +7,10 @@ subject: cap:source-index#contract
 inputs:
   - kind: section
     name: cap:source-index#contract
-    digest: 74eeb763741eae97c8713816afff6ea33c4b83a22ee9fc5d8883c2bddbfee19d
+    digest: 5553b09d84d38b2a462759bd68b15b1a55d88683086c287bc6f0c4daf9fead27
   - kind: symbol
     name: raf_source::Budget
-    digest: da980da0a6f8d7ddc69bd182904150f609533f6e081c13b7ed28a7172b0c5631
+    digest: db45b0228c9d6f3322347b391456e45ed5dfd79b9c9512e14258bd0de3d30f99
   - kind: symbol
     name: raf_source::CapturedDirectory
     digest: 0e676e2d52003560d1f51bb6391b67e437f68b5622e573df2000765919970eed
@@ -157,7 +157,7 @@ inputs:
     digest: 0385f2e238aa06dc8b8bf67e52f5dcdf0f0385091c8ba8d0f9162620190ce379
   - kind: symbol
     name: raf_source::LoadOptions
-    digest: aab7f680ac234ff75dbfb738f2ead9288af22ac566b1f89ef960a974bcbf4b94
+    digest: 02728f40699e73b344454cd306fe0356978733ac88dbd29cf744362689254315
   - kind: symbol
     name: raf_source::LockedBinding::configuration
     digest: c6cd8025e34b48b3e67441460b4bc089628bc714294370865f1e02f2f58d0276

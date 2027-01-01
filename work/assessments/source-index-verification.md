@@ -10,7 +10,7 @@ inputs:
     digest: b5593d00698b19d00201e4093836fe5aef619d643eaaee3b11357c3e1600da30
   - kind: symbol
     name: raf_source::Budget
-    digest: da980da0a6f8d7ddc69bd182904150f609533f6e081c13b7ed28a7172b0c5631
+    digest: db45b0228c9d6f3322347b391456e45ed5dfd79b9c9512e14258bd0de3d30f99
   - kind: symbol
     name: raf_source::DiskTree
     digest: 5496855041cec7a22d2303a3eb9049dbcafa368c7a19589c040d0e13f752702f

@@ -68,7 +68,8 @@ case "$1" in
                 workspace=$(dirname "$value")
                 capture="$dir/cargo-${#args[@]}.capture"
                 if ! cargo update --manifest-path "$workspace/Cargo.toml" --dry-run --verbose >"$capture" 2>&1; then
-                    cat "$capture" >&2
+                    # A URL can carry a secret, and this output reaches the log of a hosted run.
+                    sed -E 's|://[^/@ ]*@|://|g; s|(://[^?# ]*)[?#][^ ]*|\1|g' "$capture" >&2
                     exit 1
                 fi
                 args+=(--cargo "$workspace=$capture")
