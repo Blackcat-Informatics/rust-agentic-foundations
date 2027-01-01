@@ -84,6 +84,9 @@ inputs:
     name: raf_source::CargoLintManifest
     digest: be9eb40e540b21eb67f9f5441cf28d834c7b29cabd754e536b7cab4c18675ecc
   - kind: symbol
+    name: raf_source::CargoLintManifest::host_tool_setting
+    digest: 55f40523d192fe2d013f7fd4488ff534d5c5dcc60f603958036e607350f86a24
+  - kind: symbol
     name: raf_source::CargoLintManifest::inherits
     digest: 0697a74f0bbaeb8e4cd753f0f4c5eac541606cd0b4f79f3bd6119d119673efae
   - kind: symbol

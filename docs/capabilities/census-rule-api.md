@@ -26,6 +26,7 @@ bindings:
     - raf_source::CargoLintManifest::inherits
     - raf_source::CargoLintManifest::setting
     - raf_source::CargoLintManifest::production_config_override
+    - raf_source::CargoLintManifest::host_tool_setting
     - raf_source::CargoLintManifest::profile_rustflags
     - raf_census::Gate::with_production_lint_run
     - raf_census::MAX_LINT_BYTES
@@ -172,10 +173,16 @@ can change the compiler invocation, and the gate refuses it. This includes a
 that `links` value and gives the compiler the arguments of the table. A linker, a runner and a
 table below a `cfg(...)` selector, which Cargo ignores, are accepted. The `host` table, which
 configures build scripts and procedural macros, may not set `rustflags` or hold a table.
+`host.TRIPLE` and `host.LINKS` have one form, so the gate refuses each. Where such a table
+holds only a linker or a runner, `CargoLintManifest::host_tool_setting` names that setting,
+and the refusal says to move it to the `host` table, which accepts both.
 `CargoLintManifest::profile_rustflags` names the compiler flags of the `dev` profile, which
 the run uses, of its build override or of one of its packages. The gate refuses them in the
 configuration and in the root manifest. The capture refuses the
-environment variables that hold flags for the host or that profile, as it does `RUSTFLAGS`. It reads the configuration of the workspace root alone. The trusted build
+environment variables that hold flags for the host or that profile, as it does `RUSTFLAGS`.
+These include the variables of one host triple, of the build override and of one package. It
+accepts a variable that names a host linker or the flags of another profile. The gate reads the
+configuration of the workspace root alone. The trusted build
 supplies the configuration of the directories above it and of Cargo's home. With both
 configuration filenames present, Cargo and Census select `.cargo/config`.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy -->
@@ -508,6 +515,9 @@ It also checks that an environment array and a scalar target entry are refused.
 An empty effective configuration is accepted beside those refusals.
 The fixture also pairs a table that replaces a build script, target `rustflags` and the
 `rustflags` of a profile with settings of the same shape that are accepted.
+A table below `host` that holds only a linker or a runner is refused by the name of that setting,
+beside the `host` table, which accepts both. The capture fixture refuses each flag variable of
+the host and of the `dev` profile, and accepts a host linker and the flags of a release profile.
 <!-- raf:tested-by cargo_raf_census::test_crate::delivery::production_lints::default_checks_require_passing_production_evidence_for_the_current_sources_and_policy -->
 
 The existing detector Gate case checks required findings with no jobs, valid

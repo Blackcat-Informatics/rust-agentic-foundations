@@ -156,7 +156,7 @@ controlled RAF fixtures as data.
   workflow judges this record and does not ask the registry again. The rule protects
   consumers from a release built on dependencies known to be stale; a release that another
   crate makes after qualification is not that. Seven days is the interval of the scheduled
-  refresh. It leaves time for the gates and the approval, and an old tree cannot be
+  refresh. It leaves time for the gates and the rehearsal, and an old tree cannot be
   published as current. The change that a release tags refreshes the record.
   Cargo reports each newer release of a direct dependency and each compatible one of a
   transitive crate. An incompatible newer release of a transitive crate comes with the

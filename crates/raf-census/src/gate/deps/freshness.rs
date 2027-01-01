@@ -39,6 +39,43 @@ fn refused(line: &str, reason: &str) -> crate::Error {
     }
 }
 
+/// A Cargo line or a repository with each URL cut to its scheme, host and path. The user
+/// information, the query and the fragment can hold a secret, and the snapshot is a tracked
+/// file. ASCII white space ends a word, so no other character can cut a secret off. A query or a fragment ends the text of its word, and the
+/// marks that close the word are kept.
+fn masked(text: &str) -> String {
+    text.split_inclusive(|mark: char| mark.is_ascii_whitespace())
+        .map(|piece| {
+            let word = piece.trim_ascii_end();
+            let (_, space) = piece.split_at(word.len());
+            let Some((scheme, rest)) = word.split_once("://") else {
+                return piece.to_owned();
+            };
+            let (kept, cut) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+            let (_, close) = cut.split_at(cut.trim_end_matches([')', '`']).len());
+            let mut shown = scheme.to_owned();
+            // One word can hold a second URL, which has its own user information.
+            for url in kept.split("://") {
+                let (authority, path) = url.split_at(url.find('/').unwrap_or(url.len()));
+                let host = authority.rsplit('@').next().unwrap_or(authority);
+                shown.extend(["://", host, path]);
+            }
+            shown.extend([close, space]);
+            shown
+        })
+        .collect()
+}
+
+/// Refuse a stored value that an older capture or an edit left unmasked.
+fn masked_already(stored: &str) -> Result<()> {
+    if masked(stored) == stored {
+        return Ok(());
+    }
+    Err(invalid(
+        "a snapshot row holds the credentials, query or fragment of a URL, refresh the dependency snapshot",
+    ))
+}
+
 fn actions(output: &str) -> Result<Vec<&str>> {
     let mut locked = None;
     let mut complete = false;
@@ -240,17 +277,25 @@ impl DependencyGate {
                 .get(&root.to_string())
                 .ok_or_else(|| invalid(format!("missing dry run for {root}")))?;
             for change in actions(output)? {
-                row.put("change", change);
+                row.put("change", masked(change));
             }
             rows.insert(format!("#workspace-{}", rows.len()), row);
         }
+        // The stored key is masked, so the supplied one is matched against the sources first.
+        let wanted = self.git_refs(tree)?;
         for (repo, observation) in git {
+            // The key is unchecked command-line text, so no part of it is printed.
+            if !wanted.contains_key(repo) {
+                return Err(invalid(
+                    "no locked source asks for a supplied observation, copy each URL as deps inputs lists it",
+                ));
+            }
             let (branch, hash) = observation
                 .rsplit_once('@')
                 .ok_or_else(|| invalid("supply branch@hash"))?;
             revision(hash)?;
             let mut row = Row::default();
-            row.put("repository", repo);
+            row.put("repository", masked(repo));
             row.put("branch", branch);
             row.put("revision", hash);
             rows.insert(format!("#git-{}", rows.len()), row);
@@ -299,13 +344,14 @@ impl DependencyGate {
                 }
             } else {
                 row.closed(&["repository", "branch", "revision"])?;
+                masked_already(row.one("repository")?)?;
                 revision(row.one("revision")?)?;
                 if git.insert(row.one("repository")?, row).is_some() {
                     return Err(invalid("duplicate Git observation"));
                 }
             }
         }
-        let mut seen = BTreeSet::new();
+        let mut seen: BTreeMap<String, String> = BTreeMap::new();
         let options = LoadOptions::default();
         for root in &self.roots {
             let evidence = workspaces
@@ -315,11 +361,13 @@ impl DependencyGate {
             let members = Workspace::member_packages(tree, root, &options)?;
             let names: BTreeSet<_> = members.iter().map(|p| p.name.as_str()).collect();
             for change in evidence.many("change") {
+                masked_already(change)?;
                 self.update(change, root, &lock, &names, report)?;
             }
             for pkg in lock.packages() {
                 if let Some(source) = pkg.source().filter(|s| s.kind() == LockedSourceKind::Git) {
                     let repo = source.repository();
+                    let shown = masked(repo);
                     let actual = source
                         .revision()
                         .ok_or_else(|| invalid("missing Git pin"))?;
@@ -329,7 +377,7 @@ impl DependencyGate {
                         && !request.eq_ignore_ascii_case(actual)
                     {
                         return Err(invalid(format!(
-                            "Git revision and lock disagree for {repo}"
+                            "Git revision and lock disagree for {shown}"
                         )));
                     }
                     let policy = self.git.get(repo);
@@ -341,18 +389,26 @@ impl DependencyGate {
                         let branch = policy
                             .and_then(|rule| rule.many("branch").next())
                             .unwrap_or("HEAD");
-                        let observed = git.get(repo).ok_or_else(|| {
-                            invalid(format!("missing {repo} {branch} observation"))
+                        let observed = git.get(shown.as_str()).ok_or_else(|| {
+                            invalid(format!("missing {shown} {branch} observation"))
                         })?;
                         if observed.one("branch")? != branch {
-                            return Err(invalid(format!("wrong branch for {repo}")));
+                            return Err(invalid(format!("wrong branch for {shown}")));
                         }
-                        seen.insert(repo.to_owned());
+                        // One observation cannot serve two sources.
+                        if seen
+                            .insert(shown.clone(), repo.to_owned())
+                            .is_some_and(|earlier| earlier != repo)
+                        {
+                            return Err(invalid(format!(
+                                "two Git sources differ only in the user information of {shown}; use one URL for both, or approve a revision for one"
+                            )));
+                        }
                         observed.one("revision")?
                     };
                     if actual != expected {
                         let mut row = package_row(root, &lock, pkg, &names);
-                        row.put("summary", format!("Git pin differs for {repo}"));
+                        row.put("summary", format!("Git pin differs for {shown}"));
                         row.put("lockedRevision", actual);
                         row.put("resolvedRevision", expected);
                         report.push(row, self.freshness_level("pins")?)?;
@@ -470,4 +526,84 @@ fn package_row(
     }
     row.put("scope", scope);
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DependencyGate, DependencyReport, Row, document};
+    use raf_source::{MemoryTree, RelPath};
+    use std::collections::BTreeMap;
+
+    type Test = Result<(), Box<dyn std::error::Error>>;
+
+    // A snapshot that an older release sealed can hold a whole URL. It is refused without the
+    // secret, so a refresh removes it from the tracked file. The masked row beside it passes.
+    #[test]
+    fn a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one() -> Test {
+        let tree = MemoryTree::from([
+            (
+                "raf-deps.ttl",
+                "VERSION \"1.2\"\nPREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>\n<> raf:schema \"raf-deps-1\" ; raf:root \".\" ; raf:catalog \"local.ttl\" .\n",
+            ),
+            (
+                "local.ttl",
+                "VERSION \"1.2\"\nPREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>\n<> raf:schema \"raf-providers-1\" .\n<#codec> raf:provider \"small\" ; raf:summary \"Use a codec\" ; raf:guide \"guide\" ; raf:caveat \"Check case\" ; raf:package \"hex\" .\n",
+            ),
+            (
+                "Cargo.toml",
+                "[workspace]\n[package]\nname='app'\nversion='1.0.0'\n",
+            ),
+            (
+                "Cargo.lock",
+                "version=4\n[[package]]\nname='app'\nversion='1.0.0'\n",
+            ),
+            ("src/lib.rs", ""),
+        ]);
+        let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+        for (url, refused_for) in [
+            ("https://host.test/x", None),
+            (
+                "https://host.test/x?token=hunter2",
+                Some("refresh the dependency snapshot"),
+            ),
+            (
+                "https://host.test/x#hunter2",
+                Some("refresh the dependency snapshot"),
+            ),
+            (
+                "https://user:hunter2@host.test/x",
+                Some("refresh the dependency snapshot"),
+            ),
+            (
+                "https://public.test/x,https://user:hunter2@host.test/x",
+                Some("refresh the dependency snapshot"),
+            ),
+            // A non-breaking space is not a word boundary.
+            (
+                "https://host.test/x?token=prefix\u{a0}hunter2",
+                Some("refresh the dependency snapshot"),
+            ),
+            // The reader refuses a control character before any URL is read.
+            (
+                "https://public.test/x)\t(https://user:hunter2@host.test/x",
+                Some("change text"),
+            ),
+        ] {
+            let mut header = document::root("raf-freshness-1");
+            header.put("inputs", gate.input_id(&tree)?);
+            header.put("captured", "42");
+            let mut row = Row::default();
+            row.put("workspace", RelPath::root().to_string());
+            row.put("change", format!("Updating app v1.0.0 ({url}) -> v1.1.0"));
+            let sealed = document::render(&header, &BTreeMap::from([("#w".into(), row)]))?;
+            let result = gate.compare(&tree, &sealed, &mut DependencyReport::default());
+            let refusal = result.err().map(|error| error.to_string());
+            assert_eq!(refusal.is_none(), refused_for.is_none(), "{refusal:?}");
+            if let (Some(text), Some(reason)) = (refusal, refused_for) {
+                assert!(text.contains(reason), "{text}");
+                assert!(!text.contains("hunter2"), "{text}");
+            }
+        }
+        Ok(())
+    }
 }

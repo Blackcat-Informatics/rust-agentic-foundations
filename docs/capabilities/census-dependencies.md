@@ -21,10 +21,14 @@ bindings:
     - raf_census::test_crate::dependency_gate::provider_authority_is_bounded_by_the_package
     - raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs
     - raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named
+    - raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report
+    - cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key
+    - raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one
     - raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions
     - raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused
     - raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site
     - raf_census::test_crate::dependency_gate::adopted_sites_only_shrink
+    - rust_agentic_foundations::test_crate::gate_steps::a_failed_refresh_shows_the_cargo_output_without_url_secrets
     - rust_agentic_foundations::test_crate::gate_steps::a_dependency_record_outside_the_last_seven_days_is_refused
     - rust_agentic_foundations::test_crate::gate_steps::a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check
   examples:
@@ -76,6 +80,15 @@ to `"suggested"` independently. The capture skips the wrapper's `cargo wrapper:`
 `cargo seed:` notices. Any other unrecognised line fails and is named in the refusal.
 An error never echoes a line that holds a URL.
 <!-- raf:tested-by raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs,raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named -->
+
+**Stored URLs.** The snapshot and the report keep only the scheme, host and path of a URL from
+Cargo's output or from a Git source. They never hold its user information, query or fragment. A
+snapshot that holds one is refused until a refresh replaces it. One observation serves one Git
+source: two locked sources that differ only in user information and both need an observation are
+refused. A supplied observation names its source exactly as `deps inputs` lists it.
+A repeated `KEY=VALUE` input is refused by its position, without its key. RAF's refresh
+script cuts each URL the same way in the output of a dry run that fails.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report,raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one,cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key,rust_agentic_foundations::test_crate::gate_steps::a_failed_refresh_shows_the_cargo_output_without_url_secrets -->
 
 **Record age.** RAF's pull requests and releases accept a snapshot captured in the
 last seven days. An older capture or one with a future time fails.
@@ -188,7 +201,10 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 <!-- raf:generated:verification-matrix -->
 | Item | Kind | Section |
 | --- | --- | --- |
+| `cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key` | test | [Contract](#contract) |
 | `raf_census::DependencyGate::scan` | doctest | [Usage](#usage) |
+| `raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one` | test | [Contract](#contract) |
+| `raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::adopted_sites_only_shrink` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::declarations_and_independent_source_hits_obey_consumer_levels` | test | [Contract](#contract), [Constraints](#constraints) |
@@ -198,6 +214,7 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 | `raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_dependency_record_outside_the_last_seven_days_is_refused` | test | [Contract](#contract) |
+| `rust_agentic_foundations::test_crate::gate_steps::a_failed_refresh_shows_the_cargo_output_without_url_secrets` | test | [Contract](#contract) |
 | `rust_agentic_foundations::test_crate::gate_steps::a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check` | test | [Contract](#contract) |
 <!-- raf:generated:end -->
 

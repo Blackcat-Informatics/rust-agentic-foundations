@@ -686,3 +686,55 @@ fn a_snapshot_row_that_hides_a_held_release_fails_the_dependency_check() {
         assert!(shown.contains(report), "the report is shown: {shown}");
     }
 }
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "a fixture that cannot be prepared or run fails the test with the message"
+)]
+fn a_failed_refresh_shows_the_cargo_output_without_url_secrets() {
+    // INVARIANT: the output of a failed dry run names each Git source, and it reaches the
+    // log of a hosted run. Each URL keeps its host and path, the diagnostic stays and the
+    // refresh fails.
+    let checker = concat!(
+        "#!/usr/bin/env bash\n",
+        "case \"${!#}\" in\n",
+        "  input-id) echo id ;;\n",
+        "  inputs) printf 'file\\tCargo.lock\\n' ;;\n",
+        "esac\n",
+    );
+    let target = stand_in_checker("dependency-refresh", checker);
+    let root = target.join("checkout");
+    fs::create_dir_all(&root).expect("create the scratch checkout");
+    git(&root, &["init", "--quiet"], Stdio::null());
+    let output = isolated("bash", &root)
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(DEPENDENCIES))
+        .arg("refresh")
+        .env("CARGO_TARGET_DIR", &target)
+        // A UTF-8 locale counts more characters as space than a word boundary does.
+        .env("LC_ALL", "C.UTF-8")
+        .env(
+            "BASH_FUNC_cargo%%",
+            "() { printf '%s\\n' \"$CARGO_SAYS\"; return 101; }",
+        )
+        .env(
+            "CARGO_SAYS",
+            "error: unable to update https://user:hunter2@host.test/r?tag=hunter2#hunter2\n\
+             fetch https://host.test/q?token=prefix@hunter2\n\
+             tab https://a.test/x\thttps://user:hunter2@b.test/y\n\
+             wide https://host.test/w?token=prefix\u{2003}hunter2",
+        )
+        .output()
+        .expect("run the refresh");
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{log}");
+    for kept in [
+        "error: unable to update https://host.test/r\n",
+        "fetch https://host.test/q\n",
+        "tab https://a.test/x\thttps://b.test/y",
+        "wide https://host.test/w\n",
+    ] {
+        assert!(log.contains(kept), "{log}");
+    }
+    assert!(!log.contains("hunter2"), "{log}");
+}

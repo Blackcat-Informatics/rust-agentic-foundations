@@ -721,6 +721,7 @@ bindings:
     - raf_source::glob::tests::a_segment_is_matched_in_at_most_pattern_times_name_steps
     - raf_source::members::tests::distinct_patterns_at_both_caps_are_tested_a_bounded_number_of_times
     - raf_source::members::tests::duplicate_patterns_are_compiled_and_tested_once
+    - raf_source::members::tests::discovery_is_refused_one_below_what_a_member_costs
     - raf_source::test_crate::trait_keys::a_star_heavy_member_pattern_that_matches_no_directory_leaves_the_member_alone
     - raf_source::item::tests::an_item_record_is_at_most_two_hundred_fifty_six_bytes
     - raf_source::facts::tests::a_column_is_turned_into_its_byte_offset_on_short_long_and_wide_lines
@@ -2011,14 +2012,16 @@ The walk, and the index that reads its result, keep a stack of their own, so the
 depth costs the caller's stack nothing: 128 nested modules load on a thread of 512 KiB
 in a debug build. So does the search that keys the trait of an impl (see Symbol index):
 a file of 20,000 chained aliases, and a trait reached through 20,000 chained globs,
-load on a thread of 2 MiB in debug and release builds. Module walks are bounded at 262144 for one load: every arrival of
-the walk at a file, over all targets, and every walk of an inline module body (the
-default one and one per `cfg_attr` path alternative) is one module path, and a file
+load on a thread of 2 MiB in debug and release builds. Module walks are bounded by
+`LoadOptions::max_module_paths`, by default 262144 (`Budget::ModulePaths`), for one load: every arrival of
+the walk at a file, over all targets, and every `cfg_attr` path alternative of an inline
+module is one module path each time the walk reaches it. The default body of an inline module belongs to the arrival that
+reaches it and costs nothing more. A file
 reached again is parsed once but walked again, so a chain of files that each declare
 the next twice would otherwise record 2^n paths from a few kilobytes of input. The
-limit is 2^18: a workspace of ten thousand files reached by five targets each records
+default is 2^18: a workspace of ten thousand files reached by five targets each records
 fifty thousand, and a shared test-support diamond records one path per target and
-module that reaches it, so the limit admits every realistic tree. What the walks
+module that reaches it, so the default admits every realistic tree. What the walks
 record is charged to the item-bytes budget below, which bounds what the limit costs: a
 chain of seventeen files that each declare the next twice (2^18 - 1 walks from 1 KiB
 of source) is refused by the item-bytes budget at a peak of 170 MiB resident, measured in a release build. A load that passes the limit is a `Budget`
@@ -2807,7 +2810,7 @@ a `Cargo.toml`, or it is a manifest error naming `workspace.members`, unless it 
 excluded, in which case it is ignored and need not exist; a glob entry skips
 what it matches that is not a directory or has no `Cargo.toml`. The member manifests are read through
 `Tree` under the size cap, once for each workspace manifest, and the walk is bounded by
-the module-path budget; a path dependency inside the workspace whose manifest is missing
+the module-path budget, counted from zero for each manifest; a path dependency inside the workspace whose manifest is missing
 or malformed, or whose `path` cannot be a path here (a backslash, a drive letter), is a
 manifest error that names the dependency key; a path that leaves the tree or is absolute is
 not a member. A `[workspace.dependencies]` entry whose `path` is not a string is a manifest
@@ -4495,7 +4498,7 @@ delegates to that library or enforce preferred-provider policy.
   budget of the pre-scan (128 delimiter levels, 64 nested `<`, 256 prefix
   operators, 128 closure bars, 256 `else if` links, 1927 units of parser recursion,
   2000000 tokens by default), or a
-  module walk that passes 128 nested modules or 262144 module walks in one load, or a
+  module walk that passes 128 nested modules or, by default, 262144 module walks in one load, or a
   directory
   more than 128 levels below its root, or a load that passes its total, item, fact or
   glob bytes (256 MiB, 512 MiB, 256 MiB and 512 MiB by default), is refused with a
@@ -4573,6 +4576,10 @@ delegates to that library or enforce preferred-provider policy.
   <!-- raf:tested-by raf_source::test_crate::rustc_oracle::every_corpus_program_shows_the_divergence_it_records_and_no_other,raf_source::test_crate::rustc_oracle::a_probe_rustc_answers_by_the_order_is_not_order_when_the_index_does_too,raf_source::test_crate::rustc_oracle::an_index_answer_that_changes_with_the_order_is_reported_as_index_order -->
 - Companion-bearing paths can require repeated carrier searches and superlinear lookup work. Storage and counted-work limits refuse excessive resource use; they do not establish the separate instruction-cost and growth contract.
   <!-- raf:tested-by raf_source::glob_scope::work_budget::each_shape_loads_at_its_measured_work_and_refuses_one_step_less,raf_source::glob_scope::work_budget::doubling_a_shape_keeps_actual_work_within_its_growth_bound,raf_source::glob_scope::work_budget::a_settle_heavy_shape_is_refused_at_the_charge_that_passes_a_small_limit -->
+- Finding the members of one workspace manifest costs one unit for each directory entry
+  looked up, directory listed, manifest checked, manifest read and path dependency
+  followed. A cost above `LoadOptions::max_module_paths` is refused.
+  <!-- raf:tested-by raf_source::members::tests::discovery_is_refused_one_below_what_a_member_costs -->
 - `workspace.members` and `workspace.exclude` hold at most 4096 entries each.
   <!-- raf:tested-by raf_source::test_crate::root::member_and_exclude_lists_accept_4096_entries_and_refuse_one_more -->
 - The text of an error shows input-derived text with control characters escaped by
@@ -5015,9 +5022,10 @@ one-byte-short refusal.
   unconditional `path` attributes, raw identifiers, a cycle naming both files, a file
   reached by several paths and by two targets listed once, an unresolved `mod` naming
   the file and line, the module-depth budget at 128 and 129, a chain of files that each
-  declare the next twice (2^31 paths) refused by the module-path budget at its limit
-  of 262,144, with each source file opened and read once through a counting tree that
-  refuses more than 200 calls, beside a small diamond; 40 nested inline modules with
+  declare the next twice (2^31 paths) refused by the module-path budget at a configured
+  limit of 32, with each source file opened and read once through a counting tree that
+  refuses more than 200 calls, beside a small diamond of 32 arrivals that loads at a
+  limit of 32 and is refused at 31; 40 nested inline modules with
   two `cfg_attr` path alternatives each, refused by the same budget with no tree call
   beyond those of a shallow load; and a first-party
   `mod test_crate;` beside a test target.
@@ -5900,6 +5908,7 @@ one-byte-short refusal.
 | `raf_source::index::tests::an_unknown_dependency_identity_is_not_an_external_or_libraryless_package` | test | [Contract](#contract) |
 | `raf_source::item::tests::an_item_record_is_at_most_two_hundred_fifty_six_bytes` | test | [Verification](#verification) |
 | `raf_source::item::tests::shared_text_reads_and_compares_as_a_str` | test | [Verification](#verification) |
+| `raf_source::members::tests::discovery_is_refused_one_below_what_a_member_costs` | test | [Constraints](#constraints) |
 | `raf_source::members::tests::distinct_patterns_at_both_caps_are_tested_a_bounded_number_of_times` | test | [Verification](#verification) |
 | `raf_source::members::tests::duplicate_patterns_are_compiled_and_tested_once` | test | [Verification](#verification) |
 | `raf_source::meter::tests::native_emission_spill_preserves_cumulative_item_admission` | test | [Explanation](#explanation) |

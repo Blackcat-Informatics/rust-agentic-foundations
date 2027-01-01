@@ -1068,7 +1068,7 @@ impl<'a> Walker<'a> {
         Ok(Extracted { text, head, scan })
     }
 
-    /// Count one module walk (a file arrival or an inline body) against the
+    /// Count one module walk (a file arrival or a path alternative of an inline body) against the
     /// module-path budget. `site` is the declaring file and line, if any.
     fn count(
         &mut self,
@@ -1077,12 +1077,10 @@ impl<'a> Walker<'a> {
         origin: &Origin,
     ) -> Result<(), LoadError> {
         self.arrivals += 1;
-        if self.arrivals > Budget::ModulePaths.limit() {
+        let limit = self.meter.options().max_module_paths;
+        if self.arrivals > limit {
             let (file, line) = site.map_or((path, None), |(file, line)| (file, Some(line)));
-            return Err(
-                over_budget(Budget::ModulePaths, Budget::ModulePaths.limit(), file, line)
-                    .reached_by(origin),
-            );
+            return Err(over_budget(Budget::ModulePaths, limit, file, line).reached_by(origin));
         }
         Ok(())
     }

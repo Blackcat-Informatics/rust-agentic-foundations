@@ -220,6 +220,102 @@ fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
     Ok(())
 }
 
+// The snapshot is a tracked file and the report reaches logs. Each keeps the host and path of
+// a URL, and never its user information, query or fragment.
+#[test]
+fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
+    let hash = "a".repeat(40);
+    let newer = "b".repeat(40);
+    let repo = "https://user:hunter2@example.org/repo";
+    let lock = format!(
+        "{LOCK}dependencies=['codec']\n[[package]]\nname='codec'\nversion='1.0.0'\nsource='git+{repo}?rev={hash}#{hash}'"
+    );
+    let manifest = format!("{MANIFEST}[dependencies]\ncodec={{git='{repo}',rev='{hash}'}}");
+    let catalog = format!("{PREFIX}{OFFER}");
+    let mut tree = MemoryTree::from(files(&policy("", ""), &manifest, &lock, "", &catalog));
+    let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+    let refs = BTreeMap::from([(repo.to_owned(), format!("HEAD@{newer}"))]);
+    let capture = CLEAN.replace("0 packages", "2 packages").replace(
+        "warning:",
+        "Updating codec v1.0.0 (https://example.org/repo?token=(hunter2)#aaaaaaaa) -> #bbbbbbbb\n\
+         Updating app v1.0.0 (registry `https://host.test?token=hunter2`) -> v1.1.0\nwarning:",
+    );
+    // An observation names the source that asks for it, user information included.
+    for foreign in [
+        "https://other:hunter2@example.org/repo",
+        "https://example.org/repo",
+        // A raw `=` in a pasted password ends the key inside the secret.
+        "https://other:hunter2",
+    ] {
+        let supplied = BTreeMap::from([(foreign.to_owned(), format!("HEAD@{newer}"))]);
+        let Err(refusal) = snapshot(&gate, &tree, &capture, &supplied) else {
+            return Err("an observation of another source must be refused".into());
+        };
+        let refusal = refusal.to_string();
+        assert!(refusal.contains("no locked source asks"), "{refusal}");
+        assert!(!refusal.contains("hunter2"), "{refusal}");
+    }
+
+    // One observation does not serve two locked sources that differ only in user information.
+    let other = "https://other:hunter2@example.org/repo";
+    let pair = format!(
+        "{}\n[[package]]\nname='twin'\nversion='1.0.0'\nsource='git+{other}?rev={hash}#{hash}'",
+        lock.replace("['codec']", "['codec','twin']")
+    );
+    let both = format!("{manifest}\ntwin={{git='{other}',rev='{hash}'}}");
+    let approved = format!("<#pin> raf:repository \"{other}\" ; raf:revision \"{hash}\" .");
+    for (rule, accepted) in [("", false), (approved.as_str(), true)] {
+        let tree = MemoryTree::from(files(&policy("", rule), &both, &pair, "", &catalog));
+        let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+        let refusal = snapshot(&gate, &tree, CLEAN, &refs)
+            .err()
+            .map(|error| error.to_string());
+        assert_eq!(refusal.is_none(), accepted, "{refusal:?}");
+        if let Some(text) = refusal {
+            assert!(
+                text.contains("differ only in the user information"),
+                "{text}"
+            );
+            assert!(!text.contains("hunter2"), "{text}");
+        }
+    }
+
+    // Two observations of sources that differ only in user information have one stored key.
+    let both_refs = BTreeMap::from([
+        (repo.to_owned(), format!("HEAD@{newer}")),
+        (other.to_owned(), format!("HEAD@{newer}")),
+    ]);
+    let two = MemoryTree::from(files(&policy("", ""), &both, &pair, "", &catalog));
+    let gate_of_two = DependencyGate::load(&two, &BTreeMap::new(), false)?;
+    let Err(refusal) = snapshot(&gate_of_two, &two, CLEAN, &both_refs) else {
+        return Err("two observations with one stored key must be refused".into());
+    };
+    let refusal = refusal.to_string();
+    assert!(refusal.contains("duplicate Git observation"), "{refusal}");
+    assert!(!refusal.contains("hunter2"), "{refusal}");
+    let sealed = snapshot(&gate, &tree, &capture, &refs)?;
+    for kept in [
+        "Updating codec v1.0.0 (https://example.org/repo) -> #bbbbbbbb",
+        "Updating app v1.0.0 (registry `https://host.test`) -> v1.1.0",
+        "\"https://example.org/repo\"",
+    ] {
+        assert!(sealed.contains(kept), "{sealed}");
+    }
+    assert!(!sealed.contains("hunter2"), "{sealed}");
+
+    let file = RelPath::new("raf-deps-snapshot.ttl")?;
+    tree.create_new(&file, sealed)?;
+    let report = gate.check(&tree)?.to_string();
+    for kept in [
+        "Git pin differs for https://example.org/repo",
+        "(registry `https://host.test`) -> v1.1.0",
+    ] {
+        assert!(report.contains(kept), "{report}");
+    }
+    assert!(!report.contains("hunter2"), "{report}");
+    Ok(())
+}
+
 // One shared body keeps each remaining owner's path when another reach disappears.
 #[test]
 fn removing_a_sibling_preserves_the_surviving_site() -> Test {

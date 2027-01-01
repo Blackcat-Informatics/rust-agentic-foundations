@@ -292,6 +292,23 @@ impl<'a> CargoLintManifest<'a> {
             .map(|(key, _)| format!("{path}.{key}"))
     }
 
+    /// The key of the first linker or runner in a table below `host` that holds no other
+    /// setting. Such a table selects tools and adds no compiler argument when its name is a
+    /// target triple. [`Self::production_config_override`] names the table as well, because
+    /// the name can also be the `links` value of a package.
+    #[must_use]
+    pub fn host_tool_setting(&self) -> Option<String> {
+        let host = self.lookup(&["host"]).and_then(table)?;
+        entries(&self.0, host).into_iter().find_map(|(name, node)| {
+            let settings = entries(&self.0, table(node)?);
+            let (first, _) = settings.first()?;
+            settings
+                .iter()
+                .all(|(key, _)| matches!(*key, "linker" | "runner"))
+                .then(|| format!("host.{name}.{first}"))
+        })
+    }
+
     /// The key of the first `rustflags` of the `dev` profile, which the production lint run
     /// uses, of its build override or of one of its packages. Cargo adds these flags to
     /// those of the invocation, so they can change the lint levels.

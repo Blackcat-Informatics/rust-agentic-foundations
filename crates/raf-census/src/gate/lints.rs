@@ -91,6 +91,12 @@ fn changed_invocation(path: &RelPath, key: &str) -> Error {
     ))
 }
 
+fn host_tool(path: &RelPath, key: &str) -> Error {
+    Error::Options(format!(
+        "{path}: {key} selects a host tool in a table that Cargo can also read as the build script output of a package; move the setting to the host table itself"
+    ))
+}
+
 fn policy(
     lints: &CargoLintManifest<'_>,
     inherited: bool,
@@ -199,6 +205,9 @@ fn read_configuration(
                         source,
                     }
                 })?;
+                if let Some(key) = configuration.host_tool_setting() {
+                    return Err(host_tool(&path, &key));
+                }
                 if let Some(key) = configuration.production_config_override() {
                     return Err(changed_invocation(&path, &key));
                 }

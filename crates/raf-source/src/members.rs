@@ -42,6 +42,7 @@ fn manifest_error(path: &RelPath, key: &str, message: String) -> LoadError {
 /// bounds the directories listed and the manifests read.
 struct WalkMeter {
     left: usize,
+    limit: usize,
     file: RelPath,
 }
 
@@ -53,7 +54,7 @@ impl WalkMeter {
                 None,
                 LoadErrorKind::Budget {
                     budget: Budget::ModulePaths,
-                    limit: Budget::ModulePaths.limit(),
+                    limit: self.limit,
                 },
             ));
         }
@@ -283,13 +284,15 @@ pub(crate) fn members(
 ) -> Result<BTreeSet<RelPath>, LoadError> {
     let member_patterns = patterns(manifest_path, "members", &parsed.members)?;
     let excluded = Excludes::new(patterns(manifest_path, "exclude", &parsed.exclude)?);
+    let limit = load.options().max_module_paths;
     let mut cx = Context {
         manifest_path,
         tree,
         load,
         workspace_dir,
         meter: WalkMeter {
-            left: Budget::ModulePaths.limit(),
+            left: limit,
+            limit,
             file: manifest_path.clone(),
         },
     };
@@ -374,6 +377,8 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::members;
+    use crate::budget::Budget;
+    use crate::error::{LoadError, LoadErrorKind};
     use crate::manifest;
     use crate::meter::Meter;
     use crate::options::LoadOptions;
@@ -391,11 +396,15 @@ mod tests {
         test,
         expect(
             clippy::expect_used,
-            clippy::panic,
+            clippy::unwrap_in_result,
             reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
         )
     )]
-    fn find(listed: &[String], exclude: &[String]) -> usize {
+    fn discover(
+        listed: &[String],
+        exclude: &[String],
+        options: &LoadOptions,
+    ) -> Result<usize, LoadError> {
         let quoted = |entries: &[String]| {
             let mut text = String::new();
             for entry in entries {
@@ -416,11 +425,42 @@ mod tests {
         .into_iter()
         .collect();
         let parsed = manifest::parse(&root).expect("the manifest parses");
-        let meter = Meter::new(&LoadOptions::default());
+        let meter = Meter::new(options);
         let manifest_path = RelPath::new("Cargo.toml").expect("a path");
-        members(&tree, &meter, &RelPath::root(), &manifest_path, &parsed)
-            .unwrap_or_else(|error| panic!("{error}"))
-            .len()
+        members(&tree, &meter, &RelPath::root(), &manifest_path, &parsed).map(|found| found.len())
+    }
+
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::panic,
+            reason = "a failed prerequisite or unexpected observation must fail this test at the point of use"
+        )
+    )]
+    fn find(listed: &[String], exclude: &[String]) -> usize {
+        discover(listed, exclude, &LoadOptions::default()).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    // A literal member costs its directory entry, its manifest check and its manifest read.
+    // Discovery within the configured limit succeeds, and one less is refused with that limit.
+    #[test]
+    fn discovery_is_refused_one_below_what_a_member_costs() {
+        let listed = ["p".to_owned()];
+        let at = |max_module_paths| {
+            let options = LoadOptions {
+                max_module_paths,
+                ..LoadOptions::default()
+            };
+            discover(&listed, &[], &options)
+        };
+        assert!(matches!(at(3), Ok(1)));
+        assert!(matches!(
+            at(2).map_err(|error| error.kind),
+            Err(LoadErrorKind::Budget {
+                budget: Budget::ModulePaths,
+                limit: 2
+            })
+        ));
     }
 
     #[test]

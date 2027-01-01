@@ -8,8 +8,8 @@ mod support;
 use std::fmt::Write as _;
 
 use raf_source::{
-    LoadError, LoadErrorKind, MemoryTree, Origin, RelPath, ResolveError, TestRole, TreeError,
-    Workspace,
+    LoadError, LoadErrorKind, LoadOptions, MemoryTree, Origin, RelPath, ResolveError, TestRole,
+    TreeError, Workspace,
 };
 
 use support::counting::{Counting, Op};
@@ -786,11 +786,12 @@ fn borrowed(files: &[(String, String)]) -> Vec<(&str, &str)> {
 fn load_counted(
     files: &[(&str, &str)],
     ceiling: usize,
+    options: &LoadOptions,
 ) -> (Counting<MemoryTree>, Result<Workspace, LoadError>) {
     let mut all = vec![("Cargo.toml", DEMO)];
     all.extend_from_slice(files);
     let tree = Counting::new(all.into_iter().collect::<MemoryTree>()).with_ceiling(ceiling);
-    let result = Workspace::load(&tree, &["."]);
+    let result = Workspace::load_with(&tree, &["."], options);
     (tree, result)
 }
 
@@ -801,15 +802,21 @@ fn load_counted(
 )]
 fn a_chain_of_files_that_each_declare_the_next_twice_is_refused_by_the_module_path_budget_opening_each_file_once_beside_a_small_diamond()
  {
+    // The root and a chain of `n` links make 2^(n + 1) arrivals, so four links make 32.
+    let limited = |max_module_paths| {
+        let mut options = LoadOptions::default();
+        options.max_module_paths = max_module_paths;
+        options
+    };
     let files = chain(2, 30);
-    let (tree, result) = load_counted(&borrowed(&files), 200);
-    let error = result.expect_err("2^30 module paths");
+    let (tree, result) = load_counted(&borrowed(&files), 200, &limited(32));
+    let error = result.expect_err("2^31 module paths");
     assert!(
         matches!(
             error.kind,
             LoadErrorKind::Budget {
                 budget: raf_source::Budget::ModulePaths,
-                limit: 262_144
+                limit: 32
             }
         ),
         "{error}"
@@ -834,16 +841,26 @@ fn a_chain_of_files_that_each_declare_the_next_twice_is_refused_by_the_module_pa
         tree.count(Op::OpenedRead)
     );
 
-    // A small diamond is every file once per path and loads.
+    // A small diamond is every file once per path. It loads at a limit of exactly its
+    // arrivals, and one less refuses it.
     let files = chain(2, 4);
-    let ws = ok(&borrowed(&files));
+    let (_, short) = load_counted(&borrowed(&files), 200, &limited(31));
+    let error = short.expect_err("32 arrivals at a limit of 31");
+    assert_eq!(error.budget(), Some(raf_source::Budget::ModulePaths));
+    let (tree, exact) = load_counted(&borrowed(&files), 200, &limited(32));
+    let ws = exact.expect("32 arrivals at a limit of 32");
     let last = ws
         .file(&RelPath::new("src/m4.rs").expect("path"))
         .expect("loaded");
     assert_eq!(last.reached.len(), 16);
-    // A chain just inside the budget loads: 2^17 - 1 paths.
-    let files = chain(2, 16);
-    assert!(load(&borrowed(&files)).is_ok());
+    for (path, _) in &files {
+        assert_eq!(tree.count_at(Op::OpenedRead, path), 1, "{path}");
+    }
+
+    // The default body of an inline module belongs to the arrival that reaches it.
+    let inline = [("src/lib.rs", "mod inner { mod deeper {} }")];
+    let (_, one) = load_counted(&inline, 200, &limited(1));
+    one.expect("one arrival at a limit of 1");
 }
 
 #[test]
@@ -972,7 +989,11 @@ fn alternatives(levels: usize) -> String {
     reason = "fixture prerequisites and required observations carry their assertion messages"
 )]
 fn inline_modules_with_path_alternatives_are_bounded_by_the_module_path_budget() {
-    let (tree, result) = load_counted(&[("src/lib.rs", &alternatives(40))], 200);
+    let (tree, result) = load_counted(
+        &[("src/lib.rs", &alternatives(40))],
+        200,
+        &LoadOptions::default(),
+    );
     let error = result.expect_err("3^40 walks");
     assert!(
         matches!(
@@ -987,7 +1008,11 @@ fn inline_modules_with_path_alternatives_are_bounded_by_the_module_path_budget()
     assert_eq!(error.file.as_str(), "src/lib.rs");
     // The alternatives are inline bodies, so the deep load asks the tree for
     // exactly what a shallow load asks: discovery and `src/lib.rs`, opened once.
-    let (shallow, loaded) = load_counted(&[("src/lib.rs", &alternatives(5))], 200);
+    let (shallow, loaded) = load_counted(
+        &[("src/lib.rs", &alternatives(5))],
+        200,
+        &LoadOptions::default(),
+    );
     loaded.expect("shallow case loads");
     assert_eq!(tree.count(Op::Open), 1);
     assert_eq!(tree.count_at(Op::Open, "src/lib.rs"), 1);

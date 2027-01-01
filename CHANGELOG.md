@@ -6,6 +6,22 @@
 All notable changes to RAF are recorded here. The workspace ships one version
 across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
+## [Unreleased]
+
+### Added
+
+- `LoadOptions::max_module_paths` sets the module paths that one source load may record and the
+  cost of finding the members of one workspace manifest. The default stays 262144.
+- `CargoLintManifest::host_tool_setting` names a linker or a runner that is the whole content of
+  a table below `host` in the Cargo configuration.
+
+### Changed
+
+- The production lint check refuses a `host.NAME` table that holds only a linker or a runner by
+  the name of that setting, and says to move it to the `host` table.
+- `raf-deps-snapshot.ttl` and the dependency report keep only the scheme, host and path of a URL.
+  A snapshot that holds the user information, query or fragment of a URL is refused; refresh it.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added

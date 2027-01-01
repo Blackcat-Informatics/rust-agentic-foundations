@@ -553,6 +553,8 @@ fn the_default_budgets_are_the_stated_limits() {
     // parse peak below 512 MiB.
     assert_eq!(PARSE_BYTES_PER_TOKEN, 1664);
     const { assert!(320_000 * PARSE_BYTES_PER_TOKEN <= 512 << 20) };
+    assert_eq!(options.max_module_paths, Budget::ModulePaths.limit());
+    assert_eq!(Budget::ModulePaths.limit(), 262_144);
     assert_eq!(options.max_total_bytes, Budget::TotalBytes.limit());
     assert_eq!(options.max_item_bytes, Budget::ItemBytes.limit());
     assert_eq!(options.max_fact_bytes, Budget::FactBytes.limit());
