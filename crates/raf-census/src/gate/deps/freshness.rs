@@ -41,21 +41,29 @@ fn refused(line: &str, reason: &str) -> crate::Error {
 
 /// A Cargo line or a repository with each URL cut to its scheme, host and path. The user
 /// information, the query and the fragment can hold a secret, and the snapshot is a tracked
-/// file. Cargo writes a URL as one word, and the marks that close the word are kept.
+/// file. White space ends a word. A query or a fragment ends the text of its word, and the
+/// marks that close the word are kept.
 fn masked(text: &str) -> String {
-    text.split(' ')
-        .map(|word| {
+    text.split_inclusive(char::is_whitespace)
+        .map(|piece| {
+            let word = piece.trim_end();
+            let (_, space) = piece.split_at(word.len());
             let Some((scheme, rest)) = word.split_once("://") else {
-                return word.to_owned();
+                return piece.to_owned();
             };
             let (kept, cut) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
-            let (authority, path) = kept.split_at(kept.find('/').unwrap_or(kept.len()));
-            let host = authority.rsplit('@').next().unwrap_or(authority);
             let (_, close) = cut.split_at(cut.trim_end_matches([')', '`']).len());
-            format!("{scheme}://{host}{path}{close}")
+            let mut shown = scheme.to_owned();
+            // One word can hold a second URL, which has its own user information.
+            for url in kept.split("://") {
+                let (authority, path) = url.split_at(url.find('/').unwrap_or(url.len()));
+                let host = authority.rsplit('@').next().unwrap_or(authority);
+                shown.extend(["://", host, path]);
+            }
+            shown.extend([close, space]);
+            shown
         })
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
 /// Refuse a stored value that an older capture or an edit left unmasked.
@@ -544,11 +552,29 @@ mod tests {
             ("src/lib.rs", ""),
         ]);
         let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
-        for (url, accepted) in [
-            ("https://host.test/x", true),
-            ("https://host.test/x?token=hunter2", false),
-            ("https://host.test/x#hunter2", false),
-            ("https://user:hunter2@host.test/x", false),
+        for (url, refused_for) in [
+            ("https://host.test/x", None),
+            (
+                "https://host.test/x?token=hunter2",
+                Some("refresh the dependency snapshot"),
+            ),
+            (
+                "https://host.test/x#hunter2",
+                Some("refresh the dependency snapshot"),
+            ),
+            (
+                "https://user:hunter2@host.test/x",
+                Some("refresh the dependency snapshot"),
+            ),
+            (
+                "https://public.test/x,https://user:hunter2@host.test/x",
+                Some("refresh the dependency snapshot"),
+            ),
+            // The reader refuses a control character before any URL is read.
+            (
+                "https://public.test/x)\t(https://user:hunter2@host.test/x",
+                Some("change text"),
+            ),
         ] {
             let mut header = document::root("raf-freshness-1");
             header.put("inputs", gate.input_id(&tree)?);
@@ -559,9 +585,9 @@ mod tests {
             let sealed = document::render(&header, &BTreeMap::from([("#w".into(), row)]))?;
             let result = gate.compare(&tree, &sealed, &mut DependencyReport::default());
             let refusal = result.err().map(|error| error.to_string());
-            assert_eq!(refusal.is_none(), accepted, "{refusal:?}");
-            if let Some(text) = refusal {
-                assert!(text.contains("refresh the dependency snapshot"), "{text}");
+            assert_eq!(refusal.is_none(), refused_for.is_none(), "{refusal:?}");
+            if let (Some(text), Some(reason)) = (refusal, refused_for) {
+                assert!(text.contains(reason), "{text}");
                 assert!(!text.contains("hunter2"), "{text}");
             }
         }
