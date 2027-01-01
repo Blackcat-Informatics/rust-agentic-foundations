@@ -78,7 +78,10 @@ test: ## Run the workspace tests with fresh production Clippy evidence.
 	  export RAF_CENSUS_LINT_EVIDENCE="$$evidence/run.ttl" && \
 	  archives=$$($(MAKE) --no-print-directory registry-archives) && \
 	  export RAF_GATE_REGISTRY_CACHE="$$archives" && \
-	  $(MAKE) --no-print-directory clippy-production && cargo test --workspace --locked
+	  $(MAKE) --no-print-directory clippy-production && \
+	  echo 'make test: cargo test --workspace --locked starts' && \
+	  cargo test --workspace --locked && \
+	  echo 'make test: cargo test --workspace --locked passed'
 
 census: ## Check the locked repository ledger and debt.
 	@evidence=$$(mktemp -d) && trap 'rm -rf "$$evidence"' EXIT && \
@@ -141,10 +144,12 @@ fuzz-run: ## Build the instrumented targets, then run each over its corpus and b
 	  RAF_FUZZ_CARGO=$$(command -v cargo) && export RAF_FUZZ_CARGO && \
 	  export PATH='$(CURDIR)/fuzz/tools/locked-cargo':"$$PATH" && \
 	  built="$${CARGO_TARGET_DIR:-$(CURDIR)/fuzz/target}" && \
+	  echo 'make fuzz-run: the build of the instrumented targets starts' && \
 	  CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
 	  cargo-fuzz fuzz build --target-dir "$$built" --no-cfg-fuzzing --codegen-units 16 --target $(FUZZ_TRIPLE) && \
 	  export ASAN_OPTIONS="$${ASAN_OPTIONS:+$$ASAN_OPTIONS:}detect_odr_violation=0" && \
 	  for target in parse-source parse-document load-workspace census-normalize census-report-read; do \
+	    echo "make fuzz-run: $$target starts" && \
 	    mkdir -p "$$work/$$target" "fuzz/artifacts/$$target" && \
 	    "$$built/$(FUZZ_TRIPLE)/release/$$target" \
 	      "-artifact_prefix=$(CURDIR)/fuzz/artifacts/$$target/" \
@@ -152,7 +157,8 @@ fuzz-run: ## Build the instrumented targets, then run each over its corpus and b
 	      -rss_limit_mb=$(FUZZ_RSS_LIMIT_MB) -malloc_limit_mb=$(FUZZ_MALLOC_LIMIT_MB) \
 	      "$$work/$$target" "fuzz/corpus/$$target" || { \
 	        echo "make fuzz: $$target failed; its input is below fuzz/artifacts/$$target" >&2; exit 1; }; \
-	  done
+	  done && \
+	  echo 'make fuzz-run: every target passed'
 
 licenses: ## Verify the Mulan text digests and the zh-Hans source fingerprint.
 	cargo test --locked --test repo_gates
