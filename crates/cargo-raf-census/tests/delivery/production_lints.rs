@@ -174,6 +174,16 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
     assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
     assert!(check(&root, Some(&receipt), &[]).status.success());
 
+    // A host tool and the flags of a profile that the run does not use add no argument to it.
+    for name in [
+        "CARGO_HOST_X86_64_UNKNOWN_LINUX_GNU_LINKER",
+        "CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_RUSTFLAGS",
+    ] {
+        let accepted = scratch.path().join(format!("{name}.ttl"));
+        let output = started(&accepted, true, "clean", Some(name));
+        assert!(output.status.success(), "{output:?}");
+    }
+
     let occupied = scratch.path().join("occupied.ttl");
     assert_eq!(capture(&occupied, true, "occupied").status.code(), Some(1));
     assert_eq!(fs::read_to_string(occupied).unwrap(), "competing receipt\n");
@@ -192,8 +202,13 @@ fn installed_capture_requires_trust_and_writes_only_current_bounded_receipts() {
 fn steered_captures(capture: impl Fn(&str) -> std::process::Output) {
     for name in [
         "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_BUILD_RUSTFLAGS",
         "CARGO_HOST_RUSTFLAGS",
+        "CARGO_HOST_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS",
         "CARGO_PROFILE_DEV_RUSTFLAGS",
+        "CARGO_PROFILE_DEV_BUILD_OVERRIDE_RUSTFLAGS",
+        "CARGO_PROFILE_DEV_PACKAGE_DEMO_RUSTFLAGS",
     ] {
         let steered = capture(name);
         assert!(
@@ -913,6 +928,11 @@ fn compiler_overrides(root: &Path, receipt: &Path) {
             "rustflags",
             "target.cfg(unix).rustflags",
         ),
+        (
+            "target.thumbv8m.main-none-eabi",
+            "rustflags",
+            "target.thumbv8m.main-none-eabi.rustflags",
+        ),
         ("host", "rustflags", "host.rustflags"),
         ("host.demo", "rustc-link-search", "host.demo"),
         ("profile.dev", "rustflags", "profile.dev.rustflags"),
@@ -937,9 +957,28 @@ fn compiler_overrides(root: &Path, receipt: &Path) {
             fs::write(root.join("Cargo.toml"), MANIFEST).unwrap();
         }
     }
+    // A table below `host` with a tool alone is refused by the name of that setting. The
+    // `host` table itself accepts both tools, as the neighbours below show.
+    for (settings, named) in [
+        ("linker = 'cc'\n", Some("host.demo.linker")),
+        ("runner = ['env']\n", Some("host.demo.runner")),
+        ("linker = 'cc'\nrustflags = []\n", None),
+    ] {
+        fs::write(&configuration, format!("[host.demo]\n{settings}")).unwrap();
+        let Some(named) = named else {
+            refused("host.demo");
+            continue;
+        };
+        let error = ProductionInputs::read(&tree).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("{named} selects a host tool")),
+            "{error}"
+        );
+        assert!(!error.contains("compiler invocation"), "{error}");
+    }
     fs::write(
         &configuration,
-        "[target.host]\nlinker = 'cc'\nrunner = ['env']\n[target.'cfg(unix)'.demo]\nrustc-link-search = ['native=lib']\n[target.thumbv8m.main-none-eabi]\nrunner = 'run'\n[host]\nlinker = 'cc'\n[profile.dev.package.demo]\nopt-level = 1\n",
+        "[target.host]\nlinker = 'cc'\nrunner = ['env']\n[target.'cfg(unix)'.demo]\nrustc-link-search = ['native=lib']\n[target.thumbv8m.main-none-eabi]\nrunner = 'run'\n[host]\nlinker = 'cc'\nrunner = ['env']\n[profile.dev.package.demo]\nopt-level = 1\n",
     )
     .unwrap();
     let profiles = format!(

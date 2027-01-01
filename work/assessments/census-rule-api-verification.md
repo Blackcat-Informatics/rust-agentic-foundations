@@ -7,7 +7,7 @@ subject: cap:census-rule-api#verification
 inputs:
   - kind: section
     name: cap:census-rule-api#verification
-    digest: a665760d2c7d8a3a59fc3955e5478408447dd8762cdeae07fae30003183eeead
+    digest: 4a4c1c762ab62610e0de44499d0ff5de8ca02d4a8fe8608ce48a8ba833ec7127
   - kind: symbol
     name: raf_census::Gate::assert_clean
     digest: 311c08fb6e81e3c5fab51fa00e901b82571f509110ebf5694df21829a0549107
@@ -83,6 +83,9 @@ inputs:
   - kind: symbol
     name: raf_source::CargoLintManifest
     digest: be9eb40e540b21eb67f9f5441cf28d834c7b29cabd754e536b7cab4c18675ecc
+  - kind: symbol
+    name: raf_source::CargoLintManifest::host_tool_setting
+    digest: 55f40523d192fe2d013f7fd4488ff534d5c5dcc60f603958036e607350f86a24
   - kind: symbol
     name: raf_source::CargoLintManifest::inherits
     digest: 0697a74f0bbaeb8e4cd753f0f4c5eac541606cd0b4f79f3bd6119d119673efae
