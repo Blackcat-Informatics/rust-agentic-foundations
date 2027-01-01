@@ -21,6 +21,8 @@ bindings:
     - raf_census::test_crate::dependency_gate::provider_authority_is_bounded_by_the_package
     - raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs
     - raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named
+    - raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report
+    - raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one
     - raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions
     - raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused
     - raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site
@@ -76,6 +78,12 @@ to `"suggested"` independently. The capture skips the wrapper's `cargo wrapper:`
 `cargo seed:` notices. Any other unrecognised line fails and is named in the refusal.
 An error never echoes a line that holds a URL.
 <!-- raf:tested-by raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs,raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named -->
+
+**Stored URLs.** The snapshot and the report keep only the scheme, host and path of a URL from
+Cargo's output or from a Git source. They never hold its user information, query or fragment. A
+snapshot that holds one is refused until a refresh replaces it. Two Git sources that differ only
+in these parts cannot be told apart and are refused as a duplicate observation.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report,raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one -->
 
 **Record age.** RAF's pull requests and releases accept a snapshot captured in the
 last seven days. An older capture or one with a future time fails.
@@ -189,6 +197,8 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 | Item | Kind | Section |
 | --- | --- | --- |
 | `raf_census::DependencyGate::scan` | doctest | [Usage](#usage) |
+| `raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one` | test | [Contract](#contract) |
+| `raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::adopted_sites_only_shrink` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::declarations_and_independent_source_hits_obey_consumer_levels` | test | [Contract](#contract), [Constraints](#constraints) |

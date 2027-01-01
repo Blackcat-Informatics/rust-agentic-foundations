@@ -7,7 +7,7 @@ subject: cap:census-dependencies#contract
 inputs:
   - kind: section
     name: cap:census-dependencies#contract
-    digest: 6bf9f6e36f85ccba79737610b07747c122464d207373ea64b75afb75b75b9fc5
+    digest: 0d97e8e48c9531e4de0c4bbd4843d9497442928d0e0880a1c7d45130d091bcd5
   - kind: symbol
     name: cargo_raf_census::deps::run
     digest: bb006ab7945497687a050fa96d55a91a1ba8acf3499c05931c4dfb27a0cdc283
@@ -25,7 +25,7 @@ inputs:
     digest: eadf0c5122481521ad7d8ac2f69e1eff755384d468b8076baeb4e148c480b750
   - kind: symbol
     name: raf_census::DependencyGate::snapshot
-    digest: a08a5e61cbc99d787fa097b00e1399aa8433a4f806d13f17691b2e73590f97dc
+    digest: e4c072c632b4164555689abbbd51b8cbc7d68344c4929292e065e24ced7b5c93
   - kind: symbol
     name: raf_census::DependencyReport
     digest: b024b3db11270a92a6405497db37745e700f6b94d35abdb88794aa204fcc4c24

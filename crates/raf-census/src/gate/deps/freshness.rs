@@ -39,6 +39,39 @@ fn refused(line: &str, reason: &str) -> crate::Error {
     }
 }
 
+/// A Cargo line or a repository with each URL cut to its scheme, host and path. The user
+/// information, the query and the fragment can hold a secret, and the snapshot is a tracked
+/// file. Cargo writes a URL as one word, which a parenthesis can enclose.
+fn masked(text: &str) -> String {
+    text.split(' ')
+        .map(|word| {
+            let Some((scheme, rest)) = word.split_once("://") else {
+                return word.to_owned();
+            };
+            let kept = rest.split(['?', '#']).next().unwrap_or(rest);
+            let (authority, path) = kept.split_at(kept.find('/').unwrap_or(kept.len()));
+            let host = authority.rsplit('@').next().unwrap_or(authority);
+            let close = if kept.len() < rest.len() && word.starts_with('(') && word.ends_with(')') {
+                ")"
+            } else {
+                ""
+            };
+            format!("{scheme}://{host}{path}{close}")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Refuse a stored value that an older capture or an edit left unmasked.
+fn masked_already(stored: &str) -> Result<()> {
+    if masked(stored) == stored {
+        return Ok(());
+    }
+    Err(invalid(
+        "a snapshot row holds the credentials, query or fragment of a URL, refresh the dependency snapshot",
+    ))
+}
+
 fn actions(output: &str) -> Result<Vec<&str>> {
     let mut locked = None;
     let mut complete = false;
@@ -240,7 +273,7 @@ impl DependencyGate {
                 .get(&root.to_string())
                 .ok_or_else(|| invalid(format!("missing dry run for {root}")))?;
             for change in actions(output)? {
-                row.put("change", change);
+                row.put("change", masked(change));
             }
             rows.insert(format!("#workspace-{}", rows.len()), row);
         }
@@ -250,7 +283,7 @@ impl DependencyGate {
                 .ok_or_else(|| invalid("supply branch@hash"))?;
             revision(hash)?;
             let mut row = Row::default();
-            row.put("repository", repo);
+            row.put("repository", masked(repo));
             row.put("branch", branch);
             row.put("revision", hash);
             rows.insert(format!("#git-{}", rows.len()), row);
@@ -299,6 +332,7 @@ impl DependencyGate {
                 }
             } else {
                 row.closed(&["repository", "branch", "revision"])?;
+                masked_already(row.one("repository")?)?;
                 revision(row.one("revision")?)?;
                 if git.insert(row.one("repository")?, row).is_some() {
                     return Err(invalid("duplicate Git observation"));
@@ -315,11 +349,13 @@ impl DependencyGate {
             let members = Workspace::member_packages(tree, root, &options)?;
             let names: BTreeSet<_> = members.iter().map(|p| p.name.as_str()).collect();
             for change in evidence.many("change") {
+                masked_already(change)?;
                 self.update(change, root, &lock, &names, report)?;
             }
             for pkg in lock.packages() {
                 if let Some(source) = pkg.source().filter(|s| s.kind() == LockedSourceKind::Git) {
                     let repo = source.repository();
+                    let shown = masked(repo);
                     let actual = source
                         .revision()
                         .ok_or_else(|| invalid("missing Git pin"))?;
@@ -329,7 +365,7 @@ impl DependencyGate {
                         && !request.eq_ignore_ascii_case(actual)
                     {
                         return Err(invalid(format!(
-                            "Git revision and lock disagree for {repo}"
+                            "Git revision and lock disagree for {shown}"
                         )));
                     }
                     let policy = self.git.get(repo);
@@ -341,18 +377,18 @@ impl DependencyGate {
                         let branch = policy
                             .and_then(|rule| rule.many("branch").next())
                             .unwrap_or("HEAD");
-                        let observed = git.get(repo).ok_or_else(|| {
-                            invalid(format!("missing {repo} {branch} observation"))
+                        let observed = git.get(shown.as_str()).ok_or_else(|| {
+                            invalid(format!("missing {shown} {branch} observation"))
                         })?;
                         if observed.one("branch")? != branch {
-                            return Err(invalid(format!("wrong branch for {repo}")));
+                            return Err(invalid(format!("wrong branch for {shown}")));
                         }
-                        seen.insert(repo.to_owned());
+                        seen.insert(shown.clone());
                         observed.one("revision")?
                     };
                     if actual != expected {
                         let mut row = package_row(root, &lock, pkg, &names);
-                        row.put("summary", format!("Git pin differs for {repo}"));
+                        row.put("summary", format!("Git pin differs for {shown}"));
                         row.put("lockedRevision", actual);
                         row.put("resolvedRevision", expected);
                         report.push(row, self.freshness_level("pins")?)?;
@@ -470,4 +506,61 @@ fn package_row(
     }
     row.put("scope", scope);
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DependencyGate, DependencyReport, Row, document};
+    use raf_source::{MemoryTree, RelPath};
+    use std::collections::BTreeMap;
+
+    type Test = Result<(), Box<dyn std::error::Error>>;
+
+    // A snapshot that an older release sealed can hold a whole URL. It is refused without the
+    // secret, so a refresh removes it from the tracked file. The masked row beside it passes.
+    #[test]
+    fn a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one() -> Test {
+        let tree = MemoryTree::from([
+            (
+                "raf-deps.ttl",
+                "VERSION \"1.2\"\nPREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>\n<> raf:schema \"raf-deps-1\" ; raf:root \".\" ; raf:catalog \"local.ttl\" .\n",
+            ),
+            (
+                "local.ttl",
+                "VERSION \"1.2\"\nPREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>\n<> raf:schema \"raf-providers-1\" .\n<#codec> raf:provider \"small\" ; raf:summary \"Use a codec\" ; raf:guide \"guide\" ; raf:caveat \"Check case\" ; raf:package \"hex\" .\n",
+            ),
+            (
+                "Cargo.toml",
+                "[workspace]\n[package]\nname='app'\nversion='1.0.0'\n",
+            ),
+            (
+                "Cargo.lock",
+                "version=4\n[[package]]\nname='app'\nversion='1.0.0'\n",
+            ),
+            ("src/lib.rs", ""),
+        ]);
+        let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+        for (url, accepted) in [
+            ("https://host.test/x", true),
+            ("https://host.test/x?token=hunter2", false),
+            ("https://host.test/x#hunter2", false),
+            ("https://user:hunter2@host.test/x", false),
+        ] {
+            let mut header = document::root("raf-freshness-1");
+            header.put("inputs", gate.input_id(&tree)?);
+            header.put("captured", "42");
+            let mut row = Row::default();
+            row.put("workspace", RelPath::root().to_string());
+            row.put("change", format!("Updating app v1.0.0 ({url}) -> v1.1.0"));
+            let sealed = document::render(&header, &BTreeMap::from([("#w".into(), row)]))?;
+            let result = gate.compare(&tree, &sealed, &mut DependencyReport::default());
+            let refusal = result.err().map(|error| error.to_string());
+            assert_eq!(refusal.is_none(), accepted, "{refusal:?}");
+            if let Some(text) = refusal {
+                assert!(text.contains("refresh the dependency snapshot"), "{text}");
+                assert!(!text.contains("hunter2"), "{text}");
+            }
+        }
+        Ok(())
+    }
 }

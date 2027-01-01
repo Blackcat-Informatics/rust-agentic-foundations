@@ -19,6 +19,8 @@ across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
 - The production lint check refuses a `host.NAME` table that holds only a linker or a runner by
   the name of that setting, and says to move it to the `host` table.
+- `raf-deps-snapshot.ttl` and the dependency report keep only the scheme, host and path of a URL.
+  A snapshot that holds the user information, query or fragment of a URL is refused; refresh it.
 
 ## [0.13.0] - 2026-12-30
 
