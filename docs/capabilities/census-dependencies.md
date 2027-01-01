@@ -20,6 +20,7 @@ bindings:
     - raf_census::test_crate::dependency_gate::declarations_and_independent_source_hits_obey_consumer_levels
     - raf_census::test_crate::dependency_gate::provider_authority_is_bounded_by_the_package
     - raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs
+    - raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named
     - raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions
     - raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused
     - raf_census::test_crate::dependency_gate::removing_a_sibling_preserves_the_surviving_site
@@ -71,8 +72,10 @@ policy, member and workspace manifests, locks, local Cargo configuration
 and toolchain files. A missing or stale input fails. Cargo changes and
 held releases block by default, including an update with a newer release
 still held back. The consumer can set `raf:updates`, `raf:held` or `raf:pins`
-to `"suggested"` independently.
-<!-- raf:tested-by raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs -->
+to `"suggested"` independently. The capture skips the wrapper's `cargo wrapper:` and
+`cargo seed:` notices. Any other unrecognised line fails and is named in the refusal.
+An error never echoes a line that holds a URL.
+<!-- raf:tested-by raf_census::test_crate::dependency_gate::resolution_evidence_is_complete_and_bound_to_inputs,raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named -->
 
 **Record age.** RAF's pull requests and releases accept a snapshot captured in the
 last seven days. An older capture or one with a future time fails.
@@ -187,6 +190,7 @@ and the separate fuzz harness. Verify that both locks appear in the report input
 | --- | --- | --- |
 | `raf_census::DependencyGate::scan` | doctest | [Usage](#usage) |
 | `raf_census::test_crate::dependency_gate::adopted_sites_only_shrink` | test | [Contract](#contract) |
+| `raf_census::test_crate::dependency_gate::cargo_wrapper_notices_pass_and_unknown_lines_are_named` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::declarations_and_independent_source_hits_obey_consumer_levels` | test | [Contract](#contract), [Constraints](#constraints) |
 | `raf_census::test_crate::dependency_gate::patches_are_explicit_and_cargo_includes_are_refused` | test | [Contract](#contract) |
 | `raf_census::test_crate::dependency_gate::pins_use_observed_heads_or_reviewed_revisions` | test | [Contract](#contract) |

@@ -170,6 +170,56 @@ fn resolution_evidence_is_complete_and_bound_to_inputs() -> Test {
     Ok(())
 }
 
+// A wrapper's seed notice is part of a healthy capture. Each unrecognised line is refused by
+// its own branch: a plain line is named in the refusal, and a line that holds a URL is refused
+// without its text, so a token in a query never reaches an error.
+#[test]
+fn cargo_wrapper_notices_pass_and_unknown_lines_are_named() -> Test {
+    let catalog = format!("{PREFIX}{OFFER}");
+    let tree = MemoryTree::from(files(&policy("", ""), MANIFEST, LOCK, "", &catalog));
+    let gate = DependencyGate::load(&tree, &BTreeMap::new(), false)?;
+    let refs = BTreeMap::new();
+    let seeded = format!("cargo seed: reflinked 12 files\n{CLEAN}");
+    snapshot(&gate, &tree, &seeded, &refs)?;
+    for (line, expected) in [
+        (
+            "Frobnicate app v1.0.0",
+            "unexpected Cargo output, inspect the verbose dry run: Frobnicate app v1.0.0",
+        ),
+        (
+            "Adding app",
+            "unrecognized Cargo action, check the verbose dry run: Adding app",
+        ),
+        (
+            "Frobnicate https://host.test/x?token=hunter2",
+            "the line holds a URL, which is not echoed",
+        ),
+        (
+            "Adding app v1.1.0 (https://user:hunter2@example.test/x)",
+            "remove credentialed URLs from Cargo sources",
+        ),
+        (
+            "Unchanged app v1.0.0 (https://host.test/x?token=hunter2)",
+            "the line holds a URL, which is not echoed",
+        ),
+        (
+            "Adding https://host.test/x?token=hunter2",
+            "the line holds a URL, which is not echoed",
+        ),
+        (
+            "Updating app v1.0.0 -> v",
+            "unexpected Cargo change: Updating app v1.0.0 -> v",
+        ),
+    ] {
+        let Err(refusal) = snapshot(&gate, &tree, &format!("{line}\n{CLEAN}"), &refs) else {
+            return Err(format!("a Cargo line must be refused: {line}").into());
+        };
+        assert!(refusal.to_string().contains(expected), "{refusal}");
+        assert!(!refusal.to_string().contains("hunter2"), "{refusal}");
+    }
+    Ok(())
+}
+
 // One shared body keeps each remaining owner's path when another reach disappears.
 #[test]
 fn removing_a_sibling_preserves_the_surviving_site() -> Test {
