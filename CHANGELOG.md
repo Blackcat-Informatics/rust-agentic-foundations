@@ -6,6 +6,13 @@
 All notable changes to RAF are recorded here. The workspace ships one version
 across all crates. Until 1.0.0 a breaking change bumps the minor version.
 
+## [Unreleased]
+
+### Added
+
+- `LoadOptions::max_module_paths` sets the module paths that one source load may record and the
+  cost of finding the members of one workspace manifest. The default stays 262144.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added

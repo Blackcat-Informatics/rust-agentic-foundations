@@ -1077,12 +1077,10 @@ impl<'a> Walker<'a> {
         origin: &Origin,
     ) -> Result<(), LoadError> {
         self.arrivals += 1;
-        if self.arrivals > Budget::ModulePaths.limit() {
+        let limit = self.meter.options().max_module_paths;
+        if self.arrivals > limit {
             let (file, line) = site.map_or((path, None), |(file, line)| (file, Some(line)));
-            return Err(
-                over_budget(Budget::ModulePaths, Budget::ModulePaths.limit(), file, line)
-                    .reached_by(origin),
-            );
+            return Err(over_budget(Budget::ModulePaths, limit, file, line).reached_by(origin));
         }
         Ok(())
     }

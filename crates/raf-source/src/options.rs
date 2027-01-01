@@ -33,6 +33,13 @@ pub struct LoadOptions {
     /// records one empirical statement-shape measurement; source-byte payloads
     /// and transient native storage require separate accounting.
     pub max_file_tokens: usize,
+    /// The most module paths one load may record, over all targets: every arrival
+    /// of the module walk at a file and every walk of an inline module body. Also
+    /// bounds the directory lookups and listings, the manifest checks and reads and
+    /// the path dependencies followed while the members of one workspace manifest
+    /// are found, counted from zero for each manifest. Defaults to the limit of
+    /// [`Budget::ModulePaths`].
+    pub max_module_paths: usize,
     /// The most bytes one load may read, source files and manifests together.
     /// Defaults to the limit of [`Budget::TotalBytes`].
     pub max_total_bytes: usize,
@@ -80,6 +87,7 @@ impl Default for LoadOptions {
         Self {
             max_file_bytes: DEFAULT_MAX_FILE_BYTES,
             max_file_tokens: Budget::FileTokens.limit(),
+            max_module_paths: Budget::ModulePaths.limit(),
             max_total_bytes: Budget::TotalBytes.limit(),
             max_item_bytes: Budget::ItemBytes.limit(),
             max_fact_bytes: Budget::FactBytes.limit(),

@@ -737,6 +737,7 @@ pub(crate) const fn configured_budget_limit(
     configured: &crate::LoadOptions,
 ) -> Option<usize> {
     match budget {
+        Budget::ModulePaths => Some(configured.max_module_paths),
         Budget::TotalBytes => Some(configured.max_total_bytes),
         Budget::ItemBytes => Some(configured.max_item_bytes),
         Budget::FactBytes => Some(configured.max_fact_bytes),

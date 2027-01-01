@@ -14,7 +14,7 @@ use std::fmt;
 /// discovery, the tokens of one file, the bytes one load reads and keeps and
 /// the steps of glob table work one load makes. The limits live in one table,
 /// [`Budget::limit`], which the code and the documentation share. The token
-/// budget, the four byte budgets and the work budget are defaults that
+/// budget, the module-path budget, the four byte budgets and the work budget are defaults that
 /// [`LoadOptions`](crate::LoadOptions) can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]

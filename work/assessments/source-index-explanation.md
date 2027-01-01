@@ -13,7 +13,7 @@ inputs:
     digest: de1a2be4c9a91c0dc861b4fcf86aef1cdf56b98660cf88d2eafcc928cc3e4f24
   - kind: symbol
     name: raf_source::Budget
-    digest: d3d5f376c6c673660a52db947cd4f07fe30ef28ab699073489d7722265615691
+    digest: 78dcf81c996709fa2057e1a11b83b214d95252f7212b00f589d5061c9126f0f9
   - kind: symbol
     name: raf_source::CapturedDirectory
     digest: 0e676e2d52003560d1f51bb6391b67e437f68b5622e573df2000765919970eed
@@ -214,7 +214,7 @@ inputs:
     digest: 63fe323a5899a65b861162f16ecece97a9bd511c1cd2206f04890af30f19f01a
   - kind: symbol
     name: raf_source::LoadOptions
-    digest: 278252ae937a60804e8ef6b15d7ab8fc70e01224b49063bfbb65f10259c42fc7
+    digest: 259abafa672ad0df5fa3bff6ef237e5808f90eb3d210c6be9929dc66c3c4407b
   - kind: symbol
     name: raf_source::LockedBinding
     digest: 158a986ea7f706364edaecee8da7581fcad90595ff7e426db656308a8db33683
