@@ -281,7 +281,15 @@ impl DependencyGate {
             }
             rows.insert(format!("#workspace-{}", rows.len()), row);
         }
+        // The stored key is masked, so the supplied one is matched against the sources first.
+        let wanted = self.git_refs(tree)?;
         for (repo, observation) in git {
+            if !wanted.contains_key(repo) {
+                return Err(invalid(format!(
+                    "no locked source asks for an observation of {}, check the URL that deps inputs lists",
+                    masked(repo)
+                )));
+            }
             let (branch, hash) = observation
                 .rsplit_once('@')
                 .ok_or_else(|| invalid("supply branch@hash"))?;

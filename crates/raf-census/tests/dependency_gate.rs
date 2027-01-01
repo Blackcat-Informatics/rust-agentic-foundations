@@ -240,12 +240,19 @@ fn a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report() -> Test {
         "Updating codec v1.0.0 (https://example.org/repo?token=(hunter2)#aaaaaaaa) -> #bbbbbbbb\n\
          Updating app v1.0.0 (registry `https://host.test?token=hunter2`) -> v1.1.0\nwarning:",
     );
-    let mut twins = refs.clone();
-    twins.insert("https://example.org/repo".into(), format!("HEAD@{newer}"));
-    let Err(refusal) = snapshot(&gate, &tree, &capture, &twins) else {
-        return Err("sources that differ only in user information must be refused".into());
-    };
-    assert!(refusal.to_string().contains("duplicate"), "{refusal}");
+    // An observation names the source that asks for it, user information included.
+    for foreign in [
+        "https://other:hunter2@example.org/repo",
+        "https://example.org/repo",
+    ] {
+        let supplied = BTreeMap::from([(foreign.to_owned(), format!("HEAD@{newer}"))]);
+        let Err(refusal) = snapshot(&gate, &tree, &capture, &supplied) else {
+            return Err("an observation of another source must be refused".into());
+        };
+        let refusal = refusal.to_string();
+        assert!(refusal.contains("no locked source asks"), "{refusal}");
+        assert!(!refusal.contains("hunter2"), "{refusal}");
+    }
 
     // One observation does not serve two locked sources that differ only in user information.
     let other = "https://other:hunter2@example.org/repo";

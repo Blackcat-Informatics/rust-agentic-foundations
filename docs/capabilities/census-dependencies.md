@@ -85,7 +85,8 @@ An error never echoes a line that holds a URL.
 Cargo's output or from a Git source. They never hold its user information, query or fragment. A
 snapshot that holds one is refused until a refresh replaces it. One observation serves one Git
 source: two locked sources that differ only in user information and both need an observation are
-refused. A repeated `KEY=VALUE` input is refused by its position, without its key. RAF's refresh
+refused. A supplied observation names its source exactly as `deps inputs` lists it.
+A repeated `KEY=VALUE` input is refused by its position, without its key. RAF's refresh
 script cuts each URL the same way in the output of a dry run that fails.
 <!-- raf:tested-by raf_census::test_crate::dependency_gate::a_url_keeps_only_its_host_and_path_in_the_snapshot_and_the_report,raf_census::gate::deps::freshness::tests::a_sealed_snapshot_with_an_unmasked_url_is_refused_beside_a_masked_one,cargo_raf_census::deps::tests::a_repeated_input_is_refused_without_its_key,rust_agentic_foundations::test_crate::gate_steps::a_failed_refresh_shows_the_cargo_output_without_url_secrets -->
 
