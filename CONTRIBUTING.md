@@ -214,11 +214,11 @@ when its tree was qualified. The change that the release tags includes a new
 [dependency snapshot](raf-deps-snapshot.ttl), and the publish workflow runs
 `make deps deps-age` on it before it publishes anything. It refuses a tree without a
 snapshot, a snapshot of other manifests or lock files, one that records a newer release,
-and one older than seven days. The age is checked again after the approval, before the
-upload. The rule protects consumers from a release built on dependencies known to be
-stale. A release that another crate makes after qualification does not change the result
-for the commit. Seven days is the interval of the scheduled refresh: it leaves time for
-the gates and the approval, and an old tree cannot be published as current. When the
+and one older than seven days. The age is checked again in the job that uploads, because
+that job can be run again days later. The rule protects consumers from a release built on
+dependencies known to be stale. A release that another crate makes after qualification
+does not change the result for the commit. Seven days is the interval of the scheduled refresh: it leaves time for
+the gates and the rehearsal, and an old tree cannot be published as current. When the
 snapshot is too old, merge a new one and tag that commit. Package the five RAF
 libraries and both command packages. Check that the archives include their
 runtime assets and that their normalized manifests resolve sibling libraries
@@ -265,9 +265,10 @@ static documentation from the package contents.
 Configure a GitHub trusted publisher for each public crate with owner
 `Blackcat-Informatics`, repository `rust-agentic-foundations`, workflow
 `publish.yml` and environment `release`. The GitHub environment `release` admits
-only tags that match `v*` and has a required reviewer; each run waits for that approval
-before it publishes. A new crate needs an initial upload before you can configure its
-trusted publisher. Use the guarded upload below while the run waits for approval.
+only tags that match `v*` and has no required reviewer, so a publishing run uploads as
+soon as its files are attested. A new crate needs an initial upload before you can
+configure its trusted publisher, so the `crates-io` job fails for it. Use the guarded
+upload below, then run the failed job again.
 
 A release has these steps:
 
@@ -302,8 +303,9 @@ A release has these steps:
    nothing.
 4. After maintainer approval, push the signed tag `v<version>` on that commit. The tag
    alone starts nothing.
-5. Publish with `gh workflow run publish.yml --ref v<version> -f publish=true`. Before you
-   approve the environment, verify the tag and the run independently as described below.
+5. Verify the tag and the push run of CI independently as described below. Then publish
+   with `gh workflow run publish.yml --ref v<version> -f publish=true`. Nothing stops the
+   upload after this command except a failed check in the run.
 6. When a job fails, correct the cause and run the failed jobs of the same run again. They
    use the same files and upload only the packages that the registry lacks. Do this soon:
    the workflow uses the current nightly, and a later Cargo can package other bytes, which
@@ -329,7 +331,9 @@ git merge-base --is-ancestor "$commit" origin/main
 ```
 
 Check that the push run of `ci.yaml` on `main` for this commit succeeded without a
-skipped job. Confirm that the publish run uses this tag and commit and that its jobs
+skipped job. Make these checks before the publishing run starts.
+
+After the run, confirm that it used this tag and commit and that its jobs
 `packages` and `attest` passed. For each downloaded archive, set `file` to its path
 and verify its provenance against that same commit.
 
@@ -341,9 +345,9 @@ gh attestation verify "$file" --repo Blackcat-Informatics/rust-agentic-foundatio
 
 ### Publish a crate for the first time
 
-From the verified release commit, download the waiting run's `release` artifact to
-an empty `.stage/release` directory. Verify each archive as above and compare every
-digest with `SHA256SUMS`. Confirm that the registry already holds each required RAF
+From the verified release commit, download the `release` artifact of the run whose
+`crates-io` job failed to an empty `.stage/release` directory. Verify each archive as
+above and compare every digest with `SHA256SUMS`. Confirm that the registry already holds each required RAF
 dependency at the release version. Use the same nightly as the run. Set `name` to
 the new crate and `entry` to the vault entry for its scoped crates.io token.
 Run the commands in a subshell with tracing off. Stop on any error.
@@ -364,8 +368,9 @@ Run the commands in a subshell with tracing off. Stop on any error.
 ```
 
 Cargo requests a credential for the final archive. The provider refuses a different
-name, version or digest. Configure the trusted publisher after the first upload and
-let the waiting run check the registry and publish the remaining packages.
+name, version or digest. Configure the trusted publisher after the first upload.
+Then run the failed job again. It checks the registry and publishes the remaining
+packages.
 
 ### Check the published release
 

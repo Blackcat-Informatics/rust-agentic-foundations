@@ -3,8 +3,9 @@
 # Policy: release 1
 
 # A dispatch from main rehearses: it packages, compares with the registry and uploads
-# nothing. A dispatch from the release tag with `publish` uploads after the approval of
-# the environment `release`. The push of a tag alone starts nothing.
+# nothing. A dispatch from the release tag with `publish` uploads once the files are
+# attested. The environment `release` admits only `v*` tags and has no reviewer. The push
+# of a tag alone starts nothing.
 # `examples/release_files.rs` makes each decision about files and the registry.
 name: Publish to crates.io
 
@@ -143,7 +144,7 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: nightly
-      # The approval can come days after the first check.
+      # A failed job can be run again days after the first check.
       - uses: ./.github/actions/dependency-inputs
         with:
           build: 'false'
